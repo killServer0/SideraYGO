@@ -1,6 +1,7 @@
 # Sidera YGO
 ## 约定与偏好
 - SideraYGO（`srds-labs/SideraYGO`）是用户的个人项目。完成本次改动所需的验证后，直接提交任务范围内的改动并推送当前分支（包括 `main`），无需再次确认。
+- 根目录 README 面向玩家，简要介绍项目和主要功能。避免逐项列出操作步骤、界面参数和实现细节，技术说明放在 docs/，按需链接。
 - 主界面两侧保持紧凑。左栏依次为卡片详情、对方墓地、对方除外，右侧依次为对方额外（表侧）、我方除外、我方墓地。我方额外从场上卡堆点开查看，不占常驻侧栏。
 - 场地上居中弹出的提示和窗口，包括回合提示、连锁确认与选卡窗口，水平和垂直方向都对齐透视投影后的中央格中心。
 - 录像载入后自动播放，切换视角时保持播放或暂停状态。录像中的文字提示、卡片动作、LP 变化和步骤间隔都按所选倍速缩放，不单独设置最短展示时间。音效始终以原速、原音高播放。
@@ -27,7 +28,7 @@
 - 界面变更检查程序自身的离屏截图与测试。环境初建、构建入口变更或发布前运行完整 Build/Package；其他修改按风险验证。外部录像缺失和用例跳过如实报告；离屏/模拟通过不等于真实线上、硬件声画验收。
 - 启动正式客户端前检查进程和配置影响（离屏和独立资源目录不等于隔离用户配置），必要时备份并恢复用户选择。推送前核查 .github/workflows/ 的当前触发行为，遵循全局授权。
 ## 按需阅读
-- 初次认识架构：[README](README.md#架构与目录) 的架构章节。准备环境、依赖、Actions 或 worktree：[README](README.md#windows-构建与运行) 的构建与日常命令章节。
+- 初次了解项目时阅读[架构与目录](docs/development.md#架构与目录)。准备环境、依赖、Actions 或 worktree 时阅读 [Windows 构建与运行](docs/development.md#windows-构建与运行)和[日常命令](docs/development.md#codex-项目与日常命令)。
 - 界面/启动/动画调试前：[docs/debugging.md](docs/debugging.md)，含 Qt Quick 测试、YGO_TEST_CAPTURE_DIR、smoke/home-smoke、程序截图及隔离设置。
 - 资源下载/更新/启动入口改动前：[docs/resource-updates.md](docs/resource-updates.md)，遵守快照切换、官方源校验和玩家目录隔离约束。
 - 引擎/协议/录像改动前：[docs/engine-compatibility.md](docs/engine-compatibility.md)；录像分析工具再读 [tools/replay_log/README.md](tools/replay_log/README.md)。

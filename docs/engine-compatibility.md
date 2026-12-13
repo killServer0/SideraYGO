@@ -1,6 +1,6 @@
 # 引擎、协议与录像兼容性
 
-修改 `client-qt/engine/`、客户端协议/录像代码、`gframe/` 的复用部分或子模块版本前，读取相关章节。运行环境见 [README](../README.md)，后台操作边界见 [AGENTS.md](../AGENTS.md)。
+修改 `client-qt/engine/`、客户端协议/录像代码、`gframe/` 的复用部分或子模块版本前，读取相关章节。运行环境见 [开发指南](development.md#windows-构建与运行)，后台操作边界见 [AGENTS.md](../AGENTS.md)。
 
 ## 架构边界
 
