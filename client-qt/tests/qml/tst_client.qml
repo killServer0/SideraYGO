@@ -705,14 +705,22 @@ Item {
             const back=pixel(hidden,0.5,0.4),face=pixel(shown,0.5,0.4)
             verify(face.r-back.r>0.3)
             for(const tile of [known,spell,trap]) {
-                compare(pixel(tile,0.5,0.4),face,"中央插画保持原色")
-                for(const p of [[0.03,0.5],[0.97,0.5],[0.5,0.10],[0.5,0.87],[0.18,0.25],[0.82,0.75]])
-                    compare(pixel(tile,p[0],p[1]),back,"圆形透视区外保留原卡背")
+                // 插画中心清晰，上下的原卡框与文字区要比插画透出更多卡背纹理。
+                for(const [y,amount] of [[0.12,0.29],[0.40,0.08],[0.82,0.29]]) {
+                    const color=pixel(tile,0.5,y)
+                    for(const channel of ["r","g","b"])
+                        fuzzyCompare(color[channel],face[channel]*(1-amount)+back[channel]*amount,2/255,"各区域的卡背占比")
+                }
+                for(const p of [[0.23,0.26],[0.77,0.26],[0.23,0.63],[0.77,0.63]])
+                    verify(pixel(tile,p[0],p[1]).r>face.r*0.85+back.r*0.15,"插画四角保持清晰")
+                for(const p of [[0.03,0.5],[0.97,0.5],[0.5,0.02],[0.5,0.98]])
+                    compare(pixel(tile,p[0],p[1]),back,"四边保留原卡背 "+tile.objectName+" "+p)
+                // 同一张纯色测试图切换卡种后只应混合原图和卡背，不引入其他框色。
+                const outer=pixel(tile,0.085,0.44),inner=pixel(tile,0.135,0.44),center=pixel(tile,0.5,0.44)
+                for(const channel of ["r","g","b"])
+                    verify(back[channel]<outer[channel] && outer[channel]<inner[channel] && inner[channel]<center[channel],
+                        "卡背与原卡面逐渐过渡 "+tile.objectName+" "+channel)
             }
-            const gold=pixel(known,0.15,0.5),green=pixel(spell,0.15,0.5),pink=pixel(trap,0.15,0.5)
-            verify(gold.r>gold.g && gold.g>gold.b,"普通怪兽的金色边缘")
-            verify(green.g>green.b && green.b>green.r,"魔法卡的绿色边缘")
-            verify(pink.r>pink.b && pink.b>pink.g,"陷阱卡的红紫色边缘")
         }
         function test_opponentHandFacesViewerWithoutExposingUnknownCards() {
             const hand=createTemporaryObject(handComponent,ui.contentItem,{opponentHand:true,cards:[

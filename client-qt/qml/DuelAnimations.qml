@@ -251,15 +251,12 @@ Item {
                         id: fragment
                         x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
                         width:177;height:254
-                        transformOrigin: Item.Top
-                        scale: fragmentCover.status === Image.Ready ? Theme.knownArtScale : 1
                         source:dissolve.card.kind==="hidden"?client.assets.cover:(dissolve.card.image || "")
                         sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
                     }
                     Image {
-                        id: fragmentCover
                         anchors.fill: fragment
-                        source: dissolve.knownSet ? Theme.knownBackSource(client.assets.cover, dissolve.card) : ""
+                        source: dissolve.knownSet ? Theme.knownBackSource(client.assets.cover) : ""
                         sourceSize: fragment.sourceSize; asynchronous:true; mipmap:true
                     }
                 }

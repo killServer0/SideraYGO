@@ -3,7 +3,7 @@
 #include <QImageReader>
 #include <QQuickImageProvider>
 #include <QUrl>
-#include <QPainter>
+#include <algorithm>
 
 namespace sidera {
 
@@ -16,16 +16,7 @@ public:
         const bool cover = id.startsWith(QStringLiteral("cover/"));
         const auto prefix = cover ? QStringLiteral("cover/") : QStringLiteral("power/");
         if (!id.startsWith(prefix)) return {};
-        auto path = id.mid(prefix.size());
-        QColor rim;
-        if (cover) {
-            // 每种框色只需一张叠层，与具体卡图、显示大小和动画帧无关。
-            if (path.indexOf('/') != 6) return {};
-            rim = QColor::fromString("#" + path.left(6));
-            if (!rim.isValid()) return {};
-            path.remove(0, 7);
-        }
-        const QUrl source(QUrl::fromPercentEncoding(path.toUtf8()));
+        const QUrl source(QUrl::fromPercentEncoding(id.mid(prefix.size()).toUtf8()));
         if (!source.isLocalFile()) return {};
         QImageReader reader(source.toLocalFile());
         const auto original = reader.size();
@@ -34,7 +25,7 @@ public:
             reader.setScaledSize(original.scaled(requestedSize, Qt::KeepAspectRatio));
         auto image = reader.read().convertToFormat(QImage::Format_ARGB32);
         if (cover) {
-            if (!image.isNull()) applyCoverMask(image, rim);
+            if (!image.isNull()) applyCoverMask(image);
             return image;
         }
         for (int y = 0; y < image.height(); ++y) {
@@ -50,29 +41,30 @@ public:
     }
 
 private:
-    static void applyCoverMask(QImage& image, QColor rim) {
-        // 按卡片的显示比例定位圆心和半径，不从卡背的亮度、颜色或图案推断边界。
-        QPainter painter(&image);
-        painter.scale(image.width()/354.0, image.height()/508.0);
-        const QRect area(0, 0, 354, 508);
-        QRadialGradient opening(QPointF(177, 254), 168);
-        opening.setColorAt(0.66, Qt::white);
-        opening.setColorAt(0.87, Qt::transparent);
-        painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-        painter.fillRect(area, opening);
-
-        // 框色在两侧渐隐，用相邻的细亮边和暗边同时适配深浅卡背。
-        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        QRadialGradient edge(QPointF(177, 254), 168);
-        edge.setColorAt(0.62, Qt::transparent);
-        rim.setAlpha(220);
-        edge.setColorAt(0.77, rim);
-        edge.setColorAt(0.80, rim.lighter(145));
-        edge.setColorAt(0.815, rim.darker(180));
-        rim.setAlpha(130);
-        edge.setColorAt(0.84, rim);
-        edge.setColorAt(0.96, Qt::transparent);
-        painter.fillRect(area, edge);
+    static void applyCoverMask(QImage& image) {
+        // 只调整卡背透明度，所有卡种共用一张叠层，底色由原卡面提供。
+        const auto fade = [](double start, double end, double position) {
+            const double t = std::clamp((position - start) / (end - start), 0.0, 1.0);
+            return t*t*(3 - 2*t);
+        };
+        constexpr double frameTexture = 0.29, artTexture = 0.08;
+        for (int y = 0; y < image.height(); ++y) {
+            // 上沿较窄，保留更多标题栏。下沿过渡稍宽，方便辨认里侧状态。
+            const double v = (y + 0.5) / image.height();
+            const double vertical = fade(0.030, 0.096, v) * fade(0.035, 0.150, 1 - v);
+            const double artBand = fade(0.11, 0.245, v) * fade(0.23, 0.39, 1 - v);
+            auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                const double u = (x + 0.5) / image.width();
+                const double edge = std::min(u, 1 - u);
+                // 插画主体少叠纹理，四周和上下文字区保留更多卡背线条。
+                const double focus = artBand * (0.52 + 0.48 * fade(0.04, 0.28, edge));
+                const double texture = frameTexture + (artTexture - frameTexture) * focus;
+                const double opacity = 1 - (1 - texture) * vertical * fade(0.045, 0.170, edge);
+                const QRgb p = row[x];
+                row[x] = qRgba(qRed(p), qGreen(p), qBlue(p), qRound(qAlpha(p) * opacity));
+            }
+        }
     }
 };
 
