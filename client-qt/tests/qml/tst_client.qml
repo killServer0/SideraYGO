@@ -681,8 +681,39 @@ Item {
             remote.imageSource=""
             tryCompare(fallback,"visible",true)
         }
-        readonly property int defaultFacePercent: 33
-        readonly property int defaultBackPercent: 10
+        function test_knownHandKeepsCoverRimAndReadableArt() {
+            const card=client.cardInfo(46986414)
+            const hand=createTemporaryObject(handComponent,ui.contentItem,{x:20,y:90,z:500,width:500,height:130,visible:false,opponentHand:true,cards:[
+                {instance:901,kind:"hidden",known:false,location:2},
+                Object.assign({},card,{instance:902,known:true,location:2}),
+                Object.assign({},card,{instance:903,known:true,location:2,publicHand:true}),
+                Object.assign({},card,{instance:904,known:true,location:2,kind:"spell",type:2}),
+                Object.assign({},card,{instance:905,known:true,location:2,kind:"trap",type:4})]})
+            const hidden=findChild(hand,"card-901"),known=findChild(hand,"card-902"),shown=findChild(hand,"card-903")
+            const spell=findChild(hand,"card-904"),trap=findChild(hand,"card-905")
+            tryVerify(()=>[hidden,known,shown,spell,trap].every(tile=>tile.artworkReady))
+            for(const tile of [known,spell,trap]) tryCompare(findChild(tile,"setCardBack"),"status",Image.Ready)
+            hand.visible=true
+            verify(waitForRendering(hand))
+            const frame=grabImage(ui.contentItem)
+            // 测试卡面和卡背为两种纯色，用同排的未知牌、公开牌作参照。
+            function pixel(tile,x,y) {
+                const p=tile.mapToItem(ui.contentItem,tile.width*x,tile.height*y)
+                const scale=ui.screen.devicePixelRatio
+                return frame.pixel(Math.round(p.x*scale),Math.round(p.y*scale))
+            }
+            const back=pixel(hidden,0.5,0.4),face=pixel(shown,0.5,0.4)
+            verify(face.r-back.r>0.3)
+            for(const tile of [known,spell,trap]) {
+                compare(pixel(tile,0.5,0.4),face,"中央插画保持原色")
+                for(const p of [[0.03,0.5],[0.97,0.5],[0.5,0.10],[0.5,0.87],[0.18,0.25],[0.82,0.75]])
+                    compare(pixel(tile,p[0],p[1]),back,"圆形透视区外保留原卡背")
+            }
+            const gold=pixel(known,0.15,0.5),green=pixel(spell,0.15,0.5),pink=pixel(trap,0.15,0.5)
+            verify(gold.r>gold.g && gold.g>gold.b,"普通怪兽的金色边缘")
+            verify(green.g>green.b && green.b>green.r,"魔法卡的绿色边缘")
+            verify(pink.r>pink.b && pink.b>pink.g,"陷阱卡的红紫色边缘")
+        }
         function test_opponentHandFacesViewerWithoutExposingUnknownCards() {
             const hand=createTemporaryObject(handComponent,ui.contentItem,{opponentHand:true,cards:[
                 Object.assign({},client.cardInfo(89631139),{instance:901,known:true,location:2,faceDown:false}),
@@ -690,12 +721,12 @@ Item {
                 {instance:902,kind:"hidden",known:false,location:2}]})
             const known=findChild(hand,"card-901"),hidden=findChild(hand,"card-902")
             compare(known.rotation,0);compare(hidden.rotation,0)
-            compare(known.faceOpacity,defaultFacePercent/100);compare(hidden.faceOpacity,1);verify(hidden.concealed)
-            compare(known.backOpacity,defaultBackPercent/100);compare(hidden.backOpacity,0)
-            compare(findChild(hand,"card-903").faceOpacity,1)
+            compare(known.contentItem.opacity,1);compare(hidden.contentItem.opacity,1);verify(hidden.concealed)
+            compare(known.backOpacity,1);compare(hidden.backOpacity,0)
+            compare(findChild(hand,"card-903").contentItem.opacity,1)
             compare(findChild(hand,"card-903").backOpacity,0)
             compare(hand.pointFor(0,hand).rotation,0)
-            hand.opponentHand=false;compare(known.faceOpacity,1);compare(known.backOpacity,0)
+            hand.opponentHand=false;compare(known.contentItem.opacity,1);compare(known.backOpacity,0)
         }
         function test_knownBackOnOpponentMonsterAndBanished() {
             const monster=Object.assign({},client.cardInfo(89631139),{instance:904,known:true,location:4,faceDown:true,defensePosition:true})
@@ -709,12 +740,12 @@ Item {
             tryVerify(()=>!!findChild(board.field,"card-904"),2000,"对方里侧守备怪兽")
             tryVerify(()=>[905,906,907].every(id=>!!findChild(panel,"card-"+id)),2000,"里侧与表侧除外卡")
             for(const tile of [findChild(board.field,"card-904"),findChild(panel,"card-905")]){
-                compare(tile.faceOpacity,defaultFacePercent/100)
-                compare(findChild(tile,"setCardBack").opacity,defaultBackPercent/100)
+                compare(tile.contentItem.opacity,1)
+                compare(findChild(tile,"setCardBack").opacity,1)
             }
             for(const id of [906,907]){
                 const tile=findChild(panel,"card-"+id)
-                compare(tile.faceOpacity,1);compare(tile.backOpacity,0)
+                compare(tile.contentItem.opacity,1);compare(tile.backOpacity,0)
             }
             verify(findChild(panel,"card-907").concealed)
         }
@@ -729,16 +760,16 @@ Item {
                 findChild(flight,"cardFlightTravel").pause()
                 verify(flight.handLanding);verify(flight.flip)
                 flight.progress=0
-                compare(card.faceOpacity,defaultFacePercent/100)
-                compare(card.backOpacity,defaultBackPercent/100)
+                compare(card.contentItem.opacity,1)
+                compare(card.backOpacity,1)
                 flight.progress=0.175
                 compare(flight.pose.center.x,from.center.x);compare(flight.pose.center.y,from.center.y)
                 verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
                 flight.progress=0.35;compare(flight.pose.center.x,from.center.x)
                 flight.progress=0.7;verify(flight.pose.center.y>from.center.y && flight.pose.center.y<to.center.y)
                 flight.progress=1
-                compare(card.faceOpacity,knownSet?defaultFacePercent/100:1)
-                compare(card.backOpacity,knownSet?defaultBackPercent/100:0)
+                compare(card.contentItem.opacity,1)
+                compare(card.backOpacity,knownSet?1:0)
                 for(let i=0;i<4;++i)verify(Math.hypot(flight.pose.corners[i].x-to.corners[i].x,flight.pose.corners[i].y-to.corners[i].y)<0.01)
                 verify(!card.concealed)
                 animation.clear()
@@ -752,34 +783,34 @@ Item {
             findChild(flight,"cardFlightTravel").pause()
             flight.progress=0;verify(card.concealed)
             flight.progress=0.125;verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
-            flight.progress=0.5;verify(!card.concealed);compare(card.faceOpacity,1);compare(flight.faceAngle,0)
+            flight.progress=0.5;verify(!card.concealed);compare(card.contentItem.opacity,1);compare(flight.faceAngle,0)
             compare(card.backOpacity,0)
-            flight.progress=1;verify(!card.concealed);compare(card.faceOpacity,defaultFacePercent/100);compare(flight.pose.rotation,0)
-            compare(card.backOpacity,defaultBackPercent/100)
+            flight.progress=1;verify(!card.concealed);compare(card.contentItem.opacity,1);compare(flight.pose.rotation,0)
+            compare(card.backOpacity,1)
             animation.clear()
         }
-        function test_knownFacedownFlipStartsDimmed() {
+        function test_knownFacedownFlipStartsWithCover() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
             animation.play({kind:"position",duration:260,from:{player:0,location:4},to:{player:0,location:4},
                 fromCard:{code:89631139,known:true,location:4,faceDown:true},card:{code:89631139,known:true,location:4,faceDown:false,instance:909}})
             const flight=animation.flights[0]
             findChild(flight,"cardFlightTravel").pause()
-            flight.progress=0;compare(flight.presentedCard.faceOpacity,defaultFacePercent/100)
-            flight.progress=1;compare(flight.presentedCard.faceOpacity,1)
+            flight.progress=0;compare(flight.presentedCard.backOpacity,1)
+            flight.progress=1;compare(flight.presentedCard.backOpacity,0)
             animation.clear()
         }
-        function test_knownSetFlipsDirectlyToDimmedFace() {
+        function test_knownSetFlipsDirectlyToCover() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},
                 fromCard:{code:89631139,known:true,faceDown:false},card:{code:89631139,known:true,faceDown:true,location:4,instance:99}})
             const flight=animation.flights[0]
             findChild(flight,"cardFlightTravel").pause()
             verify(flight.knownSet);verify(flight.flip)
-            flight.progress=0;compare(flight.presentedCard.faceOpacity,1)
-            flight.progress=0.49;compare(flight.presentedCard.faceOpacity,1);verify(flight.faceAngle<0,"右手持牌向左翻转")
+            flight.progress=0;compare(flight.presentedCard.backOpacity,0)
+            flight.progress=0.49;compare(flight.presentedCard.backOpacity,0);verify(flight.faceAngle<0,"右手持牌向左翻转")
             flight.progress=0.5;verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01)
-            compare(flight.presentedCard.faceOpacity,defaultFacePercent/100);verify(!flight.presentedCard.concealed)
-            flight.progress=1;compare(flight.faceAngle,0);compare(flight.presentedCard.faceOpacity,defaultFacePercent/100)
+            compare(flight.presentedCard.backOpacity,1);verify(!flight.presentedCard.concealed)
+            flight.progress=1;compare(flight.faceAngle,0);compare(flight.presentedCard.backOpacity,1)
             compare(flight.finalCard.code,89631139)
             animation.clear()
         }
@@ -787,13 +818,13 @@ Item {
             for(const name of ["setOpacityControls","setOpacitySlider","setBackSlider"])
                 compare(findChild(ui.contentItem,name),null)
             const known=item("card-53"), unknown=item("card-22")
-            compare(known.faceOpacity,defaultFacePercent/100)
-            compare(findChild(known,"setCardBack").opacity,defaultBackPercent/100)
-            verify(unknown.concealed);compare(unknown.faceOpacity,1);compare(unknown.backOpacity,0)
+            compare(known.contentItem.opacity,1)
+            compare(findChild(known,"setCardBack").opacity,1)
+            verify(unknown.concealed);compare(unknown.contentItem.opacity,1);compare(unknown.backOpacity,0)
             const hand=createTemporaryObject(handComponent,ui.contentItem,{opponentHand:true,
                 cards:[{instance:998,code:89631139,known:true,location:2}]})
             const remembered=findChild(hand,"card-998")
-            compare(remembered.faceOpacity,known.faceOpacity)
+            compare(remembered.contentItem.opacity,known.contentItem.opacity)
             compare(remembered.backOpacity,known.backOpacity)
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:()=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"move",duration:1000,from:{location:2},to:{location:4},
@@ -803,7 +834,7 @@ Item {
             findChild(flight,"cardFlightTravel").pause()
             flight.progress=0.1;compare(flight.presentedCard.backOpacity,0)
             flight.progress=0.8
-            compare(flight.presentedCard.faceOpacity,known.faceOpacity)
+            compare(flight.presentedCard.contentItem.opacity,known.contentItem.opacity)
             compare(flight.presentedCard.backOpacity,known.backOpacity)
             animation.clear()
         }
@@ -824,10 +855,11 @@ Item {
                 flight.progress=progress
                 compare(card.cardData.code,89631139)
                 verify(!card.concealed,"盖放飞行全程不能切到卡背")
-                compare(card.faceOpacity,progress<0.5?1:defaultFacePercent/100,"翻过侧边后立即使用最终半透明牌面")
+                compare(card.contentItem.opacity,1)
+                compare(card.backOpacity,progress<0.5?0:1,"翻过侧边后立即叠加透视卡背")
                 if(progress===0.5)verify(Math.abs(Math.abs(flight.faceAngle)-90)<0.01,"盖放过程必须有翻转")
             }
-            verify(Math.abs(card.faceOpacity-defaultFacePercent/100)<0.001)
+            compare(card.backOpacity,1)
             animation.clear()
         }
         function test_existingSetsMoveWithoutTurningAndUnknownStayHidden() {
@@ -838,7 +870,7 @@ Item {
                     card:{code:89631139,known:true,faceDown:true,location:8,instance:99}})
                 const flight=animation.flights[0];findChild(flight,"cardFlightTravel").pause()
                 verify(!flight.flip)
-                for(const progress of [0,0.5,1]){flight.progress=progress;compare(flight.faceAngle,0);compare(flight.presentedCard.faceOpacity,defaultFacePercent/100);verify(!flight.presentedCard.concealed)}
+                for(const progress of [0,0.5,1]){flight.progress=progress;compare(flight.faceAngle,0);compare(flight.presentedCard.backOpacity,1);verify(!flight.presentedCard.concealed)}
                 animation.clear()
             }
             animation.play({kind:"move",duration:1000,from:{player:1,location:2},to:{player:1,location:8},
@@ -1433,7 +1465,8 @@ Item {
             compare(EffectText.locate(pendulum,context,1234*16).start,pendulum.lastIndexOf("①"))
         }
         function test_setCardAndReadOnlyDetails() {
-            compare(item("card-53").contentItem.opacity,defaultFacePercent/100)
+            compare(item("card-53").contentItem.opacity,1)
+            compare(item("card-53").backOpacity,1)
             const detail=item("cardEffectText")
             mouseClick(item("card-53"))
             mouseClick(detail,20,20)
@@ -2555,7 +2588,7 @@ Item {
             verify(place(2).x<place(0).x && place(7).y>place(0).y && place(7).x<place(3).x)
             verify(place(14).y+tile(14).height<=popup.availableHeight,"十五张卡在最小窗口也要全部显示")
             verify(tile(2).enabled && tile(7).enabled && tile(2).activatable && tile(7).activatable)
-            compare(tile(7).faceOpacity,1,"可操作的里侧卡也显示完整亮度")
+            compare(tile(7).contentItem.opacity,1,"可操作的里侧卡也显示完整亮度")
             compare(tile(7).backOpacity,0)
             const wave=findChild(tile(2),"cardActivityLoader")
             tryVerify(()=>wave.item!==null && wave.item.waveProgress>0)
@@ -2572,7 +2605,7 @@ Item {
             fuzzyCompare(gapX,gap,0.01,"每列间距与展开的手牌相同")
             fuzzyCompare(gapY,gap,0.01,"每行只留卡间距，不留文字行")
             verify(tile(2).parent.clip && tile(2).x>0 && tile(2).y>0,"波纹只在本格内扩散")
-            verify(!tile(0).enabled && tile(0).opacity===1 && tile(0).faceOpacity===1 && !tile(0).effectActive && !tile(0).activatable)
+            verify(!tile(0).enabled && tile(0).opacity===1 && tile(0).contentItem.opacity===1 && !tile(0).effectActive && !tile(0).activatable)
             mouseClick(tile(0));compare(testSession.answerCount,0)
             mouseClick(tile(7));tryCompare(board.control.menu,"opened",true)
             mouseClick(findChild(board.control.menu.contentItem,"cardAction-21"))
@@ -3003,8 +3036,8 @@ Item {
             tryCompare(animation,"activeCount",0)
             const remembered=item("card-"+hand()[0].instance)
             compare(remembered.cardData.code,89631139)
-            compare(remembered.faceOpacity,defaultFacePercent/100)
-            compare(remembered.backOpacity,defaultBackPercent/100)
+            compare(remembered.contentItem.opacity,1)
+            compare(remembered.backOpacity,1)
             verify(item("card-"+hand()[1].instance).concealed)
             mouseMove(remembered,remembered.width/2,remembered.height/2)
             tryVerify(()=>client.detail.code===89631139 && client.detail.inferred)
@@ -3166,7 +3199,7 @@ Item {
             const handCard=findChild(ownHand,"card-"+ownHand.cards[0].instance)
             compare(extraCard.height,handCard.height)
             compare(extraCard.width,handCard.width)
-            verify(!extraCard.enabled && extraCard.opacity===1 && extraCard.faceOpacity===1)
+            verify(!extraCard.enabled && extraCard.opacity===1 && extraCard.contentItem.opacity===1)
             mouseMove(extraCard,extraCard.width/2,extraCard.height/2)
             tryVerify(()=>client.detail.code===89631139)
             mouseClick(ownExtra.header,20,20,Qt.RightButton);tryCompare(ownExtra,"visible",false)

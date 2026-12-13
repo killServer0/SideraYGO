@@ -54,8 +54,24 @@ var active = "#a5f5ff"
 var relation = "#ff36b3"
 var relationShadow = "#101627"
 var relationHighlight = "#ffffff"
-var setFaceOpacity = 0.33
-var setBackOpacity = 0.10
+// 以卡图上沿为缩放原点，让常规卡面约 43.5% 高度处的插画中心对齐卡背中心。
+var knownArtScale = 1.15
+function knownRim(card) {
+    switch (card.kind) {
+    case "spell": return "20b594"
+    case "trap": return "cd539b"
+    case "fusion": return "a178db"
+    case "synchro": return "e0e6ed"
+    case "xyz": return "343446"
+    case "link": return "368ce4"
+    default:
+        if (card.type & 0x80) return "719acc"
+        return card.type & 0x20 ? "d67637" : "f0ba5d"
+    }
+}
+function knownBackSource(cover, card) {
+    return cover ? "image://cardtone/cover/" + knownRim(card) + "/" + encodeURIComponent(cover) : ""
+}
 // 手牌没有场上的 faceDown 标记。知道对方手牌的身份不等于它正在公开。
 function showsKnownBack(card, opponentHand) {
     if (card.empty || card.known === false || card.kind === "hidden") return false

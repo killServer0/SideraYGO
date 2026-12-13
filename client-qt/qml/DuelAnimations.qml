@@ -248,18 +248,19 @@ Item {
                     y:Math.floor(index/4)*254/6-10*amount
                     width:177/4;height:254/6;clip:true;opacity:1-amount
                     Image {
-                        anchors.fill: fragment
-                        source: dissolve.knownSet ? client.assets.cover : ""
-                        sourceSize: Qt.size(354,508); asynchronous:true; mipmap:true
-                        opacity: Theme.setBackOpacity
-                    }
-                    Image {
                         id: fragment
                         x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
                         width:177;height:254
+                        transformOrigin: Item.Top
+                        scale: fragmentCover.status === Image.Ready ? Theme.knownArtScale : 1
                         source:dissolve.card.kind==="hidden"?client.assets.cover:(dissolve.card.image || "")
                         sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
-                        opacity: dissolve.knownSet ? Theme.setFaceOpacity : 1
+                    }
+                    Image {
+                        id: fragmentCover
+                        anchors.fill: fragment
+                        source: dissolve.knownSet ? Theme.knownBackSource(client.assets.cover, dissolve.card) : ""
+                        sourceSize: fragment.sourceSize; asynchronous:true; mipmap:true
                     }
                 }
             }

@@ -14,12 +14,9 @@ AbstractButton {
     property bool muted: false
     property bool grayscale: false
     property real grayscaleOpacity: 1
-    // 两层共用同一进度，移动时可以在正常卡图和已知里侧之间过渡。
+    // 翻转和移动同步调整插画位置与卡背覆盖程度，卡面始终不透明。
     property real knownBackAmount: Theme.showsKnownBack(cardData, false) ? 1 : 0
-    readonly property real faceOpacity: concealed || !knownBackAmount ? 1
-        : 1 - knownBackAmount * (1 - Theme.setFaceOpacity)
-    readonly property real backOpacity: concealed || !knownBackAmount ? 0
-        : knownBackAmount * Theme.setBackOpacity
+    readonly property real backOpacity: concealed ? 0 : knownBackAmount
     function menuPoint(target) { return tile.mapToItem(target, width/2, 0) }
     readonly property bool selectingCandidate: selectable && !chosen && [15,20,23,25,26].indexOf(client.session.request.message) >= 0
     property var fieldHint: null
@@ -90,19 +87,9 @@ AbstractButton {
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: 1
         border.color: tile.hovered ? "#8b9db1" : tile.edgeColor
-        Image {
-            objectName: "setCardBack"
-            anchors.fill: parent; anchors.margins: 1
-            opacity: tile.backOpacity
-            source: opacity > 0 ? client.assets.cover : ""
-            fillMode: Image.PreserveAspectFit
-            sourceSize: Qt.size(354,508)
-            asynchronous: true; mipmap: true
-        }
     }
     contentItem: Item {
         clip: true
-        opacity: tile.faceOpacity
         Rectangle {
             visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
@@ -110,21 +97,37 @@ AbstractButton {
             radius: 1
             color: tile.cardColor
         }
-        Image {
-            id: artwork
+        Item {
+            id: printArea
             anchors.fill: parent
             anchors.margins: 1
-            source: tile.concealed ? (client.assets.cover || "") : (tile.cardData.image || "")
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-            // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
-            sourceSize: Qt.size(354,508)
-            mipmap: true
-            visible: status === Image.Ready
+            clip: tile.backOpacity > 0
+            Image {
+                id: artwork
+                anchors.fill: parent
+                source: tile.concealed ? (client.assets.cover || "") : (tile.cardData.image || "")
+                fillMode: tile.concealed ? Image.Stretch : Image.PreserveAspectFit
+                transformOrigin: Item.Top
+                scale: cover.status === Image.Ready ? 1 + tile.backOpacity * (Theme.knownArtScale - 1) : 1
+                asynchronous: true
+                // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
+                sourceSize: Qt.size(354,508)
+                mipmap: true
+                visible: status === Image.Ready
+            }
+            Image {
+                id: cover
+                objectName: "setCardBack"
+                anchors.fill: parent
+                opacity: tile.backOpacity
+                source: opacity > 0 ? Theme.knownBackSource(client.assets.cover, tile.cardData) : ""
+                sourceSize: artwork.sourceSize
+                asynchronous: true; mipmap: true
+            }
         }
         // 仅中央大卡在放电前预载灰阶终帧，场上和连锁栏始终使用原图。
         Loader {
-            anchors.fill: artwork
+            anchors.fill: printArea
             opacity: tile.grayscaleOpacity
             active: tile.grayscale && !tile.concealed && !!tile.cardData.image
             sourceComponent: Image {
