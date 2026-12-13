@@ -27,11 +27,11 @@ Item {
         return fieldHints.find(hint => hint.instance === instance) || null
     }
     property var pileShuffles: []
-    property var pileDepartures:[]
+    property var pileMoves:[]
+    property real playbackRate: 1
     property Item counterLayer:null
     property bool collectingPractice:false
     property var collectionCounts:[]
-    function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}
     property double hintedZones: 0
     function presentationCenterFor(target) {
         // 场地外层都是普通布局项；逐层读取位置，建立祖先移动的绑定依赖。
@@ -326,13 +326,22 @@ Item {
                         required property var modelData
                         // 区域实体固定，场面快照只更新内容，不重新创建边缘画布与顶牌。
                         readonly property var cards:field.scene[modelData.key] || []
-                        readonly property int pending:field.pendingCount(modelData.player,modelData.location)
+                        function matches(zone) {return zone.player===modelData.player && zone.location===modelData.location}
+                        readonly property var departures:field.pileMoves.filter(f=>matches(f.sourceLocation))
+                        readonly property var arrivals:field.pileMoves.filter(f=>matches(f.destinationLocation))
+                        readonly property var waiting:departures.filter(f=>!f.departed)
+                        readonly property int pending:waiting.length
+                        // 场面先更新，计数按实际起落补偿。原地翻看、提示不减张数。
+                        readonly property var countedCards:arrivals.length
+                            ? cards.filter(c=>!arrivals.some(f=>f.instance===c.instance)) : cards
                         readonly property var collection:field.collectionCounts.find(c=>c.player===modelData.player && c.location===modelData.location)
-                        readonly property int displayedCount:collection?collection.count:cards.length+pending
-                        readonly property real shuffleOffset:{
-                            const motion=field.pileShuffles.find(s=>s.player===modelData.player && s.location===modelData.location)
-                            return motion?motion.offset:0
-                        }
+                        readonly property int displayedCount:collection?collection.count:countedCards.length+pending
+                        readonly property var shuffleMotion:field.pileShuffles.find(s=>matches(s))
+                        readonly property real shuffleOffset:shuffleMotion?shuffleMotion.offset:0
+                        // 连抽从第一张起飞到最后一张离开只淡出一次。练习结束保留收牌计数。
+                        readonly property bool hideCount: !field.collectingPractice && (!!shuffleMotion
+                            || departures.some(f=>f.leavingPile || (f.departed && pending>0))
+                            || arrivals.some(f=>f.approachingPile))
                         transform:Translate {x:shuffleOffset}
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
@@ -387,11 +396,19 @@ Item {
                             id:pileCounter
                             objectName: "pileCountBadge-" + modelData.player + "-" + modelData.location
                             readonly property int total: parent.displayedCount
-                            readonly property int faceUp: parent.cards.filter(c => c.faceDown === false).length
+                            readonly property int faceUp: parent.countedCards.filter(c=>c.faceDown===false).length
+                                + parent.waiting.filter(f=>f.initialCard.faceDown===false).length
                             visible: total > 0 && (!field.collectingPractice || modelData.player===0 && [1,64].indexOf(modelData.location)>=0)
                             readonly property bool floating:!!field.counterLayer
-                            opacity:floating?0:1
-                            animateChanges:true
+                            property real fade: parent.hideCount ? 0 : 1
+                            Behavior on fade {
+                                NumberAnimation {
+                                    duration: Math.round((pileCounter.parent.hideCount ? 35 : 85)/field.playbackRate)
+                                    easing.type: Easing.OutQuad
+                                }
+                            }
+                            opacity:floating?0:fade
+                            animateChanges:field.collectingPractice
                             // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
@@ -400,11 +417,12 @@ Item {
                             ink: Theme.gold; textSize: 22
                         }
                         MetricBadge {
-                            // 数量属于界面层，始终位于飞行卡上方，不随顶牌被盖住。
+                            // 数字跟随堆顶投影，遮挡顺序由整个计数层决定。
                             objectName:"pileFloatingCount-"+modelData.player+"-"+modelData.location
                             parent:field.counterLayer || pileCounter.parent
                             z:20;visible:pileCounter.visible && pileCounter.floating
-                            text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:true
+                            opacity:pileCounter.fade
+                            text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collectingPractice
                             width:pileCounter.width;height:pileCounter.height
                             transform:Matrix4x4 {matrix:{
                                 const update=[field.width,field.height,field.tiltDegrees,field.fitScale,pileCounter.x,pileCounter.y,pileCounter.width,pileCounter.height,pileCounter.parent.shuffleOffset]

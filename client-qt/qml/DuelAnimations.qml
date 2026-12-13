@@ -33,8 +33,8 @@ Item {
     readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
-    readonly property var pileDepartures:flights.filter(f=>f.sourceLocation && [1,64].indexOf(f.sourceLocation.location)>=0 && f.motion==="move")
-    function pendingCount(player,location){return pileDepartures.filter(f=>f.sourceLocation.player===player && f.sourceLocation.location===location && !f.departed).length}
+    readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
+        && ([1,16,32,64].includes(f.sourceLocation.location) || [1,16,32,64].includes(f.destinationLocation.location)))
     function returningLocation(card){return (Number(card.type)&(0x40|0x2000|0x800000|0x4000000))?64:1}
     function collectPractice(scene,preparedDeck){
         if(exitingPractice || presentationBusy)return
@@ -180,7 +180,7 @@ Item {
         const tableMove=move && !exitingPractice && !!from.slot && !!to.slot
         const flight = cardComponent.createObject(animationSurface, {
             from: from, to: to, instance: instance,
-            sourceLocation:event.from,
+            sourceLocation:event.from, destinationLocation:event.to,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
@@ -290,6 +290,7 @@ Item {
             property var from
             property var to
             property var sourceLocation
+            property var destinationLocation
             property bool departed:false
             property int instance: 0
             readonly property alias presentedCard: flyingCard
@@ -306,6 +307,14 @@ Item {
             property bool handLanding: false
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65 : progress)
+            // 在靠近堆顶的一张牌宽内淡出。短途移动也给起点和终点留出独立的时段。
+            function nearPile(endpoint, fraction) {
+                const a=endpoint.corners[0], b=endpoint.corners[1]
+                const distance=Math.hypot(to.center.x-from.center.x,to.center.y-from.center.y)
+                return fraction<0.38 && distance*fraction<Math.hypot(b.x-a.x,b.y-a.y)
+            }
+            readonly property bool leavingPile: departed && nearPile(from,travelProgress)
+            readonly property bool approachingPile: departed && nearPile(to,1-travelProgress)
             readonly property real flipProgress: animationSurface.smooth(tableMove ? (progress-0.2)/0.5
                 : handLanding ? progress/0.35 : progress)
             readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)

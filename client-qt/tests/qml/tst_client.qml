@@ -1921,14 +1921,18 @@ Item {
             compare(animation.activeCount,1,"整叠洗牌共用一段动画")
             compare(animation.movingInstances.length,0)
             tryVerify(()=>Math.abs(findChild(board.field,"pile-0-1").shuffleOffset)>0.5)
+            const badge=findChild(board.field,"pileCountBadge-0-1")
+            tryCompare(badge,"opacity",0)
+            compare(badge.text,"35")
             animation.clear()
             compare(findChild(board.field,"pile-0-1").shuffleOffset,0)
+            tryCompare(badge,"opacity",1)
         }
         function test_drawCounterRemainsVisibleAndCountsEachDeparture() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             board.field.scene={ownDeck:Array.from({length:35},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true}))}
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
-            board.field.pileDepartures=Qt.binding(()=>animation.pileDepartures)
+            board.field.pileMoves=Qt.binding(()=>animation.pileMoves)
             board.field.counterLayer=animation
             for(let i=0;i<5;++i)animation.play({kind:"move",duration:240,delay:100+i*83,
                 from:{player:0,location:1,sequence:0},to:{player:0,location:2,sequence:i},
@@ -1936,16 +1940,101 @@ Item {
             const badge=findChild(board.field,"pileCountBadge-0-1"),pile=findChild(board.field,"cardPile-0-1")
             compare(badge.text,"40");compare(pile.count,40);verify(badge.floating)
             verify(animation.flights.every(f=>!f.visible),"延迟中的飞行副本不能覆盖卡组数量")
+            const floating=findChild(animation,"pileFloatingCount-0-1")
+            compare(floating.opacity,1)
+            let faded=false
             const values=[40]
             while(animation.activeCount){
                 wait(10)
                 const count=Number(badge.text)
                 if(count!==values[values.length-1])values.push(count)
                 verify(badge.visible);compare(pile.count,count)
+                if(floating.opacity===0)faded=true
+                if(faded && count>35)compare(floating.opacity,0,"连续抽牌时数字不能反复闪现")
             }
             compare(values,[40,39,38,37,36,35]);compare(badge.opacity,0)
-            const floating=findChild(animation,"pileFloatingCount-0-1")
+            verify(faded);tryCompare(floating,"opacity",1)
             verify(floating.visible);compare(floating.text,"35");verify(floating.z>0)
+        }
+        function test_pileCountsWaitForLanding() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:340})
+            const field=view.field, animation=view.animation
+            field.width=1000;field.height=610;field.y=-270
+            field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            field.pileMoves=Qt.binding(()=>animation.pileMoves)
+            const card={instance:801,known:true,faceDown:false,code:89631139,location:64}
+            field.scene={ownExtra:[{instance:800,faceDown:true},card],ownGrave:[{instance:802,faceDown:false}]}
+            animation.play({kind:"move",duration:800,from:{player:0,location:16,sequence:1,count:2},
+                to:{player:0,location:64,sequence:1},fromCard:Object.assign({},card,{location:16}),card:card})
+            const flight=animation.flights[0]
+            findChild(flight,"cardFlightTravel").pause()
+            const source=findChild(field,"pileCountBadge-0-16"), target=findChild(field,"pileCountBadge-0-64")
+            flight.progress=0
+            tryCompare(source,"opacity",0)
+            compare(source.text,"1");compare(target.text,"1 (0)");compare(target.opacity,1)
+            flight.progress=0.5
+            tryCompare(source,"opacity",1);compare(target.opacity,1)
+            flight.progress=0.95
+            tryCompare(target,"opacity",0)
+            compare(target.text,"1 (0)","飞入的表侧卡尚未计入额外")
+            animation.finish(flight)
+            compare(target.text,"2 (1)");tryCompare(target,"opacity",1)
+        }
+        function test_passingCardCoversPileCount() {
+            const animation=item("duelAnimations"), layer=item("pileCounterLayer")
+            const count=item("pileFloatingCount-0-16")
+            try {
+                animation.play({kind:"move",duration:1000,from:{player:0,location:1,sequence:0,count:40},
+                    to:{player:0,location:32,sequence:0},fromCard:{known:false,faceDown:true},
+                    card:{instance:912,code:89631139,known:true,faceDown:true,location:32}})
+                const flight=animation.flights[0]
+                findChild(flight,"cardFlightTravel").pause()
+                compare(layer.parent,flight.parent);verify(layer.z<flight.z)
+                flight.progress=0.5
+                compare(count.opacity,1,"路过墓地不主动隐藏数字")
+                verify(count.visible)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/passing-count.png")
+            } finally {animation.clear()}
+        }
+        function test_deckToBanishedCountSequence() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:320,height:530})
+            const field=view.field, animation=view.animation
+            field.width=1320;field.height=800;field.x=-985;field.y=-245
+            field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            field.pileMoves=Qt.binding(()=>animation.pileMoves)
+            const deck=Array.from({length:40},(_,i)=>({instance:800+i,kind:"hidden",known:false,faceDown:true}))
+            const front=i=>({instance:i,code:89631139,image:client.cardInfo(89631139).image,faceDown:false,known:true})
+            const grave=Array.from({length:5},(_,i)=>front(700+i)), removed=[front(650),front(651)]
+            field.scene={ownDeck:deck,ownGrave:grave,ownBanished:removed}
+            const source=findChild(field,"pileCountBadge-0-1"),target=findChild(field,"pileCountBadge-0-32")
+            const middle=findChild(field,"pileCountBadge-0-16")
+            compare(source.text,"40");compare(target.text,"2")
+            function capture(index) {
+                if(!captureDirectory)return
+                wait(16)
+                grabImage(view).save(captureDirectory+"/counts-"+index+".png")
+            }
+            const card=deck[39]
+            waitForRendering(view)
+            capture(0)
+            field.scene={ownDeck:deck.slice(0,39),ownGrave:grave,ownBanished:removed.concat([card])}
+            animation.play({kind:"move",duration:500,from:{player:0,location:1,sequence:39,count:40},
+                to:{player:0,location:32,sequence:2},fromCard:card,card:card})
+            const flight=animation.flights[0]
+            findChild(flight,"cardFlightTravel").pause()
+            for(let i=0;i<=30;++i) {
+                flight.progress=i/30
+                compare(source.text,"39");compare(target.text,"2")
+                compare(middle.text,"5");compare(middle.opacity,1)
+                capture(i+1)
+                if(i===0)tryCompare(source,"opacity",0)
+                if(i===15)tryCompare(source,"opacity",1)
+                if(i===30)tryCompare(target,"opacity",0)
+            }
+            animation.finish(flight)
+            compare(target.text,"3")
+            for(let i=32;i<=38;++i)capture(i)
+            tryCompare(target,"opacity",1)
         }
         function test_collectionShufflesWithFixedDurationAndTopmostCount_data(){
             return [{tag:"five-cards",initial:35,total:40},{tag:"many-cards",initial:5,total:60}]

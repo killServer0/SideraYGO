@@ -309,7 +309,8 @@ ApplicationWindow {
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
                             pileShuffles:duelAnimations.pileShuffles
-                            pileDepartures:duelAnimations.pileDepartures
+                            pileMoves:duelAnimations.pileMoves
+                            playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                             counterLayer:deckEditorDialog.visible?null:pileCounterLayer
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
@@ -662,7 +663,8 @@ ApplicationWindow {
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)
         Item {
-            id:pileCounterLayer;objectName:"pileCounterLayer";z:20;clip:true
+            id:pileCounterLayer;objectName:"pileCounterLayer";clip:true
+            z:duelAnimations.exitingPractice ? 20 : -2
             readonly property point stageOrigin:{
                 const layout=[window.width,window.height,duelStage.x,duelStage.y,duelStage.width,duelStage.height]
                 return duelStage.mapToItem(duelAnimations,0,0)
