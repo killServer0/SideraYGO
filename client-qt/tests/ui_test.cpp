@@ -23,7 +23,7 @@ signals:
 public slots:
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
     void enablePracticeAnimations() {controller_.duelSession().setPresentationEnabled(true);}
-    bool startFastReplayFixture(bool targetMonster = false, int draws = 3, bool withTurns = false, bool effects = false) {
+    bool startFastReplayFixture(bool targetMonster = false, int draws = 3, bool withTurns = false, bool effects = false, bool finished = false) {
         using namespace sidera;
         auto& session=controller_.duelSession();session.leave();session.setPresentationEnabled(true);session.setReplaySpeed(4);
         QByteArray start=QByteArray::fromHex("040005");wire::u32(start,8000);wire::u32(start,8000);
@@ -56,6 +56,7 @@ public slots:
             frames={start,move,link(1,0),link(2,1),QByteArray::fromHex("4802"),
                     QByteArray::fromHex("4902"),QByteArray::fromHex("4801"),QByteArray::fromHex("4a")};
         }
+        if(finished)frames.append(QByteArray::fromHex("050001"));
         for(const auto& frame:frames){wire::u32(cache,frame.size());cache+=frame;}
         return session.loadReplay(cache);
     }
@@ -142,6 +143,7 @@ public slots:
     void sendFixtureMessage(const QString& hex) {
         if(fixturePeer_)fixturePeer_->write(sidera::wire::packet(1,QByteArray::fromHex(hex.toLatin1())));
     }
+    void disconnectFixture() {fixturePeer_->disconnectFromHost();}
     QStringList sentChats() const { return sentChats_; }
     void pressReturn(QQuickItem* input) {
         // Main 是独立窗口，键盘事件应发给输入框所在窗口。

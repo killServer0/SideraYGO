@@ -34,7 +34,7 @@ target_link_libraries(SideraYGO PRIVATE sidera_client_audio sidera_client_model 
 qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
+    QML_FILES qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/ConnectionDialog.qml qml/MyCardDialog.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/CardInformationPanel.qml qml/EffectText.js qml/DeckLimitMarker.qml qml/ExtraDeckDialog.qml qml/ReplayLibrary.qml

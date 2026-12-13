@@ -30,11 +30,13 @@ ApplicationWindow {
     palette.buttonText: Theme.text
     palette.highlight: Theme.own
     palette.highlightedText: Theme.primaryInk
-    readonly property var scene: client.scene
+    HomeTransition { id: homeTransition; objectName: "homeTransition" }
+    readonly property var scene: homeTransition.displayedScene
     readonly property var session: client.session
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
-    readonly property bool preparingPractice: client.homeMode && !session.practiceMode
+    readonly property bool preparingPractice: client.homeMode && !session.practiceMode && !homeTransition.departing
+    readonly property bool replayLayout: session.replayMode || (homeTransition.departing && homeTransition.wasReplay)
     function editHomeDeck() {
         client.engine.stopPractice()
         deckEditorDialog.open()
@@ -67,9 +69,9 @@ ApplicationWindow {
     // 沿用侧栏卡图的尺寸，按叠放后的实际宽度收窄两侧，录像控制保留最小宽度。
     readonly property real sideCardHeight: Math.max(32, Math.min(
         Math.max(40, width * 0.034) * 254 / 177,
-        (duelBody.height - (session.replayMode ? 480 : 380)) / 5.6,
+        (duelBody.height - (replayLayout ? 480 : 380)) / 5.6,
         duelStage.heightScale * 96))
-    readonly property int sidePanelWidth: Math.max(session.replayMode ? 210 : 196,
+    readonly property int sidePanelWidth: Math.max(replayLayout ? 210 : 196,
         Math.ceil(sideCardHeight * 177 / 254 * Geometry.sideRowSpan + 2 * Geometry.sidePadding))
 
     component SideZone: ZonePanel {
@@ -214,7 +216,16 @@ ApplicationWindow {
                         anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
-                        opacity:deckEditorDialog.visible?0:1
+                        property real editorOpacity:deckEditorDialog.visible?0:1
+                        Behavior on editorOpacity {NumberAnimation {duration:180}}
+                        opacity:editorOpacity * homeTransition.projection
+                        // 投影从盒背的实际出光点展开，光束与卡表始终相连。
+                        transform: Scale {
+                            origin.x: homeProjection.sourceX
+                            origin.y: homeProjection.height + homeProjection.beamLength
+                            xScale: 0.88 + 0.12 * homeTransition.projection
+                            yScale: xScale
+                        }
                         enabled:!client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !loading
                             && (!practiceDeckPicker.visible || practiceDeckPicker.opened)
                         onEditRequested:{
@@ -227,11 +238,11 @@ ApplicationWindow {
                             if(file && String(client.deckEditor.file)!==file)deckEditorDialog.withSavedDraft(enter)
                             else enter()
                         }
-                        Behavior on opacity {NumberAnimation {duration:180}}
                     }
                     ColumnLayout {
                         id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && opacity>0;z:6
-                        opacity:1-practiceDeckPicker.zoom;enabled:!practiceDeckPicker.visible
+                        opacity:(1-practiceDeckPicker.zoom)*homeTransition.actions;enabled:!practiceDeckPicker.visible
+                        transform:Translate {y:14*(1-homeTransition.actions)}
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:parent.bottom;anchors.bottomMargin:20
                         width:Math.min(940,parent.width-32);spacing:8
@@ -269,7 +280,9 @@ ApplicationWindow {
                             return Qt.point(width/2,duelField.y+duelField.projectedHeight*y/720*duelField.depthScale(y)*duelStage.sceneScale)
                         }
                         readonly property real targetScale:practiceDeckPicker.openTableScale/(duelStage.sceneScale*duelField.depthScale(465))
-                        scale:1+(targetScale-1)*practiceDeckPicker.zoom
+                        scale:1+(targetScale-1)*practiceDeckPicker.zoom - 0.045*homeTransition.veil
+                        onScaleChanged: if (window.preparingPractice && !practiceDeckPicker.visible)
+                            Qt.callLater(practiceDeckPicker.updateProjection)
                         transform:Translate {
                             y:practiceDeckPicker.zoom*(duelStage.height*0.78-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
                         }
@@ -311,7 +324,8 @@ ApplicationWindow {
                             pileShuffles:duelAnimations.pileShuffles
                             pileMoves:duelAnimations.pileMoves
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
-                            counterLayer:deckEditorDialog.visible?null:pileCounterLayer
+                            // 镜头在移动时让数字留在牌堆上，跟随同一份透视变换。
+                            counterLayer:deckEditorDialog.visible || homeTransition.veil>0 ? null : pileCounterLayer
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
@@ -385,7 +399,7 @@ ApplicationWindow {
                             buttonHeight: 34 * duelStage.handControlScale
                             textSize: 16 * duelStage.handControlScale
                             z: 5
-                            visible: !window.preparingPractice && !window.session.replayMode && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
+                            visible: !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
@@ -511,7 +525,7 @@ ApplicationWindow {
                     Layout.maximumHeight: implicitHeight
                     spacing: 3
                     ColumnLayout {
-                        visible:window.session.replayMode;Layout.fillWidth:true;spacing:4
+                        visible:window.replayLayout;Layout.fillWidth:true;spacing:4
                         RowLayout {
                             Layout.fillWidth: true
                             Label {text:"录像回放";color:Theme.own;font.bold:true}
@@ -657,7 +671,10 @@ ApplicationWindow {
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
-        onPracticeCollected:client.engine.stopPractice()
+        onPracticeCollected:{
+            client.engine.stopPractice()
+            homeTransition.revealAfterCollection()
+        }
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
         locate: location => location.location === 2
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
@@ -688,6 +705,13 @@ ApplicationWindow {
                 resetPresentation()
             }
         }
+    }
+    // 整体压暗，换场时也留住牌桌轮廓。直接降低各层卡图透明度会透出下层牌面。
+    Rectangle {
+        anchors.fill: parent; z: 60
+        visible: opacity > 0
+        opacity: 0.82 * homeTransition.veil + homeTransition.entryShade
+        color: Theme.input
     }
     MyCardDialog {id:mycardDialog;presentationCenter:workspace.dialogCenter;avatarLookupEnabled:window.avatarLookupEnabled}
     ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
@@ -827,7 +851,11 @@ ApplicationWindow {
         ownExtraCards: window.scene.ownExtra || []
         handCardHeight: ownHand.heightFor(ownHand.cards.length)
     }
-    MouseArea {anchors.fill:parent;z:2000;visible:duelAnimations.exitingPractice;acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true}
+    MouseArea {
+        anchors.fill:parent;z:2000
+        visible:duelAnimations.exitingPractice || homeTransition.veil>0.5 || homeTransition.departing
+        acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true
+    }
     MouseArea {
         anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible;acceptedButtons:Qt.RightButton
         onClicked: {if(practiceDeckPicker.visible)practiceDeckPicker.close();else duelInteraction.cancelOrFinish()}
@@ -899,7 +927,8 @@ ApplicationWindow {
         Connections {
             target: window.session
             function onChanged() {
-                if(window.session.info.finished && !window.session.replayMode && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
+                // 离开录像后仍保留最后一帧的胜负信息，此时不能再弹一次对局结算。
+                if(window.session.active && window.session.info.finished && !window.session.replayMode && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
                 else if(!window.session.info.finished) { duelResult.shown = false; duelResult.close() }
             }
         }

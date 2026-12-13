@@ -7,6 +7,80 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_returnFromReplay(){
+            if(testDriver.practiceDataRoot())verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,transition=item("homeTransition"),timeline=item("homeReturnTimeline")
+            verify(testDriver.startFastReplayFixture(false,5,true,false,true))
+            tryCompare(session,"replayPlaying",false)
+            verify(session.info.finished)
+            compare(session.replayPosition,session.replayLength)
+            compare(transition.progress,1)
+            session.swapReplayView();session.seekReplay(1)
+            session.swapReplayView();session.seekReplay(session.replayLength)
+            compare(transition.entryShade,0)
+            verify(!ui.preparingPractice)
+            compare(ui.scene.ownHand.length,5)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/return-0.png")
+            mouseClick(item("replayExit"))
+            verify(!session.active)
+            verify(!item("duelResultDialog").visible)
+            verify(transition.departing)
+            compare(ui.scene.ownHand.length,5)
+            compare((client.scene.ownHand || []).length,0)
+            verify(!item("practicePreparation").visible)
+            if(captureDirectory){
+                timeline.pause()
+                for(let i=1;i<=14;++i){
+                    transition.progress=i/14
+                    waitForRendering(ui.contentItem)
+                    grabImage(ui.contentItem).save(captureDirectory+"/return-"+i+".png")
+                }
+                timeline.complete()
+            }
+            tryCompare(transition,"progress",1)
+            verify(ui.preparingPractice)
+            compare(ui.scene.ownDeck.length,client.deckEditor.data.main.length)
+            compare(item("homeDeckProjection").opacity,1)
+            compare(item("practicePreparation").opacity,1)
+            // 过渡中载入另一份录像，旧画面不能再盖住新场面。
+            verify(testDriver.startFastReplayFixture())
+            session.leave()
+            verify(transition.departing)
+            verify(testDriver.startFastReplayFixture())
+            compare(transition.progress,1)
+            verify(!timeline.running)
+            verify(!ui.preparingPractice)
+            session.leave()
+            tryCompare(transition,"progress",1)
+        }
+        function test_returnFromDuel(){
+            client.enableHome()
+            const transition=item("homeTransition")
+            testDriver.startLiveFixture()
+            tryVerify(()=>client.session.inDuel && client.scene.ownGrave.length===6)
+            testDriver.sendFixtureMessage("050001")
+            const result=item("duelResultDialog")
+            tryCompare(result,"opened",true)
+            compare(transition.progress,1)
+            result.close();tryCompare(result,"visible",false)
+            testDriver.disconnectFixture()
+            tryCompare(client.session,"active",false)
+            verify(transition.departing)
+            compare(ui.scene.ownGrave.length,6)
+            tryCompare(transition,"progress",1)
+            verify(ui.preparingPractice)
+            compare((ui.scene.ownGrave || []).length,0)
+        }
+        function test_returnFromLobby(){
+            client.enableHome()
+            testDriver.startSideLobby()
+            tryCompare(client.session,"joined",true)
+            client.session.leave()
+            compare(item("homeTransition").progress,1)
+            verify(ui.preparingPractice)
+        }
         function test_centralLightPreview(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -199,6 +273,8 @@ Item {
             verify(client.session.active);verify(item("duelAnimations").exitingPractice)
             if(captureDirectory){wait(160);grabImage(ui.contentItem).save(captureDirectory+"/practice-collecting.png")}
             tryVerify(()=>!client.session.active && prep.visible)
+            verify(item("homeTransition").collected)
+            compare(item("homeTransition").veil,0)
             compare((client.scene.ownHand || []).length,0)
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,5)
