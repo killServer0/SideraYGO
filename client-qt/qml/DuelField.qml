@@ -77,8 +77,19 @@ Item {
         const offset = overlay ? 3*((location.sub === undefined ? location.position : location.sub)+1) : 0
         const cx = x + 64 + lift.x-offset, cy = y + 64 + lift.y+offset
         const angle = (p === 1 ? 180 : 0) - (l===32 || !overlay && l === 4 && (location.position & 12) ? 90 : 0)
-        const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,angle)
-        return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),angle)
+        function project(rotation) {
+            const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,rotation)
+            return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),rotation)
+        }
+        const result = project(angle)
+        if(!isPile && !overlay && (location.position & 10)) {
+            // 翻开时在桌面坐标里转向。相机相对卡心的位置换算到 177 × 254 的卡图单位。
+            const tilt = tiltDegrees * Math.PI / 180, scale = 254 / h
+            result.table = {project:project, camera:{
+                x:(500-cx)*scale, y:(360+cameraDistance*Math.sin(tilt)-cy)*scale,
+                z:cameraDistance*Math.cos(tilt)*scale}}
+        }
+        return result
     }
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)

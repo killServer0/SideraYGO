@@ -295,9 +295,10 @@ Item {
             readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
-            readonly property bool showingFinal: motion==="reveal" || flip ? faceTurn>=0.5 : true
-            // 以持牌人的视角向右翻开盖卡，换面后从另一侧落下。
-            readonly property real faceAngle: (opensSet ? 180 : -180) * (showingFinal ? faceTurn-1 : faceTurn)
+            readonly property var opening: opensSet ? Geometry.openingFrame(faceTurn,pose.rotation,
+                from.table?.camera || {x:0,y:0,z:1024},width,height) : null
+            readonly property bool showingFinal: opening ? opening.faceUp : faceTurn>=0.5
+            readonly property real faceAngle: opening ? 0 : -180 * (showingFinal ? faceTurn-1 : faceTurn)
             readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
             readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget) ? 1 : 0
             readonly property real shownBack: {
@@ -313,6 +314,7 @@ Item {
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
+                if(opensSet && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
                 const value=Geometry.interpolate(from,to,travelProgress)
                 let dx=0
                 if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
@@ -326,6 +328,33 @@ Item {
             z: finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
+            Loader {
+                active: flight.opensSet
+                anchors.fill: parent
+                sourceComponent: Item {
+                    Rectangle {
+                        anchors.fill: parent; radius: 3
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: "#7010171f" }
+                            GradientStop { position: 1; color: "#2910171f" }
+                        }
+                        transform: Matrix4x4 { matrix: Geometry.matrix(flight.opening.shadow) }
+                    }
+                    Rectangle {
+                        x: flight.opening.pivot-width/2; width: 3; height: parent.height
+                        color: "#5010171f"
+                    }
+                    // 视线与牌面平行时保留卡套厚度，避免有一帧整张消失。
+                    Rectangle {
+                        x: flight.opening.pivot-width/2; y: flight.opening.edgeTop
+                        width: flight.width*(30/40)/65
+                        height: flight.opening.edgeBottom-y
+                        opacity: Math.max(0,1-flight.opening.edgeWidth/(width*2))
+                        color: "#c1b7a0"
+                    }
+                }
+            }
             CardTile {
                 id: flyingCard
                 anchors.fill: parent; compact: true
@@ -334,7 +363,10 @@ Item {
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
                     : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
                 effectActive: flight.motion==="highlight" || flight.motion==="reveal"
-                transform: Rotation { id: faceRotation; origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle }
+                transform: [
+                    Rotation { origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle },
+                    Matrix4x4 { matrix: flight.opening ? Geometry.matrix(flight.opening.corners) : Qt.matrix4x4() }
+                ]
             }
             SequentialAnimation {
                 id: travel

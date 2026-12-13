@@ -24,6 +24,30 @@ function stackLift(depth, centerX, centerY, tiltDegrees, cameraDistance) {
     const scale = 1 / (1 - depth / cameraHeight)
     return {scale: scale, x: (centerX - 500) * (scale - 1), y: (centerY - cameraY) * (scale - 1)}
 }
+// 在卡片自己的桌面坐标中，右边贴桌，左边绕它划半圆。
+// 先抬边再把支点滑回左侧，起落时支点速度均为零，最后正好回到原卡位。
+function openingFrame(t, rotation, camera, width, height) {
+    const angle = t * Math.PI
+    const slide = t*t*t*(4-3*t)
+    const pivot = width * (1-slide)
+    const free = pivot - width * Math.cos(angle)
+    const z = width * Math.sin(angle)
+    const yaw = rotation * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw)
+    const eyeX = width/2 + camera.x*c + camera.y*s
+    const eyeY = height/2 - camera.x*s + camera.y*c
+    // 把抬起的长边沿视线投回桌面。相机偏离卡位时，看到正面的时刻也会偏离中点。
+    const lift = z / (camera.z-z)
+    const x = free + (free-eyeX)*lift
+    const top = {x:x, y:-eyeY*lift}, bottom = {x:x, y:height+(height-eyeY)*lift}
+    const a = {x:pivot,y:0}, b = {x:pivot,y:height}
+    const faceUp = x > pivot
+    // 从左上方照向桌面，投影与支点相接，随卡片转向保持光源方向。
+    const dx = free-pivot + z*(0.25*c+0.35*s), dy = z*(0.35*c-0.25*s)
+    return {pivot:pivot, free:free, z:z, faceUp:faceUp,
+            edgeWidth:Math.abs(x-pivot), edgeTop:Math.min(0,top.y), edgeBottom:Math.max(height,bottom.y),
+            corners:faceUp ? [a,top,bottom,b] : [top,a,b,bottom],
+            shadow:[a,{x:pivot+dx,y:dy},{x:pivot+dx,y:height+dy},b]}
+}
 function pose(corners, rotation) {
     const center = {x: 0, y: 0}
     for(const point of corners) { center.x += point.x / 4; center.y += point.y / 4 }

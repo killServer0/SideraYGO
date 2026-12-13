@@ -28,6 +28,16 @@ Item {
         }
     }
     Component { id: animationComponent; App.DuelAnimations { width: 900; height: 600 } }
+    Component {
+        id: openingFixture
+        Rectangle {
+            width: 340; height: 340; z: 300; clip: true; color: "#1b242e"
+            property alias field: table
+            property alias animation: motion
+            App.DuelField { id: table; width: 1800; height: 1100 }
+            App.DuelAnimations { id: motion; anchors.fill: parent; locate: zone=>table.pointFor(zone,motion) }
+        }
+    }
     Component { id: chainComponent; App.ChainStrip { width: 608; height: 164 } }
     Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
@@ -820,6 +830,49 @@ Item {
             if(captureDirectory)grabImage(animation).save(captureDirectory+"/open-"+data.tag+"-face.png")
             verify(edgeHeight(0)<edgeHeight(card.width),"换面后，卡面右边最后落下")
             flight.progress=1;compare(card.backOpacity,0);verify(!card.concealed)
+            animation.clear()
+        }
+        function test_openingAboveTable_data() {
+            return [{tag:"spell",player:0,location:8,sequence:3,position:1},
+                    {tag:"summon",player:0,location:4,sequence:2,position:1},
+                    {tag:"defense",player:1,location:4,sequence:1,position:4}]
+        }
+        function test_openingAboveTable(data) {
+            const view=createTemporaryObject(openingFixture,ui.contentItem), animation=view.animation
+            const from={player:data.player,location:data.location,sequence:data.sequence,position:data.location===4?8:2}
+            const to=Object.assign({},from,{position:data.position})
+            const center=animation.locate(from).center
+            view.field.x=view.width/2-center.x
+            view.field.y=view.height/2-center.y
+            animation.play({kind:"position",duration:260,from:from,to:to,
+                fromCard:{known:false,faceDown:true},card:{code:89631139,known:true,location:data.location,instance:909}})
+            const flight=animation.flights[0], card=flight.presentedCard
+            findChild(flight,"cardFlightTravel").pause()
+            const w=card.width, h=card.height
+            verify(!!flight.from.table)
+            let switches=0, last=false
+            for(let i=0;i<=32;i++) {
+                flight.progress=i/32
+                const frame=flight.opening
+                verify(frame.z>=0 && Math.abs(Math.hypot(frame.free-frame.pivot,frame.z)-w)<0.001,"整张卡在桌面以上且宽度不变")
+                if(i===16) {
+                    verify(Math.abs(frame.z-w)<0.001,"直立时抬起一整张卡的宽度")
+                    compare(flight.showingFinal,data.tag!=="defense","从不同角度观察时按投影换面")
+                }
+                const contact=card.mapToItem(flight,flight.showingFinal?0:w,0)
+                verify(Math.hypot(contact.x-frame.pivot,contact.y)<0.01,"下边缘贴住桌面")
+                if(last!==flight.showingFinal)++switches
+                last=flight.showingFinal
+                if(i===0 || i===32) {
+                    const target=animation.locate(i===0?from:to)
+                    ;[[0,0],[w,0],[w,h],[0,h]].forEach((xy,k)=>{
+                        const p=card.mapToItem(animation,xy[0],xy[1]), q=target.corners[k]
+                        verify(Math.hypot(p.x-q.x,p.y-q.y)<0.5,"起落均与场地重合")
+                    })
+                }
+                if(captureDirectory)grabImage(view).save(captureDirectory+"/lift-"+data.tag+"-"+i+".png")
+            }
+            compare(switches,1)
             animation.clear()
         }
         function test_knownSetFlipsDirectlyToCover() {
