@@ -127,6 +127,20 @@ private slots:
             }
         }
     }
+    void movementStartsAtEachOriginalPileHeight() {
+        QByteArray draws=QByteArray::fromHex("5a0003");
+        for(int i=0;i<3;++i)wire::u32(draws,89631139);
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache({start(),draws,move(0,64,14,0,4,0,1,89631139),
+            move(0,4,0,0,16,0,1,89631139),move(0,16,0,0,32,0,1,89631139),move(0,32,0,0,1,37,8,0)})));
+        s.playReplay(false);
+        QList<int> heights;
+        connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+            if(event["kind"]=="move")heights.append(event["from"].toMap()["count"].toInt());
+        });
+        while(s.replayPosition()<s.replayLength())s.stepReplay();
+        QCOMPARE(heights,QList<int>({40,39,38,15,0,1,1}));
+    }
     void defaultAnimationsFollowLegacyQuickTiming() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

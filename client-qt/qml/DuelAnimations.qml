@@ -97,6 +97,12 @@ Item {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
         return Object.assign({}, client.cardInfo(raw.code), raw)
     }
+    // 看得到卡号不等于这面朝上，例如已知的对方手牌和里侧除外卡。
+    function backFacing(card, zone) {
+        if(!card?.code || card.known===false)return true
+        if(zone.location===2)return zone.player===1 && !card.publicHand
+        return !!card.faceDown
+    }
     function smooth(value) {
         const t=Math.max(0,Math.min(1,value))
         return t*t*(3-2*t)
@@ -166,6 +172,12 @@ Item {
         const knownSet=!!event.card.code && event.card.known!==false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0
         const turnToSet=knownSet && (event.kind==="move" || event.kind==="position")
             && !([4,8].indexOf(event.from.location)>=0 && !!event.fromCard.faceDown)
+        const move=event.kind==="move"
+        const fromBack=backFacing(event.fromCard,event.from), toBack=backFacing(event.card,event.to)
+        const flip=event.flip===true || turnToSet || (move && fromBack!==toBack)
+            || (event.kind==="position" && !!event.fromCard.faceDown!==!!event.card.faceDown)
+        const handTransfer=move && (event.from.location===2)!==(event.to.location===2)
+        const tableMove=move && !exitingPractice && !!from.slot && !!to.slot
         const flight = cardComponent.createObject(animationSurface, {
             from: from, to: to, instance: instance,
             sourceLocation:event.from,
@@ -173,15 +185,14 @@ Item {
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
-            handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
+            handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
+            handTransfer: handTransfer && !exitingPractice,
             knownSet: knownSet,
-            deckPlacement: event.deckPlacement===true,
-            opensSet: event.kind==="position" && [4,8].includes(event.from.location)
-                && !!event.fromCard.faceDown && !event.card.faceDown,
-            flip: event.flip===true || event.deckPlacement===true || turnToSet || !knownSet
-                && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
-                || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
-                || event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0 && event.card.known !== false && !!event.card.code)
+            tableMove: tableMove,
+            turningDown: flip && (event.kind==="position" ? !!event.card.faceDown : toBack),
+            tableFlip: event.kind==="position" && flip && [4,8].includes(event.from.location)
+                && (!!from.table || !!event.fromCard.faceDown),
+            flip: flip
         })
         if(flight) flights = flights.concat([flight])
     }
@@ -286,29 +297,32 @@ Item {
             property var finalCard
             property bool flip: false
             property bool knownSet: false
-            property bool opensSet: false
-            property bool deckPlacement: false
+            property bool tableFlip: false
+            property bool tableMove: false
+            property bool turningDown: false
+            property bool handTransfer: false
             property bool opponentSource: false
             property bool opponentTarget: false
             property bool handLanding: false
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65 : progress)
-            readonly property real flipProgress: animationSurface.smooth(deckPlacement ? (progress-0.2)/0.5
+            readonly property real flipProgress: animationSurface.smooth(tableMove ? (progress-0.2)/0.5
                 : handLanding ? progress/0.35 : progress)
             readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
-            readonly property var opening: opensSet || deckPlacement ? Geometry.openingFrame(faceTurn,pose.rotation,
+            readonly property real tableTurn: turningDown ? 1-faceTurn : faceTurn
+            readonly property var opening: tableFlip || tableMove ? Geometry.openingFrame(tableTurn,pose.rotation,
                 pose.camera || from.table?.camera || {x:0,y:0,z:1024},width,height,pose.clearance) : null
-            readonly property bool showingFinal: opening ? opening.faceUp : faceTurn>=0.5
-            readonly property real faceAngle: opening ? 0 : -180 * (showingFinal ? faceTurn-1 : faceTurn)
+            readonly property bool showingFinal: opening ? opening.faceUp!==turningDown : faceTurn>=0.5
+            readonly property real faceAngle: opening ? 0 : (handTransfer && !turningDown ? 180 : -180) * (showingFinal ? faceTurn-1 : faceTurn)
             readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
             readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget) ? 1 : 0
             readonly property real shownBack: {
                 if(motion==="reveal")return showingFinal ? 0 : opponentSource && progress>0.75 ? targetBack : sourceBack
                 // 翻到侧边时同步切换两层。洗牌时跟随当前实际绘制的牌面。
                 if(flip)return showingFinal ? targetBack : sourceBack
-                if(knownSet)return targetBack
+                if(knownSet || motion==="move")return targetBack
                 if(motion==="shuffleHand" || motion==="shuffleSet")return progress<0.8 ? sourceBack : targetBack
                 return sourceBack+(targetBack-sourceBack)*travelProgress
             }
@@ -317,9 +331,17 @@ Item {
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
-                if(deckPlacement) return from.placement(to,travelProgress,progress,flipProgress)
-                if(opensSet && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
+                if(tableMove) return from.placement(to,travelProgress,progress,tableTurn,flip)
+                if(tableFlip && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
                 const value=Geometry.interpolate(from,to,travelProgress)
+                // 手牌在场地投影外，取放时略抬高。手牌内部重排仍沿原行滑动。
+                if(handTransfer) {
+                    const arc=Math.sin(Math.PI*travelProgress)
+                    const height=Math.hypot(value.corners[3].x-value.corners[0].x,value.corners[3].y-value.corners[0].y)
+                    return Geometry.pose(value.corners.map(p=>({
+                        x:p.x+(p.x-value.center.x)*0.06*arc,
+                        y:p.y+(p.y-value.center.y)*0.06*arc-height*0.16*arc})),value.rotation)
+                }
                 let dx=0
                 if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
                 else if(motion==="shuffle")dx=Math.sin(progress*Math.PI*10)*(12+(instance%7))*Math.sin(progress*Math.PI)
@@ -333,7 +355,7 @@ Item {
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             Loader {
-                active: flight.opensSet || flight.deckPlacement
+                active: flight.tableFlip || flight.tableMove
                 anchors.fill: parent
                 sourceComponent: Item {
                     Rectangle {
@@ -347,7 +369,7 @@ Item {
                         transform: Matrix4x4 { matrix: Geometry.matrix(flight.opening.shadow) }
                     }
                     Rectangle {
-                        visible: flight.opensSet
+                        visible: flight.tableFlip
                         x: flight.opening.pivot-width/2; width: 3; height: parent.height
                         color: "#5010171f"
                     }
@@ -366,6 +388,8 @@ Item {
                 anchors.fill: parent; compact: true
                 knownBackAmount: flight.shownBack
                 cardData: flight.knownSet ? flight.finalCard
+                    : flight.motion==="move" && !flight.flip && flight.initialCard.kind==="hidden"
+                        && flight.targetBack && flight.progress<1 ? flight.initialCard
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
                     : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
                 effectActive: flight.motion==="highlight" || flight.motion==="reveal"

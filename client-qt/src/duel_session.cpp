@@ -433,20 +433,24 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     const auto cardAt=[](const DuelState& state,int p,int l,int s,int pos) {
         return l?state.card(state.instanceAt(p,l,s,(l&0x80)?pos:0)):QVariantMap{};
     };
+    // 出发点取移动前的牌堆和手牌数量，落点使用更新后的场面。
+    const auto oldScene=(msg==50 || msg==90)?before.scene():QVariantMap{};
     if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();
         if(l || nl) {
             auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
-            if(l==2) source.insert("count",before.scene().value(p==state_.perspectivePlayer?"ownHand":"opponentHand").toList().size());
+            const auto zoneName=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":l==64?"Extra":nullptr;
+            if(zoneName) {
+                const auto side=p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent");
+                source["count"]=oldScene.value(side+zoneName).toList().size();
+            }
             const bool samePile=p==np && l==nl && (l&0x71);
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:l==2 && p!=state_.perspectivePlayer && (nl==4 || nl==8)?420:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
             if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
                 && event["card"].toMap()["code"].toUInt()) {
-                source["count"]=before.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList().size();
-                event["from"]=source;
                 event["deckPlacement"]=true;
                 event["duration"]=400;
             }
@@ -484,9 +488,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         }
     } else if(msg==90) {
         int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
-        const int first=before.scene().value(own?"ownHand":"opponentHand").toList().size();
-        for(int i=0;i<count;++i) events.append(QVariantMap{{"kind","move"},{"duration",120},{"delay",i*83/2},{"from",location(p,1,0,8)},{"to",location(p,2,first+i,1)},
-            {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",QVariantMap{{"code",0},{"known",false}}}});
+        const int first=oldScene.value(own?"ownHand":"opponentHand").toList().size();
+        const auto deck=oldScene.value(own?"ownDeck":"opponentDeck").toList();
+        for(int i=0;i<count;++i) {
+            const int remaining=int(deck.size())-i;
+            auto from=location(p,1,remaining-1,8);
+            from["count"]=remaining;
+            auto top=deck.value(remaining-1).toMap();
+            if(top.value("faceDown").toBool())top={{"code",0},{"known",false}};
+            events.append(QVariantMap{{"kind","move"},{"duration",120},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
+                {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",top}});
+        }
     } else if(msg==53) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8(),npos=r.u8();
         events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
@@ -609,7 +621,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     // 手牌增减后，其余手牌也滑动到新位置，避免只有操作卡移动、其余卡瞬移。
     if(msg==50 || msg==90) for(int p=0;p<2;++p) {
         const auto key=p==state_.perspectivePlayer?"ownHand":"opponentHand";
-        const auto old=before.scene().value(key).toList(),now=state_.scene().value(key).toList();
+        const auto old=oldScene.value(key).toList(),now=state_.scene().value(key).toList();
         for(int i=0;i<old.size();++i) {
             const auto card=old[i].toMap();const int id=card.value("instance").toInt();const auto to=state_.locationOf(id);
             if(to.value("location").toInt()!=2 || to.value("player").toInt()!=(p^state_.perspectivePlayer))continue;

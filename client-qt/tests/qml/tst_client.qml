@@ -912,6 +912,97 @@ Item {
             }
             animation.clear()
         }
+        function test_tableTransfers_data() {
+            return [
+                {tag:"summon",source:1,target:4,start:8,end:1},
+                {tag:"extra",source:64,target:4,start:8,end:4},
+                {tag:"mill",source:1,target:16,start:8,end:1},
+                {tag:"discardSet",source:8,target:16,start:2,end:1},
+                {tag:"return",source:4,target:1,start:4,end:8},
+                {tag:"banish",source:16,target:32,start:1,end:1},
+                {tag:"hidden",source:1,target:32,start:8,end:8},
+                {tag:"revive",source:32,target:4,start:8,end:1},
+                {tag:"close",source:4,target:4,start:1,end:8}
+            ]
+        }
+        function test_tableTransfers(data) {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:360})
+            const field=view.field, animation=view.animation
+            field.width=1000;field.height=610;field.y=-250
+            const pile=(n,faceDown)=>Array.from({length:n},(_,i)=>({instance:800+i,faceDown:faceDown,known:false}))
+            field.scene={ownDeck:pile(39,true),ownExtra:pile(14,true),ownGrave:pile(5,false),ownBanished:pile(4,false)}
+            function zone(l,pos) {return {player:0,location:l,sequence:l===4||l===8?2:0,position:pos}}
+            function cardAt(l,pos) {
+                const down=!!(pos&10), known=!down || data.tag==="close"
+                return {location:l,code:known?89631139:0,known:known,faceDown:down,instance:909}
+            }
+            const from=zone(data.source,data.start),to=zone(data.target,data.end)
+            from.count=data.source===1?40:data.source===64?15:5
+            animation.play({kind:data.tag==="close"?"position":"move",duration:167,from:from,to:to,
+                fromCard:cardAt(data.source,data.start),card:cardAt(data.target,data.end)})
+            const flight=animation.flights[0], card=flight.presentedCard
+            findChild(flight,"cardFlightTravel").pause()
+            let side=!!(data.start&10), switches=0
+            for(let i=0;i<=24;++i) {
+                flight.progress=i/24
+                const back=card.concealed || card.backOpacity===1
+                if(i===0)compare(back,side,"起飞时仍显示出发区域的朝向")
+                if(back!==side)++switches
+                side=back
+                verify(flight.opening.base>=0 && flight.opening.z>=flight.opening.base)
+                if(i===12 && data.tag!=="close")verify(flight.opening.base>0,"移动中脱离桌面")
+                if(i===0 || i===24) {
+                    const target=animation.locate(i===0?from:to)
+                    ;[[0,0],[177,0],[177,254],[0,254]].forEach((xy,k)=>{
+                        const p=card.mapToItem(animation,xy[0],xy[1]), q=target.corners[k]
+                        verify(Math.hypot(p.x-q.x,p.y-q.y)<0.5,"起落四角与各自区域对齐")
+                    })
+                }
+                if(captureDirectory && ["summon","return","mill","extra"].includes(data.tag))
+                    grabImage(view).save(captureDirectory+"/transfer-"+data.tag+"-"+i+".png")
+            }
+            compare(side,!!(data.end&10))
+            compare(switches,!!(data.start&10)===!!(data.end&10)?0:1)
+            animation.clear()
+        }
+        function test_defenseCornerClearsAdjacentGrave() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem), animation=view.animation
+            for(const count of [20,60])for(const returning of [true,false]) {
+                const grave={player:0,location:16,sequence:count-1,position:1,count:count}
+                const monster={player:0,location:4,sequence:4,position:4}
+                const card={code:89631139,known:true,instance:909}
+                animation.play({kind:"move",duration:167,from:returning?grave:monster,to:returning?monster:grave,
+                    fromCard:card,card:card})
+                const flight=animation.flights[0]
+                findChild(flight,"cardFlightTravel").pause()
+                const pile=animation.locate(grave).slot
+                for(let i=0;i<=100;++i) {
+                    flight.progress=i/100
+                    const height=flight.from.slot.height+(flight.to.slot.height-flight.from.slot.height)*flight.travelProgress
+                    for(const point of flight.pose.corners) {
+                        const p=animation.mapToItem(view.field.tableSurface,point.x,point.y)
+                        if(Math.abs(p.x-pile.x)<pile.width/2 && Math.abs(p.y-pile.y)<pile.height/2)
+                            verify(flight.opening.base*height/254+0.01>=pile.depth,"横放卡转过墓地边缘时不能穿过堆顶")
+                    }
+                }
+                animation.clear()
+            }
+        }
+        function test_handTravelKeepsPrivateDrawsCovered() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{
+                locate:l=>Geometry.rectangle(l.location===1?500:100,100,90,130,0)})
+            for(const player of [0,1]) {
+                animation.play({kind:"move",duration:120,from:{player:player,location:1},to:{player:player,location:2},
+                    fromCard:{code:0,known:false},card:{code:89631139,known:true,instance:99,location:2}})
+                const flight=animation.flights[0],card=flight.presentedCard
+                findChild(flight,"cardFlightTravel").pause()
+                flight.progress=0;verify(card.concealed)
+                flight.progress=0.5;verify(flight.pose.center.y<flight.from.center.y)
+                flight.progress=0.8;compare(card.concealed,player===1)
+                flight.progress=1;compare(card.backOpacity,player)
+                animation.clear()
+            }
+        }
         function test_knownSetFlipsDirectlyToCover() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},

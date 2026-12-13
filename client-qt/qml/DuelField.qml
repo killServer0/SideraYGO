@@ -70,7 +70,7 @@ Item {
         else return null
         const isPile = [1,16,32,64].indexOf(l) >= 0
         const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
-        const count = l===1 && location.count!==undefined ? location.count : (scene[key] || []).length
+        const count = location.count ?? (scene[key] || []).length
         const depth = isPile ? Geometry.stackDepth(count, 113) : 0
         const lift = Geometry.stackLift(depth, x + 64, y + 64, tiltDegrees, cameraDistance)
         const h = (isPile ? 113 : 116) * lift.scale, w = h * (isPile ? Geometry.sleeveAspectRatio() : 177 / 254)
@@ -88,23 +88,30 @@ Item {
                     z:cameraDistance*Math.cos(tilt)*scale}
         }
         const result = project(angle)
-        if(!isPile && !overlay && (location.position & 10)) {
+        if(!isPile && !overlay) {
             // 翻开时在桌面坐标里转向。相机相对卡心的位置换算到 177 × 254 的卡图单位。
             result.table = {project:project, camera:cameraAt(cx,cy,h)}
         }
-        if(l===8)result.slot={x:cx,y:cy}
-        if(l===1 && location.count!==undefined) {
-            // 从实际堆顶抬起，横跨较远的卡位时向场内多带一点弧度。
-            result.placement = function(to, travel, progress, turn) {
+        if(!overlay) {
+            // 保留桌面上的原始位置和堆高，避免在已经投影的坐标上二次抬升。
+            const baseWidth=w/lift.scale, baseHeight=h/lift.scale
+            result.slot={x:x+64,y:y+64,width:baseWidth,height:baseHeight,depth:depth}
+            result.placement = function(to, travel, progress, turn, flip) {
                 const dx=to.slot.x-(x+64), dy=to.slot.y-(y+64)
                 const reach=Math.min(1,Math.hypot(dx,dy)/768)
                 const arc=Math.sin(Math.PI*progress)**2
-                const px=x+64+dx*travel, py=y+64+dy*travel+(p===0?-1:1)*(12+24*reach)*arc
-                const height=113+3*travel, width=113*Geometry.sleeveAspectRatio()*(1-travel)+116*177/254*travel
-                const pose=project(angle+(to.rotation-angle)*travel,px,py,width,height)
+                const bend=(flip?12:4)+24*reach
+                const px=x+64+dx*travel, py=y+64+dy*travel+(p===0?-1:1)*bend*arc
+                const height=baseHeight+(to.slot.height-baseHeight)*travel
+                const width=baseWidth+(to.slot.width-baseWidth)*travel
+                const delta=((to.rotation-angle+540)%360)-180
+                const pose=project(angle+delta*travel,px,py,width,height)
                 pose.camera=cameraAt(px,py,height)
                 // 厚卡组需要更高的抬手幅度，避免翻到侧面时下边缘划过堆顶。
-                const centerZ=depth*(1-travel)+(62+26*reach+Math.max(0,depth-40)*0.6)*arc
+                const liftHeight=(flip?62:20)+26*reach+Math.max(0,Math.max(depth,to.slot.depth)-40)*0.6
+                // 相邻格转向时牌角会更早伸到堆顶上方，短距离也要先跨过两端的高差。
+                const peak=Math.max(liftHeight,2*Math.abs(depth-to.slot.depth)*(1-reach))
+                const centerZ=depth*(1-travel)+to.slot.depth*travel+peak*arc
                 pose.clearance=Math.max(0,centerZ*254/height-177/2*Math.sin(Math.PI*turn))
                 return pose
             }
