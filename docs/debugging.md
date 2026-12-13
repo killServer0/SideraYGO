@@ -55,3 +55,11 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 测试日志通常在 `build/sidera-main/Testing/Temporary/`、`build/sidera-main/client-qt/*test-results.txt`；部署启动日志为 `build/sideraygo-portable/deployment-smoke.log`。保留当前排障或回滚所需证据。
 
 用户确认阶段完成后，按全局收尾规则完成必要验证、更新相关文档、清理已确认无用的本任务临时产物，再进行范围明确的普通提交和推送。测试失败或必需验收仍缺失时，说明阻塞，不声称阶段已通过。不得为清理而批量删除 build、未跟踪文件、用户数据或恢复备份。
+
+## 发动流光实验室
+
+在仓库根目录运行 `pwsh -NoProfile -File tools/effect-lab/preview.ps1` 打开独立 Qt Quick 预览窗口。使用开发 SDK 的 qml.exe，支持与 dev.ps1 相同的 QtPath 配置。工具不加载客户端、账号或玩家目录。
+
+点击卡片选择编辑对象，可拖入本地 PNG、JPEG 或 WebP 作为统一背景。四张卡共用进度和播放速度，拖动进度暂停，下一帧按 60 FPS 前进。保存方案只记录选中卡的光效参数，写入 build/effect-lab/presets.ini。选中另一张卡再载入即可复制参数。恢复默认只影响当前卡，不删除保存记录。
+
+光轨与星尘由 Canvas 生成，硬件模式用 MultiEffect 叠加模糊层，软件模式用分层描线近似。加 `-Capture` 会在软件离屏模式检查参数隔离和保存载入，并生成 build/effect-lab/preview.png，使用独立的 check.ini。该检查不覆盖 GPU 渲染。此工具独立于客户端构建与打包。
