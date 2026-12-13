@@ -797,14 +797,29 @@ Item {
             compare(card.backOpacity,1)
             animation.clear()
         }
-        function test_knownFacedownFlipStartsWithCover() {
-            const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
-            animation.play({kind:"position",duration:260,from:{player:0,location:4},to:{player:0,location:4},
-                fromCard:{code:89631139,known:true,location:4,faceDown:true},card:{code:89631139,known:true,location:4,faceDown:false,instance:909}})
-            const flight=animation.flights[0]
+        function test_facedownOpensRight_data() {
+            return [{tag:"monster",location:4,known:true},{tag:"spellTrap",location:8,known:false}]
+        }
+        function test_facedownOpensRight(data) {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{
+                width:220,height:300,z:300,locate:()=>Geometry.rectangle(21,23,177,254,0)})
+            const zone={player:0,location:data.location}
+            animation.play({kind:"position",duration:260,from:zone,to:zone,
+                fromCard:{code:data.known?89631139:0,known:data.known,location:data.location,faceDown:true},
+                card:{code:89631139,known:true,location:data.location,faceDown:false,instance:909}})
+            const flight=animation.flights[0],card=flight.presentedCard
             findChild(flight,"cardFlightTravel").pause()
-            flight.progress=0;compare(flight.presentedCard.backOpacity,1)
-            flight.progress=1;compare(flight.presentedCard.backOpacity,0)
+            const edgeHeight=x=>card.mapToItem(flight,x,card.height).y-card.mapToItem(flight,x,0).y
+            flight.progress=0
+            if(data.known)compare(card.backOpacity,1)
+            else verify(card.concealed)
+            flight.progress=0.35
+            if(captureDirectory)grabImage(animation).save(captureDirectory+"/open-"+data.tag+"-back.png")
+            verify(edgeHeight(0)>edgeHeight(card.width),"向右翻开时，卡背左边先抬起")
+            flight.progress=0.65
+            if(captureDirectory)grabImage(animation).save(captureDirectory+"/open-"+data.tag+"-face.png")
+            verify(edgeHeight(0)<edgeHeight(card.width),"换面后，卡面右边最后落下")
+            flight.progress=1;compare(card.backOpacity,0);verify(!card.concealed)
             animation.clear()
         }
         function test_knownSetFlipsDirectlyToCover() {

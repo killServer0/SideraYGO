@@ -175,6 +175,8 @@ Item {
             opponentTarget: event.to.player===1 && event.to.location===2,
             handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
             knownSet: knownSet,
+            opensSet: event.kind==="position" && [4,8].includes(event.from.location)
+                && !!event.fromCard.faceDown && !event.card.faceDown,
             flip: event.flip===true || turnToSet || !knownSet
                 && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
                 || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
@@ -283,6 +285,7 @@ Item {
             property var finalCard
             property bool flip: false
             property bool knownSet: false
+            property bool opensSet: false
             property bool opponentSource: false
             property bool opponentTarget: false
             property bool handLanding: false
@@ -293,7 +296,8 @@ Item {
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
             readonly property bool showingFinal: motion==="reveal" || flip ? faceTurn>=0.5 : true
-            readonly property real faceAngle: motion==="reveal" || flip ? (faceTurn<0.5 ? -180*faceTurn : 180-180*faceTurn) : 0
+            // 以持牌人的视角向右翻开盖卡，换面后从另一侧落下。
+            readonly property real faceAngle: (opensSet ? 180 : -180) * (showingFinal ? faceTurn-1 : faceTurn)
             readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
             readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget) ? 1 : 0
             readonly property real shownBack: {
