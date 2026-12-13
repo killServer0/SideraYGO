@@ -175,9 +175,10 @@ Item {
             opponentTarget: event.to.player===1 && event.to.location===2,
             handLanding: event.kind==="move" && event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0,
             knownSet: knownSet,
+            deckPlacement: event.deckPlacement===true,
             opensSet: event.kind==="position" && [4,8].includes(event.from.location)
                 && !!event.fromCard.faceDown && !event.card.faceDown,
-            flip: event.flip===true || turnToSet || !knownSet
+            flip: event.flip===true || event.deckPlacement===true || turnToSet || !knownSet
                 && (event.kind === "position" && !!event.fromCard.faceDown !== !!event.card.faceDown
                 || event.from.location === 1 && event.to.location === 2 && event.card.known !== false && !!event.card.code
                 || event.from.player===1 && event.from.location===2 && [4,8].indexOf(event.to.location)>=0 && event.card.known !== false && !!event.card.code)
@@ -286,17 +287,19 @@ Item {
             property bool flip: false
             property bool knownSet: false
             property bool opensSet: false
+            property bool deckPlacement: false
             property bool opponentSource: false
             property bool opponentTarget: false
             property bool handLanding: false
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65 : progress)
-            readonly property real flipProgress: animationSurface.smooth(handLanding ? progress/0.35 : progress)
+            readonly property real flipProgress: animationSurface.smooth(deckPlacement ? (progress-0.2)/0.5
+                : handLanding ? progress/0.35 : progress)
             readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
-            readonly property var opening: opensSet ? Geometry.openingFrame(faceTurn,pose.rotation,
-                from.table?.camera || {x:0,y:0,z:1024},width,height) : null
+            readonly property var opening: opensSet || deckPlacement ? Geometry.openingFrame(faceTurn,pose.rotation,
+                pose.camera || from.table?.camera || {x:0,y:0,z:1024},width,height,pose.clearance) : null
             readonly property bool showingFinal: opening ? opening.faceUp : faceTurn>=0.5
             readonly property real faceAngle: opening ? 0 : -180 * (showingFinal ? faceTurn-1 : faceTurn)
             readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
@@ -314,6 +317,7 @@ Item {
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
+                if(deckPlacement) return from.placement(to,travelProgress,progress,flipProgress)
                 if(opensSet && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
                 const value=Geometry.interpolate(from,to,travelProgress)
                 let dx=0
@@ -329,11 +333,12 @@ Item {
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             Loader {
-                active: flight.opensSet
+                active: flight.opensSet || flight.deckPlacement
                 anchors.fill: parent
                 sourceComponent: Item {
                     Rectangle {
                         anchors.fill: parent; radius: 3
+                        opacity: 1/(1+flight.opening.base/flight.width)
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop { position: 0; color: "#7010171f" }
@@ -342,12 +347,13 @@ Item {
                         transform: Matrix4x4 { matrix: Geometry.matrix(flight.opening.shadow) }
                     }
                     Rectangle {
+                        visible: flight.opensSet
                         x: flight.opening.pivot-width/2; width: 3; height: parent.height
                         color: "#5010171f"
                     }
                     // 视线与牌面平行时保留卡套厚度，避免有一帧整张消失。
                     Rectangle {
-                        x: flight.opening.pivot-width/2; y: flight.opening.edgeTop
+                        x: flight.opening.edgeX-width/2; y: flight.opening.edgeTop
                         width: flight.width*(30/40)/65
                         height: flight.opening.edgeBottom-y
                         opacity: Math.max(0,1-flight.opening.edgeWidth/(width*2))

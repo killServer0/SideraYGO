@@ -443,6 +443,13 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:l==2 && p!=state_.perspectivePlayer && (nl==4 || nl==8)?420:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
+            if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
+                && event["card"].toMap()["code"].toUInt()) {
+                source["count"]=before.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList().size();
+                event["from"]=source;
+                event["deckPlacement"]=true;
+                event["duration"]=400;
+            }
             const int instance=event.value("card").toMap().value("instance").toInt();
             if((nl&128) && (nl&127)!=4) {
                 // core 先把素材挂到仍在额外的超量怪兽上；等目标场格确定再播放，不能先飞去额外。
@@ -619,6 +626,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         // 中央展示含显现与退场；原版的 12 帧等待不能代替整个显示周期。
         else if(kind=="showCard")event["duration"]=500;
         else if(kind=="attack")event["duration"]=200;
+        // 卡组直接表侧放置包含取牌、翻正和落桌，保留完整动作，再由录像统一缩放。
+        else if(kind=="move" && event.value("deckPlacement").toBool())continue;
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
         else if(kind=="target") {event["delay"]=event["delay"].toInt()/500*200;event["duration"]=200;}
         else if(kind=="shuffleHand")event["duration"]=350;

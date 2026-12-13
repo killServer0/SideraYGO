@@ -70,24 +70,44 @@ Item {
         else return null
         const isPile = [1,16,32,64].indexOf(l) >= 0
         const key = (p === 0 ? "own" : "opponent") + ({1:"Deck",16:"Grave",32:"Banished",64:"Extra"})[l]
-        const depth = isPile ? Geometry.stackDepth((scene[key] || []).length, 113) : 0
+        const count = l===1 && location.count!==undefined ? location.count : (scene[key] || []).length
+        const depth = isPile ? Geometry.stackDepth(count, 113) : 0
         const lift = Geometry.stackLift(depth, x + 64, y + 64, tiltDegrees, cameraDistance)
         const h = (isPile ? 113 : 116) * lift.scale, w = h * (isPile ? Geometry.sleeveAspectRatio() : 177 / 254)
         const overlay = (location.location & 128) !== 0
         const offset = overlay ? 3*((location.sub === undefined ? location.position : location.sub)+1) : 0
         const cx = x + 64 + lift.x-offset, cy = y + 64 + lift.y+offset
         const angle = (p === 1 ? 180 : 0) - (l===32 || !overlay && l === 4 && (location.position & 12) ? 90 : 0)
-        function project(rotation) {
-            const flat = Geometry.rectangle(cx-w/2,cy-h/2,w,h,rotation)
+        function project(rotation, centerX=cx, centerY=cy, width=w, height=h) {
+            const flat = Geometry.rectangle(centerX-width/2,centerY-height/2,width,height,rotation)
             return Geometry.pose(flat.corners.map(point => plane.mapToItem(target,point.x,point.y)),rotation)
+        }
+        function cameraAt(centerX,centerY,height) {
+            const tilt = tiltDegrees*Math.PI/180, scale = 254/height
+            return {x:(500-centerX)*scale,y:(360+cameraDistance*Math.sin(tilt)-centerY)*scale,
+                    z:cameraDistance*Math.cos(tilt)*scale}
         }
         const result = project(angle)
         if(!isPile && !overlay && (location.position & 10)) {
             // 翻开时在桌面坐标里转向。相机相对卡心的位置换算到 177 × 254 的卡图单位。
-            const tilt = tiltDegrees * Math.PI / 180, scale = 254 / h
-            result.table = {project:project, camera:{
-                x:(500-cx)*scale, y:(360+cameraDistance*Math.sin(tilt)-cy)*scale,
-                z:cameraDistance*Math.cos(tilt)*scale}}
+            result.table = {project:project, camera:cameraAt(cx,cy,h)}
+        }
+        if(l===8)result.slot={x:cx,y:cy}
+        if(l===1 && location.count!==undefined) {
+            // 从实际堆顶抬起，横跨较远的卡位时向场内多带一点弧度。
+            result.placement = function(to, travel, progress, turn) {
+                const dx=to.slot.x-(x+64), dy=to.slot.y-(y+64)
+                const reach=Math.min(1,Math.hypot(dx,dy)/768)
+                const arc=Math.sin(Math.PI*progress)**2
+                const px=x+64+dx*travel, py=y+64+dy*travel+(p===0?-1:1)*(12+24*reach)*arc
+                const height=113+3*travel, width=113*Geometry.sleeveAspectRatio()*(1-travel)+116*177/254*travel
+                const pose=project(angle+(to.rotation-angle)*travel,px,py,width,height)
+                pose.camera=cameraAt(px,py,height)
+                // 厚卡组需要更高的抬手幅度，避免翻到侧面时下边缘划过堆顶。
+                const centerZ=depth*(1-travel)+(62+26*reach+Math.max(0,depth-40)*0.6)*arc
+                pose.clearance=Math.max(0,centerZ*254/height-177/2*Math.sin(Math.PI*turn))
+                return pose
+            }
         }
         return result
     }

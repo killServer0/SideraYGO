@@ -108,6 +108,25 @@ private slots:
             QCOMPARE(animations[4][0].toMap()["delay"].toInt(),qRound(41/speed));
         }
     }
+    void replayDeckPlacementTurnsOnlyPublicSpellsAndScalesWithSpeed() {
+        for(double speed:{1.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QSignalSpy animations(&s,&DuelSession::animationRequested);
+            QVERIFY(s.loadReplay(replayCache({start(),move(0,1,17,0,8,4,1,83764718),
+                move(1,1,39,1,8,5,1,48179391),move(0,1,38,0,8,3,2,83764718),
+                move(0,1,37,0,4,2,1,89631139)})));
+            s.playReplay(false);
+            animations.clear();
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QCOMPARE(animations.size(),4);
+            for(int i=0;i<4;++i) {
+                const auto event=animations[i][0].toMap();
+                QCOMPARE(event["deckPlacement"].toBool(),i<2);
+                QCOMPARE(event["duration"].toInt(),qRound((i<2?400:167)/speed));
+                if(i<2)QCOMPARE(event["from"].toMap()["count"].toInt(),40);
+            }
+        }
+    }
     void defaultAnimationsFollowLegacyQuickTiming() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

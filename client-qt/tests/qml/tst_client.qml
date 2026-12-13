@@ -875,6 +875,43 @@ Item {
             compare(switches,1)
             animation.clear()
         }
+        function test_deckPlacement_data() {
+            return [{tag:"near",player:0,sequence:4},{tag:"field",player:0,sequence:5},
+                    {tag:"opponent",player:1,sequence:0}]
+        }
+        function test_deckPlacement(data) {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:340})
+            const field=view.field, animation=view.animation
+            field.width=1000;field.height=610;field.y=data.player===0?-270:0
+            const deck=Array.from({length:39},(_,i)=>({instance:800+i,faceDown:true,known:false}))
+            field.scene=data.player===0?{ownDeck:deck}:{opponentDeck:deck}
+            const from={player:data.player,location:1,sequence:17,position:8,count:40}
+            const to={player:data.player,location:8,sequence:data.sequence,position:1}
+            animation.play({kind:"move",duration:400,deckPlacement:true,from:from,to:to,
+                fromCard:{location:1,faceDown:true,code:83764718,known:true},
+                card:{code:83764718,known:true,location:8,faceDown:false,instance:909}})
+            const flight=animation.flights[0], card=flight.presentedCard
+            findChild(flight,"cardFlightTravel").pause()
+            let seenFace=false
+            for(let i=0;i<=40;++i) {
+                flight.progress=i/40
+                const frame=flight.opening
+                verify(frame.base>=-0.001 && frame.z>=frame.base-0.001,"空中翻牌不穿桌")
+                if(i<=8)verify(card.concealed,"取牌时只显示卡背")
+                if(i===18)verify(frame.base>0 && Math.abs(frame.z-frame.base-card.width)<0.001,"翻至直立时整张牌离桌")
+                if(i>=28 || seenFace)verify(!card.concealed,"落下前已翻正，不能再露出卡背")
+                seenFace=!card.concealed
+                if(i===0 || i===40) {
+                    const target=animation.locate(i===0?from:to)
+                    ;[[0,0],[177,0],[177,254],[0,254]].forEach((xy,k)=>{
+                        const p=card.mapToItem(animation,xy[0],xy[1]), q=target.corners[k]
+                        verify(Math.hypot(p.x-q.x,p.y-q.y)<0.5,"对齐取牌前的堆顶和表侧卡位")
+                    })
+                }
+                if(captureDirectory)grabImage(view).save(captureDirectory+"/place-"+data.tag+"-"+i+".png")
+            }
+            animation.clear()
+        }
         function test_knownSetFlipsDirectlyToCover() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:location=>({x:200,y:180,width:80,rotation:0})})
             animation.play({kind:"position",duration:1000,from:{location:4},to:{location:4},

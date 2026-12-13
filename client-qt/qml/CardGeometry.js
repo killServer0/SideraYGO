@@ -26,27 +26,31 @@ function stackLift(depth, centerX, centerY, tiltDegrees, cameraDistance) {
 }
 // 在卡片自己的桌面坐标中，右边贴桌，左边绕它划半圆。
 // 先抬边再把支点滑回左侧，起落时支点速度均为零，最后正好回到原卡位。
-function openingFrame(t, rotation, camera, width, height) {
+function openingFrame(t, rotation, camera, width, height, clearance) {
     const angle = t * Math.PI
     const slide = t*t*t*(4-3*t)
-    const pivot = width * (1-slide)
+    // 空中翻牌绕卡心转动，clearance 是较低一边离桌面的高度。
+    const pivot = clearance===undefined ? width * (1-slide) : width/2 * (1+Math.cos(angle))
     const free = pivot - width * Math.cos(angle)
-    const z = width * Math.sin(angle)
+    const base = clearance || 0, z = base + width * Math.sin(angle)
     const yaw = rotation * Math.PI / 180, c = Math.cos(yaw), s = Math.sin(yaw)
     const eyeX = width/2 + camera.x*c + camera.y*s
     const eyeY = height/2 - camera.x*s + camera.y*c
     // 把抬起的长边沿视线投回桌面。相机偏离卡位时，看到正面的时刻也会偏离中点。
-    const lift = z / (camera.z-z)
-    const x = free + (free-eyeX)*lift
-    const top = {x:x, y:-eyeY*lift}, bottom = {x:x, y:height+(height-eyeY)*lift}
-    const a = {x:pivot,y:0}, b = {x:pivot,y:height}
-    const faceUp = x > pivot
+    function edge(x, depth) {
+        const lift = depth / (camera.z-depth)
+        const px = x + (x-eyeX)*lift
+        return [{x:px,y:-eyeY*lift},{x:px,y:height+(height-eyeY)*lift}]
+    }
+    const [top,bottom] = edge(free,z), [a,b] = edge(pivot,base)
+    const faceUp = top.x > a.x
     // 从左上方照向桌面，投影与支点相接，随卡片转向保持光源方向。
-    const dx = free-pivot + z*(0.25*c+0.35*s), dy = z*(0.35*c-0.25*s)
-    return {pivot:pivot, free:free, z:z, faceUp:faceUp,
-            edgeWidth:Math.abs(x-pivot), edgeTop:Math.min(0,top.y), edgeBottom:Math.max(height,bottom.y),
+    const lx = 0.25*c+0.35*s, ly = 0.35*c-0.25*s
+    const x0 = pivot+base*lx, x1 = free+z*lx
+    return {pivot:pivot, free:free, z:z, base:base, faceUp:faceUp,
+            edgeX:a.x, edgeWidth:Math.abs(top.x-a.x), edgeTop:Math.min(a.y,top.y), edgeBottom:Math.max(b.y,bottom.y),
             corners:faceUp ? [a,top,bottom,b] : [top,a,b,bottom],
-            shadow:[a,{x:pivot+dx,y:dy},{x:pivot+dx,y:height+dy},b]}
+            shadow:[{x:x0,y:base*ly},{x:x1,y:z*ly},{x:x1,y:height+z*ly},{x:x0,y:height+base*ly}]}
 }
 function pose(corners, rotation) {
     const center = {x: 0, y: 0}
