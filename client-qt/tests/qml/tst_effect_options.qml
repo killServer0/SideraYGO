@@ -6,9 +6,33 @@ import "../../qml/EffectText.js" as Effects
 TestCase {
     name: "EffectOptions"
     when: windowShown
+    visible: true
     Component {
         id: detail
         App.CardInformationPanel {inSidebar:true; width:260; height:540}
+    }
+
+    function test_sidebarKeepsRoomForText() {
+        const card=Object.assign({},client.cardInfo(46986414),{name:"曲奇饼猫☆味美喵",text:"效果正文\n".repeat(24)})
+        const panel=createTemporaryObject(detail,this,{card,width:280,height:482})
+        const viewport=findChild(panel,"detailEffectScroll")
+        const title=findChild(panel,"detailName")
+        const artwork=findChild(panel,"detailArtwork")
+        tryVerify(()=>viewport.height>=325)
+        verify(!findChild(panel,"cardPasscode").visible)
+        compare(findChild(panel,"cardEffectText").font.pixelSize,18)
+        panel.width=221
+        tryVerify(()=>title.width<=135 && title.lineCount===1 && !title.truncated)
+        panel.card=Object.assign({},card,{name:"超长卡名用于验证第二行不会遮住下方的效果正文"})
+        tryVerify(()=>title.lineCount===2)
+        verify(viewport.y>title.mapToItem(viewport.parent,0,title.height).y)
+        verify(viewport.y>artwork.mapToItem(viewport.parent,0,artwork.height).y)
+        const editor=createTemporaryObject(detail,this,{card,inSidebar:false,width:320})
+        const code=findChild(editor,"cardPasscode")
+        verify(code.visible)
+        compare(code.text,String(card.code))
+        const image=findChild(editor,"editorArtwork"),name=findChild(editor,"editorPreviewName")
+        tryVerify(()=>name.mapToItem(editor,0,0).y>=image.mapToItem(editor,0,image.height).y)
     }
 
     function test_markerKeepsOriginalTextAndScroll() {

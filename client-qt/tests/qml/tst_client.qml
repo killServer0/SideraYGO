@@ -3963,9 +3963,13 @@ Item {
                 const control=item(name), p=control.mapToItem(chat,0,0)
                 verify(p.x>=0 && p.y>=0 && p.x+control.width<=chat.width && p.y+control.height<=chat.height,"聊天控件不能溢出")
             }
-            const artwork=item("detailArtwork"),name=item("detailName"),effect=item("cardEffectText")
+            const artwork=item("detailArtwork"),name=item("detailName"),effect=item("detailEffectScroll")
             const edge=artwork.mapToItem(info,artwork.width,artwork.height)
-            verify(name.mapToItem(info,0,0).y>=edge.y && effect.mapToItem(info,0,0).y>name.mapToItem(info,0,name.height).y,"从上到下依次显示卡图、卡名和效果")
+            const title=name.mapToItem(info,0,0),body=effect.mapToItem(info,0,0)
+            verify(title.x>edge.x && title.y<edge.y,"卡名在卡图右侧")
+            verify(body.y>Math.max(edge.y,title.y+name.height) && body.x===artwork.mapToItem(info,0,0).x,
+                   "正文从卡图下方开始，左边缘对齐卡图")
+            verify(effect.width>=info.width-16 && effect.height>info.height*0.55,"效果正文占满内宽并保留过半高度")
             const rp=reserve.mapToItem(workspace,0,0)
             verify(Math.abs(cp.y+chat.height-rp.y-reserve.height)<1,"聊天底部与预留栏底部对齐")
             verify(ip.x+info.width<cp.x,"聊天区应在效果栏右侧")
