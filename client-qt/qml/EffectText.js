@@ -11,7 +11,7 @@ function registrations(source, code) {
             operations[fn] = ""
             for (let name in variables) delete variables[name]
         }
-        if (fn && /Duel\.|:SetCode\(|:AddCounter\(|:GetOperation\(/.test(line)) operations[fn] += " " + line
+        if (fn) operations[fn] += "\n" + line
         m = /^(?:local\s+)?(\w+)\s*=\s*(?:Effect\.CreateEffect|(\w+):Clone)\s*\(/.exec(line)
         if (m) {
             variables[m[1]] = Object.assign({}, m[2] ? variables[m[2]] : {})
@@ -35,7 +35,8 @@ function registrations(source, code) {
     }
     for (let effect of result) {
         effect.body = operations[effect.Operation] || ""
-        effect.cost = (operations[effect.Cost] || "") + " " + (operations[effect.Target] || "")
+        effect.target = operations[effect.Target] || ""
+        effect.cost = (operations[effect.Cost] || "") + " " + effect.target
     }
     return result
 }
@@ -127,11 +128,61 @@ function score(e, part, hint) {
     return points
 }
 
-function locate(text, context, description) {
+// 从发动时的完整候选表还原原文顺序。实际提示可能只包含当时能选的几项。
+function choiceIndex(target, code, selected, count) {
+    // 先折叠 Stringid 调用，再严格检查每项，跳过含动态参数的表。
+    const strings = /(?:aux|Auxiliary)\.Stringid\s*\(\s*(id|\d+)\s*,\s*(\d+)\s*\)/g
+    const source = target.replace(strings, (_, card, slot) =>
+        (card === "id" || Number(card) === code) && Number(slot) < 16 ? "@" + slot : "?")
+    const calls = /((?:aux|Auxiliary)\.SelectFromOptions|Duel\.SelectOption)\s*\(\s*tp\s*,\s*([^()]*)\)/g
+    let call, index = -1
+    while ((call = calls.exec(source))) {
+        const direct = call[1] === "Duel.SelectOption"
+        const list = call[2].trim()
+        if (!direct && !(list.startsWith("{") && list.endsWith("}"))) return -1
+        const rows = direct ? list.split(",") : list.slice(1, -1).split(/\}\s*,\s*\{/)
+        if (rows.length < count) continue
+        if (rows.length !== count || index !== -1) return -1
+        const ids = []
+        const pattern = direct ? /^@(\d+)$/ : /^[^,{}]+,\s*@(\d+)(?:\s*,\s*\d+)?$/
+        for (let row of rows) {
+            const m = pattern.exec(row.trim())
+            if (!m) return -1
+            const id = code * 16 + Number(m[1])
+            if (ids.indexOf(id) !== -1) return -1
+            ids.push(id)
+        }
+        index = ids.indexOf(selected)
+        if (index < 0) return -1
+    }
+    return index
+}
+
+function isChoice(part) {
+    return /选择(?:其中)?1个发动/.test(part.text.split("\n")[0]) && /\n\s*●/.test(part.text)
+}
+
+function selectedBranch(part, matches, code, selected) {
+    if (!selected || Math.floor(selected / 16) !== code) return null
+    const branches = part.text.split(/\n(?=[ \t]*●)/)
+    let index = -1
+    for (let e of matches) {
+        const current = choiceIndex(e.target, code, selected, branches.length - 1)
+        if (current < 0 || (index !== -1 && index !== current)) return null
+        index = current
+    }
+    const start = part.start + branches.slice(0, index + 1).join("\n").length + 1
+    const text = branches[index + 1]
+    return {start, end:start + text.length, text, zone:part.zone}
+}
+
+function locate(text, context, description, selectedOption) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
     const matches = registrations(context.source, context.code).filter(e => e.id === description)
     const parts = segments(text)
     if (!matches.length || !parts.length || (!description && parts.length !== 1)) return null
+    if (parts.length === 1 && isChoice(parts[0]))
+        return selectedBranch(parts[0], matches, context.code, selectedOption)
     let result = null
     for (let e of matches) {
         let best = 0, second = 0, target = null
@@ -147,5 +198,5 @@ function locate(text, context, description) {
         if (best < 3 || best - second < 2 || (result && result !== target)) return null
         result = target
     }
-    return result
+    return isChoice(result) ? selectedBranch(result, matches, context.code, selectedOption) : result
 }

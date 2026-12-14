@@ -25,6 +25,7 @@ class DuelState {
 public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
+    bool selectChainOption(int player, quint32 option);
     QVariantMap scene() const;
     QJsonObject synchroSnapshot(quint32 target,int extra) const;
     QVariantMap info() const;

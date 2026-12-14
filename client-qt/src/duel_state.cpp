@@ -339,6 +339,20 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
     }
     r.end();
 }
+bool DuelState::selectChainOption(int player, quint32 option) {
+    // 发动时的选项在 MSG_CHAINING 之后、MSG_CHAINED 之前确定。结算中的其他选择不能覆盖它。
+    auto it = chainLinks_.find(chainCount);
+    if(it == chainLinks_.end()) return false;
+    auto& link = it.value();
+    if(link.value("confirmed").toBool() || link.value("resolving").toBool()
+       || link.value("solved").toBool() || link.value("negated").toBool()
+       || link.value("player").toInt() != player) return false;
+    const auto description = link.value("description").toUInt();
+    const auto code = description ? description >> 4 : link.value("code").toUInt();
+    if(!code || (option >> 4) != code || link.value("selectedOption").toUInt() == option) return false;
+    link.insert("selectedOption", option);
+    return true;
+}
 void DuelState::apply(const QByteArray& b) {
     auto next = *this;
     Reader r(b); next.parse(r); r.end();
@@ -586,8 +600,13 @@ void DuelState::parse(Reader& r) {
         }
         break;
     }
+    case 2: {
+        const int type=r.u8(), player=r.u8();
+        const auto value=r.u32();
+        if(type==4) selectChainOption(player,value); // HINT_OPSELECTED，观战、练习和录像也会收到。
+        break;
+    }
     // 这些事件只影响动画或提示，不改变上述区域、卡片身份与生命值。
-    case 2: r.skip(6); break;
     case 3: case 61: case 63: case 65: case 112: case 113: case 114: break;
     case 34: r.u8(); break;
     case 170: r.skip(4); break;

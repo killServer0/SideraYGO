@@ -13,9 +13,10 @@ Rectangle {
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
         ? card.code : 0
     readonly property real description: effectCode ? effectLink.description : -1
+    readonly property real selectedOption: effectCode ? (effectLink.selectedOption || 0) : 0
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
     readonly property var highlight: effectCode && description >= 0
-        ? EffectText.locate(plainText, client.effectContext(effectCode, description), description) : null
+        ? EffectText.locate(plainText, client.effectContext(effectCode, description), description, selectedOption) : null
     color: Theme.surface(Window.window)
     radius: 15
     border.color: Theme.border

@@ -945,7 +945,12 @@ bool DuelSession::prompt(const QByteArray& body) {
         int n=r.u8(); for(int i=0;i<n;++i) {
             const auto d=r.u32();QString label=QString::number(d);
             if(msg==14) {label=description?description(d):QString();if(label.isEmpty())label=QStringLiteral("选项 %1（描述未收录）").arg(i+1);}
-            options.append(option(label,wire::integer(i)));
+            auto item=option(label,wire::integer(i));
+            if(msg==14) {
+                item["descriptionId"]=d;
+                item["player"]=selectingPlayer;
+            }
+            options.append(item);
         }
         publishRequest(msg==14?QStringLiteral("选择效果或选项"):QStringLiteral("选择数值"),options);
     } else if(msg==15) {
@@ -1227,8 +1232,15 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
             extra=action.value("sequence").toInt();
         }
     }
+    // 联机时服务器只把已选提示发给对手和观战者。自己按选项原始 ID 记录，仍回传过滤后的下标。
+    bool optionChanged=false;
+    if(requestMessage_==14 && choices.size()==1) {
+        const auto item=request_["options"].toList().at(choices.first().toInt()).toMap();
+        optionChanged=state_.selectChainOption(item["player"].toInt(),item["descriptionId"].toUInt());
+    }
     error_.clear();
     send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();
+    if(optionChanged) emit stateChanged();
     nextSynchro_.target=target;nextSynchro_.extra=extra;
     emit changed();return true;
 }

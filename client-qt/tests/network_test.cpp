@@ -465,6 +465,38 @@ private slots:
         const auto card=animations[0][0].toMap()["card"].toMap();
         QCOMPARE(card["code"].toUInt(),48680970u);QVERIFY(card["known"].toBool());QVERIFY(card["faceDown"].toBool());
     }
+    void selectedOptionStaysWithItsChainLink() {
+        // 真实练习中仅第二、第三项可选。第一个按钮的响应是 0，正文对应第二项。
+        const auto chain=QByteArray::fromHex("46e322c00100080205000802302e021c01");
+        const auto card=move(0,0,0,0,8,2,5,29369059);
+        const auto options=QByteArray::fromHex("0e0002322e021c332e021c");
+        const auto confirmed=QByteArray::fromHex("4701");
+        const auto selected=QByteArray::fromHex("020400322e021c");
+        const auto choice=[](const DuelSession& s) {
+            return s.info()["chainLinks"].toList().value(0).toMap()["selectedOption"].toUInt();
+        };
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,card)+wire::packet(1,chain)+wire::packet(1,options));
+        QTRY_COMPARE(s.request()["message"].toInt(),14);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QVERIFY(!s.answer(s.request()["serial"].toInt(),{2}));QCOMPARE(choice(s),0u);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QCOMPARE(sent.last()[1].toByteArray(),wire::integer(0));
+        QCOMPARE(choice(s),29369059u*16+2);
+        peer->write(wire::packet(1,confirmed)+wire::packet(1,QByteArray::fromHex("020400332e021c")));
+        QTRY_VERIFY(s.info()["chainLinks"].toList().first().toMap()["confirmed"].toBool());
+        QCOMPARE(choice(s),29369059u*16+2);
+        DuelSession replay;
+        QVERIFY(replay.loadReplay(replayCache({start(),card,chain,QByteArray::fromHex("020401332e021c"),
+            QByteArray::fromHex("020400422e021c"),selected,confirmed,QByteArray::fromHex("4a")})));
+        replay.seekReplay(5);QCOMPARE(choice(replay),0u);
+        replay.seekReplay(7);QCOMPARE(choice(replay),29369059u*16+2);
+        replay.swapReplayView();QCOMPARE(choice(replay),29369059u*16+2);
+        replay.seekReplay(8);QCOMPARE(choice(replay),0u);
+        replay.seekReplay(3);QCOMPARE(choice(replay),0u);
+    }
     void placeHintDoesNotLeakIntoFollowingOption() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         s.description=[](quint32 id){return id==((29369059u<<4)|2)?QStringLiteral("特殊召唤"):QString();};
