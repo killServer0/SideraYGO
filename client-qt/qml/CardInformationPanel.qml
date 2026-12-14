@@ -59,7 +59,7 @@ Rectangle {
                 Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
                 Layout.preferredWidth: panel.inSidebar
                     ? Math.floor(Math.min(stack.width * 0.34, stack.height * (panel.card.stats ? 0.17 : 0.15), 112))
-                    : Math.max(30, Math.floor(Math.min(stack.width, stack.height * 0.40)))
+                    : Math.max(30, Math.floor(Math.min(stack.width * 0.8, stack.height * 0.32)))
                 Layout.preferredHeight: Math.round(Layout.preferredWidth * 254 / 177)
                 Layout.minimumWidth: 0; Layout.minimumHeight: 0
                 enabled: false
@@ -141,15 +141,14 @@ Rectangle {
             TextArea {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize)
-                                      : panel.plainText
+                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize)
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
                 readOnly: true
                 selectByMouse: true
                 activeFocusOnPress: false
                 cursorVisible: false
                 cursorDelegate: Item {}
-                textFormat: panel.inSidebar ? TextEdit.RichText : TextEdit.PlainText
+                textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 color: Theme.secondary
                 font.pixelSize: panel.inSidebar ? panel.effectPixelSize : 14

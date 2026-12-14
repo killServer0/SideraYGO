@@ -33,30 +33,44 @@ TestCase {
         compare(code.text,String(card.code))
         const image=findChild(editor,"editorArtwork"),name=findChild(editor,"editorPreviewName")
         tryVerify(()=>name.mapToItem(editor,0,0).y>=image.mapToItem(editor,0,image.height).y)
+        editor.width=313
+        editor.height=874
+        tryCompare(image,"width",231)
+        fuzzyCompare(image.height,image.width*254/177,1)
+        tryVerify(()=>findChild(editor,"editorEffectScroll").height>=400)
     }
 
-    function test_paragraphSpacingAndChoiceAlignment() {
-        const text="素材说明\n次数限制\n①：选择1个发动。\n●"+"特殊召唤".repeat(6)+"。\n●抽卡。\n\n②：效果。"
-        const panel=createTemporaryObject(detail,this,{card:{name:"测试",text},width:280,effectPixelSize:20})
-        const body=findChild(panel,"cardEffectText")
+    function test_paragraphSpacingAndChoiceAlignment_data() {
+        return [
+            {tag:"duel",sidebar:true,size:20,note:4,effect:10,choice:7},
+            {tag:"editor",sidebar:false,size:14,note:3,effect:7,choice:5}
+        ]
+    }
+
+    function test_paragraphSpacingAndChoiceAlignment(data) {
+        // 14 像素正文在离屏替代字体下也要覆盖选项折行。
+        const text="素材 & <说明>\n次数限制\n①：选择1个发动。\n●"+"特殊召唤".repeat(12)+"。\n●抽卡。\n\n②：效果。"
+        const panel=createTemporaryObject(detail,this,{card:{name:"测试",text},width:280,inSidebar:data.sidebar,effectPixelSize:20})
+        const body=findChild(panel,data.sidebar ? "cardEffectText" : "editorEffectText")
         const pos=i=>body.positionToRectangle(i)
         const start=s=>text.indexOf(s)
         const gap=s=>pos(start(s)).y-pos(start(s)-1).y-pos(start(s)-1).height
         tryVerify(()=>body.width>200 && body.contentHeight>150)
-        compare(gap("次数限制"),4)
-        compare(gap("①"),10)
-        compare(gap("●"),7)
-        compare(gap("●抽卡"),7)
+        compare(body.font.pixelSize,data.size)
+        compare(gap("次数限制"),data.note)
+        compare(gap("①"),data.effect)
+        compare(gap("●"),data.choice)
+        compare(gap("●抽卡"),data.choice)
         compare(gap("②"),0)
         const first=start("●")
         let next=first+1
         while(next<start("●抽卡") && pos(next).y===pos(first).y) ++next
         verify(next<start("●抽卡"))
-        fuzzyCompare(pos(next).x-pos(first).x,20,1)
+        fuzzyCompare(pos(next).x-pos(first).x,data.size,1)
         compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),text)
         panel.effectPixelSize=16
-        tryCompare(body.font,"pixelSize",16)
-        tryVerify(()=>gap("①")===8)
+        tryCompare(body.font,"pixelSize",data.sidebar ? 16 : 14)
+        tryVerify(()=>gap("①")===(data.sidebar ? 8 : 7))
     }
 
     function test_markerKeepsOriginalTextAndScroll() {
