@@ -65,6 +65,11 @@ input { accent-color:#9ddfdc; width:104px; margin:0 }
 footer { padding:14px 6px 0; display:flex; gap:12px; justify-content:space-between; align-items:center }
 footer p,.volume { font-size:13px; color:var(--muted) }
 #result { font-size:14px; color:var(--gold); user-select:all; margin:10px 6px }
+.card-level { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin:0 6px 14px }
+.card-level button { min-height:36px; padding:5px 13px; font-size:14px; color:var(--muted) }
+.card-level [aria-pressed=true] { background:#245354; color:#baf7ea }
+.card-level p { font-size:13px }
+.levels { border:1px solid #adc4d533; border-radius:10px; gap:0; padding:2px; background:#0b1322 }
 @media(min-width:1650px) and (min-height:1050px) {
   main { width:min(76%,1480px) }
   body,.head strong { font-size:19px }
@@ -116,9 +121,9 @@ footer p,.volume { font-size:13px; color:var(--muted) }
 </style>
 <main>
 <header>
-  <div><div class="brand">SIDERA &nbsp; / &nbsp; SOUND LAB</div>
+  <div><div class="brand">SIDERA &nbsp; / &nbsp; SOUND LAB &nbsp; 02</div>
   <h1>音效试听室</h1>
-  <p>点波形试听，点圆圈选用。每行的 ABC 可连续对比同一个动作。</p></div>
+  <p>点波形试听，点圆圈选用。点 ABC 对比同一动作。</p></div>
   <svg id="orbit" viewBox="0 0 560 120" aria-hidden="true">
     <defs><linearGradient id="sky"><stop stop-color="#75daf1" stop-opacity="0"/><stop offset=".5" stop-color="#81f6e1"/><stop offset="1" stop-color="#c8aeff" stop-opacity=".2"/></linearGradient></defs>
     <g stroke="url(#sky)" fill="none"><ellipse cx="300" cy="61" rx="226" ry="30" transform="rotate(-10 300 61)"/>
@@ -126,6 +131,13 @@ footer p,.volume { font-size:13px; color:var(--muted) }
     <path d="M460 8l2 10 10 2-10 2-2 10-2-10-10-2 10-2z" fill="#ffdeae"/>
   </svg>
 </header>
+<div class="card-level">
+  <span>整段牌声</span>
+  <div class="flex levels" role="group" aria-label="整段播放时的纸牌音量">
+    <button data-level="0">关闭</button><button data-level="0.25">轻声</button><button data-level="1">正常</button>
+  </div>
+  <p>只调洗牌、抽卡、盖卡和翻卡。单项试听保持正常音量。</p>
+</div>
 <div class="board">
   <div class="row head" id="head"><div class="muted"><div>动作<span> / 逐项对比</span></div></div></div>
   <div id="rows"></div>
@@ -138,21 +150,40 @@ footer p,.volume { font-size:13px; color:var(--muted) }
     <label class="flex volume">音量<input type="range" min="0" max="100" value="55" id="volume"></label>
   </div>
 </div>
-<footer><p>已平衡试听音量。倍速只缩短整段动作的间隔。选择保存在本机，经典素材仅供本地对照。</p>
+<footer><p>B 以纸牌实录和短提示为主，C 使用卡牌拟音和游戏特效。倍速只缩短动作间隔，选择保存在本机。</p>
 <button id="copy">复制选择</button></footer>
 <div id="result" role="status"></div>
 </main>
 <script>
 const rows = /* CLIPS */ [];
-const styles = {A:['经典','本机素材'], B:['实体','合成拟音'], C:['星海','拟音 + 泛音']};
+const styles = {A:['经典','原版对照'], B:['轻触','实录 + 短提示'], C:['对局','卡牌 + 游戏特效']};
 const $ = id => document.getElementById(id);
-const key = 'sidera.sound-lab.choices.v1';
+const key = 'sidera.sound-lab.choices.v2';
 const picks = {};
 let saved;
 try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
 let speed = 1;
 let ctx, output, session;
 const buffers = new Map();
+const levels = [...document.querySelectorAll('.levels button')];
+let cardLevel = .25;
+try {
+  const value = localStorage.getItem(key+'.cardLevel');
+  if(levels.some(b=>b.dataset.level===value)) cardLevel=Number(value);
+} catch {}
+function showLevel(){
+  for(const b of levels) b.setAttribute('aria-pressed',Number(b.dataset.level)===cardLevel);
+}
+showLevel();
+for(const button of levels){
+  button.onclick=()=>{
+    cardLevel=Number(button.dataset.level);
+    showLevel();
+    if(session?.sequence) stop('牌声已调整，请重新播放');
+    $('result').textContent='';
+    try { localStorage.setItem(key+'.cardLevel',String(cardLevel)); } catch {}
+  };
+}
 
 function svgPath(d, stroke, width) {
   return '<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"/>';
@@ -198,7 +229,7 @@ for(const [s,[label,desc]] of Object.entries(styles)){
 for(const row of rows){
   const {name,title,clips} = row;
   const choice = saved?.[name];
-  picks[name] = Object.hasOwn(clips, choice) ? choice : 'C';
+  picks[name] = Object.hasOwn(clips, choice) ? choice : 'B';
   const div = document.createElement('div');
   div.className = 'row';
   div.innerHTML = '<div class="row-title">'+title+'<button class="compare" aria-label="对比'+title+'">▶ '+Object.keys(styles).filter(s=>clips[s]).join('')+'</button></div>';
@@ -260,7 +291,7 @@ function decode({row,s}){
   return buffers.get(id);
 }
 
-async function run(plan){
+async function run(plan,sequence=false){
   stop('正在准备…');
   let current;
   try {
@@ -270,17 +301,21 @@ async function run(plan){
       output.gain.value=$('volume').value/100;
       output.connect(ctx.destination);
     }
-    current=session={gain:ctx.createGain(),sources:[]};
+    current=session={gain:ctx.createGain(),sources:[],sequence};
     current.gain.connect(output);
     $('stop').disabled=false;
     const [clips]=await Promise.all([Promise.all(plan.map(decode)),ctx.resume()]);
     if(session!==current) return;
     const start=ctx.currentTime+.025;
     let end=0;
-    plan.forEach(({time},i)=>{
+    plan.forEach(({time,row},i)=>{
       const src=ctx.createBufferSource();
       src.buffer=clips[i];
-      src.connect(current.gain);
+      if(sequence && row.card){
+        const level=ctx.createGain();
+        level.gain.value=cardLevel;
+        src.connect(level).connect(current.gain);
+      } else src.connect(current.gain);
       src.start(start+time);
       current.sources.push(src);
       end=Math.max(end,time+src.buffer.duration);
@@ -311,7 +346,8 @@ async function run(plan){
   }
 }
 function sequence(style){
-  run(rows.map(row=>({row,s:style||picks[row.name],time:row.start/speed})));
+  const audible=rows.filter(row=>!row.card || cardLevel>0);
+  run(audible.map(row=>({row,s:style||picks[row.name],time:(row.start-audible[0].start)/speed})),true);
 }
 $('mix').onclick=()=>sequence();
 $('stop').onclick=()=>stop();
@@ -326,7 +362,8 @@ for(const button of document.querySelectorAll('.speeds button')){
   };
 }
 $('copy').onclick=async()=>{
-  const text=rows.map(r=>r.title+' '+picks[r.name]).join('，');
+  const level=levels.find(b=>Number(b.dataset.level)===cardLevel).textContent;
+  const text='第 2 版 · 牌声'+level+'，'+rows.filter(r=>!r.card||cardLevel>0).map(r=>r.title+' '+picks[r.name]).join('，');
   $('result').textContent=text;
   try {await navigator.clipboard.writeText(text); $('result').textContent='已复制　'+text;} catch {}
 };

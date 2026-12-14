@@ -7,13 +7,15 @@ import json
 import numpy as np
 from scipy.io import wavfile
 
-from build import EVENTS, OUTPUT, RATE
+from build import CARD_ACTIONS, EVENTS, OUTPUT, RATE
 
 
 def check(output=OUTPUT):
     page = (output / 'index.html').read_text(encoding='utf-8')
     rows, _ = json.JSONDecoder().raw_decode(page.split('const rows = ', 1)[1])
     assert [row['name'] for row in rows] == [event[0] for event in EVENTS]
+    assert {row['name'] for row in rows if row['card']} == CARD_ACTIONS
+    originals = {s: [] for s in 'BC'}
     for speed in (1, 2):
         tracks = []
         for row in rows:
@@ -25,6 +27,8 @@ def check(output=OUTPUT):
                 assert round(len(data) * 1000 / RATE) == clip['ms']
                 assert 0 < np.abs(data.astype(float)).max() < 32767
                 clips[style] = data.reshape(len(data), -1)
+                if speed == 1 and style in originals:
+                    originals[style].append((start, data.astype(float) * (.25 if row['card'] else 1)))
             assert not np.array_equal(clips['B'], clips['C'])
             tracks.append((start, clips))
         length = max(at + len(y) for at, clips in tracks for y in clips.values())
@@ -33,7 +37,8 @@ def check(output=OUTPUT):
         # 每个采样点分别取该行动作可选的最小值和最大值，覆盖任意逐项组合。
         for at, clips in tracks:
             n = max(map(len, clips.values()))
-            options = np.zeros((len(clips), n, 2))
+            # 同时覆盖静音牌声的情形，轻声档处于两端之间。
+            options = np.zeros((len(clips) + 1, n, 2))
             for i, data in enumerate(clips.values()):
                 options[i, :len(data)] = data
             low[at:at+n] += options.min(axis=0)
@@ -43,7 +48,12 @@ def check(output=OUTPUT):
         assert peak < 1
     for style in 'BC':
         rate, mix = wavfile.read(output / f'{style}.wav')
-        assert rate == RATE and len(mix) == round((EVENTS[-1][2] + EVENTS[-1][3]) * RATE)
+        parts = originals[style]
+        assert rate == RATE and len(mix) == max(at + len(y) for at, y in parts)
+        expected = np.zeros(len(mix))
+        for at, data in parts:
+            expected[at:at+len(data)] += data
+        assert abs(mix - expected).max() <= 1
         assert np.abs(mix.astype(float)).max() < 32767
 
 

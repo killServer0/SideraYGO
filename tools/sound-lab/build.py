@@ -10,25 +10,26 @@ import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 
-from synth import RATE, render
+from samples import CUTS, RATE, clip
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE.parents[1] / 'build'
 RESOURCES = BUILD / 'sideraygo-portable/resources'
 OUTPUT = BUILD / 'sound-lab'
 
-# 事件、显示名、时间点、合成长度、试听目标电平（dB）。
+# 事件、显示名、时间点、单项试听目标电平（dB）。
 EVENTS = [
-    ('shuffle', '洗牌', 0, .58, -20),
-    ('draw', '抽卡', .84, .22, -21),
-    ('set', '盖卡', 1.41, .19, -22),
-    ('flip', '翻卡', 1.96, .31, -21),
-    ('summon', '通常召唤', 2.66, .41, -18),
-    ('activate', '效果发动', 3.39, .48, -19),
-    ('question', '发动询问', 4.02, .43, -22),
-    ('negate', '无效', 4.84, .33, -19),
-    ('specialsummon', '特殊召唤', 5.55, .72, -18),
+    ('shuffle', '洗牌', 0, -20),
+    ('draw', '抽卡', .84, -21),
+    ('set', '盖卡', 1.41, -22),
+    ('flip', '翻卡', 1.96, -21),
+    ('summon', '通常召唤', 2.66, -18),
+    ('activate', '效果发动', 3.39, -19),
+    ('question', '发动询问', 4.02, -22),
+    ('negate', '无效', 4.84, -19),
+    ('specialsummon', '特殊召唤', 5.55, -18),
 ]
+CARD_ACTIONS = {'shuffle', 'draw', 'set', 'flip'}
 
 
 def classic_dir():
@@ -74,10 +75,9 @@ def encode(y):
 def build(output, classic):
     output.mkdir(parents=True, exist_ok=True)
     rows = []
-    length = round(RATE * (EVENTS[-1][2] + EVENTS[-1][3]))
-    mixes = {style: np.zeros(length) for style in 'BC'}
-    for index, (name, title, start, duration, level) in enumerate(EVENTS):
-        sources = dict(zip('BC', render(index, name, duration)))
+    mixes = {style: [] for style in 'BC'}
+    for name, title, start, level in EVENTS:
+        sources = {s: clip(*cut) for s, cut in zip('BC', CUTS[name], strict=True)}
         if classic and (classic / f'{name}.wav').is_file():
             sources['A'] = read_classic(classic / f'{name}.wav')
         clips = {}
@@ -85,16 +85,18 @@ def build(output, classic):
             y = balance(raw, level)
             clips[style] = encode(y)
             if style in mixes:
-                offset = round(RATE * start)
-                mixes[style][offset:offset+len(y)] += y
-        rows.append(dict(name=name, title=title, start=start, clips=clips))
-    for style, mix in mixes.items():
+                mixes[style].append((round(RATE * start), y * (.25 if name in CARD_ACTIONS else 1)))
+        rows.append(dict(name=name, title=title, start=start, card=name in CARD_ACTIONS, clips=clips))
+    for style, parts in mixes.items():
+        mix = np.zeros(max(offset + len(y) for offset, y in parts))
+        for offset, y in parts:
+            mix[offset:offset+len(y)] += y
         assert abs(mix).max() < 1
         wavfile.write(output / f'{style}.wav', RATE, pcm(mix))
     template = (HERE / 'template.html').read_text(encoding='utf-8')
     page = template.replace('/* CLIPS */ []', json.dumps(rows, ensure_ascii=False))
     (output / 'index.html').write_text(page, encoding='utf-8')
-    print(f"经典 {sum('A' in row['clips'] for row in rows)}/{len(rows)} · 实体与星海各 {len(rows)}")
+    print(f"经典 {sum('A' in row['clips'] for row in rows)}/{len(rows)} · 轻触与对局各 {len(rows)}")
     print(output / 'index.html')
 
 
