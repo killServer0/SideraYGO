@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>星海录音台 · Sidera YGO</title>
+<style>
+:root{color-scheme:dark;--mint:#7cebd2;--dim:#afbfda;--edge:#334360;--ink:#091427;--coral:#ff908e}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 72% 0,#232a52,transparent 32rem),linear-gradient(135deg,#0d2133,#091124 60%);min-height:100vh;color:#f3f6ff;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main,footer>div{width:min(94%,720px);margin:auto}
+main{padding:24px 0 calc(100px + env(safe-area-inset-bottom))}
+h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:17px}
+p,small,details{font-size:13px;color:var(--dim)}
+button,select,input,.button{font:inherit;touch-action:manipulation;cursor:pointer;accent-color:var(--mint)}
+button,select,.button{color:inherit;background:#1b304b;border:1px solid var(--edge);border-radius:11px;padding:8px 12px;min-height:44px;font-weight:600;text-align:center}
+button:disabled,.disabled{opacity:.48;cursor:default;pointer-events:none}
+button:active{filter:brightness(1.3)}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #ffdda8}
+button[aria-pressed=true],.primary{color:var(--ink);background:var(--mint);border-color:transparent}
+a{color:var(--mint)}summary{cursor:pointer;padding:6px 0}
+.brand{font-size:11px;color:var(--mint);font-weight:750;letter-spacing:.18em;margin-bottom:4px}
+.line,.bar,nav,footer>div{display:flex;align-items:center;gap:8px}
+.line{justify-content:space-between}.bar>*,nav button{flex:1}
+nav{margin:15px 0}
+.panel{margin:12px 0;background:#101e34e8;border:1px solid var(--edge);padding:16px;border-radius:18px}
+#progress{color:var(--mint);font-size:14px}
+#topic{font-size:16px;flex:1;min-width:0;text-align:left}
+#prompt{font-size:clamp(23px,5vw,32px);font-weight:700;text-align:center;margin:15px 0 2px}
+#hint{text-align:center;color:#badbf2}
+.scope{position:relative;background:#091628;border-radius:10px;margin:14px 0}
+canvas{display:block;width:100%;height:68px}
+#clock{position:absolute;font:12px monospace;right:8px;bottom:4px;color:var(--mint)}
+#record{background:var(--coral);color:#29151d;border:0;flex:1.5}
+#record.live{color:white;background:#c33750}
+#captureNote{margin-top:10px}
+#takes{display:grid;gap:8px;margin-top:10px}
+.take{padding:10px;border-radius:12px;border:1px solid var(--edge)}
+.take.chosen{border-color:#408b87;background:#132d3b}
+.take button,.take summary{font-size:13px;padding:6px 8px}
+.take input{width:100%}.take label{display:block;margin-top:8px}
+#empty{padding:6px 0}
+#backup p,details p,#compare p{margin:8px 0}
+#backup{margin-top:14px}
+#persist{color:#ffd08d}
+.deck{border-left:3px solid var(--accent)}
+.deck h2,.deck strong{color:var(--accent)}
+.deck .bar button{font-size:14px;padding:5px}
+.deck .playing{background:var(--accent);color:var(--ink)}
+#compare .deck .line{margin-bottom:10px}
+#compare select{max-width:50%}
+footer{position:fixed;bottom:0;width:100%;background:#0b172cf7;border-top:1px solid var(--edge);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+#status{flex:1;font-size:14px;color:var(--mint);overflow-wrap:anywhere}
+#volume{width:clamp(64px,17vw,132px)}
+[hidden]{display:none!important}
+@media(max-width:520px){
+ main{padding-top:14px}.panel{padding:12px}h1{font-size:23px}
+ button,.button,select{font-size:14px;padding:8px}
+ .line,.bar,nav,footer>div{gap:6px}
+ nav{margin:11px 0}#status{font-size:13px}footer small{display:none}
+ .take{padding:7px}.take button{padding:5px 7px}#topic{padding:7px 4px}
+}
+</style>
+<main>
+<div class="brand">✦　SIDERA YGO　 /　 SOUND LAB　 05</div>
+<div class="line"><h1>星海录音台</h1><strong id="progress"></strong></div>
+<nav><button id="studioTab" aria-pressed="true">我的配音</button><button id="compareTab" aria-pressed="false">第五版 · 整套试听</button></nav>
+<div id="studio">
+<div class="line">
+<button id="prev" aria-label="上一项">‹</button>
+<select id="topic" aria-label="选择音效"></select>
+<button id="next" aria-label="下一项">›</button>
+<button id="todo">下一条未录</button>
+</div>
+<section class="panel">
+<div class="line"><small id="filename"></small><small id="position"></small></div>
+<div id="prompt"></div><p id="hint"></p>
+<div class="scope"><canvas id="meter" width="960" height="120" aria-label="波形与录音电平"></canvas><span id="clock">00.0 s</span></div>
+<div class="bar">
+<button id="original">▶ 原版</button>
+<button id="record" disabled>● 开始录音</button>
+<button id="import">导入音频</button>
+<input id="file" type="file" accept="audio/*,.m4a,.wav,.mp3,.ogg,.webm,.aac" hidden>
+</div>
+<p id="captureNote">台词、拟声任选。每次最多 12 秒，点结束保存。重录会保留上一遍。</p>
+</section>
+<section class="panel">
+<div class="line"><h2>我的录音</h2><button id="review">▶ 连听已选</button></div>
+<p id="persist" role="alert"></p>
+<div id="takes"></div>
+</section>
+<section id="backup" class="panel">
+<div class="line"><h2>导出声音包</h2><small id="extras"></small></div>
+<p>录音仅保存在此浏览器，不上传。清理网站数据或使用隐私窗口可能丢失，请及时导出。</p>
+<div class="bar"><button class="primary" id="export">导出已选 ZIP</button><button id="all">备份全部录音</button></div>
+<details><summary>录音与文件说明</summary>
+<p>每条新录音默认选用，可回听不同遍次，调整首尾或单独下载。已选包按声音文件名导出剪好的 48 kHz 单声道 WAV，全部备份保留每一遍未剪的 WAV 和选用记录。两种包都只含你的声音。</p>
+<p>前 33 项对应现有音效文件。扩展位用于单独录制召唤方式、连锁处理和支付生命值，不计入完成度。录音台不会改动客户端。</p>
+<p>建议在安静房间里用同一支麦克风，保持一掌距离。若无法打开麦克风，可用手机录音后导入单条音频，最长 30 秒。</p>
+</details>
+</section>
+</div>
+<div id="compare" hidden>
+<p>通常召唤　→　效果发动　→　无效</p>
+<div class="line"><button id="series" class="primary">▶ 四套连听</button>
+<select id="overlay" aria-label="配音模式"><option value="fx">只听音效</option><option value="both">叠加我的配音</option><option value="voice">只听我的配音</option></select></div>
+<p id="coverage"></p><div id="sets"></div>
+<details><summary>第五版选材与说明</summary><p>每套三个动作共用同一音效包与空间处理，按动作对齐响度。A 仅供私人对照，B、C、D 使用 CC0 素材。叠加时配音先入，音效衔接句尾。</p><div id="credits"></div></details>
+</div>
+</main>
+<footer><div>
+<span id="status" role="status">正在读取本地录音…</span>
+<small>试听音量</small><input id="volume" type="range" min="0" max="100" value="72" aria-label="试听音量">
+<button id="stop">■ 停止</button>
+</div></footer>
+<script>
+'use strict';
+const rows = /* CLIPS */ [];
+const items = /* SCRIPT */ [];
+/* STUDIO */
+</script>
+</html>
