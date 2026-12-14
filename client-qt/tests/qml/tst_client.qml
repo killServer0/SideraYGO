@@ -702,6 +702,39 @@ Item {
             verify(!Qt.colorEqual(bottomPixel(2),strip.color),"积分底色不得盖住玩家面板的左下圆角")
             verify(!Qt.colorEqual(bottomPixel(2),backdrop.color),"积分圆角下的面板边框不能断开")
         }
+        function test_playerAvatarFollowsFrameCorner_data() {
+            return [{tag:"home",home:true},{tag:"duel",home:false}]
+        }
+        function test_playerAvatarFollowsFrameCorner(data) {
+            const scale=ui.screen.devicePixelRatio
+            const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:600*scale,height:196*scale})
+            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:20,y:18,width:2000,live:!data.home,
+                homeProfile:data.home,accountLoggedIn:true,accountUsername:"测试玩家",ownHandCount:5,
+                info:{started:true,firstPlayer:0,ownName:"测试玩家",ownLP:8000,timeLimit:300,ownTime:210,timePlayer:0}})
+            const avatar=findChild(hud,"playerAvatar-0"),rating=findChild(hud,"playerRating-0")
+            waitForRendering(hud)
+            rating.points=1186;rating.rank=718;rating.winRate=68.5
+            avatar.imageSource=Qt.resolvedUrl("../../qml/art/default-avatar.jpg")
+            tryCompare(avatar,"status",Image.Ready)
+            let frame
+            const p=avatar.mapToItem(backdrop,0,0)
+            function pixel(x,y) { return frame.pixel(Math.round((p.x+x)*scale),Math.round((p.y+y)*scale)) }
+            tryVerify(()=>{
+                frame=grabImage(backdrop)
+                return pixel(24,2).r>0.8 && pixel(2,24).r>0.8
+            },1500,"圆角之外的头像保持完整")
+            if(captureDirectory)frame.save(captureDirectory+"/avatar-"+data.tag+".png")
+            verify(pixel(2,2).r<0.4,"方形头像的左上角须沿外框留白")
+            verify(pixel(avatar.width+4,20).r<0.4,"高 DPI 头像不得越过右边界")
+            compare(p.y,hud.y,"头像和血条顶边对齐")
+            compare(findChild(hud,"playerRatingStrip-0").y,avatar.height)
+            avatar.imageSource=testDriver.avatarFixtureEndpoint()+"art/avatar"
+            tryCompare(avatar,"status",Image.Ready)
+            tryVerify(()=>{
+                frame=grabImage(backdrop)
+                return pixel(60,60).r>0.95 && pixel(60,60).g<0.05 && pixel(2,60).r<0.4
+            },1500,"换成竖版头像后应按原比例居中")
+        }
         function test_playerTimeBarFollowsClock() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true})
             const bar=findChild(hud,"playerTimeBar-0"),timer=findChild(hud,"playerTime-0")

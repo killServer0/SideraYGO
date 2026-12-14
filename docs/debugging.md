@@ -58,6 +58,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 星海界面和交互检查
 
+检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对头像与血条顶边对齐、圆角留白一致。圆形占位图无法暴露方形头像的直角问题。
+
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。
 
 首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。

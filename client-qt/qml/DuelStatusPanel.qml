@@ -135,16 +135,17 @@ Item {
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
-            y: 3 * player.unit
-            width: 58 * player.unit; height: 77 * player.unit
+            width: height - ratingStrip.height; height: parent.height
             AccountAvatar {
                 id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer
                 width: parent.width; height: width
+                topLeftRadius: frame.innerRadius
                 accountName: player.accountName
                 lookupEnabled: player.avatarLookup
             }
             Rectangle {
+                id: ratingStrip
                 objectName: "playerRatingStrip-" + player.relativePlayer
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                 height: 19 * player.unit; color: player.accent

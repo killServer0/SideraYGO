@@ -6,6 +6,7 @@ Item {
     property bool lookupEnabled: true
     property string endpoint: "https://api.moecube.com/accounts/users/"
     property url imageSource: ""
+    property real topLeftRadius: 0
     property int generation: 0
     property var pendingRequest: null
     property int attempts: 0
@@ -94,11 +95,41 @@ Item {
     }
     Image {
         id: picture; anchors.fill: parent; source: avatar.imageSource
-        asynchronous: true; cache: false
-        fillMode: Image.PreserveAspectFit; visible: status === Image.Ready
+        asynchronous: true; cache: avatar.topLeftRadius > 0
+        fillMode: Image.PreserveAspectFit
+        visible: status === Image.Ready && avatar.topLeftRadius <= 0
+        onSourceChanged: if(roundedPicture.visible) roundedPicture.requestPaint()
         onStatusChanged: {
             if(status === Image.Error) avatar.retryLater()
             else if(status === Image.Ready) retry.stop()
+        }
+    }
+    Canvas {
+        id: roundedPicture
+        // 按屏幕像素绘制，避免高 DPI 下头像被二次放大。
+        width: avatar.width*Screen.devicePixelRatio; height: avatar.height*Screen.devicePixelRatio
+        transformOrigin: Item.TopLeft
+        scale: 1/Screen.devicePixelRatio
+        antialiasing: true
+        visible: picture.status === Image.Ready && avatar.topLeftRadius > 0
+        onVisibleChanged: if(visible) requestPaint()
+        onImageLoaded: requestPaint()
+        property url paintedSource: ""
+        onPaint: {
+            if(!visible || !width || !height) return
+            if(paintedSource!==picture.source) {
+                if(String(paintedSource)) unloadImage(paintedSource)
+                paintedSource=picture.source
+            }
+            const ctx=getContext("2d"),r=avatar.topLeftRadius*Screen.devicePixelRatio
+            ctx.reset()
+            ctx.beginPath()
+            ctx.moveTo(0,r)
+            ctx.arc(r,r,r,Math.PI,1.5*Math.PI)
+            ctx.lineTo(width,0);ctx.lineTo(width,height);ctx.lineTo(0,height)
+            ctx.closePath();ctx.clip()
+            const w=picture.paintedWidth*Screen.devicePixelRatio,h=picture.paintedHeight*Screen.devicePixelRatio
+            ctx.drawImage(picture,(width-w)/2,(height-h)/2,w,h)
         }
     }
 }
