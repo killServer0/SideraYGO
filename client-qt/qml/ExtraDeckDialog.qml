@@ -109,6 +109,7 @@ AnimatedDialog {
                                 }
                                 CardTile {
                                     id: tile
+                                    backIndex: Theme.backIndex(0, 64, cardData)
                                     detailHovered: entryHover.hovered
                                     objectName: "extraDeckCard-" + entry.modelData.sequence
                                     x: Geometry.handGap / 2

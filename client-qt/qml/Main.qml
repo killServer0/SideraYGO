@@ -183,12 +183,14 @@ ApplicationWindow {
                 }
                 SideZone {
                     id: opponentGravePanel
+                    opponent: true
                     objectName: "opponentGravePanel"
                     title: "对方墓地"; visibleRows: 3
                     cards: window.scene.opponentGrave || []
                 }
                 SideZone {
                     id: opponentBanishedPanel
+                    opponent: true
                     objectName: "opponentBanishedPanel"
                     title: "对方除外"; visibleRows: 2
                     cards: window.scene.opponentBanished || []
@@ -240,7 +242,12 @@ ApplicationWindow {
                         anchors.margins:18;height:42;z:8
                         Row {
                             spacing:10
-                            Text {text:"✧";color:sky.accent;font.pixelSize:38;anchors.verticalCenter:parent.verticalCenter}
+                            Image {
+                                objectName: "homeLogo"
+                                source: "art/sidera.ico"
+                                width: 38; height: 38; mipmap: true
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
                             Text {text:"SIDERA";font.family:brandFont.name;font.weight:Font.DemiBold;font.pixelSize:24
                                 font.letterSpacing:5;color:Theme.text;anchors.verticalCenter:parent.verticalCenter}
                             Text {text:"YGO";font.family:brandFont.name;font.pixelSize:17;font.letterSpacing:3
@@ -615,6 +622,7 @@ ApplicationWindow {
                 }
                 SideZone {
                     objectName: "opponentExtraPanel"
+                    opponent: true
                     title: "对方额外（表侧）"; visibleRows: 1
                     cards: (window.scene.opponentExtra || []).filter(c => c.faceDown === false && c.known === true && c.code > 0)
                 }

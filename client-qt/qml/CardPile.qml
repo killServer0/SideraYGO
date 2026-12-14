@@ -1,5 +1,6 @@
 import QtQuick
 import "CardGeometry.js" as Geometry
+import "Theme.js" as Theme
 
 Item {
     id: pile
@@ -12,6 +13,9 @@ Item {
     property var topCard: ({empty: true})
     property bool back: false
     property bool opponent: false
+    property int location: 1
+    readonly property int pileBackIndex: Theme.backIndex(opponent ? 1 : 0, location, topCard)
+    readonly property alias stardustBack: topTile.stardustBack
     property bool horizontal: false
     readonly property real cardRotation: (opponent ? 180 : 0) - (horizontal ? 90 : 0)
     property bool moving: false
@@ -108,12 +112,15 @@ Item {
             CardTile {
                 width:pile.width;height:pile.height;x:pile.topLift.x;y:pile.topLift.y
                 compact:true;rotation:pile.cardRotation;scale:pile.topLift.scale
+                backIndex: pile.pileBackIndex
                 cardData:({code:0,kind:"hidden",known:false,empty:false})
             }
         }
     }
     CardTile {
+        id: topTile
         edgeColor: pile.edgeColor
+        backIndex: pile.pileBackIndex
         width: pile.width; height: pile.height
         x: pile.topLift.x; y: pile.topLift.y; scale: pile.topLift.scale
         visible: pile.count > 0 && !pile.moving

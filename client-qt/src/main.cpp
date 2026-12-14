@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -33,6 +34,7 @@ int main(int argc, char* argv[]) {
     });
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationDisplayName("Sidera YGO");
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Sidera/Client/qml/art/sidera.ico")));
     QQuickStyle::setStyle("Basic");
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Sidera YGO — SRDS"));

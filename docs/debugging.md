@@ -74,6 +74,14 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 两到四个短效果或数值选项在宽度足够时等宽并排，长效果改用纵向列表。属性徽记按实际属性位配色，种族用网格，多选进度放在标题旁。用 `test_compactOptionsFitContent` 和 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查尺寸、撤选和提交。
 
+## 卡背与本地图片
+
+首页「外观」或对局菜单「外观设置」中，先点选位置，再选择星尘磨砂、原版或本地 PNG、JPEG。双方主卡组和额外卡组默认使用星尘磨砂。四项偏好按当前视角在本机生效，不写入卡组、录像或联机消息。恢复默认会同时重置主题、卡背和外观开关。
+
+星尘磨砂的纹理直接保存在内置卡背上，飞牌时由现有动画进度驱动亮星，关闭「星光装饰」可停用反光。卡堆数字在暗心内显示，表侧额外数量在总数下方。「原版」读取当前资源的 `textures/cover.jpg`，缺少时不可选。本地图片只保存文件路径，居中裁切并为透明区域铺底。下次启动读不到图片时回退到星尘磨砂。卡组外的未知牌不按隐藏卡号推断卡背。
+
+`test_cardBackChoices` 检查位置映射、换图、裁切和回退，配置 `YGO_TEST_CAPTURE_DIR` 后输出 `card-back-settings.png`、`card-back-table.png`。已知盖卡和未知卡共用卡背图源，前者再套用透视遮罩，`test_knownHandKeepsCoverRimAndReadableArt` 使用纯色原版夹具验证像素混合。
+
 ## 牌桌动效回归
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。

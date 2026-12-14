@@ -21,6 +21,7 @@ Item {
     readonly property var current: styles[variant] || styles[0]
     readonly property color surface: Qt.alpha(current.panel,glass ? 0.88 : 1)
     readonly property color accent: current.accent
+    readonly property alias cardBacks: backs
     function configure() { settings.open() }
 
     // 只在常规启动时读写外观偏好，界面测试和运行包自检不接触玩家设置。
@@ -33,9 +34,14 @@ Item {
             property bool stars: true
             property bool glass: true
             property bool light: true
+            property string ownMain: "stardust"
+            property string ownExtra: "stardust"
+            property string opponentMain: "stardust"
+            property string opponentExtra: "stardust"
         }
         onLoaded: {
             sky.variant=item.theme;sky.stars=item.stars;sky.glass=item.glass;sky.light=item.light
+            backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
     Rectangle {anchors.fill:parent;color:sky.current.tint}
@@ -70,6 +76,8 @@ Item {
             if(!storage.item)return
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
             storage.item.glass=sky.glass;storage.item.light=sky.light
+            storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
+            storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
         }
         onClosed:save()
         ColumnLayout {
@@ -96,12 +104,13 @@ Item {
                     }
                 }
             }
+            CardBackPicker { id: backs; Layout.fillWidth: true }
             OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
             OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
             OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
             RowLayout {
                 Layout.fillWidth:true
-                UiButton {text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true}}
+                UiButton {objectName:"appearanceReset";text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
                 Item {Layout.fillWidth:true}
                 UiButton {text:"完成";primary:true;onClicked:settings.close()}
             }

@@ -805,7 +805,99 @@ Item {
             remote.imageSource=""
             tryCompare(fallback,"visible",true)
         }
+        function test_cardBackChoices() {
+            tryCompare(item("homeLogo"),"status",Image.Ready)
+            const backs=ui.appearance.cardBacks
+            const initial=backs.choices
+            const dialog=item("appearanceDialog")
+            const hand=createTemporaryObject(handComponent,ui.contentItem,{visible:false,opponentHand:true,cards:[
+                {instance:901,kind:"hidden",known:false,location:2},
+                Object.assign({},client.cardInfo(46986414),{instance:902,known:true,location:2})]})
+            const hidden=findChild(hand,"card-901"),known=findChild(hand,"card-902")
+            const overlay=findChild(known,"setCardBack")
+            const slots=[]
+            try {
+                ui.appearance.configure()
+                tryCompare(dialog,"opened",true)
+                for(const i of [0,1,2,3]) {
+                    const slot=findChild(dialog.contentItem,"backSlot-"+i)
+                    slots.push(slot)
+                    tryCompare(slot,"ready",true)
+                    verify(slot.path.endsWith("/art/stardust.png"))
+                    const pile=item("cardPile-"+(i>>1)+"-"+(i%2?64:1))
+                    compare(pile.pileBackIndex,i)
+                    const top=findChild(pile,pile.back?"card-0":"card-"+pile.topCard.instance)
+                    compare(top.backIndex,i)
+                    if(pile.back) {
+                        tryCompare(top,"artworkReady",true)
+                        compare(top.backPath,slot.path)
+                        verify(top.stardustBack)
+                        verify(item("pileCountBadge-"+(i>>1)+"-"+(i%2?64:1)).onSleeve)
+                    } else {
+                        compare(top.backPath,"","表侧额外卡保持正面")
+                    }
+                }
+                verify(dialog.height<ui.height)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/card-back-settings.png")
+                compare(hidden.backIndex,2);compare(known.backIndex,2)
+                tryCompare(overlay,"status",Image.Ready)
+                compare(overlay.source.toString(),Theme.backSource(slots[2].path,true))
+                mouseClick(slots[2])
+                mouseClick(findChild(dialog.contentItem,"backChoice-classic"))
+                tryCompare(hidden,"backPath",client.assets.cover)
+                compare(known.backPath,hidden.backPath)
+                verify(!hidden.stardustBack)
+                compare(backs.sourceFor(3),backs.stardust)
+                mouseClick(findChild(dialog.contentItem,"backChoice-stardust"))
+                tryCompare(hidden,"backPath",backs.stardust)
+                const local=client.assets.cover.replace("textures/cover.jpg",encodeURIComponent("卡背 #1.png"))
+                backs.choose(local)
+                tryCompare(hidden,"backPath",local)
+                tryCompare(overlay,"status",Image.Ready)
+                tryCompare(hidden,"artworkReady",true)
+                dialog.close()
+                tryCompare(dialog,"visible",false)
+                hand.x=10;hand.y=50;hand.z=500;hand.visible=true
+                verify(waitForRendering(hand))
+                const preview=grabImage(hidden)
+                compare(preview.pixel(Math.round(preview.width*0.2),Math.round(preview.height/2)),"#00ff00")
+                compare(preview.pixel(Math.round(preview.width*0.8),Math.round(preview.height/2)),"#070e22")
+                hand.visible=false
+                ui.appearance.configure()
+                tryCompare(dialog,"opened",true)
+                compare(overlay.source.toString(),Theme.backSource(local,true))
+                compare(backs.choices,[initial[0],initial[1],local,initial[3]])
+                backs.choose("invalid")
+                tryCompare(slots[2],"failed",true)
+                tryCompare(hidden,"backPath",backs.stardust)
+                mouseClick(findChild(dialog.contentItem,"appearanceReset"))
+                compare(backs.choices,initial)
+                compare(Theme.backIndex(1,32,{kind:"hidden",known:false,type:0x40}),2)
+                compare(Theme.backIndex(1,32,{known:true,type:0x40}),3)
+            } finally {
+                backs.current=0
+                backs.choices=initial
+                dialog.close()
+                tryCompare(dialog,"visible",false)
+            }
+            if(captureDirectory) {
+                waitForRendering(ui.contentItem)
+                grabImage(ui.contentItem).save(captureDirectory+"/card-back-table.png")
+            }
+        }
         function test_knownHandKeepsCoverRimAndReadableArt() {
+            const backs=ui.appearance.cardBacks
+            const saved=backs.choices
+            try {
+                // 选择测试夹具的纯色原版卡背，保留逐像素的混合比例验证。
+                backs.choices=["stardust","stardust","classic","stardust"]
+                tryVerify(()=>backs.sourceFor(2)===client.assets.cover)
+                checkKnownHandCover()
+            } finally {
+                backs.choices=saved
+            }
+        }
+        function checkKnownHandCover() {
             const card=client.cardInfo(46986414)
             const hand=createTemporaryObject(handComponent,ui.contentItem,{x:20,y:90,z:500,width:500,height:130,visible:false,opponentHand:true,cards:[
                 {instance:901,kind:"hidden",known:false,location:2},
@@ -1160,9 +1252,16 @@ Item {
                 const flight=animation.flights[0],card=flight.presentedCard
                 findChild(flight,"cardFlightTravel").pause()
                 flight.progress=0;verify(card.concealed)
+                compare(card.backIndex,player*2)
+                const glints=findChild(card,"flightGlints")
+                verify(glints.active)
+                flight.progress=0.18
+                verify(glints.item.lift>0)
                 flight.progress=0.5;verify(flight.pose.center.y<flight.from.center.y)
                 flight.progress=0.8;compare(card.concealed,player===1)
+                compare(glints.active,card.concealed)
                 flight.progress=1;compare(card.backOpacity,player)
+                verify(!glints.active)
                 animation.clear()
             }
         }

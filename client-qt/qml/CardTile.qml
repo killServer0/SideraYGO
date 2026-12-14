@@ -17,6 +17,10 @@ AbstractButton {
     // 翻转和移动只调整卡背覆盖程度，卡面始终不透明。
     property real knownBackAmount: Theme.showsKnownBack(cardData, false) ? 1 : 0
     readonly property real backOpacity: concealed ? 0 : knownBackAmount
+    property int backIndex: Theme.backIndex(cardData.relativePlayer, cardData.location, cardData)
+    readonly property string backPath: (concealed || backOpacity > 0)
+        ? (Window.window?.appearance?.cardBacks?.sourceFor(backIndex) || "") : ""
+    readonly property bool stardustBack: concealed && backPath === Window.window?.appearance?.cardBacks?.stardust
     function menuPoint(target) { return tile.mapToItem(target, width/2, 0) }
     readonly property bool selectingCandidate: selectable && !chosen && [15,20,23,25,26].indexOf(client.session.request.message) >= 0
     property var fieldHint: null
@@ -93,10 +97,10 @@ AbstractButton {
         }
     }
     background: Rectangle {
-        radius: 2
+        radius: tile.stardustBack ? width * 0.04 : 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: 1
-        border.color: tile.hovered ? "#8b9db1" : tile.edgeColor
+        border.color: tile.hovered ? "#8b9db1" : tile.stardustBack ? "#484854" : tile.edgeColor
     }
     contentItem: Item {
         clip: true
@@ -111,7 +115,7 @@ AbstractButton {
             id: artwork
             anchors.fill: parent
             anchors.margins: 1
-            source: tile.concealed ? (client.assets.cover || "") : (tile.cardData.image || "")
+            source: tile.concealed ? Theme.backSource(tile.backPath) : (tile.cardData.image || "")
             fillMode: tile.concealed ? Image.Stretch : Image.PreserveAspectFit
             asynchronous: true
             // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
@@ -123,7 +127,7 @@ AbstractButton {
             objectName: "setCardBack"
             anchors.fill: artwork
             opacity: tile.backOpacity
-            source: opacity > 0 ? Theme.knownBackSource(client.assets.cover) : ""
+            source: opacity > 0 ? Theme.backSource(tile.backPath, true) : ""
             sourceSize: artwork.sourceSize
             asynchronous: true; mipmap: true
         }

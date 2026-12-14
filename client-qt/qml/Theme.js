@@ -55,8 +55,17 @@ var active = "#a5f5ff"
 var relation = "#ff36b3"
 var relationShadow = "#101627"
 var relationHighlight = "#ffffff"
-function knownBackSource(cover) {
-    return cover ? "image://cardtone/cover/" + encodeURIComponent(cover) : ""
+function backSource(path, known) {
+    return path ? "image://cardtone/" + (known ? "cover/" : "back/") + encodeURIComponent(path) : ""
+}
+function extraDeckType(card) {
+    return !!(Number(card?.type) & (0x40 | 0x2000 | 0x800000 | 0x4000000))
+}
+function backIndex(player, location, card) {
+    // 未知牌仅依据公开的区域和当前视角选色，绝不从隐藏卡号、推测或移动历史推断来源。
+    const extra = location === 64 || (location !== 1 && location !== 2 && card?.known !== false
+        && card?.kind !== "hidden" && !card?.inferred && extraDeckType(card))
+    return (player === 1 ? 2 : 0) + (extra ? 1 : 0)
 }
 // 手牌没有场上的 faceDown 标记。知道对方手牌的身份不等于它正在公开。
 function showsKnownBack(card, opponentHand) {

@@ -463,6 +463,7 @@ Item {
                     width: 128; spacing: 6; topPadding: 6
                     CardTile {
                         id: galleryTile
+                        backIndex: Theme.backIndex(galleryCard.modelData.relativePlayer, galleryCard.modelData.location, cardData)
                         objectName: "galleryCard-" + galleryCard.modelData.index
                         width: 112; height: width * 254 / 177
                         anchors.horizontalCenter: parent.horizontalCenter

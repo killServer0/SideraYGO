@@ -1,22 +1,30 @@
 #pragma once
 
 #include <QImageReader>
+#include <QPainter>
 #include <QQuickImageProvider>
 #include <QUrl>
 #include <algorithm>
 
 namespace sidera {
 
-// 按固定尺寸生成可由 Qt Quick 缓存的卡背叠层和断电灰阶终帧。
+// 按固定尺寸生成可由 Qt Quick 缓存的卡背、卡背叠层和断电灰阶终帧。
 class CardToneProvider final : public QQuickImageProvider {
 public:
     CardToneProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
 
     QImage requestImage(const QString& id, QSize* size, const QSize& requestedSize) override {
-        const bool cover = id.startsWith(QStringLiteral("cover/"));
-        const auto prefix = cover ? QStringLiteral("cover/") : QStringLiteral("power/");
-        if (!id.startsWith(prefix)) return {};
-        const QUrl source(QUrl::fromPercentEncoding(id.mid(prefix.size()).toUtf8()));
+        const auto split = id.indexOf('/');
+        if (split < 0) return {};
+        const auto mode = id.left(split);
+        const QUrl source(QUrl::fromPercentEncoding(id.mid(split + 1).toUtf8()));
+        if (mode == "back" || mode == "cover") {
+            auto image = readBack(source);
+            if (size) *size = image.size();
+            if (!image.isNull() && mode == "cover") applyCoverMask(image);
+            return image;
+        }
+        if (mode != "power") return {};
         if (!source.isLocalFile()) return {};
         QImageReader reader(source.toLocalFile());
         const auto original = reader.size();
@@ -24,10 +32,6 @@ public:
         if (original.isValid() && requestedSize.isValid())
             reader.setScaledSize(original.scaled(requestedSize, Qt::KeepAspectRatio));
         auto image = reader.read().convertToFormat(QImage::Format_ARGB32);
-        if (cover) {
-            if (!image.isNull()) applyCoverMask(image);
-            return image;
-        }
         for (int y = 0; y < image.height(); ++y) {
             auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
             for (int x = 0; x < image.width(); ++x) {
@@ -41,6 +45,35 @@ public:
     }
 
 private:
+    static QImage readBack(const QUrl& source) {
+        QString path;
+        if (source.scheme() == "qrc") path = ":" + source.path();
+        else if (source.isLocalFile()) path = source.toLocalFile();
+        else return {};
+        QImageReader reader(path);
+        const auto format = reader.format();
+        if (format != "jpeg" && format != "png") return {};
+        const QSize target(354, 508);
+        const auto original = reader.size();
+        if (original.isEmpty()) return {};
+        reader.setAutoTransform(true);
+        // 大图先按比例降采样，避免超宽图片按短边放大后耗尽内存。
+        if (original.width() > 1024 || original.height() > 1024)
+            reader.setScaledSize(original.scaled(1024, 1024, Qt::KeepAspectRatio));
+        const auto sourceImage = reader.read();
+        if (sourceImage.isNull()) return {};
+        // 完整卡背与已知盖卡共用同一裁切。透明图片先铺深色底，避免透出下面的牌。
+        QImage back(target, QImage::Format_ARGB32);
+        back.fill(QColor("#070e22"));
+        QPainter painter(&back);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        QRect area(QPoint(), sourceImage.size().scaled(target, Qt::KeepAspectRatioByExpanding));
+        area.moveCenter(back.rect().center());
+        painter.drawImage(area, sourceImage);
+        painter.end();
+        return back;
+    }
+
     static void applyCoverMask(QImage& image) {
         // 只调整卡背透明度，所有卡种共用一张叠层，底色由原卡面提供。
         const auto fade = [](double start, double end, double position) {

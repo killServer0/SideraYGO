@@ -232,6 +232,7 @@ Flickable {
             HoverHandler {id:hover}
             CardTile {
                 id: art
+                backIndex: Theme.backIndex(entry.link.player, entry.link.location, cardData)
                 x: 7
                 y: Math.round((entry.height - 32 - height) / 2)
                 width: Math.min(entry.width - badge.width - 20, Math.round((entry.height - 42) * 177 / 254))

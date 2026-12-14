@@ -70,6 +70,7 @@ Item {
                     opacity:handCard.gleam
                 }
                 knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand) ? 1-lift : 0
+                backIndex: Theme.backIndex(row.opponentHand ? 1 : 0, 2, cardData)
                 compact: true; cardData: modelData
                 targetHint: row.targetHints.find(hint=>hint.instance===modelData.instance) || null
                 opacity: row.movingInstances.indexOf(modelData.instance)>=0 ? 0 : 1

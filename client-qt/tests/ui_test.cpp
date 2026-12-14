@@ -211,6 +211,13 @@ public slots:
             if(!artwork.save(directory_.filePath(QString("pics/%1.png").arg(id)))) qFatal("Cannot create test artwork");
         artwork.fill(QColor("#493222"));
         if(!artwork.save(directory_.filePath("textures/cover.jpg"))) qFatal("Cannot create test cover");
+        // 验证本地图的中文路径、居中裁切和透明像素铺底，源文件只存在于测试临时目录。
+        QImage sleeve(600, 254, QImage::Format_ARGB32);
+        sleeve.fill(Qt::red);
+        for (int y = 0; y < sleeve.height(); ++y)
+            for (int x = 210; x < 390; ++x)
+                sleeve.setPixelColor(x, y, x < 300 ? Qt::green : Qt::transparent);
+        if (!sleeve.save(directory_.filePath(QStringLiteral("卡背 #1.png")))) qFatal("Cannot create sleeve fixture");
         if(!controller_.loadData(QUrl::fromLocalFile(directory_.path()))) qFatal("Cannot load test fixture");
     }
     void qmlEngineAvailable(QQmlEngine* engine) {

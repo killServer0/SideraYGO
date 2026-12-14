@@ -40,12 +40,15 @@ qt_add_qml_module(SideraYGO
     qml/ConnectionDialog.qml qml/MyCardDialog.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/CardInformationPanel.qml qml/EffectText.js qml/DeckLimitMarker.qml qml/ExtraDeckDialog.qml qml/ReplayLibrary.qml
-    qml/AstralBackdrop.qml qml/TurnSignal.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
+    qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml
+    qml/TurnSignal.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
+    qml/art/sidera.ico qml/art/stardust.png
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
 set_target_properties(SideraYGO PROPERTIES WIN32_EXECUTABLE TRUE)
 if(WIN32)
-    add_executable(SideraLauncher WIN32 windows/launcher.cpp)
+    configure_file(windows/icon.rc.in sidera-icon.rc @ONLY)
+    add_executable(SideraLauncher WIN32 windows/launcher.cpp "${CMAKE_CURRENT_BINARY_DIR}/sidera-icon.rc")
     target_link_libraries(SideraLauncher PRIVATE user32)
     if(MSVC)
         set_property(TARGET SideraLauncher PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -53,7 +56,7 @@ if(WIN32)
     set(SIDERA_BINARY_NAME "SideraYGO")
     set(SIDERA_FILE_DESCRIPTION "Sidera YGO")
     configure_file(windows/version.rc.in client-version.rc @ONLY)
-    target_sources(SideraYGO PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/client-version.rc")
+    target_sources(SideraYGO PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/client-version.rc" "${CMAKE_CURRENT_BINARY_DIR}/sidera-icon.rc")
 endif()
 
 include(CTest)

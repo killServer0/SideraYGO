@@ -53,7 +53,7 @@ Item {
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
     readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
         && ([1,16,32,64].includes(f.sourceLocation.location) || [1,16,32,64].includes(f.destinationLocation.location)))
-    function returningLocation(card){return (Number(card.type)&(0x40|0x2000|0x800000|0x4000000))?64:1}
+    function returningLocation(card){return Theme.extraDeckType(card)?64:1}
     function collectPractice(scene,preparedDeck){
         if(exitingPractice || presentationBusy)return
         collectionProgress=0
@@ -87,6 +87,7 @@ Item {
                 if(pose){
                     const piece=dissolveComponent.createObject(animationSurface,{
                         from:Geometry.normalized(pose),card:displayCard(card),instance:card.instance,
+                        backIndex:Theme.backIndex(from.player,from.location,card),
                         opponentHand:from.player===1 && from.location===2,delay:(entries.indexOf(entry)%7)*18
                     })
                     if(piece)flights=flights.concat([piece])
@@ -366,6 +367,8 @@ Item {
         id:dissolveComponent
         Item {
             id:dissolve
+            property int backIndex: 0
+            readonly property string backPath: Window.window?.appearance?.cardBacks?.sourceFor(backIndex) || ""
             property bool opponentHand: false
             readonly property bool knownSet: Theme.showsKnownBack(card, opponentHand)
             property string motion:"dissolve"
@@ -389,12 +392,12 @@ Item {
                         id: fragment
                         x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
                         width:177;height:254
-                        source:dissolve.card.kind==="hidden"?client.assets.cover:(dissolve.card.image || "")
+                        source:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
                         sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
                     }
                     Image {
                         anchors.fill: fragment
-                        source: dissolve.knownSet ? Theme.knownBackSource(client.assets.cover) : ""
+                        source: dissolve.knownSet ? Theme.backSource(dissolve.backPath, true) : ""
                         sourceSize: fragment.sourceSize; asynchronous:true; mipmap:true
                     }
                 }
@@ -566,6 +569,9 @@ Item {
             }
             CardTile {
                 id: flyingCard
+                readonly property var backZone: (flight.flip ? flight.showingFinal : flight.travelProgress >= 0.5)
+                    ? flight.destinationLocation : flight.sourceLocation
+                backIndex: Theme.backIndex(backZone?.player, backZone?.location, cardData)
                 anchors.fill: parent; compact: true
                 knownBackAmount: flight.shownBack
                 cardData: flight.knownSet ? flight.finalCard
@@ -574,6 +580,19 @@ Item {
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
                     : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
                 effectActive: flight.motion==="highlight"
+                Loader {
+                    objectName: "flightGlints"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    active: flyingCard.stardustBack && flyingCard.Window.window?.appearance?.light === true
+                        && (flight.flip || flight.motion === "move" || flight.motion === "reveal")
+                    sourceComponent: StardustGlints {
+                        lift: Math.sin(Math.PI * flight.progress)
+                        angle: flight.opening ? flight.tableTurn * Math.PI
+                            : flight.faceAngle ? flight.faceAngle * Math.PI / 180
+                            : (flight.travelProgress - 0.5) * 0.9
+                    }
+                }
                 Rectangle {
                     visible:flight.handReveal
                     anchors.fill:parent;anchors.margins:-4;radius:6
@@ -681,6 +700,7 @@ Item {
                 }
                 CardTile {
                     objectName: "presentedCard"
+                    backIndex: Theme.backIndex(show.opponentHand ? 1 : 0, show.card.location, show.card)
                     anchors.fill: parent; cardData: show.card; compact: true
                     effectActive: !show.handActivation && show.card.effectActive===true && client.session.active
                     grayscale: show.negated

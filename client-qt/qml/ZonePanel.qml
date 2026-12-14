@@ -9,6 +9,7 @@ Rectangle {
     FontLoader {id:zoneDigits;source:"art/Oxanium.ttf"}
     property string title: ""
     property var cards: []
+    property bool opponent: false
     property real cardHeight: 100
     readonly property real cardWidth: cardHeight * 177 / 254
     readonly property int columns: compact ? Geometry.sideColumns : Math.max(1, Math.floor((width - cardGap) / (cardWidth + cardGap)))
@@ -130,6 +131,7 @@ Rectangle {
                     selectable: !!panel.interaction && panel.interaction.selectable(modelData.instance)
                     activatable: !!panel.interaction && panel.interaction.activatable(modelData.instance)
                     cardData: modelData
+                    backIndex: Theme.backIndex(panel.opponent ? 1 : 0, modelData.location, modelData)
                     onClicked: panel.cardActivated(modelData.instance, this)
                 }
             }

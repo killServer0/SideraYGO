@@ -263,6 +263,7 @@ Item {
                                         height: 116;width: height*177/254
                                         x: (128-width)/2-(index+1)*3;y: (128-height)/2+(index+1)*3
                                         rotation: materialStack.opponent?180:0;compact: true
+                                        backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, 128, cardData)
                                         cardData: Object.assign({},client.cardInfo(modelData.code),modelData)
                                         fieldHint: field.hintFor(modelData.instance)
                                         visible: field.movingInstances.indexOf(modelData.instance)<0
@@ -271,6 +272,7 @@ Item {
                                 }
                                 CardTile {
                                     id: fieldCard
+                                    backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, zoneRow.modelData.location, cardData)
                                     anchors.centerIn: parent
                                     onHoveredChanged:{
                                         if(!hovered) {
@@ -425,6 +427,7 @@ Item {
                             cutDirection: (modelData.player===0?1:-1)*(modelData.location===1?-1:1)
                             returning: (parent.shuffleMotion?.progress ?? 0)>0.5
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
+                            location: modelData.location
                             anchors.centerIn: parent
                             anchors.alignWhenCentered: false
                             height: 113; width: height * Geometry.sleeveAspectRatio()
@@ -466,6 +469,8 @@ Item {
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
                             textObjectName: "pileCount-" + modelData.player + "-" + modelData.location
                             text: String(total) + (modelData.location === 64 ? " (" + faceUp + ")" : "")
+                            onSleeve: zonePile.stardustBack
+                            faceUpCount: modelData.location === 64 ? faceUp : -1
                             ink: Theme.gold; textSize: 22
                         }
                         MetricBadge {
@@ -474,6 +479,8 @@ Item {
                             parent:field.counterLayer || pileCounter.parent
                             z:20;visible:pileCounter.visible && pileCounter.floating
                             opacity:pileCounter.fade
+                            onSleeve:pileCounter.onSleeve
+                            faceUpCount:pileCounter.faceUpCount
                             text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collectingPractice
                             width:pileCounter.width;height:pileCounter.height
                             transform:Matrix4x4 {matrix:{
@@ -507,6 +514,7 @@ Item {
                         CardTile {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254
                             cardData: parent.slotCard
+                            backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true
