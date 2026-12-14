@@ -5,7 +5,7 @@ import "Theme.js" as Theme
 Flickable {
     id: strip
     required property var links
-    readonly property bool showing: links.some(link => !link.solved)
+    property bool showing:false
     readonly property int gap: 22
     readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
     readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
@@ -18,11 +18,15 @@ Flickable {
     property bool interrupted:false
     property Item effectSurface
     property var originFor: event=>null
-    property int generation:0
+    readonly property int traceDuration:600
+    readonly property real impact:0.70
+    property var pendingTrace:null
+    property var rows:[]
     function resetPulse(){
-        ++generation
+        pendingTrace=null
         transfer.stop();pulseNumber=0;progress=1
         for(let i=0;i<entries.count;++i)entries.itemAt(i)?.stopTrace()
+        if(!showing)setRows([])
     }
     function pulse(event){
         pulseNumber=event.number || links.length
@@ -30,21 +34,23 @@ Flickable {
         resolvingPulse=event.kind==="chainSolve"
         transfer.duration=event.duration
         transfer.restart()
-        if(event.kind!=="localCue" || event.style!=="activate" || !effectSurface || !event.number)return
-        // 发动事件先于底栏委托更新。场上的起点在发动时取，侧栏等列表定位到该实例再取。
-        const pile=[16,32].includes(event.from?.location)
-        const initial=pile ? null : originFor(event)
-        const stamp=generation
-        Qt.callLater(()=>{
-            if(stamp!==generation || !showing || !effectSurface)return
-            const index=links.findIndex(link=>link.number===event.number && link.instance===event.card?.instance)
-            if(index<0 || links[index].solved || links[index].resolving)return
-            const point=pile ? originFor(event) : initial
-            if(point)entries.itemAt(index)?.startTrace(point,event.playbackRate || 1)
-        })
+        if(event.style!=="activate" || !effectSurface || !event.number)return
+        // 先记录真实起点。发动通知与列表刷新可能分两次到达，在同一帧内配对。
+        const point=originFor(event)
+        if(!point)return
+        pendingTrace={number:event.number,instance:event.card?.instance,point:point,rate:event.playbackRate || 1}
+        startPendingTrace()
+    }
+    function startPendingTrace(){
+        const trace=pendingTrace
+        if(!trace || !showing)return
+        const i=links.findIndex(link=>link.number===trace.number && link.instance===trace.instance && !link.solved)
+        const entry=i>=0 ? entries.itemAt(i) : null
+        if(!entry)return
+        pendingTrace=null
+        entry.startTrace(trace.point,trace.rate)
     }
     NumberAnimation {id:transfer;target:strip;property:"progress";from:0;to:1}
-    onShowingChanged: if (!showing) {hoveredNumber = 0;resetPulse()}
     readonly property var previewLink: links.find(link => link.number === hoveredNumber)
         || (current >= 0 ? links[current] : null)
     readonly property int current: {
@@ -53,10 +59,11 @@ Flickable {
             if (!links[i].solved) return i
         return -1
     }
-    visible: showing
+    visible: rows.length>0
+    enabled: showing
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    contentWidth: Math.max(width, links.length * step - gap)
+    contentWidth: Math.max(width, rows.length * step - gap)
     contentHeight: height
     ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -67,17 +74,35 @@ Flickable {
         contentX = Math.min(contentWidth - width, first * step)
     }
     onCurrentChanged: Qt.callLater(revealCurrent)
-    onLinksChanged:if(hoveredNumber && !links.some(l=>l.number===hoveredNumber))hoveredNumber=0
     onResolvingIndexChanged: Qt.callLater(revealCurrent)
     onWidthChanged: Qt.callLater(revealCurrent)
     // 整数模型在增减时会重建所有委托。只在末端增删，保留在途的前一环和悬停状态。
     ListModel { id:entrySlots }
-    readonly property int entryCount:showing ? links.length : 0
-    function syncEntries() {
-        if(entrySlots.count>entryCount)entrySlots.remove(entryCount,entrySlots.count-entryCount)
-        while(entrySlots.count<entryCount)entrySlots.append({slot:entrySlots.count})
+    function setRows(next) {
+        if(entrySlots.count>next.length)entrySlots.remove(next.length,entrySlots.count-next.length)
+        rows=next
+        while(entrySlots.count<next.length)entrySlots.append({slot:entrySlots.count})
     }
-    onEntryCountChanged:syncEntries()
+    function clearFinished(){
+        if(showing)return
+        for(let i=0;i<entries.count;++i)if(entries.itemAt(i)?.receiving)return
+        resetPulse()
+    }
+    function syncEntries(){
+        showing=links.some(link=>!link.solved)
+        if(hoveredNumber && (!showing || !links.some(l=>l.number===hoveredNumber)))hoveredNumber=0
+        if(!showing){
+            // 无人响应时整组连锁可能一帧内结算。只保留不可交互的已处理画面，让在途星光落地。
+            if(rows.some(link=>!link.solved))
+                rows=rows.map(link=>Object.assign({},link,{solved:true,resolving:false}))
+            clearFinished()
+            return
+        }
+        if(rows.length && rows.every(link=>link.solved))setRows([])
+        setRows(links)
+        startPendingTrace()
+    }
+    onLinksChanged:syncEntries()
     Component.onCompleted:syncEntries()
     Repeater {
         id:entries
@@ -85,15 +110,16 @@ Flickable {
         delegate: Rectangle {
             id: entry
             required property int index
-            readonly property var link: strip.links[index] || ({})
+            readonly property var link: strip.rows[index] || ({})
             readonly property bool resolving: link.resolving === true
             readonly property int code: link.code || 0
             readonly property var card: code ? client.cardInfo(code) : {kind: "hidden", name: "未公开卡片"}
             readonly property color side: link.player ? Theme.opponent : Theme.own
             objectName: "chainEntry-" + link.number
-            x: Math.max(0, Math.floor((strip.width + strip.gap - strip.links.length * strip.step) / 2))
+            x: Math.max(0, Math.floor((strip.width + strip.gap - strip.rows.length * strip.step) / 2))
                 + index * strip.step
-            // 横向命中区始终留在本环的位置，入场仅从左沿向上浮现。
+            // 星光落地前不响应悬停或键盘焦点。
+            enabled:arrival>0
             transformOrigin:Item.Left
             y: 2
             width: strip.step - strip.gap
@@ -110,22 +136,25 @@ Flickable {
             color: resolving ? "#353552" : focused ? Theme.buttonHover : strip.current===index ? "#253e60" : "#14213d"
             border.color: focused ? Theme.own : resolving ? badge.accent : strip.current===index ? "#7399bddc" : Theme.borderSoft
             border.width: resolving ? 2 : 1
-            opacity: (link.solved ? 0.48 : 1) * (0.35+0.65*arrival)
+            opacity: (link.solved ? 0.48 : 1) * arrival * (strip.showing ? 1 : Math.min(1,(1-travel)*10))
             property real fade:1
             property real travel:1
             property point origin
             readonly property bool receiving:travel<1
-            readonly property real arrival:receiving ? Math.max(0,Math.min(1,(travel-0.38)/0.31)) : fade
-            readonly property real landing:receiving ? Math.max(0,1-Math.abs(travel-0.71)/0.26) : 0
+            readonly property real release:Math.max(0,(travel-strip.impact)/(1-strip.impact))
+            readonly property real arrival:receiving ? 1-Math.pow(1-Math.min(1,release*2),3) : fade
+            readonly property real landing:receiving ? Math.sin(Math.PI*release) : 0
             function startTrace(point,rate) {
                 arrive.stop();fade=1
                 origin=point
-                guide.duration=Math.round(460/rate)
+                guide.duration=Math.round(strip.traceDuration/rate)
                 guide.restart()
             }
             function stopTrace(){guide.stop();travel=1}
-            onResolvingChanged:if(resolving)stopTrace()
-            NumberAnimation {id:guide;objectName:"chainGuide";target:entry;property:"travel";from:0;to:1;duration:460}
+            NumberAnimation {
+                id:guide;objectName:"chainGuide";target:entry;property:"travel";from:0;to:1
+                onFinished:Qt.callLater(strip.clearFinished)
+            }
             // 轨迹在场地与底栏上方独立绘制，不占用飞牌队列，也不参与点击。
             Loader {
                 parent:strip.effectSurface
@@ -136,6 +165,8 @@ Flickable {
                     objectName:"chainTrail-"+entry.link.number
                     origin:entry.origin
                     progress:entry.travel
+                    impact:strip.impact
+                    surfaceWidth:strip.effectSurface.width
                     destination:{
                         // 后续连锁入列时底栏会居中重排，落点每帧跟随原来那一环。
                         const layout=[entry.travel,strip.contentX,entry.x,entry.width,entry.height]
@@ -145,8 +176,8 @@ Flickable {
             }
             Component.onCompleted:if(index===strip.links.length-1 && !link.solved && !link.resolving)arrive.start()
             NumberAnimation {id:arrive;target:entry;property:"fade";from:0;to:1;duration:Math.round(235/strip.playbackRate);easing.type:Easing.OutCubic}
-            transform:Translate {y:6*(1-entry.arrival)}
-            scale:0.96+0.04*arrival
+            transform:Translate {y:entry.receiving ? 0 : 6*(1-entry.arrival)}
+            scale:receiving ? 1 : 0.96+0.04*arrival
             readonly property bool pulsing:strip.pulseNumber===link.number && strip.progress<1
             Rectangle {
                 anchors.fill:parent;radius:entry.radius;color:"transparent";border.width:2

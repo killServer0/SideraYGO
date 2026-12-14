@@ -673,7 +673,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                 {"hold",0},{"from",location(p,l,s,pos)},{"card",card},
                 {"number",msg==70?state_.chainCount:0}});
         } else if(code) {
-            events.append(QVariantMap{{"kind","showCard"},{"style",style},{"duration",500},{"card",card}});
+            // 只有真正入链的展示才带环号，普通卡片提示不生成连锁轨迹。
+            events.append(QVariantMap{{"kind","showCard"},{"style",style},{"duration",500},{"card",card},
+                {"number",msg==70?state_.chainCount:0}});
         }
         if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",before.locationOf(card.value("instance").toInt())},
             {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});

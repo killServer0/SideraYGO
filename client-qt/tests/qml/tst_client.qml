@@ -1328,7 +1328,10 @@ Item {
             tryVerify(()=>first.receiving)
             const guide=findChild(first,"chainGuide")
             guide.pause()
-            compare(guide.duration,920)
+            compare(guide.duration,1200)
+            first.travel=0.69
+            compare(first.opacity,0)
+            verify(!first.enabled)
             const trail=findChild(layer,"chainTrail-1")
             compare(trail.origin,Qt.point(410,110))
             const x=trail.destination.x
@@ -1338,6 +1341,7 @@ Item {
             verify(trail.destination.x<x-40,"第二环入列后第一环的落点应一起移动")
             const art=findChild(first,"card-0")
             fuzzyCompare(trail.head.x,art.mapToItem(layer,art.width/2,0).x,1)
+            verify(first.opacity>0 && first.enabled)
             verify(!layer.presentationBusy && !layer.transitionBusy)
             strip.resetPulse()
             verify(!first.receiving)
@@ -1347,8 +1351,38 @@ Item {
             verify(!first.receiving,"跳转前排队的动画不能在重置后启动")
             strip.pulse(Object.assign({},activation,{number:2,playbackRate:4,duration:40,card:{instance:703}}))
             const second=findChild(strip,"chainEntry-2")
-            tryCompare(findChild(second,"chainGuide"),"duration",115)
+            tryCompare(findChild(second,"chainGuide"),"duration",150)
             tryVerify(()=>!second.receiving)
+        }
+        function test_chainTrailBendsOutwardAndSurvivesFastResolution() {
+            const layer=createTemporaryObject(animationComponent,ui.contentItem,{width:800,height:560})
+            const strip=createTemporaryObject(chainComponent,ui.contentItem,{links:[],effectSurface:layer,x:96,y:380,
+                originFor:event=>Qt.point(event.x,110)})
+            for(const x of [220,580,400]){
+                strip.pulse({kind:"localCue",style:"activate",duration:160,number:1,card:{instance:9},x:x})
+                strip.links=[{number:1,instance:9,code:89631139}]
+                const entry=findChild(strip,"chainEntry-1")
+                const guide=findChild(entry,"chainGuide")
+                verify(entry.receiving && !entry.enabled && !entry.opacity)
+                guide.pause()
+                strip.links=[Object.assign({},strip.links[0],{resolving:true})]
+                strip.links=[Object.assign({},strip.links[0],{solved:true,resolving:false})]
+                strip.links=[]
+                verify(entry.receiving && strip.visible && !strip.enabled && !strip.previewLink)
+                const trail=findChild(layer,"chainTrail-1")
+                const mid=trail.pointAt(0.38)
+                if(x===400)verify(Math.abs(mid.x-x)<15)
+                else {
+                    verify(x<400 ? mid.x<x : mid.x>x)
+                    verify(mid.y>110+(trail.destination.y-110)*0.7)
+                }
+                entry.travel=0.85
+                verify(entry.opacity>0 && entry.link.solved)
+                compare(trail.head,trail.destination)
+                guide.resume()
+                tryCompare(strip,"visible",false)
+                verify(!findChild(layer,"chainTrail-1"))
+            }
         }
         function test_chainNumbersScaleAndSeparate() {
             const links=Array.from({length:12},(_,i)=>({number:i+1,player:0,location:64,sequence:0,code:89631139}))

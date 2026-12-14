@@ -219,7 +219,7 @@ QVariantMap DuelState::info() const {
     const QMap<int,QString> phases={{1,QStringLiteral("抽卡阶段")},{2,QStringLiteral("准备阶段")},{4,QStringLiteral("主要阶段 1")},
         {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},
         {128,QStringLiteral("战斗结束")},{256,QStringLiteral("主要阶段 2")},{512,QStringLiteral("结束阶段")}};
-    // MSG_CHAINING 已公开发动卡，底栏与中央发动动画同时显示，确认时沿用同一环。
+    // MSG_CHAINING 已公开发动卡，立即记录连锁，底栏显现时机由界面决定，确认时沿用同一环。
     // 内部按实际玩家记录，切换录像视角时再换算连锁归属。
     QVariantList links;
     for(auto link:chainLinks_) {

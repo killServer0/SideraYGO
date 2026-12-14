@@ -36,12 +36,15 @@ Rectangle {
     function activationPoint(instance,layer) {
         if(!visible || locked || !instance)return null
         const index=cardsView.entries.findIndex(c=>c.instance===instance)
-        if(index<0)return null
+        // 赶在下一条移动消息之前定位。卡片已移出视口时只指示区域，不借用其他卡。
+        const region=headerIcon.mapToItem(layer,headerIcon.width/2,headerIcon.height/2)
+        if(index<0)return region
+        if(index===cardsView.activeSource)cardsView.revealSource()
         cardsView.forceLayout()
         const tile=cardsView.itemAtIndex(index)
-        if(!tile || tile.cardData.instance!==instance)return null
+        if(!tile || tile.cardData.instance!==instance)return region
         const point=tile.mapToItem(cardsView,tile.width/2,tile.height/2)
-        if(point.y<0 || point.y>cardsView.height)return null
+        if(point.y<0 || point.y>cardsView.height)return region
         return cardsView.mapToItem(layer,point.x,point.y)
     }
     signal cardActivated(int instance, var anchor)
@@ -57,7 +60,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: panel.headerHeight - 9
-            Rectangle { Layout.preferredWidth: panel.compact ? 20 : 25; Layout.preferredHeight: Layout.preferredWidth; radius: 6; color: Theme.button
+            Rectangle { id:headerIcon; Layout.preferredWidth: panel.compact ? 20 : 25; Layout.preferredHeight: Layout.preferredWidth; radius: 6; color: Theme.button
                 Text { anchors.centerIn: parent; text: panel.title.indexOf("额外")>=0?"◇":panel.title.indexOf("除外")>=0?"↗":"≋"; color: panel.zoneAccent; font.pixelSize: panel.compact ? 16 : 20 }
             }
             Label { Layout.fillWidth: true; text: panel.title; font.pixelSize: 13; font.weight: Font.DemiBold; color: Theme.text; elide: Text.ElideRight }

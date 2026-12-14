@@ -565,12 +565,23 @@ Item {
                 const art=findChild(entry,"card-0")
                 const landing=art.mapToItem(layer,art.width/2,art.height*0.45)
                 fuzzyCompare(trail.head.x,landing.x,1);fuzzyCompare(trail.head.y,landing.y,1)
+                verify(entry.opacity>0)
+                entry.travel=0.85
                 verify(entry.landing>0.95)
                 mouseClick(item("chainNo"))
                 tryVerify(()=>session.request.serial===undefined)
                 guide.resume()
                 tryVerify(()=>!entry.receiving)
                 verify(!findChild(ui.contentItem,"chainTrail-1"))
+                // 手牌发动走中央展示，光点不依赖手牌槽位，不能被上一环覆盖。
+                send("46"+le(14558127)+"00020000000200"+le(14558127*16)+"02")
+                send("4702")
+                tryVerify(()=>!!findChild(layer,"chainTrail-2"))
+                const next=item("chainEntry-2")
+                compare(next.link.instance,client.scene.ownHand[0].instance)
+                compare(item("chainTrail-2").origin,layer.presentationCenter)
+                verify(!next.enabled && next.opacity===0 && entry.opacity===1)
+                tryVerify(()=>!next.receiving && next.opacity===1)
             } finally {
                 session.chainMode=oldMode
                 session.leave()

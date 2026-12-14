@@ -6,20 +6,27 @@ Item {
     required property point origin
     required property point destination
     required property real progress
+    required property real impact
     enabled:false
     readonly property real dx:destination.x-origin.x
     readonly property real dy:destination.y-origin.y
     readonly property real distance:Math.hypot(dx,dy)
-    readonly property real bend:Math.min(105,distance*0.17)*(dx<0?-1:1)
-    // 起步稍慢，越过手牌时加速，抵达卡图后散开。
+    required property real surfaceWidth
+    // 以牌桌中线决定出发方向，不随底栏增减环数翻转。靠近边沿时收窄外弧。
+    readonly property real side:Math.max(-1,Math.min(1,(origin.x-surfaceWidth/2)/Math.max(1,surfaceWidth*0.16)))
+    readonly property real clearance:Math.max(0,Math.min(origin.x,surfaceWidth-origin.x)-20)
+    readonly property real outward:side*Math.min(clearance,Math.abs(dy)*0.52,surfaceWidth*0.13)
+    // 三次贝塞尔曲线先向外侧下沉，再沿底边收向卡图。中线附近逐渐过渡为直落。
     function pointAt(t) {
-        const u=Math.max(0,Math.min(1,(t-0.06)/0.63))
-        const v=u*u*(3-2*u)
-        const offset=4*v*(1-v)*bend/Math.max(1,distance)
-        return Qt.point(origin.x+dx*v+dy*offset,origin.y+dy*v-dx*offset)
+        const u=Math.max(0,Math.min(1,(t-0.06)/(impact-0.06)))
+        const v=u*u*(3-2*u), w=1-v
+        const b=3*w*w*v, c=3*w*v*v, d=v*v*v
+        const arc=Math.abs(side)
+        return Qt.point(origin.x+(b+0.45*c)*outward+(c*0.12+d)*dx,
+                        origin.y+((1-arc)*v+arc*(0.65*b+c+d))*dy)
     }
     readonly property point head:pointAt(progress)
-    readonly property real release:Math.max(0,(progress-0.69)/0.31)
+    readonly property real release:Math.max(0,(progress-impact)/(1-impact))
     readonly property real tail:Math.min(0.29,155/Math.max(1,distance))
     readonly property bool glow:Window.window?.appearance?.light ?? true
     Repeater {

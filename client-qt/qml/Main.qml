@@ -513,6 +513,8 @@ ApplicationWindow {
                         links: window.chainLinks
                         effectSurface:duelAnimations
                         originFor:event=>{
+                            // 手牌等已有中央展示的发动从展示图引出，避免指向未公开的手牌位置。
+                            if(event.kind==="showCard")return duelAnimations.presentationCenter
                             const from=event.from
                             if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
                             if(from.location===16 || from.location===32) {
@@ -742,7 +744,7 @@ ApplicationWindow {
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
                 else if(event.style==="phase")duelField.showPhase(event.duration)
                 else {
-                    if(event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.kind==="localCue"))
+                    if(event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.number))
                         chainStrip.pulse(event)
                     duelAnimations.play(event)
                 }
