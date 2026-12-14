@@ -197,7 +197,7 @@ Item {
         x:controller.cueCenter.x-width/2
         y:controller.cueCenter.y-height/2
         Rectangle {
-            visible:!cue.resume
+            visible:!cue.resume && !cue.response
             anchors.fill:parent
             radius:cue.stacked ? 16 : 13
             border.color:Qt.alpha(cue.accent,0.48)
@@ -210,35 +210,22 @@ Item {
                 radius:parent.radius-2
                 color:"transparent";border.color:"#13e3efff"
             }
-            // 星芒只点亮上沿，不给文字或按钮叠加透明度。
-            Rectangle {
-                visible:cue.response
-                anchors.horizontalCenter:parent.horizontalCenter
-                width:parent.width*0.72;height:1
-                gradient:Gradient {
-                    orientation:Gradient.Horizontal
-                    GradientStop {position:0;color:"transparent"}
-                    GradientStop {position:0.5;color:"#fff2cb"}
-                    GradientStop {position:1;color:"transparent"}
-                }
-                Canvas {
-                    anchors.centerIn:parent
-                    width:34;height:20
-                    onPaint:{
-                        const c=getContext("2d")
-                        c.reset()
-                        c.translate(17,10)
-                        const shine=c.createRadialGradient(0,0,0,0,0,10)
-                        shine.addColorStop(0,"#d9ffdb89")
-                        shine.addColorStop(1,"#00ffcc70")
-                        c.fillStyle=shine;c.fillRect(-10,-10,20,20)
-                        c.fillStyle="#fff3c9"
-                        c.beginPath();c.moveTo(0,-6)
-                        c.quadraticCurveTo(0,-1,9,0);c.quadraticCurveTo(0,1,0,6)
-                        c.quadraticCurveTo(0,1,-9,0);c.quadraticCurveTo(0,-1,0,-6)
-                        c.fill()
-                    }
-                }
+        }
+        // 响应时只在字后压暗桌面，柔边不接收输入。
+        Canvas {
+            visible:cue.response
+            anchors.centerIn:parent
+            width:parent.width+46;height:parent.height+18
+            onPaint:{
+                const c=getContext("2d")
+                c.reset()
+                c.scale(width/200,height/200)
+                const shade=c.createRadialGradient(100,100,0,100,100,100)
+                shade.addColorStop(0,"#f006142a")
+                shade.addColorStop(0.48,"#db061429")
+                shade.addColorStop(0.72,"#86051224")
+                shade.addColorStop(1,"#00051224")
+                c.fillStyle=shade;c.fillRect(0,0,200,200)
             }
         }
         Column {
@@ -264,7 +251,9 @@ Item {
                 horizontalAlignment:Text.AlignHCenter
                 font.pixelSize:cue.response ? 18 : 16
                 font.weight:Font.DemiBold
-                color:cue.response ? "#fff1ce" : Theme.text
+                color:cue.response ? "#f5faff" : Theme.text
+                style:cue.response ? Text.Raised : Text.Normal
+                styleColor:"#050c1a"
                 fontSizeMode:Text.HorizontalFit
                 minimumPixelSize:14
                 elide:Text.ElideRight
@@ -329,12 +318,50 @@ Item {
                 onAccepted:controller.showChoices()
             }
             TimingButton {
+                id:decline
                 objectName:"chainNo"
-                primary:true
+                // 右键为常用操作，提示本身也保留原来的左键和键盘命中范围。
+                readonly property bool showMouse:actions.pair ? actions.available>=114 : actions.available>=70
+                readonly property bool lit:hovered || activeFocus
+                Accessible.description:"右键跳过"
+                background:Rectangle {
+                    radius:height/2
+                    color:decline.down ? "#9a27415a" : decline.lit ? "#503d6281" : "transparent"
+                    border.color:decline.activeFocus ? Theme.own : "transparent"
+                }
+                contentItem:Text {
+                    text:decline.text
+                    font:decline.font
+                    leftPadding:decline.showMouse ? 19 : 0
+                    horizontalAlignment:Text.AlignHCenter
+                    verticalAlignment:Text.AlignVCenter
+                    elide:Text.ElideRight
+                    color:decline.lit ? "#fff4d5" : "#f5d699"
+                    style:Text.Raised;styleColor:"#040d1c"
+                    Canvas {
+                        objectName:"rightClickHint"
+                        visible:decline.showMouse
+                        width:14;height:18
+                        anchors.verticalCenter:parent.verticalCenter
+                        x:Math.round((parent.width-parent.contentWidth-19)/2)
+                        onPaint:{
+                            const c=getContext("2d")
+                            c.reset()
+                            c.strokeStyle="#eaf4ff";c.lineWidth=1.25
+                            c.beginPath()
+                            c.roundedRect(1,1,12,16,5.5,5.5)
+                            c.stroke()
+                            c.fillStyle="#ffd47b";c.beginPath()
+                            c.moveTo(7.5,1);c.quadraticCurveTo(13,1,13,7)
+                            c.lineTo(7.5,7);c.closePath();c.fill()
+                            c.beginPath();c.moveTo(1,7.5);c.lineTo(13,7.5)
+                            c.moveTo(7,1);c.lineTo(7,7.5);c.stroke()
+                        }
+                    }
+                }
                 text:signalBar.emptyResponse ? "继续" : cue.stacked && actions.pair ? "跳过" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
                 visible:signalBar.responding && !!controller.declineOption
                 onAccepted:controller.declineChain()
-                ToolTip.visible:hovered;ToolTip.text:"右键也可跳过"
             }
             TimingButton {
                 objectName:"directCancel"

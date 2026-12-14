@@ -133,9 +133,19 @@ Flickable {
                     client.inspectCode(code)
                 }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
             }
-            color: resolving ? "#353552" : focused ? Theme.buttonHover : strip.current===index ? "#253e60" : "#14213d"
-            border.color: focused ? Theme.own : resolving ? badge.accent : strip.current===index ? "#7399bddc" : Theme.borderSoft
-            border.width: resolving ? 2 : 1
+            // 处理状态独立于玩家归属，编号和玩家名仍沿用各自的颜色。
+            color: resolving ? "#11243d" : focused ? Theme.buttonHover : strip.current===index ? "#253e60" : "#14213d"
+            border.color: resolving ? (focused ? "#fff2cd" : "#dfebca8c")
+                : focused ? Theme.own : strip.current===index ? "#7399bddc" : Theme.borderSoft
+            Rectangle {
+                anchors.fill:parent;anchors.margins:1
+                visible:entry.resolving
+                radius:entry.radius-1
+                gradient:Gradient {
+                    GradientStop {position:0;color:entry.focused ? "#78477797" : "#59477797"}
+                    GradientStop {position:1;color:"#0022435d"}
+                }
+            }
             opacity: (link.solved ? 0.48 : 1) * arrival * (strip.showing ? 1 : Math.min(1,(1-travel)*10))
             property real fade:1
             property real travel:1
@@ -256,7 +266,8 @@ Flickable {
                         : entry.link.confirmed===false ? "发动中"
                         : ({1:"卡组",2:"手牌",4:"怪兽区",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[entry.link.currentLocation || entry.link.location] || ""
                     font.pixelSize: 13
-                    color: entry.resolving ? badge.accent : Theme.secondary
+                    color: entry.resolving ? Theme.gold : Theme.secondary
+                    font.weight: entry.resolving ? Font.DemiBold : Font.Normal
                 }
             }
             Text {

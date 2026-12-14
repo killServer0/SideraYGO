@@ -1154,6 +1154,35 @@ Item {
             animation.play({kind:"move",duration:80,from:{location:4},to:{location:132},fromCard:card,card:card})
             compare(animation.activeCount,1);tryCompare(animation,"activeCount",0)
         }
+        function test_actionMenuFollowsContentAndKeepsCardClear() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control,menu=control.menu
+            const card=findChild(board,"card-11")
+            const action={index:0,instance:11,action:"发动效果",description:"发动"}
+            testSession.request={serial:959,message:11,options:[action]}
+            waitForRendering(board)
+            mouseMove(card,card.width/2,card.height/2)
+            tryCompare(card.hoverTip,"visible",true)
+            mouseClick(card)
+            tryCompare(menu,"opened",true)
+            tryCompare(card.hoverTip,"visible",false)
+            const shortWidth=menu.width
+            verify(shortWidth<156)
+            compare(control.menuOptions[0].description,"")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/action-compact.png")
+            menu.close()
+            tryCompare(menu,"visible",false)
+            const detail="对方特殊召唤时抽卡"
+            testSession.request={serial:960,message:11,options:[Object.assign({},action,{description:detail})]}
+            waitForRendering(board)
+            mouseClick(card)
+            tryCompare(menu,"opened",true)
+            verify(menu.width>shortWidth && menu.width<240)
+            compare(control.menuOptions[0].description,detail)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/action-detail.png")
+            mouseClick(findChild(menu.contentItem,"cardAction-0"))
+            compare(testSession.answeredChoices,[0])
+        }
         function test_missingMenuDescriptionsAreReadable() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const option={index:0,instance:11,action:"发动效果",description:"",descriptionId:196259664}
@@ -1314,6 +1343,18 @@ Item {
             compare(grid.cornerColor(2,4),theirs)
             board.field.scene={extraMonsters:[{instance:8,relativePlayer:1},{instance:7,relativePlayer:0}]}
             compare(grid.cornerColor(2,2),theirs);compare(grid.cornerColor(2,4),mine)
+        }
+        function test_handTraceRequiresVisibleInstance() {
+            const cards=[{instance:41,code:89631139},{instance:42,code:89631139,publicHand:true}]
+            const row=createTemporaryObject(handComponent,ui.contentItem,{cards:cards,opponentHand:true})
+            waitForRendering(row)
+            compare(row.activationPoint(41,ui.contentItem),null)
+            const tile=findChild(row,"card-42")
+            compare(row.activationPoint(42,ui.contentItem),tile.mapToItem(ui.contentItem,tile.width/2,tile.height))
+            row.opponentHand=false
+            verify(row.activationPoint(41,ui.contentItem).x<row.activationPoint(42,ui.contentItem).x)
+            row.movingInstances=[41]
+            compare(row.activationPoint(41,ui.contentItem),null)
         }
         function test_activationTrailStartsAtLowerEdge() {
             const view=createTemporaryObject(openingFixture,ui.contentItem)
@@ -2875,6 +2916,8 @@ Item {
             waitForRendering(board)
             compare(label.text,"是否连锁？")
             compare(skip.text,"不连锁")
+            verify(findChild(skip,"rightClickHint").visible)
+            compare(skip.background.color.a,0)
             verify(Math.abs(cue.width-openingWidth)<3)
             verify(Math.abs(cue.width-Math.max(124,label.contentWidth+44))<3)
             verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y+5)

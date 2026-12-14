@@ -29,11 +29,21 @@ Item {
         const pose=Geometry.rectangle(x,y,w,h,0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
+    // 用实际实例的下沿，包含悬停上移。未公开的对方手牌不提供位置。
+    function activationPoint(instance,layer) {
+        if(!visible || !instance || movingInstances.includes(instance))return null
+        const index=cards.findIndex(c=>c.instance===instance)
+        if(index<0 || (opponentHand && !cards[index].publicHand))return null
+        const tile=handTiles.itemAt(index)
+        if(!tile || tile.cardData.instance!==instance || !tile.opacity)return null
+        return tile.mapToItem(layer,tile.width/2,tile.height)
+    }
     signal cardActivated(int instance,var anchor)
     implicitHeight: 100
     Item {
         anchors.fill: parent
         Repeater {
+            id:handTiles
             model: row.cards
             delegate: CardTile {
                 id: handCard
@@ -61,7 +71,7 @@ Item {
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
                 transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
-                z: hovered ? row.cards.length+1 : showingTarget || gleam>0 ? row.cards.length : index
+                z: hovered ? row.cards.length+1 : showingTarget || gleam>0 || (effectActive && (!row.opponentHand || modelData.publicHand)) ? row.cards.length : index
                 onClicked: row.cardActivated(modelData.instance,this)
             }
         }

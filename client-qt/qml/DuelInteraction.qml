@@ -68,6 +68,13 @@ Item {
     property var menuOptions: []
     property int menuSerial: -1
     property point menuOrigin: Qt.point(0, 0)
+    property Item menuAnchor
+    Binding {
+        target:interaction.menuAnchor
+        property:"actionMenuOpen"
+        when:!!interaction.menuAnchor
+        value:cardMenu.visible
+    }
     property var galleryOptions: []
     property int gallerySerial: -1
     property string galleryTitle:""
@@ -173,10 +180,14 @@ Item {
             const ordered = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
             menuOptions = ordered.map(option => {
                 const peers=ordered.filter(other=>other.action===option.action)
-                return peers.length>1 && !option.description
+                const detail=(option.description || "").trim()
+                if(detail && (detail===option.action || (option.action==="发动效果" && detail==="发动")))
+                    return Object.assign({},option,{description:peers.length>1 ? "选项 "+(peers.indexOf(option)+1) : ""})
+                return peers.length>1 && !detail
                     ? Object.assign({},option,{description:"选项 "+(peers.indexOf(option)+1)+"（描述未收录）"}) : option
             })
             menuSerial = request.serial
+            menuAnchor=anchor || null
             menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
             cardMenu.open()
         } else toggle(choices[0].index)
@@ -310,15 +321,19 @@ Item {
         id: cardMenu
         objectName: "cardActionMenu"
         parent: interaction
-        width: 240
-        padding: 5
-        background: Rectangle {
-            radius:12;color:Theme.panelRaised;border.color:Theme.hudBorder
-            Rectangle {
-                width:12;height:12;rotation:45;color:Theme.panelRaised
-                anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-7
-                visible:cardMenu.y>8
+        padding:4
+        FontMetrics {id:actionFont;font.pixelSize:15;font.weight:Font.DemiBold}
+        FontMetrics {id:detailFont;font.pixelSize:13}
+        width:Math.min(interaction.width-16,268,Math.max(112,...interaction.menuOptions.map(o=>
+            Math.ceil(Math.max(actionFont.advanceWidth(o.action || o.label || ""),
+                               detailFont.advanceWidth(o.description || "")))+56)))
+        background:Rectangle {
+            radius:12
+            gradient:Gradient {
+                GradientStop {position:0;color:"#f31c3652"}
+                GradientStop {position:1;color:"#f509192e"}
             }
+            border.color:"#8098d9ef"
         }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
         y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight-10))
@@ -337,14 +352,62 @@ Item {
                 delegate: ItemDelegate {
                     id: menuOption
                     required property var modelData
-                    background: Rectangle { radius: 5; color: menuOption.down ? Theme.buttonDown : menuOption.hovered ? Theme.buttonHover : "transparent" }
                     objectName: "cardAction-" + modelData.index
                     width: cardMenu.availableWidth
-                    height: Math.max(36, menuLabel.implicitHeight + 16)
-                    contentItem: Text {
-                        id: menuLabel
-                        text: (modelData.action || modelData.label) + (modelData.description ? " · " + modelData.description : "")
-                        color: Theme.text; wrapMode: Text.Wrap; font.pixelSize: 14
+                    height: Math.max(36, menuLabel.implicitHeight + 14)
+                    leftPadding:34;rightPadding:10;topPadding:(height-menuLabel.implicitHeight)/2;bottomPadding:topPadding
+                    hoverEnabled:true
+                    readonly property string actionText:modelData.action || modelData.label || ""
+                    readonly property bool lit:hovered || activeFocus
+                    Accessible.name:actionText
+                    Accessible.description:modelData.description || ""
+                    background:Rectangle {
+                        radius:8
+                        color:menuOption.down ? "#704588a5" : menuOption.lit ? "#403e87ad" : "transparent"
+                        Canvas {
+                            x:8;anchors.verticalCenter:parent.verticalCenter
+                            width:18;height:18
+                            onPaint:{
+                                const c=getContext("2d")
+                                c.reset();c.translate(9,9)
+                                c.strokeStyle="#a8e6fa";c.fillStyle="#a8e6fa"
+                                c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
+                                c.beginPath()
+                                if(menuOption.actionText==="发动效果" || menuOption.actionText==="适用效果"){
+                                    c.moveTo(0,-8)
+                                    for(let i=0;i<4;++i){c.quadraticCurveTo(1,-1,8,0);c.rotate(Math.PI/2)}
+                                    c.fill()
+                                }else if(menuOption.actionText.endsWith("召唤")){
+                                    c.moveTo(-6,1);c.lineTo(0,-5);c.lineTo(6,1)
+                                    if(menuOption.actionText==="特殊召唤"){c.moveTo(-6,6);c.lineTo(0,0);c.lineTo(6,6)}
+                                    c.stroke()
+                                }else if(menuOption.actionText.startsWith("盖放")){
+                                    c.roundedRect(-5,-7,10,14,2,2);c.moveTo(-2,0);c.lineTo(2,0);c.stroke()
+                                }else if(menuOption.actionText==="改变表示"){
+                                    c.arc(0,0,6,0,Math.PI*1.65)
+                                    c.moveTo(-1,-8);c.lineTo(3,-5);c.lineTo(-1,-3);c.stroke()
+                                }else{
+                                    c.moveTo(-3,-5);c.lineTo(2,0);c.lineTo(-3,5);c.stroke()
+                                }
+                            }
+                        }
+                    }
+                    contentItem: Column {
+                        id:menuLabel
+                        spacing:2
+                        Text {
+                            width:parent.width
+                            text:menuOption.actionText
+                            font:actionFont.font;color:Theme.text
+                            wrapMode:Text.Wrap
+                        }
+                        Text {
+                            width:parent.width
+                            text:menuOption.modelData.description || ""
+                            visible:text.length>0
+                            font:detailFont.font;color:"#bed9ed"
+                            wrapMode:Text.Wrap
+                        }
                     }
                     onClicked: {
                         client.playUiSound("button")

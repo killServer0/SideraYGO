@@ -513,8 +513,13 @@ ApplicationWindow {
                         links: window.chainLinks
                         effectSurface:duelAnimations
                         originFor:event=>{
-                            // 大图入场时有轻微缩放和上移，给下沿留出几像素，避免星芒穿过插画。
                             if(event.kind==="showCard"){
+                                if(event.card?.location===2){
+                                    const point=ownHand.activationPoint(event.card.instance,duelAnimations)
+                                        || opponentHand.activationPoint(event.card.instance,duelAnimations)
+                                    if(point)return point
+                                }
+                                // 没有可公开定位的实例时，保留大图下沿起点。
                                 const center=duelAnimations.presentationCenter
                                 return Qt.point(center.x,center.y+duelAnimations.showCardHeight/2+5)
                             }

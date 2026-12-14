@@ -63,6 +63,7 @@ AbstractButton {
     focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
+    property bool actionMenuOpen:false
     readonly property alias hoverTip: cardTip
     ToolTip.text: (cardData.name || "")
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
@@ -71,7 +72,7 @@ AbstractButton {
     ToolTip {
         id: cardTip
         parent: Overlay.overlay
-        visible: tile.hovered && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
+        visible: tile.hovered && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
         delay: 450
         text: tile.ToolTip.text
         width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
