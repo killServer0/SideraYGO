@@ -43,9 +43,9 @@ Rectangle {
         cardsView.forceLayout()
         const tile=cardsView.itemAtIndex(index)
         if(!tile || tile.cardData.instance!==instance)return region
-        const point=tile.mapToItem(cardsView,tile.width/2,tile.height/2)
-        if(point.y<0 || point.y>cardsView.height)return region
-        return cardsView.mapToItem(layer,point.x,point.y)
+        const point=tile.mapToItem(cardsView,tile.width/2,tile.height)
+        if(point.y<0 || point.y-tile.height>cardsView.height)return region
+        return cardsView.mapToItem(layer,point.x,Math.min(point.y,cardsView.height))
     }
     signal cardActivated(int instance, var anchor)
     color: Theme.surface(Window.window)

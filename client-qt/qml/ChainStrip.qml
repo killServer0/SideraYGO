@@ -18,8 +18,8 @@ Flickable {
     property bool interrupted:false
     property Item effectSurface
     property var originFor: event=>null
-    readonly property int traceDuration:600
-    readonly property real impact:0.70
+    readonly property int traceDuration:460
+    readonly property real impact:0.69
     property var pendingTrace:null
     property var rows:[]
     function resetPulse(){

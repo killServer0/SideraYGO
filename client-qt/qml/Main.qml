@@ -513,18 +513,19 @@ ApplicationWindow {
                         links: window.chainLinks
                         effectSurface:duelAnimations
                         originFor:event=>{
-                            // 手牌等已有中央展示的发动从展示图引出，避免指向未公开的手牌位置。
-                            if(event.kind==="showCard")return duelAnimations.presentationCenter
+                            // 大图入场时有轻微缩放和上移，给下沿留出几像素，避免星芒穿过插画。
+                            if(event.kind==="showCard"){
+                                const center=duelAnimations.presentationCenter
+                                return Qt.point(center.x,center.y+duelAnimations.showCardHeight/2+5)
+                            }
                             const from=event.from
                             if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
-                            if(from.location===16 || from.location===32) {
-                                const panel=from.location===16 ? (from.player ? opponentGravePanel : ownGravePanel)
-                                    : (from.player ? opponentBanishedPanel : ownBanishedPanel)
+                            if(from.location===32) {
+                                const panel=from.player ? opponentBanishedPanel : ownBanishedPanel
                                 return panel.activationPoint(event.card.instance,duelAnimations)
                             }
-                            if(from.location!==4 && from.location!==8)return null
-                            const center=duelAnimations.locate(from)?.center
-                            return center ? Qt.point(center.x,center.y) : null
+                            // 墓地只用场地牌堆定位，具体发动实例仍由侧栏标出。
+                            return [4,8,16].includes(from.location) ? duelAnimations.activationEdge(from,event.card) : null
                         }
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 同一环的状态刷新不覆盖玩家正在阅读的卡片。

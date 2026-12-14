@@ -9,6 +9,18 @@ Item {
     enabled: false
     property var locate: function(location) { return null }
     property point presentationCenter: Qt.point(width/2, height/2)
+    readonly property real showCardHeight:Math.min(300,height*0.36)
+    // 按屏幕方向取朝下的边，兼容对方倒置卡、横置守备和有厚度的墓地牌堆。
+    function activationEdge(from,card) {
+        const spot=card.defensePosition ? Object.assign({},from,{position:4}) : from
+        const corners=locate(spot)?.corners
+        if(!corners)return null
+        const [a,b]=corners.slice().sort((p,q)=>q.y-p.y)
+        // 墓地起点沿下沿稍微偏向场外，仍与卡面相接。
+        const x=(a.x+b.x)/2, y=(a.y+b.y)/2
+        const offset=from.location===16 ? Math.abs(a.x-b.x)*0.25*(from.player ? -1 : 1) : 0
+        return Qt.point(x+offset,y)
+    }
     property var flights: []
     property bool exitingPractice:false
     property var heldInstances:[]
@@ -595,7 +607,7 @@ Item {
             readonly property real lightProgress:Math.max(0,Math.min(1,(progress-0.06)/0.56))
             readonly property real lightStrength:Math.sin(Math.PI*lightProgress)
             readonly property alias presentation:presentation
-            width: height*177/254; height: Math.min(300,animationSurface.height*0.36)
+            width: height*177/254; height: animationSurface.showCardHeight
             x: animationSurface.presentationCenter.x-width/2
             y: animationSurface.presentationCenter.y-height/2
             Item {

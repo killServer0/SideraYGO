@@ -536,7 +536,16 @@ Item {
                 waitForRendering(ui.contentItem)
                 const first=client.scene.ownGrave[0].instance
                 const source=item("card-"+first)
-                const center=source.mapToItem(layer,source.width/2,source.height/2)
+                function graveEdge(player){
+                    const pile=item("cardPile-"+player+"-16")
+                    const lift=pile.topLift
+                    return pile.mapToItem(layer,pile.width*(0.5+(player?-0.25:0.25)*lift.scale)+lift.x,
+                                          pile.height*(1+lift.scale)/2+lift.y)
+                }
+                const edge=graveEdge(0)
+                const rival=item("chainStrip").originFor({from:{player:1,location:16},card:{instance:1,code:78010363}})
+                fuzzyCompare(rival.x,graveEdge(1).x,1)
+                fuzzyCompare(rival.y,graveEdge(1).y,1)
                 // 非堆顶的黑森林的魔女发动，紧接着服务器询问能否连锁。
                 send("46"+witch+"00100000001000"+le(78010363*16)+"01")
                 send("4701")
@@ -548,8 +557,9 @@ Item {
                 guide.pause()
                 const trail=item("chainTrail-1")
                 compare(entry.link.instance,first)
-                fuzzyCompare(trail.origin.x,center.x,1)
-                fuzzyCompare(trail.origin.y,center.y,1)
+                verify(source.effectActive && item("cardPile-0-16").topCard.instance!==first)
+                fuzzyCompare(trail.origin.x,edge.x,1)
+                fuzzyCompare(trail.origin.y,edge.y,1)
                 verify(!layer.presentationBusy && !layer.transitionBusy && !trail.enabled)
                 verify(!layer.movingInstances.includes(first))
                 compare(item("timingQuestion").text,"是否连锁？")
@@ -579,7 +589,11 @@ Item {
                 tryVerify(()=>!!findChild(layer,"chainTrail-2"))
                 const next=item("chainEntry-2")
                 compare(next.link.instance,client.scene.ownHand[0].instance)
-                compare(item("chainTrail-2").origin,layer.presentationCenter)
+                const handTrail=item("chainTrail-2"), art2=item("presentedCard")
+                const bottom=art2.mapToItem(layer,art2.width/2,art2.height)
+                fuzzyCompare(handTrail.origin.x,bottom.x,1)
+                verify(handTrail.origin.y>=bottom.y-1 && handTrail.origin.y<=bottom.y+6)
+                verify(handTrail.head.y>=handTrail.origin.y)
                 verify(!next.enabled && next.opacity===0 && entry.opacity===1)
                 tryVerify(()=>!next.receiving && next.opacity===1)
             } finally {

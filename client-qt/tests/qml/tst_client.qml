@@ -1315,6 +1315,23 @@ Item {
             board.field.scene={extraMonsters:[{instance:8,relativePlayer:1},{instance:7,relativePlayer:0}]}
             compare(grid.cornerColor(2,2),theirs);compare(grid.cornerColor(2,4),mine)
         }
+        function test_activationTrailStartsAtLowerEdge() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem)
+            const layer=view.animation
+            for(const player of [0,1])for(const defense of [false,true]){
+                // 发动消息里的第 4 字节是素材序号，横置状态由场面提供。
+                const from={player:player,location:4,sequence:1,position:0}
+                const origin=layer.activationEdge(from,{defensePosition:defense})
+                const pose=layer.locate(Object.assign({},from,{position:defense?4:1}))
+                fuzzyCompare(origin.y,Math.max(...pose.corners.map(c=>c.y)),0.1)
+                verify(origin.y>pose.center.y)
+            }
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,
+                {title:"我方除外",cards:[{instance:21,code:89631139},{instance:22,code:89631139}]})
+            waitForRendering(panel)
+            const tile=findChild(panel,"card-22")
+            compare(panel.activationPoint(22,layer),tile.mapToItem(layer,tile.width/2,tile.height))
+        }
         function test_activationTrailTracksItsLinkAndResets() {
             const layer=createTemporaryObject(animationComponent,ui.contentItem,{width:800,height:560})
             const strip=createTemporaryObject(chainComponent,ui.contentItem,{links:[],effectSurface:layer,y:380,
@@ -1328,7 +1345,7 @@ Item {
             tryVerify(()=>first.receiving)
             const guide=findChild(first,"chainGuide")
             guide.pause()
-            compare(guide.duration,1200)
+            compare(guide.duration,920)
             first.travel=0.69
             compare(first.opacity,0)
             verify(!first.enabled)
@@ -1351,7 +1368,7 @@ Item {
             verify(!first.receiving,"跳转前排队的动画不能在重置后启动")
             strip.pulse(Object.assign({},activation,{number:2,playbackRate:4,duration:40,card:{instance:703}}))
             const second=findChild(strip,"chainEntry-2")
-            tryCompare(findChild(second,"chainGuide"),"duration",150)
+            tryCompare(findChild(second,"chainGuide"),"duration",115)
             tryVerify(()=>!second.receiving)
         }
         function test_chainTrailBendsOutwardAndSurvivesFastResolution() {
