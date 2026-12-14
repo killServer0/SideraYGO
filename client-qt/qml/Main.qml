@@ -54,7 +54,9 @@ ApplicationWindow {
             exitDialog.open()
         }
     }
-    readonly property real reserveHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
+    // 以默认窗口的高度为基准。窄窗口优先给两侧面板和中间牌桌留足布局宽度。
+    readonly property real uiScale: Math.min(width / 1280, height / 940)
+    readonly property int reserveHeight: 184 + Math.round(Math.min(24, Math.max(0, (workspace.height - 760) * 0.04)))
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
     property Item readingCard: null
     function trackReading(item, reading) {
@@ -81,7 +83,7 @@ ApplicationWindow {
     }
     // 沿用侧栏卡图的尺寸，按叠放后的实际宽度收窄两侧，录像控制保留最小宽度。
     readonly property real sideCardHeight: Math.max(32, Math.min(
-        Math.max(40, width * 0.034) * 254 / 177,
+        Math.max(40, workspace.width * 0.034) * 254 / 177,
         (duelBody.height - (replayLayout ? 480 : 380)) / 5.6,
         duelStage.heightScale * 96))
     readonly property int sidePanelWidth: Math.max(replayLayout ? 210 : 196,
@@ -111,7 +113,32 @@ ApplicationWindow {
 
     Item {
     id: workspace
-    anchors.fill: parent
+    objectName: "workspace"
+    transformOrigin: Item.TopLeft
+    scale: window.uiScale
+    width: window.width / scale
+    height: window.height / scale
+
+    // Qt 将弹窗、菜单和悬浮提示移到独立的 Overlay，窗口变化时还会重设它的尺寸。
+    // 两层始终使用相同的坐标和边界，避免弹窗避让、遮罩及点击位置偏移。
+    readonly property Item overlayLayer: Overlay.overlay
+    function syncOverlay() {
+        if (!overlayLayer) return
+        overlayLayer.width = width
+        overlayLayer.height = height
+    }
+    Component.onCompleted: {
+        overlayLayer.transformOrigin = Item.TopLeft
+        overlayLayer.scale = Qt.binding(() => workspace.scale)
+        syncOverlay()
+    }
+    onWidthChanged: syncOverlay()
+    onHeightChanged: syncOverlay()
+    Connections {
+        target: workspace.overlayLayer
+        function onWidthChanged() { workspace.syncOverlay() }
+        function onHeightChanged() { workspace.syncOverlay() }
+    }
     // 动画层和操作层铺满工作区，共用场地中央格的投影坐标。
     readonly property point fieldCenter: duelField.presentationCenterFor(workspace)
     readonly property point dialogCenter: window.preparingPractice || deckEditorDialog.visible
@@ -192,7 +219,7 @@ ApplicationWindow {
                     readonly property real heightScale: (height - 12 - handTopSpace) / scaleHeight
                     readonly property real sceneScale: Math.min((width - 12) / 1000, heightScale)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
-                    readonly property real playHeight:height-Math.round(window.reserveHeight)-10
+                    readonly property real playHeight:height-window.reserveHeight-10
                     readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
                         (playHeight-36-Math.max(24,Math.min(48,playHeight*0.055)))/scaleHeight)
                     color: Theme.stageMiddle
@@ -748,7 +775,7 @@ ApplicationWindow {
             id:pileCounterLayer;objectName:"pileCounterLayer";clip:true
             z:duelAnimations.exitingPractice ? 20 : -2
             readonly property point stageOrigin:{
-                const layout=[window.width,window.height,duelStage.x,duelStage.y,duelStage.width,duelStage.height]
+                const layout=[workspace.width,workspace.height,duelStage.x,duelStage.y,duelStage.width,duelStage.height]
                 return duelStage.mapToItem(duelAnimations,0,0)
             }
             x:stageOrigin.x;y:stageOrigin.y;width:duelStage.width;height:duelStage.height
@@ -790,7 +817,7 @@ ApplicationWindow {
     AnimatedDialog {
         id: duelLogDialog; objectName: "duelLogDialog"
         presentationCenter: workspace.dialogCenter; title: "对局记录"
-        width: Math.min(620, window.width - 64); height: Math.min(480, window.height - 80)
+        width: Math.min(620, workspace.width - 64); height: Math.min(480, workspace.height - 80)
         modal: true; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             anchors.fill: parent; spacing: 12
@@ -956,8 +983,8 @@ ApplicationWindow {
         closePolicy: Popup.CloseOnPressOutside
         title: "查找卡片"
         presentationCenter: workspace.dialogCenter
-        width: Math.min(720, window.width - 80)
-        height: Math.min(600, window.height - 80)
+        width: Math.min(720, workspace.width - 80)
+        height: Math.min(600, workspace.height - 80)
         modal: true
         footer: DialogButtonBox {
             ActionButton { text: "关闭"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }

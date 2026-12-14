@@ -302,7 +302,7 @@ Item {
             compare(client.scene.ownHand.length,5)
             client.engine.stopPractice()
             // 两侧面板收起后先等全宽牌桌完成布局，再按投影的实际坐标移动鼠标。
-            tryVerify(()=>projection.enabled && projection.visible && stage.width===ui.width-24)
+            tryVerify(()=>projection.enabled && projection.visible && stage.width===Math.round(item("workspace").width)-24)
             waitForRendering(ui.contentItem)
             const currentDetail=JSON.stringify(client.detail),pointer=item("deckProjectionPointer")
             mouseMove(pointer,10,10);tryCompare(projection,"hoverLift",3);compare(JSON.stringify(client.detail),currentDetail)
@@ -382,8 +382,9 @@ Item {
                 verify(picker.previewFile.length>0);compare(JSON.stringify(item("homeDeckProjection").sections),JSON.stringify(client.previewDeck(picker.previewFile)))
                 const tip=findChild(first,"deckCaseTooltip-0")
                 tryCompare(tip,"visible",true)
-                const top=first.mapToItem(tip.parent,first.width/2,0)
-                verify(Math.abs(tip.y+tip.height+6-top.y)<2,"提示框贴紧实际屏幕上的卡盒")
+                const top=first.mapToItem(ui.contentItem,first.width/2,0)
+                const bottom=tip.background.mapToItem(ui.contentItem,0,tip.background.height)
+                verify(Math.abs(bottom.y+6*ui.uiScale-top.y)<2,"提示框贴紧实际屏幕上的卡盒")
                 compare(JSON.stringify(client.deckEditor.data),before,"悬停只预览，不替换当前卡组")
                 const previousY=grid.contentY
                 mouseWheel(first,first.width/2,first.height/2,0,-120)

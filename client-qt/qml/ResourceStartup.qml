@@ -21,7 +21,11 @@ ApplicationWindow {
     onOfflineRequested: useExistingRequested = true
     onClosing: function(event) { event.accepted = false; quitRequested() }
     ColumnLayout {
-        anchors.fill: parent; anchors.margins: 30; spacing: 18
+        transformOrigin: Item.TopLeft
+        scale: Math.min(startup.width / 560, startup.height / 310)
+        x: 30 * scale; y: x
+        width: startup.width / scale - 60; height: startup.height / scale - 60
+        spacing: 18
         Label { text: "Sidera YGO"; color: "#edf3ff"; font.pixelSize: 28; font.bold: true }
         Label { text: startup.canUseExisting ? "正在检查更新，也可以直接使用已有资源。" : "首次启动下载游戏资源，之后自动检查更新。"; color: "#a9bbd0"; Layout.fillWidth: true; wrapMode: Text.WordWrap }
         Label { objectName: "resourceStatus"; text: startup.statusText; color: startup.failed ? "#ffad9f" : "#edf3ff"; Layout.fillWidth: true; Layout.fillHeight: true; wrapMode: Text.WrapAnywhere }

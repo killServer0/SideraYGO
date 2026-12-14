@@ -161,7 +161,9 @@ Item {
     Item {
         width: 1000 * field.fitScale
         height: field.projectedHeight * field.fitScale
-        anchors.centerIn: parent
+        // 与 presentationCenterFor 共用精确中心，避免居中锚点取整后放大偏差。
+        x: (parent.width - width) / 2
+        y: (parent.height - height) / 2
         Item {
             width: 1000; height: field.projectedHeight
             scale: field.fitScale

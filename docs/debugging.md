@@ -58,6 +58,10 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 星海界面和交互检查
 
+主窗口以默认高度 940 为基准，窄窗口给牌桌和两侧栏保留至少 1280 的布局宽度。`workspace` 和 Qt 的 `Overlay.overlay` 共用缩放比例，子项按布局尺寸排版，不再单独乘窗口倍率。资源更新窗口按自身默认尺寸 560 × 310 缩放。比较同层间距时统一映射到工作区，检查屏幕占比和越界时将控件两角映射到 `ui.contentItem`，弹窗取实际显示的 `background`。
+
+用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、中央询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
+
 检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对头像与血条顶边对齐、圆角留白一致。圆形占位图无法暴露方形头像的直角问题。
 
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。

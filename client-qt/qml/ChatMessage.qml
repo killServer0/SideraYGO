@@ -9,7 +9,7 @@ Item {
     readonly property bool selfMessage: entry.self === true
     readonly property color accent: entry.side === "own" ? Theme.own
         : entry.side === "opponent" ? Theme.opponent : Theme.link
-    height: systemMessage ? systemText.implicitHeight + 10 : bubble.height + 21
+    height: systemMessage ? systemText.implicitHeight + 10 : bubble.y + bubble.height
 
     // 独立测量未换行的正文，避免气泡宽度与正文换行相互影响。
     Text {
@@ -27,12 +27,13 @@ Item {
         text: "系统：" + row.entry.text
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: Theme.muted; font.pixelSize: 11
+        color: Theme.muted; font.pixelSize: 14
         lineHeight: 1.15
     }
     Item {
+        id: sender
         visible: !row.systemMessage
-        width: parent.width * 0.90; height: 17
+        width: parent.width * 0.90; height: Math.max(role.implicitHeight, author.implicitHeight)
         x: row.selfMessage ? parent.width - width : 0
         Text {
             id: role
@@ -40,24 +41,24 @@ Item {
             anchors.right: row.selfMessage ? parent.right : undefined
             anchors.left: row.selfMessage ? undefined : parent.left
             text: row.entry.role; textFormat: Text.PlainText
-            font.pixelSize: 10; font.weight: Font.DemiBold; color: row.accent
+            font.pixelSize: 13; font.weight: Font.DemiBold; color: row.accent
         }
         Text {
-            objectName: "chatSenderName"
+            id: author; objectName: "chatSenderName"
             anchors.left: row.selfMessage ? parent.left : role.right
             anchors.right: row.selfMessage ? role.left : parent.right
             anchors.leftMargin: row.selfMessage ? 0 : 6
             anchors.rightMargin: row.selfMessage ? 6 : 0
             horizontalAlignment: row.selfMessage ? Text.AlignRight : Text.AlignLeft
             text: row.entry.author; textFormat: Text.PlainText
-            elide: Text.ElideRight; color: Theme.secondary; font.pixelSize: 10
+            elide: Text.ElideRight; color: Theme.secondary; font.pixelSize: role.font.pixelSize
         }
     }
     Rectangle {
         id: bubble
         objectName: "chatBubble"
         visible: !row.systemMessage
-        y: 21
+        y: sender.height + 5
         width: Math.min(parent.width * 0.90, Math.ceil(naturalBody.implicitWidth) + 20)
         x: row.selfMessage ? parent.width - width : 0
         height: body.implicitHeight + 16
@@ -76,7 +77,7 @@ Item {
             x: 10; y: 9; width: parent.width - 20
             text: row.entry.text; textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            color: Theme.text; font.pixelSize: 12
+            color: Theme.text; font.pixelSize: 16
         }
     }
     Accessible.role: Accessible.StaticText

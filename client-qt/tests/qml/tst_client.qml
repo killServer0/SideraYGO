@@ -18,6 +18,7 @@ Item {
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: promptComponent; App.FieldPrompt { maximumWidth: 164; uiScale: 0.85; horizontalAlignment: Text.AlignLeft } }
     Component { id: chatMessageComponent; App.ChatMessage {} }
+    Component { id: temporaryBinding; Binding {} }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
     Component {
@@ -192,7 +193,7 @@ Item {
                     verify(lastPoint.y+last.height<=main.height+1)
                     const sideLast=card(14,true),sidePoint=sideLast.mapToItem(side,0,0)
                     verify(sidePoint.x+sideLast.width<=side.width+1);compare(sidePoint.y,0)
-                    verify(dialog.height<=ui.height-24,"所有卡片和按钮应在窗口内")
+                    verify(dialog.height * ui.uiScale<=ui.height-24,"所有卡片和按钮应在窗口内")
                     const button=findChild(dialog,"practiceOpeningConfirm"),point=button.mapToItem(dialog.contentItem,0,0)
                     verify(point.y+button.height<=dialog.contentItem.height+1)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/custom-"+count+"-"+size[0]+".png")
@@ -421,12 +422,12 @@ Item {
         function test_roomDialogFitsBothModes() {
             const dialog=item("connectionDialog")
             dialog.open();tryCompare(dialog,"opened",true)
-            verify(dialog.height<=ui.height-32)
+            verify(dialog.height * ui.uiScale<=ui.height-32)
             const button=findChild(dialog.contentItem,"joinRoomButton")
             verify(button.enabled)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/join-room.png")
             const tabs=findChild(dialog.contentItem,"roomTabs");tabs.currentIndex=1;waitForRendering(ui.contentItem)
-            verify(dialog.height<=ui.height-32)
+            verify(dialog.height * ui.uiScale<=ui.height-32)
             verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/create-room.png")
             tabs.currentIndex=0
@@ -2735,6 +2736,63 @@ Item {
             verify(!bubble.visible)
             verify(findChild(row,"chatSystemText").visible)
         }
+        function test_windowScalesChatPromptsAndPopups() {
+            const chat=item("chatPanel"), messages=item("chatMessages"), control=item("duelInteraction")
+            const dialog=item("surrenderDialog"), workspace=item("workspace")
+            const overrides=[]
+            function override(target,property,value) {
+                overrides.push(createTemporaryObject(temporaryBinding,ui.contentItem,{target,property,value}))
+            }
+            function extent(target) {
+                const start=target.mapToItem(ui.contentItem,0,0)
+                const end=target.mapToItem(ui.contentItem,target.width,target.height)
+                return [start.x,start.y,end.x-start.x,end.y-start.y]
+            }
+            try {
+                override(chat,"entries",[
+                    {side:"system",role:"系统",author:"系统",text:"欢迎来到房间，请保持良好的对局礼仪。"},
+                    {side:"opponent",role:"对方",author:"测试玩家",text:"准备好了吗？"},
+                    {side:"own",self:true,role:"我方",author:"Player",text:"你好"}
+                ])
+                testSession.request={serial:8,message:16,options:[{index:0,location:2},{index:1,decline:true}]}
+                override(control,"session",testSession)
+                override(control,"showSignal",true)
+                override(control,"phaseName","准备阶段")
+                tryVerify(()=>messages.itemAtIndex(2)!==null)
+                const row=messages.itemAtIndex(2), body=findChild(row,"chatMessageText")
+                compare(body.font.pixelSize,16)
+                compare(item("chatInput").font.pixelSize,body.font.pixelSize)
+                const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
+                    item("timingQuestion"),item("timingPhase"),item("timingEvent"),item("cardEffectText"),
+                    item("playerFrame-0"),item("bottomReserve")]
+                let baseline
+                for (const [w,h] of [[1280,800],[1920,1200],[2560,1600],[1280,800]]) {
+                    ui.width=w;ui.height=h
+                    waitForRendering(ui.contentItem)
+                    tryVerify(()=>messages.atYEnd && row.mapToItem(messages,0,row.height).y<=messages.height+1)
+                    verifyFieldCenter(item("timingCue"))
+                    const bounds=extent(workspace.overlayLayer)
+                    fuzzyCompare(bounds[2],w,0.01)
+                    fuzzyCompare(bounds[3],h,0.01)
+                    const current=targets.map(extent)
+                    if(!baseline) baseline=current
+                    for(let i=0;i<targets.length;i++) {
+                        verify(targets[i].visible,targets[i].objectName)
+                        for(let j=0;j<4;j++)
+                            fuzzyCompare(current[i][j],baseline[i][j]*w/1280,1,targets[i].objectName)
+                    }
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/scale-"+w+".png")
+                    dialog.open();tryCompare(dialog,"opened",true)
+                    verifyFieldCenter(dialog.background)
+                    fuzzyCompare(extent(dialog.background)[2],dialog.width*h/940,1)
+                    mouseClick(findChild(dialog.contentItem,"cancelSurrenderButton"))
+                    tryCompare(dialog,"visible",false)
+                }
+            } finally {
+                dialog.close()
+                for (const binding of overrides) binding.when=false
+            }
+        }
         function test_waitingPromptCyclesWithoutBlinking() {
             const prompt=createTemporaryObject(promptComponent,ui.contentItem,{waiting:true})
             verify(prompt)
@@ -3738,7 +3796,7 @@ Item {
             mouseClick(findChild(menu.contentItem,"searchButton"))
             const dialog = item("cardSearchDialog")
             tryCompare(dialog, "opened", true)
-            verify(dialog.y >= 0 && dialog.y + dialog.height <= ui.height, "最小窗口下高弹窗不能越界")
+            verify(dialog.background.mapToItem(ui.contentItem,0,0).y >= 0 && dialog.background.mapToItem(ui.contentItem,0,dialog.height).y <= ui.height, "最小窗口下高弹窗不能越界")
             const input = item("cardSearchInput")
             input.text = "89631139"
             compare(dialog.matches.length, 1)
@@ -3812,18 +3870,19 @@ Item {
             const hand = item("ownHandRow")
             const info = item("cardInformationPanel")
             const duelInfo = item("duelInformationPanel")
-            const lt = leftTop.mapToItem(ui.contentItem, 0, 0)
-            const lb = leftBottom.mapToItem(ui.contentItem, 0, 0)
-            const rt = rightTop.mapToItem(ui.contentItem, 0, 0)
-            const rb = rightBottom.mapToItem(ui.contentItem, 0, 0)
-            const hp = hand.mapToItem(ui.contentItem, 0, 0)
-            const ip = info.mapToItem(ui.contentItem, 0, 0)
-            const dp = duelInfo.mapToItem(ui.contentItem, 0, 0)
+            const workspace = item("workspace")
+            const lt = leftTop.mapToItem(workspace, 0, 0)
+            const lb = leftBottom.mapToItem(workspace, 0, 0)
+            const rt = rightTop.mapToItem(workspace, 0, 0)
+            const rb = rightBottom.mapToItem(workspace, 0, 0)
+            const hp = hand.mapToItem(workspace, 0, 0)
+            const ip = info.mapToItem(workspace, 0, 0)
+            const dp = duelInfo.mapToItem(workspace, 0, 0)
             const opponentExtra=item("opponentExtraPanel"),reserve=item("bottomReserve")
-            const op=opponentExtra.mapToItem(ui.contentItem,0,0)
+            const op=opponentExtra.mapToItem(workspace,0,0)
             compare(findChild(ui.contentItem,"operationPanel"),null)
             compare(ip.x,lt.x);compare(ip.y,12)
-            verify(ip.y+info.height<lt.y && lb.x===lt.x && info.height>ui.height*0.5,"左侧上半部显示详情，下方为对方墓地、对方除外")
+            verify(ip.y+info.height<lt.y && lb.x===lt.x && info.height>workspace.height*0.5,"左侧上半部显示详情，下方为对方墓地、对方除外")
             verify(op.x===rt.x && rt.x===rb.x && op.y+opponentExtra.height<rt.y,"右侧依次为对方表侧额外、我方除外和我方墓地")
             verify(dp.x===rt.x && dp.y>=rb.y+rightBottom.height,"按需操作位于我方墓地下方")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
@@ -3857,11 +3916,11 @@ Item {
             const extra=item("duelInteraction").extraDeck
             compare(extra.tileHeight,ownCard.height)
             compare(extra.tileWidth,ownCard.width)
-            const nearLeft=fieldPlane.mapToItem(ui.contentItem,500-116*177/254/2,710)
-            const nearRight=fieldPlane.mapToItem(ui.contentItem,500+116*177/254/2,710)
+            const nearLeft=fieldPlane.mapToItem(workspace,500-116*177/254/2,710)
+            const nearRight=fieldPlane.mapToItem(workspace,500+116*177/254/2,710)
             verify(Math.abs(ownCard.width/(nearRight.x-nearLeft.x)-1)<0.005,"我方手牌与近端边缘的宽度误差应低于 0.5%")
             const comparisons=[]
-            const gravePose=field.pointFor({player:0,location:16,sequence:0,position:1},ui.contentItem)
+            const gravePose=field.pointFor({player:0,location:16,sequence:0,position:1},workspace)
             const graveWidth=(Math.abs(gravePose.corners[1].x-gravePose.corners[0].x)+Math.abs(gravePose.corners[2].x-gravePose.corners[3].x))/2
             for(const entry of [[leftTop,1,16],[leftBottom,1,32],[rightTop,0,32],[rightBottom,0,16]]) {
                 const panel=entry[0]
@@ -3882,7 +3941,7 @@ Item {
             }
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
             verify(reserve.height>=184 && reserve.height<=208,"保留原底栏的高度")
-            if(data.h===760) compare(Math.round(reserve.height),184)
+            if(workspace.height===940) compare(reserve.height,191)
             compare(reserve.width,stage.width)
             const strip=item("chainStrip")
             verify(strip.x+strip.width<=reserve.width && strip.y+strip.height<=reserve.height)
@@ -3890,13 +3949,13 @@ Item {
             compare(item("cardEffectText").font.pixelSize,18)
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
-                const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
+                const pose=field.pointFor({player:player,location:4,sequence:2,position:1},workspace)
                 const a=pose.corners[0], b=pose.corners[1]
                 const ratio=row.heightFor(16)*177/254/Math.hypot(b.x-a.x,b.y-a.y)
                 // 原版风格的近大远小：手牌位于近端，20° 下比怪兽区同尺寸卡片的投影宽约 11%。
                 if(player===0) verify(ratio>=1.10 && ratio<=1.12,"20° 下我方手牌与怪兽区的深度比例："+ratio)
             }
-            const chat=item("chatPanel"), cp=chat.mapToItem(ui.contentItem,0,0)
+            const chat=item("chatPanel"), cp=chat.mapToItem(workspace,0,0)
             compare(chat.width,rightBottom.width)
             verify(cp.y>=rb.y+rightBottom.height,"聊天位于我方墓地下方")
             verify(chat.height>=130,"聊天保留输入和消息空间")
@@ -3907,14 +3966,14 @@ Item {
             const artwork=item("detailArtwork"),name=item("detailName"),effect=item("cardEffectText")
             const edge=artwork.mapToItem(info,artwork.width,artwork.height)
             verify(name.mapToItem(info,0,0).y>=edge.y && effect.mapToItem(info,0,0).y>name.mapToItem(info,0,name.height).y,"从上到下依次显示卡图、卡名和效果")
-            const rp=reserve.mapToItem(ui.contentItem,0,0)
+            const rp=reserve.mapToItem(workspace,0,0)
             verify(Math.abs(cp.y+chat.height-rp.y-reserve.height)<1,"聊天底部与预留栏底部对齐")
             verify(ip.x+info.width<cp.x,"聊天区应在效果栏右侧")
             const opponent=item("opponentHandRow"), plane=item("duelPlane")
             const handCard=findChild(opponent,"card-"+opponent.cards[0].instance)
             // 对方手牌正立，上边缘和落场终点分别使用各自的坐标。
-            const handLeft=handCard.mapToItem(ui.contentItem,0,0)
-            const handRight=handCard.mapToItem(ui.contentItem,handCard.width,0)
+            const handLeft=handCard.mapToItem(workspace,0,0)
+            const handRight=handCard.mapToItem(workspace,handCard.width,0)
             const handInStage=handCard.mapToItem(stage,0,0)
             verify(handInStage.y>=24,"对手手牌上方至少留 24 像素："+handInStage.y)
             verify(handInStage.x>=ownHud.mapToItem(stage,ownHud.width,0).x,"对手手牌不能被我方状态面板遮挡")
@@ -3922,26 +3981,27 @@ Item {
             const handEnd=lastHandCard.mapToItem(stage,lastHandCard.width,0)
             verify(handEnd.x<=opponentHud.mapToItem(stage,0,0).x,"对手手牌不能被对方状态面板遮挡")
             const cardWidth=116*177/254
-            const edgeLeft=plane.mapToItem(ui.contentItem,500-cardWidth/2,10)
-            const edgeRight=plane.mapToItem(ui.contentItem,500+cardWidth/2,10)
+            const edgeLeft=plane.mapToItem(workspace,500-cardWidth/2,10)
+            const edgeRight=plane.mapToItem(workspace,500+cardWidth/2,10)
             const widthRatio=Math.abs(handRight.x-handLeft.x)/(edgeRight.x-edgeLeft.x)
             verify(Math.abs(widthRatio-1)<0.001,"手牌下边宽度必须使用场地边缘的透视比例："+widthRatio)
-            const farCard=field.pointFor({player:1,location:8,sequence:2,position:1},ui.contentItem)
+            const farCard=field.pointFor({player:1,location:8,sequence:2,position:1},workspace)
             const farTopWidth=Math.abs(farCard.corners[3].x-farCard.corners[2].x)
             // 手牌落脚点在 y=10，远端场上卡片上边在 y=46；更强透视下需计入这段深度差。
             const expectedFarRatio=field.depthScale(10)/field.depthScale(46)
             verify(Math.abs(Math.abs(handRight.x-handLeft.x)/farTopWidth-expectedFarRatio)<0.001,
                 "手牌与远端场上卡片应保持同一物理尺寸及相应深度差")
-            const handBottom=opponent.mapToItem(ui.contentItem,0,opponent.height)
-            const fieldEdge=plane.mapToItem(ui.contentItem,500,10)
+            const handBottom=opponent.mapToItem(workspace,0,opponent.height)
+            const fieldEdge=plane.mapToItem(workspace,500,10)
             const overlap=handBottom.y-fieldEdge.y
             verify(Math.abs(overlap)<0.5,"对方手牌下边缘应与场地上边缘重合："+overlap)
-            verify(rp.y>stage.mapToItem(ui.contentItem,0,stage.height).y)
+            verify(rp.y>stage.mapToItem(workspace,0,stage.height).y)
             for(const object of [leftTop, leftBottom, opponentExtra, rightTop, rightBottom, info, reserve, chat]) {
                 const p = object.mapToItem(ui.contentItem, 0, 0)
                 verify(p.x >= 0 && p.y >= 0)
-                verify(p.x + object.width <= ui.width)
-                verify(p.y + object.height <= ui.height,object.objectName+" 超出窗口："+(p.y+object.height)+" / "+ui.height)
+                const edge = object.mapToItem(ui.contentItem,object.width,object.height)
+                verify(edge.x <= ui.width)
+                verify(edge.y <= ui.height,object.objectName+" 超出窗口："+edge.y+" / "+ui.height)
             }
         }
         // 最后运行真实消息驱动的布局检查，避免改变前面示例场面的测试条件。
