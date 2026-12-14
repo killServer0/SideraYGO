@@ -41,7 +41,8 @@ class DuelSession : public QObject {
 public:
     explicit DuelSession(QObject* parent=nullptr);
     bool practiceMode() const {return practiceMode_;}
-    bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false);
+    bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false,
+                      const QList<QByteArray>& simulatedSums={});
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
@@ -126,6 +127,8 @@ signals:
     void deckSubmitted(const QUrl& file);
 private:
     bool practiceMode_=false;
+    QList<QByteArray> practiceSums_;
+    QVariantMap simulatedSynchroPlans(const QVariantList& tuners) const;
     int practiceFrames_=0;
     QVector<QList<QByteArray>> replaySteps_;
     QVector<int> replayTurnStarts_;
@@ -137,6 +140,7 @@ private:
     double replaySpeed_=1;
     void receive();
     void drainPresentation();
+    bool presentMoveBatch();
     void handle(quint8 opcode, const QByteArray& body);
     bool prompt(const QByteArray& body);
     void send(quint8 opcode, const QByteArray& body={});
@@ -151,7 +155,7 @@ private:
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
     void playMessageSound(const QByteArray& message);
-    QVariantList visualEvents(const QByteArray& message, const DuelState& before);
+    QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});
     QMap<int,QVariantMap> pendingOverlayMoves_;
     QTcpSocket socket_;
     QTimer timeout_;

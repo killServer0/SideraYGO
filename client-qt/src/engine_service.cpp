@@ -1,4 +1,5 @@
 #include "engine_service.h"
+#include "practice_probe.h"
 #include <QCoreApplication>
 #include <QFile>
 #include <QSaveFile>
@@ -28,22 +29,23 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     connect(&process_,&QProcess::readyReadStandardOutput,this,[this]{
         stdout_+=process_.readAllStandardOutput();if(stdout_.size()>1024)stdout_=stdout_.right(1024);
         if(practiceJob_ && (stdout_.contains("STEP\n") || stdout_.contains("STEP\r\n"))) {
-            stdout_.clear();deadline_.stop();busy_=false;
+            stdout_.clear();deadline_.stop();
             QFile file(work_.filePath("practice.bin"));
-            if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024)error_=QStringLiteral("无法读取练习场面");
-            else {
-                const auto cache=file.readAll();
-                if(!session_.loadPractice(cache,practiceReset_,practiceOpening_))error_=session_.error();
-                else {
-                    // 核心提供当前分支的标准录像，撤销后整体替换，不能拼接已撤销的响应。
-                    QFile replay(work_.filePath("practice.bin.yrp"));
-                    practiceReplay_.clear();
-                    if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+32 || replay.peek(4)!="yrp1")
-                        error_=QStringLiteral("无法读取练习录像");
-                    else {practiceReplay_=replay.readAll();status_=QStringLiteral("自由练习");}
-                }
+            if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024) {
+                busy_=false;error_=QStringLiteral("无法读取练习场面");emit changed();return;
             }
-            emit changed();return;
+            const auto cache=file.readAll();
+            const auto question=PracticeProbe::question(cache);
+            if(!question.isEmpty()) {
+                probe_=new PracticeProbe(process_.program(),root_,this);
+                if(probe_->start(question,work_.filePath("practice.json"),[this,cache](const QList<QByteArray>& sums){
+                    probe_->deleteLater();probe_=nullptr;
+                    presentPractice(cache,sums);
+                }))return;
+                delete probe_;probe_=nullptr;
+            }
+            presentPractice(cache);
+            return;
         }
         if(!practiceJob_ && !replayJob_ && !ready_ && (stdout_.contains("READY\n") || stdout_.contains("READY\r\n"))) {
             ready_=true;busy_=false;hosting_=true;deadline_.stop();status_=QStringLiteral("本机房间端口 %1").arg(port_);
@@ -59,6 +61,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         if(error==QProcess::FailedToStart){deadline_.stop();busy_=hosting_=false;password_.clear();error_=QStringLiteral("无法启动本机引擎，请确认 SideraEngine.exe 与客户端放在同一目录。");emit changed();}
     });
     connect(&process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
+        delete probe_;probe_=nullptr;
         deadline_.stop();busy_=false;
         if(cancelled_){hosting_=ready_=false;error_.clear();emit changed();return;}
         if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
@@ -74,7 +77,20 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     });
     connect(&session_,&DuelSession::changed,this,[this]{if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}});
 }
-EngineService::~EngineService(){QObject::disconnect(&process_,nullptr,this,nullptr);process_.closeWriteChannel();if(!process_.waitForFinished(500)){process_.kill();process_.waitForFinished(500);}}
+void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArray>& sums) {
+    busy_=false;
+    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums))error_=session_.error();
+    else {
+        // 录像与撤销点只来自正式练习，不包含试选。
+        QFile replay(work_.filePath("practice.bin.yrp"));
+        practiceReplay_.clear();
+        if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+32 || replay.peek(4)!="yrp1")
+            error_=QStringLiteral("无法读取练习录像");
+        else {practiceReplay_=replay.readAll();status_=QStringLiteral("自由练习");}
+    }
+    emit changed();
+}
+EngineService::~EngineService(){delete probe_;QObject::disconnect(&process_,nullptr,this,nullptr);process_.closeWriteChannel();if(!process_.waitForFinished(500)){process_.kill();process_.waitForFinished(500);}}
 void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
     process_.setProgram(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"));
@@ -146,6 +162,7 @@ bool EngineService::runPractice(bool reset,bool animateOpening) {
 }
 void EngineService::stopPractice() {
     if(!practiceJob_ && !session_.practiceMode())return;
+    delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
     session_.leave();practiceJob_=false;busy_=false;practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
 }

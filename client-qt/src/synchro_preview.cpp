@@ -1,3 +1,4 @@
+#include <QSet>
 #include "duel_session.h"
 #include <QRegularExpression>
 #include <algorithm>
@@ -20,7 +21,55 @@ bool specialMaterial(QString source,bool onField) {
 }
 }
 
+// 练习引擎已逐张试选。复用实际协议解析和合计判定，不用印刷等级代替素材贡献。
+QVariantMap DuelSession::simulatedSynchroPlans(const QVariantList& tuners) const {
+    if(practiceSums_.size()!=tuners.size())return {};
+    DuelSession branch;
+    branch.state_=state_;
+    branch.seat_=0;
+    QSet<int> tunerIds;
+    for(const auto& item:tuners)tunerIds.insert(item.toMap().value("instance").toInt());
+    QVariantList plans;
+    int goal=0;
+    for(int i=0;i<tuners.size();++i) {
+        const auto& sum=practiceSums_[i];
+        if(sum.isEmpty() || sum[0]!=23)return {};
+        try {
+            if(!branch.prompt(sum))return {};
+        } catch(const wire::Error&) {return {};}
+        const auto& request=branch.request_;
+        const auto fixed=request.value("requiredCards").toList();
+        const auto candidates=request.value("options").toList();
+        const int target=request.value("sumTarget").toInt();
+        if(target<=0 || (goal && goal!=target) || request.value("sumMode").toInt()!=0
+            || fixed.size()!=1 || candidates.isEmpty() || candidates.size()>7)return {};
+        goal=target;
+        const int tuner=tuners[i].toMap().value("instance").toInt();
+        const auto required=fixed.first().toMap();
+        if(!tuner || required.value("instance").toInt()!=tuner || required.value("location").toInt()!=4
+            || required.value("relativePlayer").toInt()!=0 || state_.card(tuner).value("code")!=required.value("code"))return {};
+        QList<int> ids;
+        for(const auto& option:candidates) {
+            const auto card=option.toMap();
+            const int id=card.value("instance").toInt();
+            // 同一张卡兼有两个角色时，点选无法区分切换调整和追加素材。
+            if(!id || tunerIds.contains(id) || ids.contains(id) || card.value("relativePlayer").toInt()!=0
+                || card.value("location").toInt()!=4 || state_.card(id).value("code")!=card.value("code"))return {};
+            ids.append(id);
+        }
+        const auto before=plans.size();
+        for(int mask=1;mask<(1<<ids.size());++mask) {
+            QVariantList indices,group{tuner};
+            for(int j=0;j<ids.size();++j)if(mask&(1<<j)){indices.append(j);group.append(ids[j]);}
+            if(branch.sumSelectionValid(branch.serial_,indices))plans.append(QVariant(group));
+        }
+        if(plans.size()==before)return {};
+    }
+    return {{"synchroPlans",plans},{"synchroLevel",goal},{"enginePreview",true}};
+}
+
 QVariantMap DuelSession::synchroPreview(quint32 target,const QVariantList& tuners) const {
+    if(practiceMode_ && !practiceSums_.isEmpty())return simulatedSynchroPlans(tuners);
     // 大师规则 4 需要额外判断连接端与可用区域，交给引擎处理。
     if(!materialInfo || tuners.isEmpty() || tuners.size()>7 || state_.rule==4) return {};
     const auto monster=materialInfo(target);

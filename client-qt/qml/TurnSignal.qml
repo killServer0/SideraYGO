@@ -298,7 +298,7 @@ Item {
                 parent.height/2+controller.cellWidth*0.46-height) : (parent.height-height)/2
             spacing:actions.pair && actions.available<90 ? 3 : 6
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
-                : controller.request.cancelable===true && (controller.canConfirm || (controller.previewing && controller.materialDraft.length>0))
+                : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
                 height:cue.stacked ? 31 : 32
@@ -343,14 +343,6 @@ Item {
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true
                 onAccepted:controller.cancelSelection(controller.reselectable)
-            }
-            TimingButton {
-                objectName:"lockTuner"
-                visible:controller.previewing && controller.materialDraft.length>0
-                text:cue.stacked ? "锁定" : "锁定调整"
-                ToolTip.visible:hovered
-                ToolTip.text:"由引擎列出其他素材。锁定后不能更换调整。"
-                onAccepted:controller.submitTuner()
             }
             TimingButton {
                 objectName:"directConfirm"

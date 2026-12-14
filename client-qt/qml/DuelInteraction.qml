@@ -67,10 +67,6 @@ Item {
             session.answerSynchro(request.serial,next)
         } else materialDraft=next
     }
-    function submitTuner() {
-        const option=optionsFor(materialDraft[0])[0]
-        if(previewing && option)send(option.index,request.serial)
-    }
     property var menuOptions: []
     property int menuSerial: -1
     property point menuOrigin: Qt.point(0, 0)

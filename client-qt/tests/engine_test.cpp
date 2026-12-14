@@ -246,6 +246,7 @@ private slots:
             if(msg==11 && action==3)break;
             if(msg==15) {
                 QCOMPARE(action,3);
+                QVERIFY2(r["enginePreview"].toBool(),"练习应使用独立引擎试选，而非客户端等级估算");
                 const auto groups=r["synchroPlans"].toList();
                 QVERIFY2(groups.size()==1,qPrintable(QJsonDocument::fromVariant(r).toJson()));
                 const auto group=groups.first().toList();

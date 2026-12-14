@@ -5,6 +5,7 @@
 #include <QTimer>
 #include "duel_session.h"
 namespace sidera {
+class PracticeProbe;
 class EngineService : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -39,6 +40,8 @@ signals:
     void changed();
     void replayAvailable(const QUrl& file);
 private:
+    PracticeProbe* probe_=nullptr;
+    void presentPractice(const QByteArray& cache,const QList<QByteArray>& sums={});
     bool runPractice(bool reset,bool animateOpening=false);
     bool beginPractice(const QVariantMap& deck,const QVariantList* opening);
     QByteArray practiceReplay_;

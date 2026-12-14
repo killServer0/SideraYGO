@@ -88,7 +88,9 @@ Item {
         property int delta: 0
         readonly property bool counting: lifeAnimation.running
         readonly property real displayedLife: counting ? rollingLife : life
-        function resetLife() { lifeAnimation.stop() }
+        // 变化量比血条多留 1.3 秒。独立计时，不延长 lifeBusy 或录像步骤。
+        Timer { id: deltaTimer }
+        function resetLife() { lifeAnimation.stop();deltaTimer.stop() }
         function playLife(event) {
             resetLife()
             delta = event.delta
@@ -96,6 +98,11 @@ Item {
             roll.to = event.nextLP
             hold.duration = delta ? Math.round(event.duration * 0.36) : 0
             roll.duration = event.duration - hold.duration
+            if(delta) {
+                // 默认快速动画只滚动 383 ms，阅读时间独立按录像倍速缩放。
+                deltaTimer.interval=event.duration+Math.round(1300/(event.playbackRate || 1))
+                deltaTimer.start()
+            }
             lifeAnimation.start()
         }
         SequentialAnimation {
@@ -221,7 +228,7 @@ Item {
                 Text {
                     id: change
                     objectName: "playerLifeDelta-" + player.relativePlayer
-                    visible: player.counting && player.delta !== 0
+                    visible: deltaTimer.running && !status.homeProfile && status.live
                     x: lifeValue.x + lifeValue.contentWidth + 7 * player.unit
                     width: Math.min(implicitWidth, parent.width * 0.4)
                     height: lifeValue.height; anchors.verticalCenter: parent.verticalCenter

@@ -170,20 +170,82 @@ void DuelSession::receive() {
             }
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
-            if(ordered && ((presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
+            // 一次收包中的连续移动一起检查，单张不额外等下一次收包。
+            const bool move=presentationEnabled_ && op==1 && data.size()>1 && data[1]==50;
+            if(ordered && (move || (presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
                 if(pendingPresentation_.size()>=4096) throw Error("待播放决斗消息过多");
                 pendingPresentation_.append({op,data.mid(1)});
             } else handle(op,data.mid(1));
         }
+        if(!pendingPresentation_.isEmpty())drainPresentation();
         if(incoming_.size()>65537) throw Error("网络缓冲区超过限制");
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 void DuelSession::drainPresentation() {
     try {
         while(active_ && !presentationTimer_.isActive() && !request_.value("localOnly").toBool() && !pendingPresentation_.isEmpty()) {
+            if(presentationEnabled_ && presentMoveBatch())break;
             const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second);
         }
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
+}
+// 连续同原因、同方向的堆墓、除外、弃牌等按一批播放。只合并视觉表现，
+// 每张牌仍按协议顺序单独结算。录像暂停时保留原本的逐步前进。
+bool DuelSession::presentMoveBatch() {
+    const int available=replayMode_?replayLength()-replayPosition_:int(pendingPresentation_.size());
+    if(available<3)return false;
+    QList<QByteArray> messages;
+    int moves=0,steps=0;
+    const auto pile=[](int zone){return zone==1 || zone==2 || zone==16 || zone==32 || zone==64;};
+    for(int i=0;i<available && moves<128;++i) {
+        if(!replayMode_ && pendingPresentation_[i].first!=1)break;
+        const auto& body=replayMode_?replaySteps_[replayPosition_+i].first():pendingPresentation_[i].second;
+        // 同步区域属性不另起动作。不能跨过提示、连锁、抽卡或任何玩家输入。
+        if(moves && !body.isEmpty() && (body[0]==6 || body[0]==7)) {
+            messages.append(body);
+        } else {
+            if(body.size()!=17 || body[0]!=50 || !pile(body[6]) || !pile(body[10]) || body[6]==body[10])break;
+            if(moves && (messages.first()[6]!=body[6] || messages.first()[10]!=body[10]
+                || messages.first().last(4)!=body.last(4)))break;
+            messages.append(body);
+            ++moves;
+        }
+        if(replayMode_) {
+            const auto& step=replaySteps_[replayPosition_+i];
+            for(int j=1;j<step.size();++j)messages.append(step[j]);
+        }
+        ++steps;
+    }
+    if(moves<3)return false;
+    const auto before=state_;
+    QList<int> moved;
+    for(const auto& message:messages) {
+        // 弃牌后手牌序号不断前移，用实例找回最初的起点和最终落点。
+        if(message[0]==50)moved.append(state_.instanceAt(quint8(message[5]),quint8(message[6]),quint8(message[7])));
+        state_.apply(message);
+    }
+    if(replayMode_)replayPosition_+=steps;
+    else {
+        pendingPresentation_.remove(0,steps);
+        nextSynchro_={};
+    }
+    playMessageSound(messages.first());
+    emit stateChanged();
+    const double rate=replayMode_?replaySpeed_:1.;
+    int duration=0;
+    for(const auto& value:visualEvents(messages.first(),before,moved)) {
+        auto event=value.toMap();
+        event["playbackRate"]=rate;
+        const int delay=qRound(event.value("delay").toInt()/rate);
+        const int flight=qRound(event.value("duration").toInt()/rate);
+        event["delay"]=delay;event["duration"]=flight;
+        duration=qMax(duration,delay+flight);
+        emit animationRequested(event);
+    }
+    if(!replayMode_)presentationTimer_.start(duration);
+    else if(replayPlaying_)replayTimer_.start(duration);
+    emit changed();
+    return true;
 }
 QVariantList DuelSession::players() const {
     QVariantList result;
@@ -429,7 +491,7 @@ QString DuelSession::desc(quint32 code) const {
     const auto text=description?description(code):QString();
     return text.isEmpty()?QStringLiteral("描述未收录"):text;
 }
-QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before) {
+QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState& before,const QList<int>& moved) {
     Reader r(message);const int msg=r.u8();QVariantList events;
     const auto location=[this](int p,int l,int s,int pos) {
         QVariantMap result{{"player",p^state_.perspectivePlayer},{"location",l},{"sequence",s},{"position",(l&128)?0:pos}};
@@ -442,7 +504,20 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     };
     // 出发点取移动前的牌堆和手牌数量，落点使用更新后的场面。
     const auto oldScene=(msg==50 || msg==90)?before.scene():QVariantMap{};
-    if(msg==50) {
+    if(!moved.isEmpty()) {
+        const int span=qMin(300,36*(int(moved.size())-1));
+        for(int i=0;i<moved.size();++i) {
+            const int id=moved[i];
+            auto from=before.locationOf(id);
+            const auto to=state_.locationOf(id);
+            const int l=from.value("location").toInt();
+            const auto side=from.value("player").toInt()?QStringLiteral("opponent"):QStringLiteral("own");
+            const auto zone=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":"Extra";
+            from["count"]=oldScene.value(side+zone).toList().size();
+            events.append(QVariantMap{{"kind","move"},{"from",from},{"to",to},{"fromCard",before.card(id)},
+                {"card",state_.card(id)},{"duration",220},{"delay",int(i*span/(moved.size()-1))}});
+        }
+    } else if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();const auto reason=r.u32();
         if(l || nl) {
@@ -506,7 +581,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             from["count"]=remaining;
             auto top=deck.value(remaining-1).toMap();
             if(top.value("faceDown").toBool())top={{"code",0},{"known",false}};
-            events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
+            events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",count>8?i*300/(count-1):i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
                 {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",top}});
         }
     } else if(msg==53) {

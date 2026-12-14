@@ -418,6 +418,101 @@ Item {
             item("mycardDialog").close()
             client.engine.stopPractice()
         }
+        function test_parallelTunerChoicesStayLocal() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session
+            // 二重召唤后，两张同名调整都可以与光子斩击者同调。
+            const cards=[65367484,43422537,9742784,9742784]
+            const actions=["特殊召唤","发动效果","通常召唤","通常召唤","特殊召唤"]
+            const commands=cards.concat(90953320)
+            verify(client.engine.startCustomPractice({main:cards.concat(Array(36).fill(89631139)),extra:[90953320],side:[]},cards))
+            let cmd=0
+            for(let step=0;step<24;++step) {
+                tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+                const r=session.request
+                if(r.message===15 && cmd===5)break
+                let option=r.options[0]
+                if(r.message===11) {
+                    option=r.options.find(o=>o.code===commands[cmd] && o.action===actions[cmd])
+                    ++cmd
+                } else if(r.message===16) option=r.options.find(o=>o.decline)
+                verify(!!option,JSON.stringify(r))
+                verify(session.answer(r.serial,[option.index]))
+            }
+            const r=session.request
+            verify(r.enginePreview===true,JSON.stringify(r))
+            compare(r.synchroPlans.length,2)
+            const [a,b]=r.synchroPlans
+            verify(a[0]!==b[0] && a[1]===b[1])
+            tryCompare(item("duelAnimations"),"presentationBusy",false)
+            waitForRendering(ui.contentItem)
+            const first=item("card-"+a[0]),second=item("card-"+b[0])
+            mouseClick(first)
+            verify(first.chosen && !second.chosen)
+            mouseClick(second)
+            verify(!first.chosen && second.chosen)
+            verify(!findChild(ui.contentItem,"lockTuner"))
+            compare(session.request.serial,r.serial)
+            compare(ui.scene.ownExtra.length,1)
+            compare(ui.scene.ownGrave.length,1)
+            mouseClick(item("card-"+b[1]))
+            tryVerify(()=>session.request.message===18,8000)
+            verify(session.answer(session.request.serial,[0]))
+            tryVerify(()=>session.request.message===19,8000)
+            verify(session.answer(session.request.serial,[0]))
+            tryVerify(()=>ui.scene.ownExtra.length===0 && ui.scene.ownGrave.length===3,10000)
+            verify(ui.scene.ownMonsters.some(c=>c.instance===a[0]))
+            verify(ui.scene.ownGrave.some(c=>c.instance===b[0]))
+            client.engine.stopPractice()
+        }
+        function test_realBatchMoves_data() {
+            return [
+                {tag:"grass",code:11110587,from:1,to:16,count:20,hand:4},
+                {tag:"desires",code:35261759,from:1,to:32,count:10,hand:6},
+                {tag:"destruction",code:72892473,from:2,to:16,count:4,hand:4}
+            ]
+        }
+        function test_realBatchMoves(data) {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome();testDriver.enablePracticeAnimations()
+            const session=client.session, moves=[]
+            const observe=e=>{
+                if(e.kind==="move" && e.from.player===0 && e.from.location===data.from && e.to.location===data.to)
+                    moves.push(e)
+            }
+            session.animationRequested.connect(observe)
+            try {
+                const cards=[data.code,89631139,89631139,89631139,89631139]
+                verify(client.engine.startCustomPractice({main:cards.concat(Array(55).fill(89631139)),extra:[],side:[]},cards))
+                let used=false
+                for(let i=0;i<12;++i) {
+                    tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+                    const r=session.request
+                    let option=r.options[0]
+                    if(r.message===11) {
+                        if(used)break
+                        option=r.options.find(o=>o.code===data.code && o.action==="发动效果")
+                        used=true
+                    } else if(r.message===16)option=r.options.find(o=>o.decline)
+                    verify(!!option,JSON.stringify(r))
+                    verify(session.answer(r.serial,[option.index]))
+                }
+                compare(session.request.message,11)
+                compare(moves.length,data.count)
+                verify(moves[moves.length-1].delay>0)
+                verify(moves.every(e=>e.delay+e.duration<=467))
+                compare(client.scene.ownHand.length,data.hand)
+                compare(client.scene.ownGrave.length,1+(data.to===16?data.count:0))
+                if(data.to===32)compare(client.scene.ownBanished.length,data.count)
+                if(data.from===2)compare(client.scene.opponentGrave.length,5)
+            } finally {
+                session.animationRequested.disconnect(observe)
+                client.engine.stopPractice()
+            }
+        }
         function test_zReselectExtraMonster() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -545,7 +640,7 @@ Item {
             waitForRendering(ui.contentItem)
             verify(!control.extraDeck.visible && !control.reopenExtra)
             compare(control.materialDraft,[])
-            // 走手动锁定分支，确认真实合计请求仍校验星数，但只显示一次动作。
+            // 正常点齐素材。服务器改变素材贡献时，应交回选材，不能替玩家换卡。
             verify(session.answer(session.request.serial,[0]))
             send("020300"+le(512))
             send("0f0001010102"+le(field[0])+"00040000"+le(field[2])+"00040200")
@@ -553,16 +648,19 @@ Item {
             waitForRendering(ui.contentItem)
             mouseClick(tile(2))
             waitForRendering(ui.contentItem)
-            mouseClick(item("lockTuner"))
+            verify(!findChild(ui.contentItem,"lockTuner"))
+            compare(control.materialDraft,[ui.scene.ownMonsters[2].instance])
+            mouseClick(tile(3))
             tryVerify(()=>session.request.serial===undefined)
             const sum="170000"+le(3)+"010201"+le(field[2])+"000402"+le(2)
-                +"02"+le(field[3])+"000403"+le(1)+le(field[4])+"000404"+le(1)
+                +"02"+le(field[4])+"000404"+le(1)+le(field[3])+"000403"+le(2)
             send("020300"+le(512));send(sum)
             tryVerify(()=>session.request.message===23)
             compare(session.request.title,"选择同调素材")
             compare(item("timingQuestion").text,"选择同调素材")
             compare(item("turnSignal").context,"")
             verify(session.sumSelectionValid(session.request.serial,[0]))
+            verify(!session.sumSelectionValid(session.request.serial,[1]))
             verify(!session.sumSelectionValid(session.request.serial,[0,1]))
             waitForRendering(ui.contentItem)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/yummy-sum.png")

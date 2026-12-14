@@ -91,6 +91,80 @@ private slots:
         QCOMPARE(durations,QList<int>(3,qRound(167.0/4)));
         for(int i=1;i<times.size();++i){QVERIFY(times[i]-times[i-1]>=durations[i-1]-5);QVERIFY2(times[i]-times[i-1]<=durations[i-1]+45,"短动画结束后不能仍按固定 160 ms 留空等待");}
     }
+    void batchMillKeepsReplayStepsAndOrder() {
+        QList<QByteArray> frames{start()};
+        for(int i=0;i<20;++i)frames.append(move(0,1,39-i,0,16,i,1,100+i));
+        frames.append(QByteArray::fromHex("060004"));
+        frames.append(draw(0,123));
+        for(double speed:{1.,4.}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QVERIFY(s.loadReplay(replayCache(frames)));
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            s.stepReplay();
+            QCOMPARE(s.replayPosition(),21);
+            QCOMPARE(events.size(),20);
+            const auto scene=s.state().scene();
+            QCOMPARE(scene["ownDeck"].toList().size(),20);
+            QCOMPARE(scene["ownHand"].toList().size(),0);
+            const auto grave=scene["ownGrave"].toList();
+            QCOMPARE(grave.size(),20);
+            for(int i=0;i<20;++i) {
+                const auto event=events[i][0].toMap();
+                QCOMPARE(event["from"].toMap()["sequence"].toInt(),39-i);
+                QCOMPARE(event["to"].toMap()["sequence"].toInt(),i);
+                QCOMPARE(event["card"].toMap()["instance"],grave[i].toMap()["instance"]);
+                QCOMPARE(grave[i].toMap()["code"].toInt(),100+i);
+                QCOMPARE(event["duration"].toInt(),qRound(167/speed));
+                QCOMPARE(event["delay"].toInt(),qRound((300*i/19)/speed));
+            }
+            s.seekReplay(1);events.clear();s.stepReplay();
+            QCOMPARE(s.replayPosition(),2);QCOMPARE(events.size(),1);
+            s.seekReplay(21);QCOMPARE(s.state().scene()["ownGrave"].toList(),grave);
+        }
+    }
+    void batchBanishStopsAtInput() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        s.setPresentationEnabled(true);
+        QSignalSpy events(&s,&DuelSession::animationRequested),sounds(&s,&DuelSession::soundRequested);
+        QByteArray batch;
+        for(int i=0;i<10;++i)batch+=wire::packet(1,move(0,1,39-i,0,32,i,8,0));
+        peer->write(batch+wire::packet(3,{}));
+        QTRY_COMPARE(events.size(),10);
+        QCOMPARE(sounds.size(),1);
+        QCOMPARE(sounds.first()[0].toString(),QStringLiteral("banished"));
+        QVERIFY(s.request().isEmpty());
+        for(const auto& args:events)QCOMPARE(args[0].toMap()["card"].toMap()["code"].toInt(),0);
+        QTRY_VERIFY(!s.request().isEmpty());
+        QCOMPARE(s.state().scene()["ownBanished"].toList().size(),10);
+    }
+    void batchDiscardUsesOriginalSlotsAndDrawsSeparately() {
+        QByteArray draws=QByteArray::fromHex("5a0005");
+        for(int i=0;i<5;++i)wire::u32(draws,100+i);
+        QList<QByteArray> frames{start(),draws};
+        for(int i=0;i<4;++i)frames.append(move(0,2,0,0,16,i,1,100+i));
+        frames.append(draw(0,200));
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        s.stepReplay();
+        const auto hand=s.state().scene()["ownHand"].toList();
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        s.stepReplay();
+        QCOMPARE(s.replayPosition(),6);
+        QCOMPARE(events.size(),5); // 留在手里的那张只让位一次
+        for(int i=0;i<5;++i) {
+            const auto event=events[i][0].toMap();
+            QCOMPARE(event["from"].toMap()["count"].toInt(),5);
+            QCOMPARE(event["from"].toMap()["sequence"].toInt(),i);
+            QCOMPARE(event["card"].toMap()["instance"],hand[i].toMap()["instance"]);
+            QCOMPARE(event["to"].toMap()["location"].toInt(),i==4?2:16);
+        }
+        QCOMPARE(s.state().scene()["ownHand"].toList().size(),1);
+        s.stepReplay();
+        QCOMPARE(s.state().scene()["ownHand"].toList().size(),2);
+    }
     void replaySpeedScalesAllPresentations() {
         QByteArray hint=QByteArray::fromHex("020a00");wire::u32(hint,89631139);
         QByteArray draws=QByteArray::fromHex("5a0002");wire::u32(draws,89631139);wire::u32(draws,89631139);

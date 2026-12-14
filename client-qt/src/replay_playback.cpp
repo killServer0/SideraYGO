@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QScopedValueRollback>
 namespace sidera {
-bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening) {
+bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening,const QList<QByteArray>& simulatedSums) {
     if(active_ && !practiceMode_)return false;
     try {
         wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
@@ -23,6 +23,7 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
         }
+        practiceSums_=simulatedSums;
         practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
         // 新开局也走消息队列，保证抽卡、准备、主要阶段依次展示；只有撤销才立即恢复。
@@ -97,6 +98,7 @@ void DuelSession::stepReplay() {
     const auto scaled=[speed=replaySpeed_](int ms){return qRound(ms/speed);};
     int duration=scaled(160);
     try {
+        if(replayPlaying_ && presentMoveBatch())return;
         const auto& step=replaySteps_[replayPosition_++];
         const auto before=state_;
         for(const auto& message:step) {

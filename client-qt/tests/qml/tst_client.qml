@@ -604,7 +604,18 @@ Item {
             tryVerify(()=>Number(value.text)<8000 && Number(value.text)>7000)
             fuzzyCompare(bar.width/bar.parent.width,Number(value.text)/8000,0.001)
             tryCompare(hud,"lifeBusy",false)
-            compare(value.text,"7000");verify(!delta.visible)
+            compare(value.text,"7000")
+            verify(delta.visible && delta.text==="−1000","血条到位后仍能看清本次扣血")
+            wait(800)
+            verify(!hud.lifeBusy && delta.visible)
+            hud.playLife({player:0,previousLP:7000,nextLP:7500,delta:500,duration:200,playbackRate:4})
+            hud.info={ownLP:7500}
+            compare(delta.text,"+500")
+            tryCompare(hud,"lifeBusy",false)
+            compare(value.text,"7500")
+            verify(delta.visible)
+            tryCompare(delta,"visible",false,1000)
+            verify(!hud.lifeBusy)
             hud.playLife({player:0,previousLP:2147483647,nextLP:0,delta:-2147483647,duration:1000})
             hud.info={ownLP:0}
             waitForRendering(hud)
@@ -2082,6 +2093,29 @@ Item {
             compare(values,[40,39,38,37,36,35]);compare(badge.opacity,0)
             verify(faded);tryCompare(floating,"opacity",1)
             verify(floating.visible);compare(floating.text,"35");verify(floating.z>0)
+        }
+        function test_batchMillCountsAndLanding() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:340})
+            const field=view.field, animation=view.animation
+            field.width=1000;field.height=610;field.y=-270
+            field.movingInstances=Qt.binding(()=>animation.movingInstances)
+            field.pileMoves=Qt.binding(()=>animation.pileMoves)
+            const grave=Array.from({length:20},(_,i)=>({instance:800+i,known:true,faceDown:false,code:89631139,location:16}))
+            field.scene={ownGrave:grave,ownDeck:Array.from({length:20},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true}))}
+            for(let i=0;i<20;++i)animation.play({kind:"move",duration:167,delay:Math.floor(300*i/19),
+                from:{player:0,location:1,sequence:39-i,count:40},to:{player:0,location:16,sequence:i},
+                fromCard:{code:0,known:false,faceDown:true},card:grave[i]})
+            const deck=findChild(field,"cardPile-0-1"),pile=findChild(field,"cardPile-0-16")
+            compare(animation.activeCount,20)
+            compare(pile.count,0)
+            if(captureDirectory) {
+                wait(120)
+                grabImage(view).save(captureDirectory+"/batch-mill.png")
+            }
+            tryCompare(animation,"activeCount",0)
+            compare(deck.count,20)
+            compare(pile.count,20)
+            compare(animation.movingInstances.length,0)
         }
         function test_pileCountsWaitForLanding() {
             const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:340})
@@ -3916,7 +3950,15 @@ Item {
                 verify(animation.transitionBusy && animation.presentationBusy)
                 tryCompare(animation,"lifeBusy",false)
                 compare(item("playerLife-"+player).text,String(lp))
-                verify(!change.visible)
+                compare(change.visible,!!amount)
+                if(amount) {
+                    compare(change.text,amount)
+                    verify(!animation.presentationBusy,"显示变化量不应延长场地等待时间")
+                    if(captureDirectory && player===1) {
+                        wait(160)
+                        grabImage(ui.contentItem).save(captureDirectory+"/life-after-roll.png")
+                    }
+                }
             }
             testDriver.showExtraCardsFixture()
             tryVerify(()=>client.scene.ownExtra.every(c=>c.code===89631139))
