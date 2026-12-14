@@ -77,6 +77,7 @@ Item {
         readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
         readonly property int timeLeft: Math.max(0, (opponent ? status.info.opponentTime : status.info.ownTime) || 0)
+        readonly property bool timed: status.live && !status.homeProfile && status.info.timeLimit > 0
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
         readonly property color accent: opponent ? Theme.opponent : Theme.own
@@ -123,8 +124,11 @@ Item {
             lookupEnabled: player.avatarLookup
         }
         Rectangle {
+            id: frame
             anchors.fill:parent;anchors.margins:-3*player.unit
             radius:13*player.unit
+            // 内侧圆弧与外框同心，横条止于右侧圆弧的切点。
+            readonly property real innerRadius: radius + anchors.margins
             color:Theme.surface(player.Window.window)
             border.color:Qt.alpha(player.accent,player.current?0.78:0.35)
         }
@@ -144,6 +148,9 @@ Item {
                 objectName: "playerRatingStrip-" + player.relativePlayer
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                 height: 19 * player.unit; color: player.accent
+                // 软件渲染仅设置 bottomLeftRadius 会按不透明矩形剔除下方的外框。
+                radius: frame.innerRadius
+                topLeftRadius: 0; topRightRadius: 0; bottomRightRadius: 0
                 Text {
                     objectName: "playerRatingLabel-" + player.relativePlayer
                     visible: rating.available
@@ -162,7 +169,8 @@ Item {
             x: 66 * player.unit
             width: player.width - 66 * player.unit; height: parent.height; color: "transparent"
             Rectangle {
-                width: parent.width; height: 3 * player.unit; color: Theme.input
+                id: lifeTrack
+                width: parent.width - frame.innerRadius; height: 3 * player.unit; color: Theme.input
                 Rectangle {
                     objectName: "playerLifeBar-" + player.relativePlayer
                     width: parent.width * Math.max(0, Math.min(1, player.displayedLife / 8000))
@@ -240,7 +248,8 @@ Item {
                 }
             }
             Rectangle {
-                y: 58 * player.unit; width: parent.width; height: 22 * player.unit; color: "transparent"
+                y: 58 * player.unit; width: parent.width; color: "transparent"
+                height: parent.height - y - (player.timed ? lifeTrack.height : 0)
                 Row {
                     visible: !status.homeProfile
                     anchors.verticalCenter: parent.verticalCenter
@@ -256,12 +265,13 @@ Item {
                         id: timeMetric
                         objectName: "playerTime-" + player.relativePlayer
                         width: 71 * player.unit
-                        timer: true; value: status.live && status.info.timeLimit > 0 ? player.timeLeft + "s" : "—"
-                        ink: status.live && status.info.timeLimit > 0 && player.timeLeft <= 30 ? "#ffb67c"
+                        timer: true; value: player.timed ? player.timeLeft + "s" : "—"
+                        ink: player.timed && player.timeLeft <= 30 ? "#ffb67c"
                             : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
                     }
                 }
                 Row {
+                    id: profileMetrics
                     visible:status.homeProfile
                     x:12*player.unit;width:parent.width-24*player.unit;height:parent.height-6*player.unit
                     anchors.verticalCenter:parent.verticalCenter
@@ -271,13 +281,23 @@ Item {
                             required property string modelData
                             required property int index
                             objectName:"homeAccountMetric-"+index
-                            width:parent.width/2;height:parent.height
+                            width:profileMetrics.width/2;height:profileMetrics.height
                             text:modelData;color:Theme.secondary
                             font.family:status.uiFontFamily;font.pixelSize:11*player.unit
                             fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
                             verticalAlignment:Text.AlignVCenter
                         }
                     }
+                }
+            }
+            Rectangle {
+                visible: player.timed
+                anchors.bottom: parent.bottom
+                width: lifeTrack.width; height: lifeTrack.height; color: lifeTrack.color
+                Rectangle {
+                    objectName: "playerTimeBar-" + player.relativePlayer
+                    width: player.timed ? parent.width * Math.min(1, player.timeLeft / status.info.timeLimit) : 0
+                    height: parent.height; color: timeMetric.ink
                 }
             }
         }

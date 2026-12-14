@@ -11,6 +11,7 @@ Item {
     height: 1
     App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
     Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
+    Component { id: playerHudBackdrop; Rectangle { color: Theme.canvas; z: 300 } }
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: ratingComponent; App.AccountRating {} }
@@ -597,6 +598,13 @@ Item {
                 fuzzyCompare(bar.width/bar.parent.width,Math.min(lp/8000,1),0.001)
                 for(const player of [0,1]) {
                     const portrait=findChild(hud,"playerPortrait-"+player),score=findChild(hud,"playerScore-"+player)
+                    const lifeTrack=findChild(hud,"playerLifeBar-"+player).parent
+                    verify(lifeTrack.width<=score.width-10*hud.hudScale+0.01,"血条右端要避开面板圆角")
+                    const timeBar=findChild(hud,"playerTimeBar-"+player)
+                    verify(timeBar.visible)
+                    compare(timeBar.parent.width,lifeTrack.width)
+                    fuzzyCompare(timeBar.parent.y+timeBar.parent.height,score.height,0.01)
+                    fuzzyCompare(timeBar.width/timeBar.parent.width,(player===0?19:206)/300,0.001)
                     compare(portrait.x,0);verify(score.x>=portrait.width)
                     verify(Math.abs(portrait.y+portrait.height-score.height)<0.01,"头像与信息栏底边对齐")
                     const area=findChild(hud,"playerLifeArea-"+player),label=findChild(hud,"playerLife-"+player)
@@ -616,6 +624,7 @@ Item {
             hud.info={started:true,firstPlayer:1,timeLimit:0,ownLP:8000,opponentLP:8000}
             verify(findChild(hud,"firstBadge-1").visible && !findChild(hud,"firstBadge-0").visible)
             compare(findChild(hud,"playerTime-0").value,"—","无计时房间不能显示虚构的秒数")
+            verify(!findChild(hud,"playerTimeBar-0").parent.visible)
         }
         function test_playerLifeRollAndReset() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:620,live:true,info:{ownLP:8000}})
@@ -671,11 +680,46 @@ Item {
                 }
             }
         }
+        function test_playerRatingStripStaysInsideCorner() {
+            // grabImage 按像素裁切，给高 DPI 截图留出完整的面板区域。
+            const scale=ui.screen.devicePixelRatio
+            const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:1080*scale,height:180*scale})
+            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:16,y:18,width:1048,targetPlayerHeight:156.6,
+                live:true,ownHandCount:5,opponentHandCount:4,
+                info:{started:true,firstPlayer:0,turn:1,turnPlayer:0,ownLP:8000,opponentLP:6000,
+                      ownName:"Player 1",opponentName:"Player 2",timeLimit:300,ownTime:210,opponentTime:30,timePlayer:0}})
+            const strip=findChild(hud,"playerRatingStrip-0")
+            waitForRendering(hud)
+            findChild(hud,"playerRating-0").points=1186
+            findChild(hud,"playerRating-1").points=12000
+            waitForRendering(hud)
+            verify(findChild(hud,"playerRatingLabel-0").visible)
+            const frame=grabImage(backdrop)
+            if(captureDirectory)frame.save(captureDirectory+"/player-rating.png")
+            const p=strip.mapToItem(backdrop,0,strip.height)
+            function bottomPixel(x) { return frame.pixel(Math.round((p.x+x)*scale),Math.round((p.y-2)*scale)) }
+            compare(bottomPixel(24),strip.color)
+            verify(!Qt.colorEqual(bottomPixel(2),strip.color),"积分底色不得盖住玩家面板的左下圆角")
+            verify(!Qt.colorEqual(bottomPixel(2),backdrop.color),"积分圆角下的面板边框不能断开")
+        }
+        function test_playerTimeBarFollowsClock() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true})
+            const bar=findChild(hud,"playerTimeBar-0"),timer=findChild(hud,"playerTime-0")
+            for(const seconds of [320,300,150,31,30,1,0]) {
+                hud.info={timeLimit:300,ownTime:seconds,timePlayer:0}
+                compare(timer.value,seconds+"s")
+                fuzzyCompare(bar.width/bar.parent.width,Math.min(seconds/300,1),0.001)
+                compare(bar.color,timer.ink)
+            }
+            hud.live=false
+            verify(!bar.parent.visible)
+        }
         function test_homeAccountUsesProfileMetrics() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
             compare(findChild(hud,"playerLife-0").text,"8000")
             compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
             verify(findChild(hud,"playerRatingStrip-0").visible)
+            verify(!findChild(hud,"playerTimeBar-0").parent.visible)
             compare(findChild(hud,"playerRatingLabel-0").text,"")
             verify(!findChild(hud,"playerFrame-1").visible)
             verify(!findChild(hud,"playerHandCount-0").visible)
