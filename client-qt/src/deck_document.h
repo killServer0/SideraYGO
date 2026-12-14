@@ -3,6 +3,7 @@
 #include <QUrl>
 #include <QVariantMap>
 #include <functional>
+#include <optional>
 
 namespace sidera {
 struct DeckList {
@@ -22,6 +23,7 @@ class DeckDocument : public QObject {
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool hasUnsavedDraft READ hasUnsavedDraft NOTIFY changed)
     Q_PROPERTY(QUrl draftFile READ draftFile NOTIFY changed)
     Q_PROPERTY(bool siding READ siding NOTIFY changed)
@@ -43,6 +45,9 @@ public:
     Q_INVOKABLE bool add(quint32 code, int zone=-1);
     Q_INVOKABLE bool remove(int zone, int index);
     Q_INVOKABLE bool move(int from, int index, int to, int before=-1);
+    Q_INVOKABLE bool fillToThree(int zone, int index);
+    Q_INVOKABLE bool undo();
+    bool canUndo() const {return !siding_ && !history_.isEmpty();}
     Q_INVOKABLE void sort();
     Q_INVOKABLE void resetSide();
     Q_INVOKABLE int cardLimit(quint32 code) const;
@@ -71,8 +76,10 @@ private:
     bool accepts(quint32 code,int zone) const;
     bool writeLocal(const DeckList& deck, const QUrl& target, QUrl& current);
     QString libraryDirectory_;
-    void edited();
+    void edited(const DeckList& previous);
     DeckList deck_,baseline_,draft_;
+    QVector<DeckList> history_;
+    std::optional<DeckList> saved_=DeckList{};
     QUrl draftFile_;
     bool draftDirty_=false;
     QString error_;

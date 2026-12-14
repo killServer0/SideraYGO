@@ -100,6 +100,14 @@ FocusScope {
         }
     }
     Rectangle { anchors.fill: parent; color: "#ba070e22" }
+    // 拖动中的卡片独立悬浮，不能成为 ColumnLayout 的新行。
+    Item { id: floatingCards; anchors.fill: parent; z: 1 }
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: dialog.visible && dialog.enabled && dialog.editor.canUndo
+                 && !(dialog.Window.window.activeFocusItem instanceof TextInput) && !discardDialog.visible
+        onActivated: dialog.editor.undo()
+    }
     ColumnLayout {
         id: editorContent
         anchors.fill: parent
@@ -185,7 +193,16 @@ FocusScope {
                 currentIndex: dialog.editor.banlistIndex
                 onActivated: dialog.editor.banlistIndex = currentIndex
             }
-            UiButton { text: "排序"; Layout.leftMargin: 8; onClicked: dialog.editor.sort() }
+            UiButton {
+                objectName: "undoDeckEdit"
+                text: "撤销"
+                Layout.leftMargin: 8
+                enabled: dialog.editor.canUndo
+                ToolTip.visible: hovered
+                ToolTip.text: "撤销上一步  Ctrl+Z"
+                onClicked: dialog.editor.undo()
+            }
+            UiButton { text: "排序"; onClicked: dialog.editor.sort() }
             UiButton { text: "新建"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
             UiButton { text: "导入…"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
             UiButton { text: "另存为…"; onClicked: saveFile.open() }
@@ -236,7 +253,7 @@ FocusScope {
                 width: dialog.editor.siding ? parent.width : Math.max(360, Math.min(Math.floor(maximumSpan),
                     parent.width - x - editorBody.searchWidth - editorBody.spacing))
                 editor: dialog.editor
-                dragLayer: editorContent
+                dragLayer: floatingCards
                 enabled: !dialog.session.sideSubmitted
                 onInspect: card => dialog.preview = card
             }
@@ -302,7 +319,7 @@ FocusScope {
                                 Drag.keys: ["searchCard"]
                                 Drag.hotSpot.x: width / 2
                                 Drag.hotSpot.y: height / 2
-                                states: State { when: searchMouse.drag.active; ParentChange { target: searchProxy; parent: editorContent } }
+                                states: State { when: searchMouse.drag.active; ParentChange { target: searchProxy; parent: floatingCards } }
                                 CardTile { anchors.fill: parent; compact: true; cardData: result.modelData }
                                 DeckLimitMarker {
                                     objectName: "searchLimit-" + result.modelData.code
@@ -328,9 +345,13 @@ FocusScope {
                                 preventStealing: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 drag.target: searchProxy
+                                drag.smoothed: false
                                 onEntered: dialog.preview = result.modelData
                                 onReleased: { if (drag.active) searchProxy.Drag.drop(); searchProxy.x = 4; searchProxy.y = 4 }
-                                onClicked: event => dialog.editor.add(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)
+                                onClicked: event => {
+                                    dialog.forceActiveFocus()
+                                    dialog.editor.add(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)
+                                }
                             }
                         }
                     }

@@ -131,6 +131,7 @@ QtObject {
         property var fileTimes: ({})
         property bool siding: false
         property bool dirty: false
+        readonly property bool canUndo: false
         property string sideHint: ""
         property bool sideValid: false
         property bool hasUnsavedDraft: false

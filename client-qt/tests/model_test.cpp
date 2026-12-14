@@ -311,6 +311,32 @@ private slots:
         quint32 hash=0x7dfcee6a;for(const auto pair: {qMakePair(89631139u,1),qMakePair(100u,0),qMakePair(101u,2)})hash^=((pair.first<<18)|(pair.first>>14))^((pair.first<<(27+pair.second))|(pair.first>>(5-pair.second)));
         QCOMPARE(lists[0].toMap()["hash"].toUInt(),hash);QCOMPARE(lists[1].toMap()["limits"].toMap().size(),1);
     }
+    void deckEditHistoryAndBatchCopies() {
+        QTemporaryDir dir;DeckDocument doc;
+        doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",id==3?0x2021:0x21},{"alias",id==2?1:0}};};
+        const auto file=QUrl::fromLocalFile(dir.filePath("edit.ydk"));
+        QVERIFY(doc.add(1));QVERIFY(doc.add(4));QVERIFY(doc.add(2,2));QVERIFY(doc.save(file));
+        QVERIFY(doc.open(file));QVERIFY(!doc.canUndo());
+        const auto saved=doc.data();
+        QVERIFY(doc.fillToThree(0,0));
+        QCOMPARE(doc.data()["main"].toList(),QVariantList({1,1,4}));
+        QVERIFY(!doc.fillToThree(2,0));QVERIFY(doc.dirty());
+        QVERIFY(doc.undo());QCOMPARE(doc.data(),saved);QVERIFY(!doc.dirty());QVERIFY(!doc.canUndo());
+        QVERIFY(doc.add(3));QVERIFY(doc.fillToThree(1,0));
+        QCOMPARE(doc.data()["extra"].toList().size(),3);
+        QVERIFY(doc.undo());QCOMPARE(doc.data()["extra"].toList().size(),1);
+        QVERIFY(doc.move(1,0,2));QVERIFY(doc.remove(0,0));
+        DeckList match;match.zones[0]={1};doc.beginSide(match);
+        QVERIFY(!doc.undo());QVERIFY(!doc.fillToThree(0,0));QVERIFY(doc.move(0,0,2));
+        doc.endSide();QVERIFY(doc.undo());QVERIFY(doc.undo());QVERIFY(doc.undo());
+        QCOMPARE(doc.data(),saved);QVERIFY(!doc.dirty());
+        QVERIFY(doc.remove(0,1));QVERIFY(doc.save(file));QVERIFY(doc.undo());QVERIFY(doc.dirty());
+        doc.clear();QVERIFY(!doc.canUndo());
+        for(int i=0;i<13;++i)QVERIFY(doc.add(4,2));
+        QVERIFY(doc.add(1,2));QVERIFY(doc.fillToThree(2,13));
+        QCOMPARE(doc.data()["side"].toList().size(),15);QVERIFY(!doc.fillToThree(2,13));
+        QVERIFY(doc.undo());QCOMPARE(doc.data()["side"].toList().size(),14);
+    }
     void deckSearchMatchesSubtypeWithinCategory() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
         {
@@ -329,6 +355,40 @@ private slots:
         check(2,0x20000,3);check(4,0x20000,4);
         check(2,0,5);check(4,0,6);
         QCOMPARE(catalog.deckSearch("",{{"type",2}}).size(),3);
+        QCOMPARE(catalog.deckSearch("",{{"type",2},{"subtypes",QVariantList{0,0x80}}}).size(),2);
+    }
+    void deckSearchEffectFrameAndLevelRange() {
+        QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","search-frames");db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);
+            QVERIFY(q.exec("INSERT INTO datas(id,type,level) VALUES"
+                "(1,0x21,3),(2,0x1021,4),(3,0x200021,6),(4,0x2000021,8),(5,0x21,9),"
+                "(6,0xA1,6),(7,0x1000021,6),(8,0x61,6),(9,0x2021,6),(10,0x800021,6),(11,0x4000021,6),"
+                "(12,0x1000061,8),(13,0x1201061,8)"));
+            QVERIFY(q.exec("INSERT INTO texts(id,name) SELECT id,'test' FROM datas WHERE id<14"));
+        }
+        QSqlDatabase::removeDatabase("search-frames");
+        CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
+        QVariantMap filters{{"type",1},{"subtype",0x20}};
+        QCOMPARE(catalog.deckSearch("",filters).size(),5);
+        filters["levelMin"]=4;filters["levelMax"]=8;
+        const auto matches=catalog.deckSearch("",filters);
+        QCOMPARE(matches.size(),3);
+        for(int i=0;i<3;++i)QCOMPARE(matches[i].toMap()["code"].toInt(),i+2);
+        filters["levelMax"]=4;
+        QCOMPARE(catalog.deckSearch("",filters).size(),1);
+        filters["levelMax"]=3;
+        QVERIFY(catalog.deckSearch("",filters).isEmpty());
+        QCOMPARE(catalog.deckSearch("",{{"type",1},{"subtype",0x2000},{"level",6}}).size(),1);
+        QVariantMap multi{{"type",1},{"subtypes",QVariantList{0x40,0x1000000}}};
+        QCOMPARE(catalog.deckSearch("",multi).size(),4);
+        multi["requiredTraits"]=0x1000|0x200000;
+        const auto both=catalog.deckSearch("",multi);
+        QCOMPARE(both.size(),1);QCOMPARE(both.first().toMap()["code"].toInt(),13);
+        multi["subtypes"]=QVariantList{0x20,0x40};multi["requiredTraits"]=0;
+        QCOMPARE(catalog.deckSearch("",multi).size(),8);
+        multi["requiredTraits"]=0x1000|0x200000;
+        QCOMPARE(catalog.deckSearch("",multi).size(),1);
     }
     void advancedDeckSearchSeparatesUnknownStatsLinksAndPendulumScales() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);

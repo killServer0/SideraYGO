@@ -81,6 +81,16 @@ Item {
                 Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.name; color: Theme.text; font.pixelSize: 14; font.bold: true }
                 Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.cards.length; color: section.accent; font.pixelSize: 16; font.bold: true }
             }
+            Label {
+                visible: section.index === 0 && !grid.editor.siding
+                anchors.left: parent.left
+                anchors.leftMargin: 108
+                height: grid.heading - 6
+                verticalAlignment: Text.AlignVCenter
+                text: "Ctrl + 左键 补至 3 张    Shift + 左键 切换副卡    右键 移除"
+                font.pixelSize: 12
+                color: Theme.muted
+            }
             Row {
                 visible: section.index === 0
                 anchors.right: parent.right
@@ -151,15 +161,20 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         z: 1001
                         drag.target: proxy
+                        drag.smoothed: false
                         onEntered: grid.inspect(deckCard.modelData)
                         onReleased: { if (drag.active) proxy.Drag.drop(); proxy.x = 0; proxy.y = 0 }
                         onClicked: event => {
                             grid.inspect(deckCard.modelData)
-                            if (event.button !== Qt.RightButton) return
-                            if (grid.editor.siding) {
-                                const extra = Number(deckCard.modelData.type) & (0x40 | 0x2000 | 0x800000 | 0x4000000)
-                                grid.editor.move(section.index, deckCard.index, section.index === 2 ? (extra ? 1 : 0) : 2)
-                            } else grid.editor.remove(section.index, deckCard.index)
+                            grid.forceActiveFocus()
+                            const right = event.button === Qt.RightButton
+                            if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
+                                const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
+                                grid.editor.move(section.index, deckCard.index, target)
+                            } else if (!grid.editor.siding) {
+                                if (right) grid.editor.remove(section.index, deckCard.index)
+                                else if (event.modifiers & Qt.ControlModifier) grid.editor.fillToThree(section.index, deckCard.index)
+                            }
                         }
                     }
                 }
@@ -177,7 +192,9 @@ Item {
                     const source=event.source
                     // 延后修改模型，避免在正在处理拖放的委托中销毁它自身。
                     const from=source.fromZone,at=source.fromIndex,code=source.code,to=section.zoneIndex
-                    Qt.callLater(()=>{if(from>=0)grid.editor.move(from,at,to);else grid.editor.add(code,to)})
+                    grid.forceActiveFocus()
+                    const editor = grid.editor
+                    Qt.callLater(()=>{if(from>=0)editor.move(from,at,to);else editor.add(code,to)})
                     event.acceptProposedAction()
                 }
             }

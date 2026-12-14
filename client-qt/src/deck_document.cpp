@@ -136,13 +136,31 @@ QVariantMap DeckDocument::fileTimes() const {
     const QFileInfo info(file_.toLocalFile());if(!info.isFile())return {};
     return {{"created",info.birthTime().toLocalTime().toString("yyyy-MM-dd HH:mm")},{"modified",info.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm")},{"modifiedAt",info.lastModified().toMSecsSinceEpoch()}};
 }
-void DeckDocument::edited() {dirty_=true;error_.clear();emit changed();}
+static bool sameDeck(const DeckList& a,const DeckList& b) {
+    return std::equal(std::begin(a.zones),std::end(a.zones),std::begin(b.zones));
+}
+void DeckDocument::edited(const DeckList& previous) {
+    if(sameDeck(previous,deck_))return;
+    if(!siding_) {
+        // 三个 QVector 共享未改动的数据，一次操作只保存一个撤销点。
+        if(history_.size()>=100)history_.removeFirst();
+        history_.append(previous);
+    }
+    dirty_=siding_ || !saved_ || !sameDeck(*saved_,deck_);
+    error_.clear();emit changed();
+}
+bool DeckDocument::undo() {
+    if(!canUndo())return false;
+    deck_=history_.takeLast();
+    dirty_=!saved_ || !sameDeck(*saved_,deck_);
+    error_.clear();emit changed();return true;
+}
 bool DeckDocument::open(const QUrl& file) {
     if(siding_) return false;
     DeckList next;if(!DeckList::read(file,next,error_)) {emit changed();return false;}
     const auto local=keepPlayerFile(libraryDirectory_,file,"ydk",error_);
     if(local.isEmpty()) {emit changed();return false;}
-    deck_=next;file_=local;dirty_=false;
+    deck_=next;file_=local;dirty_=false;saved_=deck_;history_.clear();
     const auto modified=QFileInfo(file.toLocalFile()).lastModified().date();QDate best;int selected=-1;
     for(int i=0;i<banlists_.size();++i) {
         const auto list=banlists_[i].toMap();const auto date=QDate::fromString(list["effectiveDate"].toString(),Qt::ISODate);
@@ -164,14 +182,17 @@ bool DeckDocument::writeLocal(const DeckList& deck,const QUrl& target,QUrl& curr
 bool DeckDocument::save(const QUrl& file) {
     if(siding_) return false;
     if(!writeLocal(deck_,file,file_)) {emit changed();return false;}
-    dirty_=false;emit changed();return true;
+    saved_=deck_;dirty_=false;emit changed();return true;
 }
 bool DeckDocument::saveDraft(const QUrl& file) {
     if(!siding_)return save(file);
     if(!writeLocal(draft_,file,draftFile_)) {emit changed();return false;}
-    draftDirty_=false;emit changed();return true;
+    saved_=draft_;draftDirty_=false;emit changed();return true;
 }
-void DeckDocument::clear() {if(siding_)return;deck_={};file_={};edited();}
+void DeckDocument::clear() {
+    if(siding_)return;
+    history_.clear();saved_.reset();deck_={};file_={};dirty_=true;error_.clear();emit changed();
+}
 bool DeckDocument::accepts(quint32 code,int zone) const {
     const auto card=cardInfo?cardInfo(code):QVariantMap{};
     const auto type=card.value("type").toUInt();
@@ -182,20 +203,41 @@ bool DeckDocument::add(quint32 code,int zone) {
     if(siding_ || !cardInfo || cardInfo(code).value("name").toString().isEmpty()) return false;
     if(zone<0)zone=accepts(code,0)?0:1;
     if(zone>2 || !accepts(code,zone) || deck_.zones[zone].size()>=(zone==0?60:15))return false;
-    deck_.zones[zone].append(code);edited();return true;
+    const auto previous=deck_;
+    deck_.zones[zone].append(code);edited(previous);return true;
+}
+bool DeckDocument::fillToThree(int zone,int index) {
+    if(siding_ || !cardInfo || zone<0 || zone>2 || index<0 || index>=deck_.zones[zone].size())return false;
+    const auto code=deck_.zones[zone].at(index);
+    const auto info=cardInfo(code);
+    if(info.value("name").toString().isEmpty() || info.value("kind")=="unknown" || !accepts(code,zone))return false;
+    const auto identity=[&](quint32 id) {
+        const auto alias=cardInfo(id).value("alias").toUInt();
+        return alias?alias:id;
+    };
+    const auto target=identity(code);
+    int count=0;
+    for(const auto& pile:deck_.zones)for(auto id:pile)if(identity(id)==target)++count;
+    const int amount=std::min(3-count,(zone==0?60:15)-int(deck_.zones[zone].size()));
+    if(amount<=0)return false;
+    const auto previous=deck_;
+    deck_.zones[zone].insert(index+1,amount,code);
+    edited(previous);return true;
 }
 bool DeckDocument::remove(int zone,int index) {
     if(siding_ || zone<0 || zone>2 || index<0 || index>=deck_.zones[zone].size())return false;
-    deck_.zones[zone].removeAt(index);edited();return true;
+    const auto previous=deck_;
+    deck_.zones[zone].removeAt(index);edited(previous);return true;
 }
 bool DeckDocument::move(int from,int index,int to,int before) {
     if(from<0 || from>2 || to<0 || to>2 || index<0 || index>=deck_.zones[from].size())return false;
     const auto id=deck_.zones[from][index];
     if(!accepts(id,to) || (from!=to && deck_.zones[to].size()>=(siding_?90:to==0?60:15)))return false;
+    const auto previous=deck_;
     deck_.zones[from].removeAt(index);
     if(from==to && before>index)--before;
     if(before<0 || before>deck_.zones[to].size())before=int(deck_.zones[to].size());
-    deck_.zones[to].insert(before,id);edited();return true;
+    deck_.zones[to].insert(before,id);edited(previous);return true;
 }
 void DeckDocument::sort() {
     QMap<quint32,QVariantMap> cards;
@@ -212,7 +254,9 @@ void DeckDocument::sort() {
         } else if((x&0xfffffff8)!=(y&0xfffffff8))return (x&0xfffffff8)<(y&0xfffffff8);
         return a<b;
     };
-    for(auto& zone:deck_.zones)std::stable_sort(zone.begin(),zone.end(),less);edited();
+    const auto previous=deck_;
+    for(auto& zone:deck_.zones)std::stable_sort(zone.begin(),zone.end(),less);
+    edited(previous);
 }
 void DeckDocument::beginSide(const DeckList& deck) {
     // 换备是本场比赛的临时副本，保留玩家可能尚未保存的编辑稿。
