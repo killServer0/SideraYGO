@@ -132,12 +132,15 @@ Item {
         anchors.left:parent.left;anchors.leftMargin:14
         anchors.bottom:parent.bottom;anchors.bottomMargin:13
         width:controller.clockWidth
-        spacing:1
+        spacing:2
         Text {
+            objectName:"timingPhase"
             visible:text.length>0 && text!==signalBar.timing
             text:controller.phaseName
-            color:Theme.secondary
-            font.pixelSize:Math.max(16,Math.min(21,controller.clockWidth*0.1))
+            width:parent.width
+            color:"#d7e5ff"
+            font.pixelSize:Math.round(Math.max(21,Math.min(27,controller.clockWidth*0.135)))
+            fontSizeMode:Text.HorizontalFit;minimumPixelSize:18
             font.weight:Font.DemiBold
         }
         Text {
@@ -145,61 +148,107 @@ Item {
             width:parent.width
             text:signalBar.timing
             color:signalBar.responding || signalBar.effect ? Theme.gold : signalBar.ink
-            font.pixelSize:Math.max(22,Math.min(28,controller.clockWidth*0.14));font.weight:Font.DemiBold
-            fontSizeMode:Text.HorizontalFit;minimumPixelSize:16
-            maximumLineCount:2;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight
+            font.pixelSize:Math.round(Math.max(28,Math.min(36,controller.clockWidth*0.18)))
+            font.weight:Font.DemiBold
+            // 常用时点优先保留一行，长事件才换行，不挤占手牌区域。
+            fontSizeMode:Text.HorizontalFit;minimumPixelSize:20
+            maximumLineCount:text.length<=7 ? 1 : 2
+            wrapMode:maximumLineCount===1 ? Text.NoWrap : Text.WrapAnywhere
+            elide:Text.ElideRight
             HoverHandler {id:eventHover}
             ToolTip.visible:eventHover.hovered && truncated
             ToolTip.text:text
         }
     }
-    // 响应始终在中央格上下排列，不随两侧额外怪兽区的占用状态换行。
-    Rectangle {
+    // 外观按内容留白。只有操作按钮接收点击，面板边缘允许点到下方的卡。
+    Item {
         id: cue
         objectName:"timingCue"
         readonly property bool resume:controller.resumeSelection
-        readonly property bool narrow:signalBar.responding || controller.narrowCue
+        readonly property bool response:signalBar.responding
+        readonly property bool stacked:response || controller.narrowCue
         readonly property bool hasActions:actions.width>0
-        visible:!controller.gallery.visible && (signalBar.responding || signalBar.direct || resume)
-        // 按原始字号量字，避免缩放后的文本宽度反过来影响外框。
+        readonly property bool glass:signalBar.Window.window?.appearance?.glass ?? true
+        readonly property color accent:response ? "#ffda91" : signalBar.ink
+        visible:!controller.gallery.visible && (response || signalBar.direct || resume)
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         readonly property real textWidth:Math.ceil(Math.max(questionSize.advanceWidth,contextSize.advanceWidth))
-        readonly property real side:narrow ? 4 : 10
-        readonly property real gap:8
-        readonly property real inset:5
-        readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+26
-            : narrow ? Math.max(textWidth+2*side,actions.pair ? 74 : 0)
+        readonly property real side:response ? 22 : 14
+        readonly property real gap:9
+        readonly property real inset:6
+        readonly property real topPad:12
+        readonly property real rowGap:8
+        readonly property real bottomPad:10
+        // 回退字体的汉字可能很窄，按按钮所需宽度保留操作空间。
+        readonly property real actionInset:14
+        readonly property real minActionWidth:actions.pair ? 118 : response && hasActions ? 96 : 0
+        readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+28
+            : stacked ? Math.max(textWidth+2*side,minActionWidth+2*actionInset)
             : textWidth+side+(hasActions ? gap+actions.width+inset : side)
-        width:Math.min(Math.ceil(contentWidth),controller.cellWidth*(narrow ? 0.98 : 2.84))
-        height:resume ? 42 : signalBar.responding ? Math.min(controller.cellWidth*0.86,
-            Math.ceil(questionSize.height)+(hasActions ? actions.height+11 : 14))
-            : narrow ? Math.min(78,controller.cellWidth*0.86) : signalBar.context ? 52 : 42
+        width:Math.min(Math.ceil(contentWidth),stacked ? 218 : 300)
+        height:resume ? 42 : stacked ? Math.ceil(questionSize.height)
+            + (signalBar.context ? Math.ceil(contextSize.height) : 0)
+            + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad) : signalBar.context ? 54 : 44
         x:controller.cueCenter.x-width/2
         y:controller.cueCenter.y-height/2
-        radius:narrow ? 8 : 12
-        border.color:Qt.alpha(signalBar.ink,0.85)
-        color:signalBar.responding ? "#ffda86" : "#fa12223c"
         Rectangle {
-            anchors.fill:parent;radius:parent.radius
+            visible:!cue.resume
+            anchors.fill:parent
+            radius:cue.stacked ? 16 : 13
+            border.color:Qt.alpha(cue.accent,0.48)
             gradient:Gradient {
-                orientation:Gradient.Horizontal
-                GradientStop {position:0;color:Qt.alpha(signalBar.ink,0.18)}
-                GradientStop {position:0.85;color:"transparent"}
+                GradientStop {position:0;color:Qt.alpha("#233453",cue.glass ? 0.87 : 1)}
+                GradientStop {position:1;color:Qt.alpha("#0a1229",cue.glass ? 0.82 : 1)}
+            }
+            Rectangle {
+                anchors.fill:parent;anchors.margins:2
+                radius:parent.radius-2
+                color:"transparent";border.color:"#13e3efff"
+            }
+            // 星芒只点亮上沿，不给文字或按钮叠加透明度。
+            Rectangle {
+                visible:cue.response
+                anchors.horizontalCenter:parent.horizontalCenter
+                width:parent.width*0.72;height:1
+                gradient:Gradient {
+                    orientation:Gradient.Horizontal
+                    GradientStop {position:0;color:"transparent"}
+                    GradientStop {position:0.5;color:"#fff2cb"}
+                    GradientStop {position:1;color:"transparent"}
+                }
+                Canvas {
+                    anchors.centerIn:parent
+                    width:34;height:20
+                    onPaint:{
+                        const c=getContext("2d")
+                        c.reset()
+                        c.translate(17,10)
+                        const shine=c.createRadialGradient(0,0,0,0,0,10)
+                        shine.addColorStop(0,"#d9ffdb89")
+                        shine.addColorStop(1,"#00ffcc70")
+                        c.fillStyle=shine;c.fillRect(-10,-10,20,20)
+                        c.fillStyle="#fff3c9"
+                        c.beginPath();c.moveTo(0,-6)
+                        c.quadraticCurveTo(0,-1,9,0);c.quadraticCurveTo(0,1,0,6)
+                        c.quadraticCurveTo(0,1,-9,0);c.quadraticCurveTo(0,-1,0,-6)
+                        c.fill()
+                    }
+                }
             }
         }
         Column {
             visible:!cue.resume
             x:cue.side
-            width:Math.max(0, cue.narrow || !cue.hasActions ? parent.width-2*x : actions.x-x-cue.gap)
-            y:((cue.narrow && cue.hasActions ? actions.y : parent.height)-height)/2
+            width:Math.max(0, cue.stacked || !cue.hasActions ? parent.width-2*x : actions.x-x-cue.gap)
+            y:cue.stacked && cue.hasActions ? Math.min(cue.topPad,actions.y-height-5) : (parent.height-height)/2
             Text {
                 width:parent.width
                 id:contextLabel
                 visible:text.length>0
                 text:signalBar.context
                 color:signalBar.ink
-                font.pixelSize:cue.narrow ? 11 : 13
+                font.pixelSize:cue.stacked ? 11 : 13
                 horizontalAlignment:Text.AlignHCenter
                 elide:Text.ElideRight
             }
@@ -209,54 +258,65 @@ Item {
                 objectName:"timingQuestion"
                 text:signalBar.question
                 horizontalAlignment:Text.AlignHCenter
-                font.pixelSize:signalBar.responding ? 17 : 16
+                font.pixelSize:cue.response ? 18 : 16
                 font.weight:Font.DemiBold
-                color:signalBar.responding ? "#32223a" : Theme.text
+                color:cue.response ? "#fff1ce" : Theme.text
                 fontSizeMode:Text.HorizontalFit
-                minimumPixelSize:cue.narrow ? 10 : 12
+                minimumPixelSize:14
                 elide:Text.ElideRight
             }
-            HoverHandler {id:hover}
+            HoverHandler {id:hover;enabled:!cue.response;blocking:false}
             ToolTip.visible:hover.hovered
             ToolTip.text:signalBar.description
         }
         UiButton {
             id:resumeButton
             objectName:"expandGallery"
-            anchors.fill:parent
+            anchors.centerIn:parent
+            width:controller.narrowCue ? Math.min(parent.width,controller.cellWidth-4) : parent.width
+            height:parent.height
             visible:cue.resume
             primary:true
-            font.pixelSize:cue.narrow ? 14 : 17
+            font.pixelSize:cue.stacked ? 14 : 17
             leftPadding:3;rightPadding:3
-            text:"继续选卡"+(!cue.narrow && controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
+            text:"继续选卡"+(!cue.stacked && controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
             property int pressedSerial:-1
             onPressed:pressedSerial=controller.request.serial
             onClicked:if(cue.resume && pressedSerial===controller.request.serial)controller.gallery.open()
         }
         Row {
             id:actions
-            x:cue.narrow ? (parent.width-width)/2 : parent.width-width-cue.inset
-            y:cue.narrow ? parent.height-height-3 : (parent.height-height)/2
-            spacing:cue.narrow ? 2 : 4
+            x:cue.stacked ? (parent.width-width)/2 : parent.width-width-cue.inset
+            // 空间紧张时只收紧按钮的点击范围，文字和外框不随格子缩小。
+            readonly property real available:Math.max(0,Math.min(parent.width-2*cue.actionInset,
+                controller.narrowCue ? controller.cellWidth-4 : Infinity))
+            y:cue.stacked ? Math.min(parent.height-height-cue.bottomPad,
+                parent.height/2+controller.cellWidth*0.46-height) : (parent.height-height)/2
+            spacing:actions.pair && actions.available<90 ? 3 : 6
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
                 : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
-                height:cue.narrow ? 26 : 32
-                width:cue.narrow ? (cue.width-8)/(actions.pair?2:1) : Math.ceil(implicitContentWidth)+leftPadding+rightPadding
-                font.pixelSize:cue.narrow && actions.pair ? 11 : 14
-                leftPadding:cue.narrow ? 1 : 8;rightPadding:leftPadding
+                height:cue.stacked ? 31 : 32
+                width:cue.stacked ? (actions.pair ? (actions.available-actions.spacing)/2 : Math.min(102,actions.available))
+                    : Math.ceil(implicitContentWidth)+leftPadding+rightPadding
+                font.pixelSize:cue.stacked && actions.pair && actions.available<90 ? 12 : 14
+                font.weight:Font.DemiBold
+                leftPadding:cue.stacked ? 1 : 10;rightPadding:leftPadding
                 property int pressedSerial:-1
                 signal accepted()
                 onPressed:pressedSerial=controller.request.serial
                 onClicked:if(pressedSerial===controller.request.serial)accepted()
                 background: Rectangle {
-                    color:signalBar.responding ? (button.hovered ? "#473655" : "#241e33")
-                        : button.primary ? button.down ? Qt.darker(signalBar.ink,1.25)
-                        : button.hovered ? Qt.lighter(signalBar.ink,1.15) : signalBar.ink
-                        : button.hovered ? Theme.buttonHover : Theme.input
-                    border.color:Qt.alpha(signalBar.ink,0.48)
-                    radius:8
+                    id:buttonSurface
+                    radius:9
+                    readonly property color fill:button.primary ? cue.accent : button.hovered ? Theme.buttonHover : "#93243655"
+                    gradient:Gradient {
+                        GradientStop {position:0;color:button.down ? Qt.darker(buttonSurface.fill,1.14)
+                            : Qt.lighter(buttonSurface.fill,button.hovered ? 1.16 : 1.07)}
+                        GradientStop {position:1;color:button.down ? Qt.darker(buttonSurface.fill,1.21) : buttonSurface.fill}
+                    }
+                    border.color:button.activeFocus || button.hovered ? "#edf8ff" : Qt.alpha(cue.accent,0.48)
                 }
             }
             TimingButton {
@@ -266,7 +326,8 @@ Item {
             }
             TimingButton {
                 objectName:"chainNo"
-                text:signalBar.emptyResponse ? "继续" : cue.narrow && actions.pair ? "跳过" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
+                primary:true
+                text:signalBar.emptyResponse ? "继续" : cue.stacked && actions.pair ? "跳过" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
                 visible:signalBar.responding && !!controller.declineOption
                 onAccepted:controller.declineChain()
                 ToolTip.visible:hovered;ToolTip.text:"右键也可跳过"

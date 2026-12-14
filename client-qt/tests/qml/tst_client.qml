@@ -2728,18 +2728,67 @@ Item {
             compare(label.text,"是否连锁？")
             compare(skip.text,"不连锁")
             verify(Math.abs(cue.width-openingWidth)<3)
-            verify(Math.abs(cue.width-label.contentWidth-8)<3)
-            verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y)
-            verify(cue.width<board.control.cellWidth)
+            verify(Math.abs(cue.width-Math.max(124,label.contentWidth+44))<3)
+            verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y+5)
+            verify(skip.height>=30 && skip.width>=96,"跳过按钮尺寸 "+skip.width+" × "+skip.height)
+            verify(cue.width>board.control.cellWidth)
+            const openingHeight=cue.height
             board.control.extraOccupied=true
             waitForRendering(board)
             verify(Math.abs(cue.width-openingWidth)<3)
+            compare(cue.height,openingHeight)
             verify(!label.truncated && !skip.contentItem.truncated)
             compare(cue.x+cue.width/2,board.control.cueCenter.x)
             testSession.request={serial:1092,message:16,options:options.slice(0,1)}
             waitForRendering(board)
             verify(!skip.visible && !label.truncated)
-            verify(Math.abs(cue.width-label.contentWidth-8)<3 && cue.width<openingWidth)
+            verify(Math.abs(cue.width-label.contentWidth-44)<3 && cue.width<openingWidth)
+        }
+        function test_chainCuePassesClicksToAdjacentCards() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const field=board.field,control=board.control
+            field.x=236;field.y=180;field.width=628;field.height=380
+            control.cueCenter=field.presentationCenterFor(board)
+            control.cellWidth=128*field.fitScale*field.depthScale(360)
+            control.extraOccupied=true
+            function monster(instance,sequence) {
+                return Object.assign({},client.cardInfo(89631139),{instance,sequence,relativePlayer:0,
+                    location:4,defensePosition:true,faceDown:false,empty:false,known:true})
+            }
+            const extra=[monster(970,5),monster(971,6)]
+            const center=Object.assign(monster(972,2),{defensePosition:false})
+            field.scene={extraMonsters:extra,ownMonsters:[{empty:true},{empty:true},center]}
+            testSession.request={serial:1093,message:16,options:[
+                ...extra.concat(center).map((card,index)=>({index,instance:card.instance,location:4,relativePlayer:0,
+                    sequence:card.sequence,action:"发动效果"})),{index:3,decline:true}]}
+            waitForRendering(board)
+            const cue=findChild(board,"timingCue")
+            verify(cue.visible)
+            const lower=findChild(field,"card-972")
+            const firstPixel=lower.mapToItem(cue,lower.width/2,1)
+            const skip=findChild(board,"chainNo")
+            verify(skip.mapToItem(cue,0,skip.height).y<firstPixel.y)
+            for(const [x,y,instance] of [[8,cue.height/2,970],[cue.width-8,cue.height/2,971],
+                                          [firstPixel.x,firstPixel.y,972]]) {
+                const point=cue.mapToItem(board,x,y)
+                mouseClick(board,point.x,point.y)
+                tryCompare(control.menu,"opened",true)
+                compare(control.menuOptions[0].instance,instance)
+                compare(testSession.answeredSerial,-1)
+                control.menu.close()
+                tryCompare(control.menu,"visible",false)
+            }
+            // 混有不在场上的可选项时，两个按钮都须可读、可点击。
+            testSession.request={serial:1094,message:16,options:[
+                {index:0,location:128,instance:973,action:"发动效果"},{index:1,decline:true}]}
+            waitForRendering(board)
+            const choices=findChild(board,"hiddenChainChoices")
+            verify(choices.visible && skip.visible)
+            verify(!choices.contentItem.truncated && !skip.contentItem.truncated)
+            verify(choices.mapToItem(skip,choices.width,0).x<0)
+            mouseClick(skip)
+            compare(testSession.answeredChoices,[1])
+            compare(testSession.answerCount,1)
         }
         function test_chainSignalUsesRequestAndDeclinesOnce() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -3622,19 +3671,27 @@ Item {
             for(const [w,h] of [[1920,1080],[1440,940],[1100,760]]) {
                 ui.width=w;ui.height=h;waitForRendering(ui.contentItem)
                 verifyFieldCenter(cue)
-                verify(cue.width<control.cellWidth && cue.height<control.cellWidth)
-                verify(item("timingEvent").font.pixelSize>=22)
+                verify(Math.abs(cue.width-Math.max(124,question.contentWidth+44))<3)
+                verify(decline.mapToItem(cue,0,0).y>=question.mapToItem(cue,0,question.height).y+5)
+                verify(decline.mapToItem(cue,0,decline.height).y<=cue.height/2+control.cellWidth/2)
+                if(captureDirectory && w===1920)grabImage(ui.contentItem).save(captureDirectory+"/response-wide.png")
+                const phase=item("timingPhase"),timing=item("timingEvent")
+                verify(phase.font.pixelSize>=21 && !phase.truncated)
+                verify(timing.font.pixelSize>=28 && !timing.truncated)
+                verify(phase.contentWidth<=clock.width && timing.contentWidth<=clock.width)
+                compare(timing.lineCount,1)
                 verify(clock.x+clock.width<=item("ownHandRow").mapToItem(stage,item("ownHandRow").leftInset,0).x)
                 verify(clock.y>stage.height*0.8 && clock.x<24)
                 verify(!question.truncated)
                 if(captureDirectory && w===1100)grabImage(ui.contentItem).save(captureDirectory+"/standby-response.png")
             }
-            const occupied=control.extraOccupied
+            const occupied=control.extraOccupied, openSize=Qt.size(cue.width,cue.height)
             control.extraOccupied=true
             waitForRendering(stage)
             verifyFieldCenter(cue)
-            verify(cue.width<control.cellWidth && cue.height<control.cellWidth)
-            verify(decline.visible && !question.truncated)
+            compare(Qt.size(cue.width,cue.height),openSize)
+            verify(cue.width>control.cellWidth && decline.width<control.cellWidth)
+            verify(decline.visible && !question.truncated && !decline.contentItem.truncated)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/compact-response.png")
             control.extraOccupied=Qt.binding(()=> (ui.scene.extraMonsters || []).some(c=>!!c.instance))
             compare(control.extraOccupied,occupied)
@@ -3660,6 +3717,8 @@ Item {
             verify(!control.zoneActivatable(0,64))
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/summon-response.png")
             tryCompare(item("timingEvent"),"text","特殊召唤成功时")
+            compare(item("timingEvent").lineCount,1)
+            verify(!item("timingEvent").truncated && item("timingEvent").contentWidth<=clock.width)
             control.activateZone(0,64)
             tryCompare(control.extraDeck,"opened",true)
             verify(control.extraDeck.viewOnlyResponse)
