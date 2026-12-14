@@ -3,6 +3,7 @@
 #include "deck_document.h"
 #include <QObject>
 #include <QTcpSocket>
+#include <QProcess>
 #include <QTimer>
 #include <QUrl>
 #include <functional>
@@ -109,6 +110,7 @@ public:
     std::function<QString(quint32)> description;
     std::function<quint32(quint32)> cardType;
     std::function<QVariantMap(quint32)> materialInfo;
+    void setProbeDataRoot(const QString& root){probeRoot_=root;}
     std::function<QString(int,quint32)> hintDescription;
     std::function<QString(quint32)> victoryReason;
     std::function<QString(quint32)> counterName;
@@ -128,7 +130,11 @@ signals:
 private:
     bool practiceMode_=false;
     QList<QByteArray> practiceSums_;
-    QVariantMap simulatedSynchroPlans(const QVariantList& tuners) const;
+    QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
+    QString probeRoot_;
+    QProcess* liveProbe_=nullptr;
+    void cancelLiveProbe();
+    bool startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details);
     int practiceFrames_=0;
     QVector<QList<QByteArray>> replaySteps_;
     QVector<int> replayTurnStarts_;
@@ -197,6 +203,7 @@ private:
     // 仅跨越下一个选择请求。目标来自额外卡组指令，素材始终按场上实例关联。
     struct SynchroStep {
         quint32 target = 0;
+        int extra = -1;
         int level = 0;
         QList<int> instances;
         QList<quint32> codes;

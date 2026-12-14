@@ -12,6 +12,61 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void networkSynchroUsesCurrentLevelAndMaterialScript() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto game=[](QByteArray b){return wire::packet(1,b);};
+        // 我方是核心玩家 1。喷气同调士的当前等级改成 3，米迦勒只接受光属性非调整。
+        const int tuner=9742784,light=65367484,earth=91152256,target=4779823;
+        QByteArray frames=wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +game(QByteArray::fromHex("040105401f0000401f000028000f0028000100"));
+        int index=0;
+        for(int code:{tuner,light,earth}) {
+            QByteArray move(1,50);wire::u32(move,code);wire::u32(move,0);
+            wire::u8(move,1);wire::u8(move,4);wire::u8(move,index++);wire::u8(move,1);wire::u32(move,0);
+            frames+=game(move);
+        }
+        frames+=game(QByteArray::fromHex("070104000c0000001000000003000000"));
+        // 对手未知盖怪只占位，不给它指定身份。
+        frames+=game(QByteArray::fromHex("3200000000000000000004000800000000"));
+        frames+=game(QByteArray::fromHex("2801"))+game(QByteArray::fromHex("290400"));
+        const auto idle=game(QByteArray::fromHex("0b010001")+wire::integer(target)+QByteArray::fromHex("01400000000000000000"));
+        const auto selection=game(QByteArray::fromHex("02030100020000"))
+            +game(QByteArray::fromHex("0f0101010101")+wire::integer(tuner)+QByteArray::fromHex("01040000"));
+        peer->write(frames+idle);
+        QTRY_COMPARE(s.request()["message"].toInt(),11);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        peer->write(selection);
+        QTRY_COMPARE(s.request()["message"].toInt(),15);
+        QVERIFY(s.request()["enginePreview"].toBool());
+        const auto plans=s.request()["synchroPlans"].toList();
+        QCOMPARE(plans.size(),1);
+        const auto id=[&](int slot){return s.state().instanceAt(1,4,slot);};
+        QCOMPARE(plans.first().toList(),QVariantList({id(0),id(1)}));
+        QCOMPARE(s.state().card(s.state().instanceAt(0,4,0))["code"].toInt(),0);
+        const int serial=s.request()["serial"].toInt();
+        QVERIFY(!s.answerSynchro(serial,{id(0),id(2)}));
+        QCOMPARE(sent.size(),0);
+        QVERIFY(s.answerSynchro(serial,{id(0),id(1)}));
+        QCOMPARE(sent.size(),1);
+        const auto sum=QByteArray::fromHex("17000107000000010601")+wire::integer(tuner)
+            +QByteArray::fromHex("0104000300000001")+wire::integer(light)+QByteArray::fromHex("01040104000000");
+        peer->write(game(QByteArray::fromHex("02030100020000"))+game(sum)+idle);
+        QTRY_COMPARE(s.request()["message"].toInt(),11);
+        QCOMPARE(sent.size(),2);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        // 后一条请求覆盖试算时，迟到的结果不能恢复上一题。
+        peer->write(selection+game(QByteArray::fromHex("0d0100000000")));
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        QTest::qWait(180);
+        QCOMPARE(s.request()["message"].toInt(),13);
+        QCOMPARE(sent.size(),3);
+    }
     void practiceOpeningKeepsOrderedPhasePulses() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();

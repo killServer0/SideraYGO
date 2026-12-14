@@ -33,7 +33,6 @@ Rectangle {
     readonly property var restingCards: cards.filter(c => movingInstances.indexOf(c.instance) < 0)
     readonly property bool locked: cards.some(c=>c.viewLocked)
     signal cardActivated(int instance, var anchor)
-    readonly property bool grave: title.endsWith("墓地") || cards[0]?.location===16
     color: Theme.surface(Window.window)
     radius: 14
     border.color: Theme.border; border.width: 1
@@ -77,14 +76,14 @@ Rectangle {
                 footer: Item { width: cardsView.width; height: Math.max(0, panel.cardHeight - cardsView.cellHeight) }
                 boundsBehavior: Flickable.StopAtBounds
                 // 不随悬停、流光、选中等状态重建列表或拉动滚动条。
-                readonly property var entries: panel.locked ? [] : panel.grave ? panel.restingCards : panel.restingCards.slice().reverse()
+                readonly property var entries: panel.locked ? [] : panel.restingCards
                 model: entries.length
                 readonly property string order: entries.map(card=>card.instance+"-"+card.code).join("/")
                 readonly property var trace: panel.Window.window?.tracedLink
                 readonly property int activeSource: entries.findIndex(card=>trace ? card.instance===trace.traceInstance : card.effectActive)
                 onActiveSourceChanged: if(activeSource>=0)Qt.callLater(revealSource)
-                onOrderChanged: if(panel.grave) Qt.callLater(scrollLatest)
-                onVisibleChanged: if(visible && panel.grave)Qt.callLater(scrollLatest)
+                onOrderChanged: Qt.callLater(scrollLatest)
+                onVisibleChanged: if(visible)Qt.callLater(scrollLatest)
                 function scrollLatest(){
                     if(!count)return
                     forceLayout()

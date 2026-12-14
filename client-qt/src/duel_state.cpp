@@ -1,6 +1,7 @@
 #include "duel_state.h"
 #include <algorithm>
 #include <QSet>
+#include <QJsonArray>
 
 namespace sidera {
 using wire::Reader;
@@ -153,6 +154,31 @@ QVariantMap DuelState::present(const DuelCard& c, int location) const {
     v.insert("equipRelated",equips);v.insert("targetRelated",targets);v.insert("chainRelated",chains);
     v.insert("targetSources",targetSources);
     return v;
+}
+// 只传递给本机子进程，保留核心玩家编号和区域下标。未知卡只占位，不复制手牌推测。
+QJsonObject DuelState::synchroSnapshot(quint32 target,int extra) const {
+    if(!started || perspectivePlayer!=turnPlayer || !instanceAt(perspectivePlayer,64,extra))return {};
+    QJsonArray cards;
+    for(auto it=zones_.cbegin();it!=zones_.cend();++it) {
+        const int p=it.key()/256,zone=it.key()%256;
+        for(int i=0;i<it->size();++i) {
+            const auto& c=it.value()[i];
+            if(!c.id)continue;
+            auto code=c.handGuess.has_value() || (zone==16 && cannotCheckGrave_[perspectivePlayer])?0u:c.code;
+            if(p==perspectivePlayer && zone==64 && i==extra) {
+                if(code && code!=target)return {};
+                code=target;
+            }
+            QJsonObject entry{{"player",p},{"zone",zone},{"slot",i},{"position",c.position},{"code",int(code)}};
+            if((zone==4 || zone==8) && code) {
+                for(const auto* key:{"level","type","currentRace","currentAttribute","status"})
+                    if(c.values.contains(key))entry.insert(key,c.values.value(key).toInt());
+            }
+            cards.append(entry);
+        }
+    }
+    return {{"player",perspectivePlayer},{"turn",turn},{"phase",phase},{"rule",rule},{"lp",QJsonArray{lp[0],lp[1]}},
+        {"disabled",double(disabledField)},{"target",int(target)},{"extra",extra},{"cards",cards}};
 }
 QVariantMap DuelState::scene() const {
     QVariantMap result;

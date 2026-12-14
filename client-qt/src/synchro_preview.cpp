@@ -1,5 +1,12 @@
-#include <QSet>
 #include "duel_session.h"
+#include <QSet>
+#include <QCoreApplication>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include <QRegularExpression>
 #include <algorithm>
 
@@ -21,9 +28,73 @@ bool specialMaterial(QString source,bool onField) {
 }
 }
 
-// 练习引擎已逐张试选。复用实际协议解析和合计判定，不用印刷等级代替素材贡献。
-QVariantMap DuelSession::simulatedSynchroPlans(const QVariantList& tuners) const {
-    if(practiceSums_.size()!=tuners.size())return {};
+void DuelSession::cancelLiveProbe() {
+    if(!liveProbe_)return;
+    auto* job=liveProbe_;liveProbe_=nullptr;
+    job->disconnect(this);
+    if(job->state()==QProcess::NotRunning)job->deleteLater();
+    else {
+        connect(job,&QProcess::finished,job,&QObject::deleteLater);
+        job->kill();
+    }
+}
+
+bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details) {
+    if(practiceMode_ || replayMode_ || probeRoot_.isEmpty() || !cardType || !(cardType(target)&0x2000)
+        || tuners.isEmpty() || tuners.size()>7)return false;
+    QJsonArray positions;
+    for(const auto& item:tuners) {
+        const auto option=item.toMap();
+        if(option.value("relativePlayer").toInt()!=0 || option.value("location").toInt()!=4
+            || !option.value("instance").toInt())return false;
+        positions.append(option.value("sequence").toInt());
+    }
+    auto scene=state_.synchroSnapshot(target,extra);
+    if(scene.isEmpty())return false;
+    scene["tuners"]=positions;
+    auto* job=new QProcess(this);
+    liveProbe_=job;
+    selectionHint_=0;
+#ifdef Q_OS_WIN
+    job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
+#endif
+    // 异步等待这一道题的试选，聊天与网络计时照常处理。换题、离房或重试时丢弃旧结果。
+    const auto finish=[this,job,serial=serial_,target,tuners,details](bool ok) {
+        if(job!=liveProbe_ || serial!=serial_)return;
+        const auto output=ok?job->readAllStandardOutput():QByteArray{};
+        cancelLiveProbe();
+        if(!active_ || requestMessage_!=15)return;
+        auto result=details;
+        const auto sumsJson=QJsonDocument::fromJson(output).array();
+        if(!sumsJson.isEmpty()) {
+            QList<QByteArray> sums;
+            for(const auto& sum:sumsJson)sums.append(QByteArray::fromBase64(sum.toString().toLatin1()));
+            result.insert(simulatedSynchroPlans(tuners,sums));
+        } else if(!ok) {
+            // 启动失败或超时才回退旧的常规同调预选。核心明确不匹配则保留服务器步骤。
+            result.insert(synchroPreview(target,tuners));
+        }
+        selectionHint_=512;
+        publishRequest(QStringLiteral("选择 1–1 张卡"),tuners,1,1,true,"cards",result);
+        emit changed();
+    };
+    connect(job,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){
+        finish(code==0 && status==QProcess::NormalExit);
+    });
+    connect(job,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){
+        if(error==QProcess::FailedToStart)finish(false);
+    });
+    QTimer::singleShot(800,job,[finish]{finish(false);});
+    job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
+        {"--data",probeRoot_,"--synchro-probe"});
+    job->write(QJsonDocument(scene).toJson(QJsonDocument::Compact)+'\n');
+    job->closeWriteChannel();
+    return true;
+}
+
+// 复用实际协议解析和合计判定，不用印刷等级代替素材贡献。
+QVariantMap DuelSession::simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const {
+    if(sums.size()!=tuners.size())return {};
     DuelSession branch;
     branch.state_=state_;
     branch.seat_=0;
@@ -32,8 +103,8 @@ QVariantMap DuelSession::simulatedSynchroPlans(const QVariantList& tuners) const
     QVariantList plans;
     int goal=0;
     for(int i=0;i<tuners.size();++i) {
-        const auto& sum=practiceSums_[i];
-        if(sum.isEmpty() || sum[0]!=23)return {};
+        const auto& sum=sums[i];
+        if(sum.size()<3 || sum[0]!=23 || sum[2]!=state_.perspectivePlayer)return {};
         try {
             if(!branch.prompt(sum))return {};
         } catch(const wire::Error&) {return {};}
@@ -69,7 +140,7 @@ QVariantMap DuelSession::simulatedSynchroPlans(const QVariantList& tuners) const
 }
 
 QVariantMap DuelSession::synchroPreview(quint32 target,const QVariantList& tuners) const {
-    if(practiceMode_ && !practiceSums_.isEmpty())return simulatedSynchroPlans(tuners);
+    if(practiceMode_ && !practiceSums_.isEmpty())return simulatedSynchroPlans(tuners,practiceSums_);
     // 大师规则 4 需要额外判断连接端与可用区域，交给引擎处理。
     if(!materialInfo || tuners.isEmpty() || tuners.size()>7 || state_.rule==4) return {};
     const auto monster=materialInfo(target);

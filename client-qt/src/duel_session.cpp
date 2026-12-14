@@ -70,6 +70,7 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     });
 }
 DuelSession::~DuelSession() {
+    cancelLiveProbe();
     // socket_ 最后析构；先停掉回调，避免断线信号访问已析构的 request_ 等成员。
     timeout_.stop();
     QObject::disconnect(&socket_,nullptr,this,nullptr);
@@ -823,7 +824,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
-void DuelSession::clearRequest() {nextSynchro_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
+void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
@@ -949,8 +950,11 @@ bool DuelSession::prompt(const QByteArray& body) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
         auto details=extraChoice(cancel);
-        if(selectionHint_==512 && !details.isEmpty() && min==1 && max==1)
+        if(selectionHint_==512 && !details.isEmpty() && min==1 && max==1) {
+            r.end();
+            if(startLiveProbe(previous.target,previous.extra,options,details))return true;
             details.insert(synchroPreview(previous.target,options));
+        }
         publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards",details);
     } else if(msg==16) {
         int n=r.u8(),specount=r.u8();r.skip(8);bool forced=false;
@@ -1213,15 +1217,17 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         response=wire::integer(qint32(value));
     }
     if(response.size()>256) {error_=QStringLiteral("响应超过当前协议长度限制");emit changed();return false;}
-    quint32 target=0;
+    quint32 target=0;int extra=-1;
     if(requestMessage_==11 && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
-        if(action.value("extraSummon").toBool())
+        if(action.value("extraSummon").toBool()) {
             target=action.value("code").toUInt();
+            extra=action.value("sequence").toInt();
+        }
     }
     error_.clear();
     send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();
-    nextSynchro_.target=target;
+    nextSynchro_.target=target;nextSynchro_.extra=extra;
     emit changed();return true;
 }
 void DuelSession::cancelRequest(int serial) {

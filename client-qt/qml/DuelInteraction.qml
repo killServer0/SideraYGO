@@ -50,10 +50,8 @@ Item {
         materialDraft.every(id=>group.includes(id))) : []
     property var materialHistory:[]
     readonly property bool reselectable:!!request.extraSummonName && request.cancelable===true && !request.finishable
-    property bool reopenExtra:false
-    function cancelSelection(reselect=false) {
+    function cancelSelection() {
         if(!request.cancelable)return
-        reopenExtra=reselect && reselectable
         session.cancelRequest(request.serial)
     }
     function pickMaterial(instance) {
@@ -218,8 +216,7 @@ Item {
             return
         }
         if(commandRequest) { cardGallery.close(); return }
-        // 右键直接取消额外召唤，只有明确点「重选怪兽」才重新开列表。
-        if(reselectable) {cancelSelection();return}
+        // 右键先逐张退回素材，空选时才退出召唤。按钮直接取消整次召唤。
         if(previewing && materialDraft.length) {materialDraft=materialDraft.slice(0,-1);return}
         if(request.materialHint && !canConfirm && selected.length) {selected=selected.slice(0,-1);return}
         if(request.message===26 && !request.finishable && materialHistory.length) {
@@ -253,10 +250,6 @@ Item {
             // 连续选材可能只在首包给提示。只保留当前可撤回的实例，绝不沿用旧下标。
             materialHistory=request.message===26 ? materialHistory.filter(id=>
                 options.some(o=>o.alreadySelected && o.instance===id)) : []
-            if(reopenExtra) {
-                reopenExtra=false
-                if(request.message===11 && options.some(o=>o.extraSummon))activateZone(0,64)
-            }
         }
         if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
             session.cancelRequest(request.serial)
@@ -270,7 +263,7 @@ Item {
         target:interaction.session
         ignoreUnknownSignals:true
         function onChanged() {
-            if(!interaction.session.active) {interaction.reopenExtra=false;interaction.materialHistory=[]}
+            if(!interaction.session.active)interaction.materialHistory=[]
         }
     }
     Component.onCompleted: Qt.callLater(syncRequest)

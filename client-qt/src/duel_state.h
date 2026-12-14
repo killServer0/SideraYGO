@@ -1,6 +1,7 @@
 #pragma once
 #include "duel_protocol.h"
 #include <QMap>
+#include <QJsonObject>
 #include <QVariantMap>
 #include <QVector>
 #include <QSet>
@@ -25,6 +26,7 @@ public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
     QVariantMap scene() const;
+    QJsonObject synchroSnapshot(quint32 target,int extra) const;
     QVariantMap info() const;
     QVariantMap card(int id) const;
     QVariantMap locationOf(int id) const;

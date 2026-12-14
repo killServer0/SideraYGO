@@ -1280,9 +1280,12 @@ Item {
             compare(testSession.answeredChoices,[6,7]);compare(testSession.answeredSerial,412)
             tryCompare(resume,"visible",false)
         }
-        function test_graveScrollFollowsOnlyCardChanges(){
-            const cards=Array.from({length:31},(_,i)=>({instance:100+i,location:16,code:89631139,known:true}))
-            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{title:"我方墓地",width:264,visibleRows:3,compact:true,cardHeight:66})
+        function test_graveScrollFollowsOnlyCardChanges_data(){
+            return ["我方墓地","对方墓地","我方除外","对方除外","对方额外（表侧）"].map((tag,i)=>({tag,location:[16,16,32,32,64][i]}))
+        }
+        function test_graveScrollFollowsOnlyCardChanges(data){
+            const cards=Array.from({length:31},(_,i)=>({instance:100+i,location:data.location,code:89631139,known:true}))
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{title:data.tag,width:264,visibleRows:3,compact:true,cardHeight:66})
             panel.height=panel.implicitHeight
             const grid=findChild(panel,"zoneCardsView")
             panel.cards=cards.slice(0,30)
@@ -2285,8 +2288,10 @@ Item {
             let activated=-1
             panel.cardActivated.connect(function(instance){activated=instance})
             panel.height=panel.implicitHeight
-            panel.cards=Array.from({length:20},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9100+i,known:true}))
+            panel.cards=Array.from({length:20},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9119-i,known:true}))
             const grid=findChild(panel,"zoneCardsView")
+            waitForRendering(panel)
+            grid.positionViewAtBeginning()
             waitForRendering(panel)
             const first=findChild(panel,"card-9119"),fifth=findChild(panel,"card-9115"),sixth=findChild(panel,"card-9114")
             verify(first!==null && fifth!==null && sixth!==null)
@@ -2333,10 +2338,12 @@ Item {
             panel.height=panel.implicitHeight
             let activated=-1
             panel.cardActivated.connect(instance=>activated=instance)
-            const cards=Array.from({length:30},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9200+i,known:true}))
+            const cards=Array.from({length:30},(_,i)=>Object.assign({},client.cardInfo(89631139),{instance:9229-i,known:true}))
             const grid=findChild(panel,"zoneCardsView")
             for(const count of [7,12,13,18,10,30]) {
                 panel.cards=cards.slice(0,count)
+                waitForRendering(panel)
+                grid.positionViewAtBeginning()
                 waitForRendering(panel)
                 const step=panel.cardHeight*0.75
                 fuzzyCompare(grid.cellHeight,step,0.01,"行距不随卡片数量变化")
@@ -2366,7 +2373,7 @@ Item {
         }
         function test_banishedTargetFloatsAboveBothNeighbors() {
             const cards=Array.from({length:12},(_,i)=>({instance:300+i,code:89631139,location:32,
-                known:true,targetSources:i===9?[499]:[]}))
+                known:true,targetSources:i===2?[499]:[]}))
             const panel=createTemporaryObject(zoneComponent,ui.contentItem,
                 {title:"对方除外",width:264,compact:true,visibleRows:2,cardHeight:66,cards,z:300})
             panel.height=panel.implicitHeight

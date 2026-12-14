@@ -338,11 +338,10 @@ Item {
             }
             TimingButton {
                 objectName:"directCancel"
-                text:controller.reselectable ? (cue.stacked && actions.pair ? "重选" : "重选怪兽")
-                    : controller.request.finishable ? "完成" : "取消"
+                text:controller.request.finishable ? "完成" : "取消"
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true
-                onAccepted:controller.cancelSelection(controller.reselectable)
+                onAccepted:controller.cancelSelection()
             }
             TimingButton {
                 objectName:"directConfirm"

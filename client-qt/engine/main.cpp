@@ -15,6 +15,7 @@ int main(int argc,char** argv) {
     auto option=[&](const QString& flag){const int i=args.indexOf(flag);return i>=0?args.value(i+1):QString();};
     try {
         sidera::engine::loadContent(option("--data"));
+        if(args.contains("--synchro-probe")){sidera::engine::probeSynchro();return 0;}
         if(args.contains("--practice-live")){sidera::engine::practiceStream(option("--practice-live"),option("--output"));return 0;}
         if(args.contains("--practice")){sidera::engine::practice(option("--practice"),option("--output"));return 0;}
         if(args.contains("--replay")){sidera::engine::replay(option("--replay"),option("--output"));return 0;}
