@@ -52,7 +52,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth:true
             Repeater {
-                model:["对局","首页","录像","组卡"]
+                model:host.scenes
                 Key {required property int index; required property string modelData
                     objectName:"scene"+index;text:modelData;chosen:sceneIndex===index;onClicked:host.switchScene(index)}
             }
@@ -150,7 +150,7 @@ Rectangle {
             Key {text:"读取";Layout.preferredWidth:60;onClicked:host.load(tools.slot)}
         }
         RowLayout {
-            Key {text:"复位全部";onClicked:{host.custom={};host.mode=2}}
+            Key {text:"恢复当前版";onClicked:host.resetPlan()}
             Key {text:"复制自调参数";chosen:true;onClicked:host.copyPlan()}
         }
     }

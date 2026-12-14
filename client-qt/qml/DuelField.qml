@@ -158,7 +158,20 @@ Item {
         return 113 * depthScale(centerY) * fitScale
     }
 
+    // 浮动数字和牌桌共用投影矩阵，直接绑定牌堆位置。窗口重排时不缓存跨层映射坐标。
     Item {
+        parent: field.counterLayer || field
+        visible: !!field.counterLayer
+        x: fittedField.x; y: fittedField.y
+        transformOrigin: Item.TopLeft
+        scale: field.fitScale
+        Item {
+            id: counterPlane
+            transform: Matrix4x4 {matrix: tableProjection.matrix}
+        }
+    }
+    Item {
+        id: fittedField
         width: 1000 * field.fitScale
         height: field.projectedHeight * field.fitScale
         // 与 presentationCenterFor 共用精确中心，避免居中锚点取整后放大偏差。
@@ -173,6 +186,7 @@ Item {
                 objectName: "duelPlane"
                 width: 1000; height: 720
                 transform: Matrix4x4 {
+                    id: tableProjection
                     matrix: Qt.matrix4x4(1, -500 * field.perspective / 720, 0, 500 * field.perspective,
                                          0, field.projectedHeight / 720, 0, 0,
                                          0, 0, 1, 0,
@@ -476,18 +490,15 @@ Item {
                         MetricBadge {
                             // 数字跟随堆顶投影，遮挡顺序由整个计数层决定。
                             objectName:"pileFloatingCount-"+modelData.player+"-"+modelData.location
-                            parent:field.counterLayer || pileCounter.parent
+                            parent:counterPlane
                             z:20;visible:pileCounter.visible && pileCounter.floating
                             opacity:pileCounter.fade
                             onSleeve:pileCounter.onSleeve
                             faceUpCount:pileCounter.faceUpCount
                             text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collectingPractice
                             width:pileCounter.width;height:pileCounter.height
-                            transform:Matrix4x4 {matrix:{
-                                const update=[field.width,field.height,field.tiltDegrees,field.fitScale,pileCounter.x,pileCounter.y,pileCounter.width,pileCounter.height,pileCounter.parent.shuffleOffset]
-                                const w=pileCounter.width,h=pileCounter.height
-                                return Geometry.matrix([[0,0],[w,0],[w,h],[0,h]].map(p=>pileCounter.mapToItem(field.counterLayer || pileCounter.parent,p[0],p[1])),w,h)
-                            }}
+                            x:pileCounter.parent.x+pileCounter.parent.shuffleOffset+pileCounter.x
+                            y:pileCounter.parent.y+pileCounter.y
                         }
                     }
                 }

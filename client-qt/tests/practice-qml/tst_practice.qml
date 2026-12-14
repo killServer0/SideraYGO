@@ -20,6 +20,9 @@ Item {
             session.swapReplayView();session.seekReplay(session.replayLength)
             compare(transition.entryShade,0)
             verify(!ui.preparingPractice)
+            fuzzyCompare(ui.uiScale,Math.max(0.85,Math.min(ui.width/1280,ui.height/940)*0.80),0.0001)
+            compare(item("cardEffectText").font.pixelSize,20)
+            compare(ui.sizes.hud,103)
             compare(ui.scene.ownHand.length,5)
             waitForRendering(ui.contentItem)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/return-0.png")
@@ -142,6 +145,8 @@ Item {
             verify(projection.enabled)
             mouseClick(item("deckProjectionPointer"))
             tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1)
+            fuzzyCompare(editor.mapToItem(ui.contentItem,1,0).x-editor.mapToItem(ui.contentItem,0,0).x,
+                         Math.min(ui.width/1280,ui.height/940),0.0001)
             compare(decodeURI(String(client.deckEditor.file)),decodeURI(file));tryCompare(picker,"visible",false)
             editor.close();tryCompare(editor,"visible",false)
         }
@@ -194,12 +199,13 @@ Item {
             compare(box.deckName,client.deckEditor.title)
             const readyProjection=item("homeDeckProjection")
             tryVerify(()=>!readyProjection.loading && readyProjection.mainCount===client.deckEditor.data.main.length,10000)
+            const profileSizes=[[1100,760],[2560,1377],[1920,1080]]
             const homeSizes=[]
             function playerGeometry(){
                 const frame=item("playerFrame-0"),avatar=item("playerAvatar-0"),life=item("playerLife-0"),score=item("playerScore-0")
                 return {width:frame.width,height:frame.height,avatar:avatar.width,font:life.font.pixelSize,score:score.width}
             }
-            for(const size of [[1100,760],[1920,1080]]) {
+            for(const size of profileSizes) {
                 ui.width=size[0];ui.height=size[1];wait(100)
                 homeSizes.push(playerGeometry())
                 const hud=item("fieldStatusPanel")
@@ -208,8 +214,12 @@ Item {
                 hud.accountLoggedIn=Qt.binding(()=>client.mycard.loggedIn)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-"+size[0]+".png")
                 const stage=item("duelStage"),point=prep.mapToItem(stage,0,0)
-                verify(point.x>=0 && point.x+prep.width<=stage.width)
-                verify(point.y+prep.height<=stage.height && point.y>stage.height*0.65)
+                const end=prep.mapToItem(stage,prep.width,prep.height)
+                fuzzyCompare(prep.scale,0.81,0.001)
+                fuzzyCompare(ui.uiScale,Math.min(size[0]/1100,size[1]/760,Math.min(size[0]/1280,size[1]/940)*1.2),0.0001)
+                fuzzyCompare(hud.targetPlayerHeight,stage.opponentHandSize*stage.playScale*1.20,0.001)
+                verify(point.x>=0 && end.x<=stage.width)
+                verify(end.y<=stage.height && point.y>stage.height*0.65)
                 const buttons=[random,custom,connect,match]
                 for(let i=0;i<buttons.length;++i) {
                     const p=buttons[i].mapToItem(prep,0,0)
@@ -272,12 +282,18 @@ Item {
             verify(item("opponentHandRow").visible);verify(item("playerFrame-1").visible)
             compare(item("playerLife-1").text,"8000");compare(client.session.info.opponentName,"机器人")
             verify(!item("fieldStatusPanel").homeProfile)
-            for(const [index,size] of [[1100,760],[1920,1080]].entries()) {
+            for(const [index,size] of profileSizes.entries()) {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
                 const actual=playerGeometry(),expected=homeSizes[index]
+                const opponentHand=item("opponentHandRow")
+                const target=opponentHand.heightFor(opponentHand.cards.length)*1.03
+                fuzzyCompare(item("fieldStatusPanel").targetPlayerHeight,target,0.001)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-"+size[0]+".png")
-                for(const key of Object.keys(expected))verify(Math.abs(actual[key]-expected[key])<0.01,
-                    "首页与对局的信息卡尺寸相同："+key+" "+actual[key]+" / "+expected[key])
+                // 两个场景各用自己的倍率，面板内部仍按同一比例排版。
+                const ratio=actual.height/expected.height
+                fuzzyCompare(actual.height,target*80/87,0.01)
+                for(const key of Object.keys(expected))fuzzyCompare(actual[key],expected[key]*ratio,
+                    key==="font"?1:0.01,"玩家面板保持内部比例 "+key)
             }
             verify(!prep.visible);const undo=item("homeUndo"),timing=item("handTimingControls"),stage=item("duelStage")
             compare(undo.text,"撤销上一步");verify(undo.visible)

@@ -2474,12 +2474,22 @@ Item {
         }
         function test_pileCountsFollowStageColumn() {
             const stage=item("duelStage"),column=stage.parent,layer=item("pileCounterLayer")
+            // 先改变纵横比再缩回，覆盖场地相机重新居中、牌堆宽高未变的情况。
+            ui.width=1920;ui.height=800
+            waitForRendering(ui.contentItem)
+            ui.width=1100;ui.height=760
+            waitForRendering(ui.contentItem)
             const initialX=column.x
             function checkCounts() {
                 const shot=grabImage(ui.contentItem)
+                if (captureDirectory) shot.save(captureDirectory+"/counts-column-"+column.x+".png")
                 for (const key of ["0-1","1-1","0-64"]) {
                     const pile=item("cardPile-"+key)
                     const center=pile.mapToItem(ui.contentItem,pile.width/2+pile.topLift.x,pile.height/2+pile.topLift.y)
+                    const count=item("pileFloatingCount-"+key)
+                    const actual=count.mapToItem(ui.contentItem,count.width/2,count.height/2)
+                    fuzzyCompare(actual.x,center.x,0.1,"计数水平对齐堆顶 "+key)
+                    fuzzyCompare(actual.y,center.y,0.1,"计数垂直对齐堆顶 "+key)
                     let bright=0
                     for(let x=Math.round(center.x)-12;x<=Math.round(center.x)+12;x++)
                         for(let y=Math.round(center.y)-12;y<=Math.round(center.y)+12;y++)
@@ -2863,6 +2873,21 @@ Item {
             verify(!bubble.visible)
             verify(findChild(row,"chatSystemText").visible)
         }
+        function test_windowSizeProfile() {
+            const stage=item("duelStage"),hud=item("fieldStatusPanel"),hand=item("opponentHandRow")
+            const input=item("chatInput")
+            for(const [w,h,ratio] of [[2560,1377,1377/940*0.80],[1536,864,0.85],[1100,760,0.85],[2560,1377,1377/940*0.80]]) {
+                ui.width=w;ui.height=h
+                waitForRendering(ui.contentItem)
+                fuzzyCompare(ui.uiScale,ratio,0.00001)
+                fuzzyCompare(hud.targetPlayerHeight,hand.heightFor(hand.cards.length)*1.03,0.001)
+                fuzzyCompare(item("handTimingControls").buttonHeight,34*stage.handControlScale*1.20,0.001)
+                fuzzyCompare(item("timingCue").scale,1.20,0.001)
+                fuzzyCompare(item("timingClock").scale,0.90,0.001)
+                const a=input.mapToItem(ui.contentItem,0,0),b=input.mapToItem(ui.contentItem,0,input.height)
+                fuzzyCompare(b.y-a.y,input.height*ratio*0.90,0.01)
+            }
+        }
         function test_windowScalesChatPromptsAndPopups() {
             const chat=item("chatPanel"), messages=item("chatMessages"), control=item("duelInteraction")
             const dialog=item("surrenderDialog"), workspace=item("workspace")
@@ -2892,8 +2917,9 @@ Item {
                 const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
                     item("timingQuestion"),item("timingPhase"),item("timingEvent"),item("cardEffectText"),
                     item("playerFrame-0"),item("bottomReserve")]
-                let baseline
-                for (const [w,h] of [[1280,800],[1920,1200],[2560,1600],[1280,800]]) {
+                // 低于下限时重排，放大后再缩回也应恢复每个控件的原始位置和尺寸。
+                let minimum,baseline
+                for (const [w,h] of [[1280,800],[1600,1000],[1920,1200],[2560,1600],[1280,800]]) {
                     ui.width=w;ui.height=h
                     waitForRendering(ui.contentItem)
                     tryVerify(()=>messages.atYEnd && row.mapToItem(messages,0,row.height).y<=messages.height+1)
@@ -2902,16 +2928,23 @@ Item {
                     fuzzyCompare(bounds[2],w,0.01)
                     fuzzyCompare(bounds[3],h,0.01)
                     const current=targets.map(extent)
-                    if(!baseline) baseline=current
+                    const factor=Math.max(0.85,h/940*0.8)
+                    fuzzyCompare(workspace.scale,factor,0.00001)
+                    if(h===800 && !minimum) minimum=current
+                    if(h===1000) baseline=current
+                    const reference=h===800 ? minimum : baseline
+                    const relative=h===800 ? 1 : h/1000
                     for(let i=0;i<targets.length;i++) {
                         verify(targets[i].visible,targets[i].objectName)
                         for(let j=0;j<4;j++)
-                            fuzzyCompare(current[i][j],baseline[i][j]*w/1280,1,targets[i].objectName)
+                            fuzzyCompare(current[i][j],reference[i][j]*relative,1,targets[i].objectName)
+                        verify(current[i][0]>=0 && current[i][1]>=0 && current[i][0]+current[i][2]<=w+1
+                            && current[i][1]+current[i][3]<=h+1,targets[i].objectName)
                     }
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/scale-"+w+".png")
                     dialog.open();tryCompare(dialog,"opened",true)
                     verifyFieldCenter(dialog.background)
-                    fuzzyCompare(extent(dialog.background)[2],dialog.width*h/940,1)
+                    fuzzyCompare(extent(dialog.background)[2],dialog.width*factor,1)
                     mouseClick(findChild(dialog.contentItem,"cancelSurrenderButton"))
                     tryCompare(dialog,"visible",false)
                 }
@@ -4032,7 +4065,7 @@ Item {
             verify(rightTop.width >= 196 && leftTop.width === rightTop.width, "两侧等宽并保留操作空间")
             compare(info.width,leftTop.width)
             compare(leftBottom.width,leftTop.width)
-            if(data.tag==="standard") verify(leftTop.width===247 && leftTop.cardWidth>=48,"放宽侧栏并保留卡图大小")
+            if(data.tag==="standard") verify(leftTop.width===288 && leftTop.cardWidth>=57,"放宽侧栏并保留卡图大小")
             verify(lt.y + leftTop.height <= lb.y)
             verify(rt.y + rightTop.height <= rb.y)
             verify(lt.x + leftTop.width < hp.x)
@@ -4067,13 +4100,13 @@ Item {
                 fuzzyCompare(grid.height,panel.cardHeight+(rows-1)*grid.cellHeight,1,"视口恰好容纳额定行数")
             }
             verify(leftTop.height > leftBottom.height && rightBottom.height > rightTop.height,"墓地应比除外区更高")
-            verify(reserve.height>=184 && reserve.height<=208,"保留原底栏的高度")
-            if(workspace.height===940) compare(reserve.height,191)
+            const bottomBase=184+Math.round(Math.min(24,Math.max(0,(workspace.height-760)*0.04)))
+            compare(reserve.height,Math.round(bottomBase*0.90),"连锁底栏为设计高度的 90%")
             compare(reserve.width,stage.width)
             const strip=item("chainStrip")
             verify(strip.x+strip.width<=reserve.width && strip.y+strip.height<=reserve.height)
             compare(duelInfo.parent.scale,1)
-            compare(item("cardEffectText").font.pixelSize,18)
+            compare(item("cardEffectText").font.pixelSize,20)
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},workspace)
@@ -4088,7 +4121,8 @@ Item {
             verify(chat.height>=130,"聊天保留输入和消息空间")
             for(const name of ["chatInput","sendChatButton","sendTipButton"]) {
                 const control=item(name), p=control.mapToItem(chat,0,0)
-                verify(p.x>=0 && p.y>=0 && p.x+control.width<=chat.width && p.y+control.height<=chat.height,"聊天控件不能溢出")
+                const end=control.mapToItem(chat,control.width,control.height)
+                verify(p.x>=0 && p.y>=0 && end.x<=chat.width && end.y<=chat.height,"聊天控件不能溢出")
             }
             const artwork=item("detailArtwork"),name=item("detailName"),effect=item("detailEffectScroll")
             const edge=artwork.mapToItem(info,artwork.width,artwork.height)
@@ -4284,7 +4318,7 @@ Item {
                 verifyFieldCenter(cue)
                 verify(Math.abs(cue.width-Math.max(124,question.contentWidth+44))<3)
                 verify(decline.mapToItem(cue,0,0).y>=question.mapToItem(cue,0,question.height).y+5)
-                verify(decline.mapToItem(cue,0,decline.height).y<=cue.height/2+control.cellWidth/2)
+                verify(decline.mapToItem(stage,0,decline.height).y<=control.cueCenter.y+control.cellWidth/2)
                 if(captureDirectory && w===1920)grabImage(ui.contentItem).save(captureDirectory+"/response-wide.png")
                 const phase=item("timingPhase"),timing=item("timingEvent")
                 verify(phase.font.pixelSize>=21 && !phase.truncated)
@@ -4301,7 +4335,7 @@ Item {
             waitForRendering(stage)
             verifyFieldCenter(cue)
             compare(Qt.size(cue.width,cue.height),openSize)
-            verify(cue.width>control.cellWidth && decline.width<control.cellWidth)
+            verify(cue.width*cue.scale>control.cellWidth && decline.width*cue.scale<control.cellWidth)
             verify(decline.visible && !question.truncated && !decline.contentItem.truncated)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/compact-response.png")
             control.extraOccupied=Qt.binding(()=> (ui.scene.extraMonsters || []).some(c=>!!c.instance))
@@ -4626,9 +4660,9 @@ Item {
             const stage=item("duelStage"), cue=item("timingCue")
             const pos=decline.mapToItem(stage,0,0)
             verifyFieldCenter(cue)
-            verify(Math.abs(pos.x+decline.width/2-stage.width/2)<1)
+            verify(Math.abs(decline.mapToItem(stage,decline.width/2,0).x-stage.width/2)<1)
             verify(pos.y>=item("timingQuestion").mapToItem(stage,0,item("timingQuestion").height).y)
-            verify(pos.y+decline.height<=cue.y+cue.height)
+            verify(decline.mapToItem(stage,0,decline.height).y<=cue.mapToItem(stage,0,cue.height).y)
             compare(decline.text,"不连锁")
             compare(item("timingQuestion").text,"选择卡片连锁")
             compare(item("timingEvent").text,"连锁响应")

@@ -56,10 +56,10 @@ QtObject {
     property var scene: ({
         ownHand:homeMode?[]:pile(5,120,0,2),opponentHand:homeMode?[]:pile(5,130,1,2,true),
         ownMonsters:homeMode?[]:[null,pile(1,139,0,4)[0]],opponentMonsters:homeMode?[]:[null,null,pile(1,152,1,4)[0]],
-        ownGrave:pile(8,180,0,16),opponentGrave:pile(9,210,1,16),
-        ownBanished:pile(2,240,0,32),opponentBanished:pile(2,250,1,32),
-        ownDeck:pile(33,300,0,1,true),opponentDeck:pile(35,400,1,1,true),
-        ownExtra:pile(15,500,0,64),opponentExtra:pile(2,600,1,64)
+        ownGrave:homeMode?[]:pile(8,180,0,16),opponentGrave:homeMode?[]:pile(9,210,1,16),
+        ownBanished:homeMode?[]:pile(2,240,0,32),opponentBanished:homeMode?[]:pile(2,250,1,32),
+        ownDeck:pile(homeMode?40:33,300,0,1,true),opponentDeck:homeMode?[]:pile(35,400,1,1,true),
+        ownExtra:pile(15,500,0,64,homeMode),opponentExtra:homeMode?[]:pile(2,600,1,64)
     })
     property QtObject session: QtObject {
         signal changed()

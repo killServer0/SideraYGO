@@ -1,5 +1,14 @@
 .pragma library
 
+// 与尺寸预览共用百分比。全局下限只作用于窗口倍率，各组在此基础上独立调整。
+var baseSizes = {all:100, bottom:100, hud:100, chat:100, effect:100, cue:100, clock:100, buttons:100, home:100, floor:false}
+var duelSizes = Object.assign({}, baseSizes, {all:80, bottom:90, hud:103, chat:90, effect:110, cue:120, clock:90, buttons:120, floor:true})
+var homeSizes = Object.assign({}, baseSizes, {all:120, hud:120, home:81, floor:true})
+function windowScale(width, height, sizes) {
+    const ratio = Math.min(width / 1280, height / 940) * sizes.all / 100
+    return Math.min(width / 1100, height / 760, Math.max(sizes.floor ? 0.85 : 0, ratio))
+}
+
 // 全客户端共用的界面材质与状态色；卡图、玩家身份和操作状态各自保留语义。
 var canvas = "#070e22"
 var panel = "#e516223e"

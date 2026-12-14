@@ -6,10 +6,17 @@ import "Theme.js" as Theme
 Rectangle {
     id: panel
     required property var session
+    property real contentScale: 1
     property var entries: session.chatEntries
     color: Theme.surface(Window.window); radius: 15; border.color: Theme.border
     ColumnLayout {
-        anchors.fill: parent; anchors.margins: 9; spacing: 8
+        // 外框留白不变，按实际可用宽度换行，输入框和气泡共用缩放。
+        anchors.centerIn: parent
+        anchors.alignWhenCentered: false
+        scale: panel.contentScale
+        width: (panel.width - 18) / scale
+        height: (panel.height - 18) / scale
+        spacing: 8
         RowLayout {
             Layout.fillWidth: true
             Rectangle { width: 3; height: 14; radius: 1; color: Theme.own }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtCore
+import "../../client-qt/qml/Theme.js" as Theme
 import "../../client-qt/qml" as App
 
 QtObject {
@@ -32,7 +33,18 @@ QtObject {
         property bool fit: true
         property bool controls: true
         property bool onLeft: false
-        property var custom: ({})
+        readonly property var scenes: ["对局","首页","录像","组卡"]
+        // 录像与对局只共享公用项。首页、组卡的草稿和保存槽分别保留。
+        readonly property string scope: client.screenMode===1 ? "home" : client.screenMode===3 ? "editor" : "duel"
+        readonly property var current: scope==="home" ? Theme.homeSizes : scope==="editor" ? Theme.baseSizes : Theme.duelSizes
+        property var drafts: ({})
+        readonly property var custom: drafts[scope] ?? current
+        function setPlan(values) {
+            let next=Object.assign({},drafts)
+            next[scope]=values
+            drafts=next
+            mode=2
+        }
         property string notice: ""
         readonly property var frames: [
             [width,height,"当前窗口"],[2560,1440,"4K · 150%"],[1920,1080,"1080p · 100%"],
@@ -43,8 +55,13 @@ QtObject {
         readonly property real vh: Math.max(760,availableHeight)
         readonly property real zoom: fit ? Math.min(1,width/vw,height/vh) : 1
         readonly property real proportional: Math.min(vw/1280,vh/940)*relative("all")
-        readonly property real factor: mode===0 ? 1 : Math.min(vw/1100,vh/760,
-            Math.max(mode===2 && custom.floor ? 0.85 : 0,proportional))
+        // 旧方案没保存过的项仍为 100%，当前版和新建方案从正式参数开始。
+        sizes: {
+            const values={floor:mode===1 ? current.floor : mode===2 && !!custom.floor}
+            for (let g of groups) values[g[0]]=relevant(g[0]) ? relative(g[0])*100 : 100
+            return values
+        }
+        readonly property real factor: mode===0 ? 1 : Theme.windowScale(vw,vh,sizes)
         readonly property var groups: [
             ["all","全局尺寸",60,120],["sidebar","两侧栏与小卡",80,120],["bottom","连锁底栏",75,120],
             ["hud","玩家面板",65,120],["chat","聊天区内容",60,125],["effect","左栏卡文",60,130],
@@ -59,16 +76,18 @@ QtObject {
             return key!=="home" && key!=="editor"
         }
         function setFloor(enabled) {
-            custom=Object.assign({},custom,{floor:enabled})
-            mode=2
+            setPlan(Object.assign({},custom,{floor:enabled}))
         }
         function value(key) {return custom[key] ?? 100}
-        function relative(key) {return mode===2 ? value(key)/100 : mode===0 && key==="chat" ? 0.75 : 1}
+        function relative(key) {
+            if (mode===1) return (current[key] ?? 100)/100
+            return mode===2 ? value(key)/100 : key==="chat" ? 0.75 : 1
+        }
+        function resetPlan() {setPlan(current)}
         function adjust(group,v) {
             const next=Object.assign({},custom)
             next[group[0]]=Math.max(group[2],Math.min(group[3],Math.round(v)))
-            custom=next
-            mode=2
+            setPlan(next)
         }
         function tell(s) {notice=s;clearNotice.restart()}
         Timer {id:clearNotice;interval:2600;onTriggered:lab.notice=""}
@@ -77,20 +96,25 @@ QtObject {
         }
         function save(slot) {
             const all=slotData()
-            all[slot]=custom
+            all[scope+slot]=custom
             root.storage.plans=JSON.stringify(all)
             root.storage.sync()
             tell("已保存方案 "+slot)
         }
         function load(slot) {
-            const values=slotData()[slot]
+            const all=slotData()
+            const values=all[scope+slot] ?? all[slot]
             if(!values){tell("方案 "+slot+" 还没有保存");return}
-            custom=values
-            mode=2
+            setPlan(values)
             tell("已载入方案 "+slot)
         }
+        function planText() {
+            const rows=groups.filter(g=>relevant(g[0])).map(g=>g[1]+" "+value(g[0])+"%")
+            return "Sidera 尺寸预览 · "+scenes[client.screenMode]+"  "+vw+"×"+availableHeight+"\n"
+                +rows.join("\n")+"\n小窗下限 "+(custom.floor?"85%":"关闭")
+        }
         function copyPlan() {
-            clipboard.text="Sidera 尺寸预览  "+vw+"×"+availableHeight+"\n"+groups.map(g=>g[1]+" "+value(g[0])+"%").join("\n")+"\n小窗下限 "+(custom.floor?"85%":"关闭")
+            clipboard.text=planText()
             clipboard.selectAll()
             clipboard.copy()
             tell("已复制自调参数，可以直接粘贴到对话")
@@ -120,12 +144,6 @@ QtObject {
             ws.scale=Qt.binding(()=>lab.factor*lab.zoom)
             ws.width=Qt.binding(()=>lab.vw/lab.factor)
             ws.height=Qt.binding(()=>lab.vh/lab.factor)
-            function fixedHeight(item,fn) {
-                item.Layout.minimumHeight=Qt.binding(fn)
-                item.Layout.preferredHeight=Qt.binding(fn)
-                item.Layout.maximumHeight=Qt.binding(fn)
-            }
-            fixedHeight(p.bottomReserve,()=>Math.round(lab.reserveHeight*lab.relative("bottom")))
             for(let side of [p.chatPanel.parent,p.cardInformationPanel.parent]) {
                 const sideWidth=()=>Math.round(lab.sidePanelWidth*lab.relative("sidebar"))
                 side.Layout.minimumWidth=Qt.binding(sideWidth)
@@ -135,23 +153,9 @@ QtObject {
             for(let zone of [p.opponentExtraPanel,p.opponentGravePanel,p.opponentBanishedPanel,p.ownGravePanel,p.ownBanishedPanel]) {
                 zone.cardHeight=Qt.binding(()=>lab.sideCardHeight*lab.relative("sidebar"))
             }
-            const status=p.fieldStatusPanel,stage=p.duelStage
-            status.targetPlayerHeight=Qt.binding(()=>lab.relative("hud")*(lab.preparingPractice?
-                stage.opponentHandSize*stage.playScale:p.opponentHandRow.heightFor(p.opponentHandRow.cards.length)))
-            const chat=p.chatPanel.children[0]
-            // 内部按逆比例分配可用宽高，保留外框和换行边界。
-            chat.scale=Qt.binding(()=>lab.relative("chat"))
-            chat.anchors.leftMargin=Qt.binding(()=>9+(p.chatPanel.width-18)*(1-1/chat.scale)/2)
-            chat.anchors.rightMargin=Qt.binding(()=>chat.anchors.leftMargin)
-            chat.anchors.topMargin=Qt.binding(()=>9+(p.chatPanel.height-18)*(1-1/chat.scale)/2)
-            chat.anchors.bottomMargin=Qt.binding(()=>chat.anchors.topMargin)
-            p.cardEffectText.font.pixelSize=Qt.binding(()=>Math.round(18*lab.relative("effect")))
-            for (const [obj,key,origin] of [[p.timingClock,"clock",Item.BottomLeft],[p.timingCue,"cue",Item.Center],
-                    [p.handTimingControls,"buttons",Item.BottomRight],[p.practicePreparation,"home",Item.Bottom]]) {
-                obj.transformOrigin=origin
-                obj.scale=Qt.binding(()=>lab.relative(key))
-            }
             const editor=p.deckEditorDialog
+            // 工具已单独选择组卡参数，正式版的组卡隔离层无需再补偿窗口倍率。
+            editor.parent.scale=1
             editor.scale=Qt.binding(()=>Math.min(lab.relative("editor"),ws.width/1100,ws.height/760))
             editor.width=Qt.binding(()=>ws.width/editor.scale)
             editor.height=Qt.binding(()=>ws.height/editor.scale)
@@ -262,37 +266,44 @@ QtObject {
                 const p=lab.parts
                 switch(step) {
                 case 0:
-                    if (!closeTo(p.workspace.scale,1080/940)) return lab.fail("当前版比例")
+                    if (!closeTo(p.workspace.scale,1080/940*0.8)) return lab.fail("当前版比例")
                     lab.mode=0
                     break
                 case 1:
                     if (p.workspace.scale!==1 || p.chatPanel.children[0].scale!==0.75) return lab.fail("旧尺寸参考")
-                    lab.custom={sidebar:90,bottom:91,hud:85,chat:84,effect:80,cue:81,clock:108,buttons:92,
-                                home:88,editor:90,replay:93}
+                    lab.setPlan({sidebar:90,bottom:91,hud:85,chat:84,effect:80,cue:81,clock:108,buttons:92,replay:93})
                     lab.save("A")
-                    lab.custom={}
+                    lab.setPlan({})
                     lab.load("A")
                     break
                 case 2:
                     if (p.cardEffectText.font.pixelSize!==14 || !closeTo(p.chatPanel.children[0].scale,0.84)
                             || !closeTo(p.timingClock.scale,1.08) || !closeTo(p.timingCue.scale,0.81)
-                            || !closeTo(p.handTimingControls.scale,0.92)
-                            || p.bottomReserve.height!==Math.round(lab.reserveHeight*0.91)
+                            || !closeTo(p.handTimingControls.buttonHeight,34*p.duelStage.handControlScale*0.92)
+                            || p.bottomReserve.height!==Math.round(191*0.91)
                             || p.chatPanel.parent.width!==Math.round(lab.sidePanelWidth*0.90)) return lab.fail("分组或存取失败")
                     lab.find(panel,"scene1").click()
                     break
                 case 3:
-                    if (!lab.preparingPractice || !closeTo(p.practicePreparation.scale,0.88)) return lab.fail("首页")
+                    if (!lab.preparingPractice || !closeTo(p.practicePreparation.scale,0.81)
+                            || lab.sizes.all!==120 || lab.sizes.hud!==120) return lab.fail("首页")
+                    if (!lab.planText().includes("首页入口 81%") || lab.planText().includes("聊天区内容"))
+                        return lab.fail("首页导出字段")
+                    lab.save("A")
                     lab.find(panel,"scene2").click()
+                    lab.load("A")
                     break
                 case 4:
                     if (!p.replayPlay.visible || !closeTo(p.replayPlay.parent.parent.scale,0.93)) return lab.fail("录像")
                     lab.find(panel,"scene3").click()
+                    if (lab.sizes.all!==100 || lab.sizes.floor) return lab.fail("组卡尺寸串用")
+                    lab.setPlan({editor:90})
                     break
                 case 5:
                     if (!p.deckEditorDialog.visible || !closeTo(p.deckEditorDialog.scale,0.90)) return lab.fail("组卡")
                     lab.find(panel,"scene0").click()
-                    lab.custom={}
+                    if (lab.sizes.chat!==84) return lab.fail("录像和对局未共享方案")
+                    lab.setPlan({})
                     lab.frame=1
                     break
                 case 6:
@@ -302,15 +313,17 @@ QtObject {
                 case 7:
                     if (!overflow.visible || overflow.height!==40) return lab.fail("小屏越界提示")
                     lab.frame=0
-                    lab.width=2560;lab.height=1360
-                    lab.find(panel,"largeStart").click()
+                    lab.width=2560;lab.height=1377
+                    lab.resetPlan()
+                    lab.mode=1
                     lab.controls=false
                     break
                 case 8:
-                    if (!closeTo(p.workspace.scale,1360/940*0.70)) return lab.fail("大窗起点")
+                    if (!closeTo(p.workspace.scale,1377/940*0.80)) return lab.fail("当前版大窗")
                     lab.capture("large",()=>next())
                     return
                 case 9:
+                    lab.mode=2
                     lab.width=1100;lab.height=760
                     break
                 case 10:
@@ -318,14 +331,30 @@ QtObject {
                     lab.capture("small",()=>next())
                     return
                 case 11:
+                    lab.find(panel,"largeStart").click()
                     lab.setFloor(false)
                     if (!closeTo(lab.factor,760/940*0.70)) return lab.fail("关闭下限")
                     lab.width=1920;lab.height=1080
-                    lab.custom={}
+                    lab.resetPlan()
                     lab.controls=true
                     break
                 case 12:
-                    lab.capture("preview",()=>{console.log("SIZE-LAB PASS");Qt.quit()})
+                    lab.capture("preview",()=>next())
+                    return
+                case 13:
+                    lab.width=2560;lab.height=1377;lab.controls=false
+                    lab.switchScene(1)
+                    break
+                case 14:
+                    if (!closeTo(lab.factor,1377/940*1.20)) return lab.fail("首页全局倍率")
+                    lab.capture("home",()=>next())
+                    return
+                case 15:
+                    lab.switchScene(2)
+                    break
+                case 16:
+                    if (!closeTo(lab.factor,1377/940*0.80)) return lab.fail("录像全局倍率")
+                    lab.capture("replay",()=>{console.log("SIZE-LAB PASS");Qt.quit()})
                     return
                 }
                 next()

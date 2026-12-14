@@ -54,9 +54,13 @@ ApplicationWindow {
             exitDialog.open()
         }
     }
-    // 以默认窗口的高度为基准。窄窗口优先给两侧面板和中间牌桌留足布局宽度。
-    readonly property real uiScale: Math.min(width / 1280, height / 940)
-    readonly property int reserveHeight: 184 + Math.round(Math.min(24, Math.max(0, (workspace.height - 760) * 0.04)))
+    // 首页和对局各自取值，录像沿用对局。组卡有独立的布局空间。
+    property var sizes: preparingPractice ? Theme.homeSizes : Theme.duelSizes
+    readonly property real uiScale: Theme.windowScale(width, height, sizes)
+    readonly property int reserveHeight: {
+        const base = 184 + Math.round(Math.min(24, Math.max(0, (workspace.height - 760) * 0.04)))
+        return Math.round(base * sizes.bottom / 100)
+    }
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
     property Item readingCard: null
     function trackReading(item, reading) {
@@ -122,18 +126,23 @@ ApplicationWindow {
     // Qt 将弹窗、菜单和悬浮提示移到独立的 Overlay，窗口变化时还会重设它的尺寸。
     // 两层始终使用相同的坐标和边界，避免弹窗避让、遮罩及点击位置偏移。
     readonly property Item overlayLayer: Overlay.overlay
+    readonly property Item overlayRoot: deckEditorDialog.visible && !deckEditorDialog.editor.siding ? editorLayer : workspace
+    onOverlayRootChanged: syncOverlay()
     function syncOverlay() {
-        if (!overlayLayer) return
-        overlayLayer.width = width
-        overlayLayer.height = height
+        if (!overlayLayer || !overlayRoot) return
+        overlayLayer.width = overlayRoot.width
+        overlayLayer.height = overlayRoot.height
     }
     Component.onCompleted: {
         overlayLayer.transformOrigin = Item.TopLeft
-        overlayLayer.scale = Qt.binding(() => workspace.scale)
+        overlayLayer.scale = Qt.binding(() => workspace.scale * (overlayRoot === editorLayer ? editorLayer.scale : 1))
         syncOverlay()
     }
-    onWidthChanged: syncOverlay()
-    onHeightChanged: syncOverlay()
+    Connections {
+        target: workspace.overlayRoot
+        function onWidthChanged() { workspace.syncOverlay() }
+        function onHeightChanged() { workspace.syncOverlay() }
+    }
     Connections {
         target: workspace.overlayLayer
         function onWidthChanged() { workspace.syncOverlay() }
@@ -142,11 +151,11 @@ ApplicationWindow {
     // 动画层和操作层铺满工作区，共用场地中央格的投影坐标。
     readonly property point fieldCenter: duelField.presentationCenterFor(workspace)
     readonly property point dialogCenter: window.preparingPractice || deckEditorDialog.visible
-        ? Qt.point(width / 2, height / 2) : fieldCenter
+        ? Qt.point(overlayRoot.width / 2, overlayRoot.height / 2) : fieldCenter
     ColumnLayout {
         anchors.fill: parent
         // 从投影展开时保留背景，进入编辑后整页替换，避免操作穿透到对局。
-        enabled: deckEditorDialog.parent !== workspace || !deckEditorDialog.visible
+        enabled: deckEditorDialog.parent !== editorLayer || !deckEditorDialog.visible
         visible: enabled || deckEditorDialog.reveal < 1
         anchors.margins: 12
         spacing: 10
@@ -177,6 +186,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
                     inSidebar: true
+                    effectPixelSize: Math.round(18 * window.sizes.effect / 100)
                     effectLink: chainStrip.previewLink
                     card: window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
@@ -214,6 +224,7 @@ ApplicationWindow {
                     readonly property real handTopSpace: 24 + Math.max(24, Math.min(48, height * 0.055))
                     readonly property real handControlSpace: Math.max(180, 220 * sceneScale)
                     readonly property real handControlScale: Math.max(0.85, Math.min(1.35, sceneScale))
+                    readonly property real buttonScale: handControlScale * window.sizes.buttons / 100
                     // 固定原先 28°、深度系数 0.07 的缩放预算；改倾角或透视均不触发补偿放大。
                     readonly property real scaleHeight: Math.max(sceneHeight,
                         720 * Math.cos(28 * Math.PI / 180) / 1.07 + 116
@@ -323,6 +334,8 @@ ApplicationWindow {
                         }
                     }
                     ColumnLayout {
+                        transformOrigin: Item.Bottom
+                        scale: window.sizes.home / 100
                         id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && opacity>0;z:6
                         opacity:(1-practiceDeckPicker.zoom)*homeTransition.actions;enabled:!practiceDeckPicker.visible
                         transform:Translate {y:14*(1-homeTransition.actions)}
@@ -354,8 +367,9 @@ ApplicationWindow {
                         ownHandCount: (window.scene.ownHand || []).length
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
-                        // 首页、登录后和对局共用同一高度；只切换内容，不改变信息卡尺寸。
-                        targetPlayerHeight: window.preparingPractice?duelStage.opponentHandSize*duelStage.playScale:opponentHand.heightFor(opponentHand.cards.length)
+                        // 首页和对局各自调整玩家面板，登录状态只切换内容。
+                        targetPlayerHeight: window.sizes.hud / 100 * (window.preparingPractice
+                            ? duelStage.opponentHandSize * duelStage.playScale : opponentHand.heightFor(opponentHand.cards.length))
                     }
                     Item {
                         id:tabletopRig;objectName:"tabletopCameraRig"
@@ -368,6 +382,7 @@ ApplicationWindow {
                         onScaleChanged: if (window.preparingPractice && !practiceDeckPicker.visible)
                             Qt.callLater(practiceDeckPicker.updateProjection)
                         transform:Translate {
+                            id: tableTranslation
                             y:practiceDeckPicker.zoom*(duelStage.height*0.78-tabletopRig.y-tabletopRig.height/2-(tabletopRig.boxAnchor.y-tabletopRig.height/2)*tabletopRig.scale)
                         }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
@@ -412,7 +427,7 @@ ApplicationWindow {
                             pileMoves:duelAnimations.pileMoves
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                             // 镜头在移动时让数字留在牌堆上，跟随同一份透视变换。
-                            counterLayer:deckEditorDialog.visible || homeTransition.veil>0 ? null : pileCounterLayer
+                            counterLayer:deckEditorDialog.visible || homeTransition.veil>0 ? null : counterSurface
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
@@ -481,9 +496,9 @@ ApplicationWindow {
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
                             anchors.right: parent.right; anchors.rightMargin: 10
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-                            spacing: 6 * duelStage.handControlScale
-                            buttonHeight: 34 * duelStage.handControlScale
-                            textSize: 16 * duelStage.handControlScale
+                            spacing: 6 * duelStage.buttonScale
+                            buttonHeight: 34 * duelStage.buttonScale
+                            textSize: 16 * duelStage.buttonScale
                             z: 5
                             visible: !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
@@ -757,6 +772,7 @@ ApplicationWindow {
                 }
                 ChatPanel {
                     objectName: "chatPanel"
+                    contentScale: window.sizes.chat / 100
                     Layout.fillWidth: true; Layout.minimumHeight: 130
                     Layout.fillHeight: true
                     session: window.session
@@ -793,6 +809,18 @@ ApplicationWindow {
                 return Qt.point(left,top)
             }
             x:stageOrigin.x;y:stageOrigin.y;width:duelStage.width;height:duelStage.height
+            // 裁切固定在场地区域，计数平面跟随相机居中、开盒平移和缩放。
+            Item {
+                x:tabletopRig.x; y:tabletopRig.y
+                width:tabletopRig.width; height:tabletopRig.height
+                scale:tabletopRig.scale
+                transform:Translate {y:tableTranslation.y}
+                Item {
+                    id: counterSurface
+                    x:duelField.x; y:duelField.y
+                    width:duelField.width; height:duelField.height
+                }
+            }
         }
         Connections {
             target: window.session
@@ -878,9 +906,18 @@ ApplicationWindow {
         defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
         onAccepted:client.engine.savePracticeReplay(selectedFile)
     }
+    // 全屏组卡保持原有倍率。投影展开期间首页本身不变焦，局间换备仍嵌在牌桌内。
+    Item {
+        id: editorLayer
+        z: 110
+        transformOrigin: Item.TopLeft
+        scale: Math.min(workspace.width / 1280, workspace.height / 940)
+        width: workspace.width / scale
+        height: workspace.height / scale
+    }
     DeckEditorDialog {
         id: deckEditorDialog
-        parent: editor.siding ? duelStage : workspace
+        parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110
     }
     PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
@@ -960,6 +997,7 @@ ApplicationWindow {
     }
     DuelInteraction {
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
+        sizes: window.sizes
         playField:duelField
         stage:duelStage
         cueCenter:duelField.presentationCenterFor(duelStage)

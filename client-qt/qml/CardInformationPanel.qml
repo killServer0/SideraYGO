@@ -8,6 +8,7 @@ Rectangle {
     id: panel
     required property var card
     property bool inSidebar: false
+    property int effectPixelSize: 18
     property var effectLink: null
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
@@ -150,7 +151,7 @@ Rectangle {
                 textFormat: panel.inSidebar ? TextEdit.RichText : TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 color: Theme.secondary
-                font.pixelSize: panel.inSidebar ? 18 : 14
+                font.pixelSize: panel.inSidebar ? panel.effectPixelSize : 14
                 padding: 0
                 rightPadding: panel.inSidebar ? 5 : 6
                 background: null

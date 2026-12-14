@@ -137,6 +137,8 @@ Item {
     Column {
         id: clock
         objectName:"timingClock"
+        transformOrigin: Item.BottomLeft
+        scale: controller.sizes.clock / 100
         visible:signalBar.timing.length>0
         anchors.left:parent.left;anchors.leftMargin:14
         anchors.bottom:parent.bottom;anchors.bottomMargin:13
@@ -182,6 +184,7 @@ Item {
     Item {
         id: cue
         objectName:"timingCue"
+        scale: controller.sizes.cue / 100
         readonly property bool resume:controller.resumeSelection
         readonly property bool response:signalBar.responding
         readonly property bool yielding:!resume && (response || signalBar.direct)
@@ -304,8 +307,8 @@ Item {
             x:(parent.width-width)/2
             // 空间紧张时只收紧按钮的点击范围，文字和外框不随格子缩小。
             readonly property real available:Math.max(0,Math.min(parent.width-2*cue.actionInset,
-                controller.narrowCue ? controller.cellWidth-4 : Infinity))
-            y:Math.min(parent.height-height-cue.bottomPad,parent.height/2+controller.cellWidth*0.46-height)
+                controller.narrowCue ? (controller.cellWidth-4)/cue.scale : Infinity))
+            y:Math.min(parent.height-height-cue.bottomPad,parent.height/2+controller.cellWidth*0.46/cue.scale-height)
             spacing:actions.pair && actions.available<90 ? 3 : 6
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
                 : controller.request.cancelable===true && controller.canConfirm
