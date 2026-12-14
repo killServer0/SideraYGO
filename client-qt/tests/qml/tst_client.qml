@@ -2472,6 +2472,34 @@ Item {
             animation.finish(flight)
             compare(target.text,"2 (1)");tryCompare(target,"opacity",1)
         }
+        function test_pileCountsFollowStageColumn() {
+            const stage=item("duelStage"),column=stage.parent,layer=item("pileCounterLayer")
+            const initialX=column.x
+            function checkCounts() {
+                const shot=grabImage(ui.contentItem)
+                for (const key of ["0-1","1-1","0-64"]) {
+                    const pile=item("cardPile-"+key)
+                    const center=pile.mapToItem(ui.contentItem,pile.width/2+pile.topLift.x,pile.height/2+pile.topLift.y)
+                    let bright=0
+                    for(let x=Math.round(center.x)-12;x<=Math.round(center.x)+12;x++)
+                        for(let y=Math.round(center.y)-12;y<=Math.round(center.y)+12;y++)
+                            if(shot.red(x,y)>160 && shot.green(x,y)>170 && shot.blue(x,y)>180)++bright
+                    verify(bright>8,"牌堆中心应能看到数量 "+key+"，实际亮像素 "+bright)
+                }
+                const origin=stage.mapToItem(layer,0,0)
+                verify(Math.abs(origin.x)<0.1 && Math.abs(origin.y)<0.1,"计数层裁切范围与牌桌重合")
+            }
+            try {
+                tryCompare(findChild(item("cardPile-0-1"),"card-0"),"artworkReady",true)
+                checkCounts()
+                // 模拟左右栏调整位置，牌桌自身的宽高和相对位置不变。
+                column.x=initialX-60
+                waitForRendering(ui.contentItem)
+                checkCounts()
+            } finally {
+                column.x=initialX
+            }
+        }
         function test_passingCardCoversPileCount() {
             const animation=item("duelAnimations"), layer=item("pileCounterLayer")
             const count=item("pileFloatingCount-0-16")

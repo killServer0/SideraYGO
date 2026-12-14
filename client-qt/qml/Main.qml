@@ -783,8 +783,14 @@ ApplicationWindow {
             id:pileCounterLayer;objectName:"pileCounterLayer";clip:true
             z:duelAnimations.exitingPractice ? 20 : -2
             readonly property point stageOrigin:{
-                const layout=[workspace.width,workspace.height,duelStage.x,duelStage.y,duelStage.width,duelStage.height]
-                return duelStage.mapToItem(duelAnimations,0,0)
+                // 计数层和牌桌共用 workspace 的缩放。直接用各级布局的位移计算裁切原点，
+                // 让左右栏改变位置时也能更新，不依赖编译器可能省略的无用属性读取。
+                let left=0, top=0
+                for(let node=duelStage;node && node!==workspace;node=node.parent) {
+                    left+=node.x
+                    top+=node.y
+                }
+                return Qt.point(left,top)
             }
             x:stageOrigin.x;y:stageOrigin.y;width:duelStage.width;height:duelStage.height
         }
