@@ -229,6 +229,11 @@ Item {
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(100)
                 verify(projection.y>=20);verify(projection.height<=projection.maximumHeight+1)
+                for(const [index,name] of ["主卡组  60","额外  15","Side  15"].entries()){
+                    const label=item("projectedSection-"+index)
+                    compare(label.text,name);verify(label.visible && !label.truncated)
+                    verify(label.mapToItem(projection.parent,0,0).x>=0)
+                }
                 closedUnits[size[0]]=projection.unit
                 const finalCard=item("projectedDeckCard-0-59"),p=finalCard.mapToItem(projection,0,0)
                 verify(p.y+finalCard.height<=projection.height)

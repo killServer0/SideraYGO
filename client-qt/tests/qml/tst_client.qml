@@ -1192,6 +1192,9 @@ Item {
             const left=n=>entry(n).mapToItem(strip,0,0).x
             verify(left(1)>=0 && left(4)+entry(4).width<=strip.width)
             for(let i=1;i<4;++i) verify(left(i)+entry(i).width<=left(i+1),"同一堆的连锁要分开显示")
+            strip.pulse({kind:"chainSolve",number:4,duration:125})
+            verify(strip.resolvingPulse && entry(4).pulsing && !entry(3).pulsing)
+            tryVerify(()=>!entry(4).pulsing)
             const size=badge(1).width
             strip.links=links
             tryVerify(()=>left(12)+entry(12).width<=strip.width)
@@ -1924,6 +1927,9 @@ Item {
             const badge=findChild(board.field,"pileCountBadge-0-1")
             tryCompare(badge,"opacity",0)
             compare(badge.text,"35")
+            tryVerify(()=>pile.cut>0.75 && findChild(pile,"cutPacket").active)
+            compare(pile.portion,18)
+            if(captureDirectory)grabImage(board).save(captureDirectory+"/cut.png")
             animation.clear()
             compare(findChild(board.field,"pile-0-1").shuffleOffset,0)
             tryCompare(badge,"opacity",1)
@@ -2258,6 +2264,26 @@ Item {
             verify(card !== null && card.visible)
             tryCompare(card, "artworkReady", true)
             verify(card.width > 60 && card.height > 90)
+        }
+        function test_tableCueLeavesCardInteractive() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,
+                {locate:()=>({x:150,y:140,width:96,rotation:0})})
+            for(const type of [0x40,0x2000,0x800000,0x4000000,0x80,0x1000000]){
+                animation.play({kind:"localCue",style:"special",duration:200,from:{location:4},
+                    card:{code:89631139,instance:42,type:type,known:true}})
+                compare(animation.activeCount,1)
+                compare(animation.flights[0].family,type)
+                if(captureDirectory){
+                    wait(78)
+                    grabImage(ui.contentItem).save(captureDirectory+"/cue-"+type+".png")
+                }
+                compare(animation.movingInstances.length,0)
+                verify(!animation.transitionBusy)
+                verify(!animation.presentationBusy)
+                animation.clear()
+            }
+            animation.play({kind:"localCue",style:"special",from:{location:4},card:{instance:42,faceDown:true}})
+            compare(animation.activeCount,0)
         }
         function test_movementAnimationFinishesAndReleasesCard() {
             const animation = createTemporaryObject(animationComponent, ui.contentItem,
@@ -3370,7 +3396,9 @@ Item {
             const source=()=>findChild(item("duelField"),"card-"+spell.instance)
             verify(source().muted && findChild(item("chainEntry-1"),"card-0").muted)
             const show=animation.flights.find(f=>f.negated && f.card.code===spell.code)
-            verify(!!show && findChild(show,"presentedCard").grayscale)
+            verify(!!show && show.motion==="localCue" && show.instance===spell.instance)
+            compare(findChild(show,"presentedCard"),null)
+            verify(!animation.movingInstances.includes(spell.instance))
             testDriver.sendFixtureMessage("4901")
             tryCompare(strip,"visible",false)
             verify(!source().muted)

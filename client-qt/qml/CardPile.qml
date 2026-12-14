@@ -4,6 +4,11 @@ import "CardGeometry.js" as Geometry
 Item {
     id: pile
     property int count: 0
+    property real cut:0
+    property int cutDirection:1
+    property bool returning:false
+    readonly property bool splitting:cut>0 && back && count>1
+    readonly property int portion:splitting ? Math.ceil(count/2) : count
     property var topCard: ({empty: true})
     property bool back: false
     property bool opponent: false
@@ -18,20 +23,20 @@ Item {
     property real tiltDegrees: 30
     property real cameraDistance: 90 * Math.sqrt(8*8 + 7.8*7.8)
     property real viewScale: 1
-    readonly property real stackDepth: Geometry.stackDepth(count, height)
+    readonly property real stackDepth: Geometry.stackDepth(portion, height)
     readonly property var topLift: Geometry.stackLift(stackDepth, fieldCenterX, fieldCenterY, tiltDegrees, cameraDistance)
-    readonly property int layerCount: Math.min(60, Math.max(0, count - 1))
+    readonly property int layerCount: Math.min(60, Math.max(0, portion - 1))
     signal activated(int instance, var anchor)
     Canvas {
         id: stackSides
         objectName: "cardStackSides"
         readonly property real margin: pile.stackDepth*2+4
         x: -margin;y: -margin;width: pile.width+margin*2;height: pile.height+margin*2
-        visible: pile.count>1
+        visible: pile.portion>1
         antialiasing: true
         Connections {
             target: pile
-            function onCountChanged() {stackSides.requestPaint()}
+            function onPortionChanged() {stackSides.requestPaint()}
             function onWidthChanged() {stackSides.requestPaint()}
             function onHeightChanged() {stackSides.requestPaint()}
             function onCardRotationChanged() {stackSides.requestPaint()}
@@ -60,10 +65,10 @@ Item {
                 const st=pile.mapToItem(null,(ta.x+tb.x)/2,(ta.y+tb.y)/2)
                 const span=Math.abs((sb.x-sa.x)*(st.y-sa.y)-(sb.y-sa.y)*(st.x-sa.x))/Math.max(1,Math.hypot(sb.x-sa.x,sb.y-sa.y))
                 // 小尺寸下合并不足一个像素的卡层，避免细线被采样成整块灰色。
-                const stride=Math.max(1,Math.ceil(pile.count*1.6/Math.max(1,span)))
+                const stride=Math.max(1,Math.ceil(pile.portion*1.6/Math.max(1,span)))
                 const front=Math.abs(b.x-a.x)>Math.abs(b.y-a.y)
-                for(let n=0;n<pile.count;n+=stride) {
-                    const lower=layer(n/pile.count),upper=layer(Math.min(n+stride,pile.count)/pile.count)
+                for(let n=0;n<pile.portion;n+=stride) {
+                    const lower=layer(n/pile.portion),upper=layer(Math.min(n+stride,pile.portion)/pile.portion)
                     const la=lower[i],lb=lower[j],ua=upper[i],ub=upper[j]
                     const mx=(la.x+lb.x)/2,my=(la.y+lb.y)/2,ex=lb.x-la.x,ey=lb.y-la.y
                     const thickness=(-ey*((ua.x+ub.x)/2-mx)+ex*((ua.y+ub.y)/2-my))/Math.max(1,ex*ex+ey*ey)
@@ -76,6 +81,34 @@ Item {
                     ctx.beginPath();ctx.moveTo(la.x,la.y);ctx.lineTo(lb.x,lb.y);ctx.lineTo(ub.x,ub.y);ctx.lineTo(ua.x,ua.y);ctx.closePath();ctx.fill()
                 }
                 ctx.restore()
+            }
+        }
+    }
+    // 上半叠沿桌面切出。两叠分开后交换前后层级，归齐时牌面重新贴合。
+    Loader {
+        objectName:"cutPacket"
+        active:pile.splitting
+        width:pile.width;height:pile.height
+        x:pile.cutDirection*pile.cut*width*1.08+pile.topLift.x*(1-pile.cut)
+        y:pile.topLift.y*(1-pile.cut)-height*0.14*pile.cut
+        z:pile.returning?-1:2
+        enabled:false
+        sourceComponent:Item {
+            Rectangle {anchors.fill:parent;color:"#40101722";radius:3;transform:Translate {y:6}}
+            Repeater {
+                model:Math.min(15,pile.count-pile.portion)
+                delegate:Rectangle {
+                    required property int index
+                    width:pile.width;height:pile.height;radius:2
+                    x:pile.topLift.x*(index+1)/Math.min(15,pile.count-pile.portion)
+                    y:pile.topLift.y*(index+1)/Math.min(15,pile.count-pile.portion)
+                    color:"#253342";border.color:"#74879a";border.width:0.7
+                }
+            }
+            CardTile {
+                width:pile.width;height:pile.height;x:pile.topLift.x;y:pile.topLift.y
+                compact:true;rotation:pile.cardRotation;scale:pile.topLift.scale
+                cardData:({code:0,kind:"hidden",known:false,empty:false})
             }
         }
     }

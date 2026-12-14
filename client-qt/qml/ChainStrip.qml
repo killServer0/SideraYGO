@@ -6,12 +6,26 @@ Flickable {
     id: strip
     required property var links
     readonly property bool showing: links.some(link => !link.solved)
-    readonly property int gap: 8
+    readonly property int gap: 22
     readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
     readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
     readonly property int resolvingIndex: links.findIndex(link => link.resolving)
     property int hoveredNumber: 0
-    onShowingChanged: if (!showing) hoveredNumber = 0
+    property real playbackRate:1
+    property bool resolvingPulse:false
+    property int pulseNumber:0
+    property real progress:1
+    property bool interrupted:false
+    function resetPulse(){transfer.stop();pulseNumber=0;progress=1}
+    function pulse(event){
+        pulseNumber=event.number || links.length
+        interrupted=event.style==="negate"
+        resolvingPulse=event.kind==="chainSolve"
+        transfer.duration=event.duration
+        transfer.restart()
+    }
+    NumberAnimation {id:transfer;target:strip;property:"progress";from:0;to:1}
+    onShowingChanged: if (!showing) {hoveredNumber = 0;resetPulse()}
     readonly property var previewLink: links.find(link => link.number === hoveredNumber)
         || (current >= 0 ? links[current] : null)
     readonly property int current: {
@@ -49,6 +63,8 @@ Flickable {
             objectName: "chainEntry-" + link.number
             x: Math.max(0, Math.floor((strip.width + strip.gap - strip.links.length * strip.step) / 2))
                 + index * strip.step
+            // 横向命中区始终留在本环的位置，入场仅从左沿向上浮现。
+            transformOrigin:Item.Left
             y: 2
             width: strip.step - strip.gap
             height: strip.height - 10
@@ -57,6 +73,31 @@ Flickable {
             border.color: resolving ? badge.accent : hover.hovered ? side : Theme.borderSoft
             border.width: resolving ? 2 : 1
             opacity: link.solved ? 0.48 : 1
+            property real arrival:1
+            Component.onCompleted:arrive.start()
+            NumberAnimation {id:arrive;target:entry;property:"arrival";from:0;to:1;duration:Math.round(155/strip.playbackRate);easing.type:Easing.OutCubic}
+            transform:Translate {y:6*(1-entry.arrival)}
+            scale:0.96+0.04*arrival
+            readonly property bool pulsing:strip.pulseNumber===link.number && strip.progress<1
+            Rectangle {
+                anchors.fill:parent;radius:entry.radius;color:"transparent";border.width:2
+                border.color:strip.interrupted?"#ff626d":"#b5f6ff"
+                opacity:entry.pulsing?Math.sin(strip.progress*Math.PI):0
+            }
+            Item {
+                visible:entry.index>0
+                width:strip.gap;x:-width;y:parent.height/2
+                Rectangle {width:parent.width;height:1;color:"#729bc2"}
+                Text {
+                    anchors.centerIn:parent;text:"✦";color:"#c1f3ff";font.pixelSize:15
+                    scale:entry.pulsing?1+0.4*Math.sin(strip.progress*Math.PI):1
+                }
+                Rectangle {
+                    visible:entry.pulsing
+                    x:(parent.width-width)*(strip.resolvingPulse?1-strip.progress:strip.progress);y:-1.5
+                    width:4;height:4;radius:2;color:"white"
+                }
+            }
             HoverHandler {
                 id: hover
                 onHoveredChanged: {

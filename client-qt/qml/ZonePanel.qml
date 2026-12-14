@@ -78,6 +78,11 @@ Rectangle {
                 footer: Item { width: cardsView.width; height: Math.max(0, panel.cardHeight - cardsView.cellHeight) }
                 boundsBehavior: Flickable.StopAtBounds
                 model: panel.locked ? [] : panel.restingCards.slice().reverse()
+                readonly property int activeSource: model.findIndex(card=>card.effectActive)
+                onActiveSourceChanged: if(activeSource>=0)Qt.callLater(revealSource)
+                function revealSource(){
+                    if(activeSource>=0 && activeSource<count)positionViewAtIndex(activeSource,GridView.Contain)
+                }
                 ScrollBar.vertical: ScrollBar {}
                 delegate: CardTile {
                     required property var modelData
@@ -86,7 +91,7 @@ Rectangle {
                     height: panel.cardHeight
                     // 只提升绘制层级，不改变卡片所在的格子或列表顺序。
                     targetHint: panel.targetHints.find(hint => hint.instance === modelData.instance) || null
-                    z: index + 1 + cardsView.count * (relationFocused ? (hovered ? 3 : 2) : showingTarget ? 2 : related ? 1 : 0)
+                    z: index + 1 + cardsView.count * (effectActive ? 4 : relationFocused ? (hovered ? 3 : 2) : showingTarget ? 2 : related ? 1 : 0)
                     // 后一张压住前一张，绘制和点击都遵循同一顺序。
                     transform: Translate { x: (index % panel.columns) * (panel.cardStep - cardsView.cellWidth) }
                     compact: true

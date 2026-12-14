@@ -321,6 +321,8 @@ ApplicationWindow {
                             live: client.liveMode && !window.preparingPractice
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
+                            attackMotion:duelAnimations.attackMotion
+                            activationCues:duelAnimations.activationCues
                             pileShuffles:duelAnimations.pileShuffles
                             pileMoves:duelAnimations.pileMoves
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
@@ -461,6 +463,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         anchors.margins: 10
                         links: window.chainLinks
+                        playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 同一环的状态刷新不覆盖玩家正在阅读的卡片。
                         readonly property string previewKey: previewLink && !previewLink.solved
                             ? [previewLink.number, previewLink.code, previewLink.description, !!previewLink.resolving].join("/") : ""
@@ -692,9 +695,16 @@ ApplicationWindow {
             target: window.session
             function onAnimationRequested(event) {
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
-                else duelAnimations.play(event)
+                else if(event.style==="phase")duelField.showPhase(event.duration)
+                else {
+                    if(event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.kind==="localCue"))
+                        chainStrip.pulse(event)
+                    duelAnimations.play(event)
+                }
             }
             function resetPresentation() {
+                duelField.clearPhase()
+                chainStrip.resetPulse()
                 fieldStatus.resetLife()
                 duelAnimations.clear()
             }

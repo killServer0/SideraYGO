@@ -352,7 +352,9 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             int duration=0;
             for(const auto& value:visualEvents(body,before)) {
                 const auto event=value.toMap();emit animationRequested(event);
-                duration=qMax(duration,event.value("duration").toInt()+event.value("delay").toInt());
+                // 桌面余光可以与下一条消息并行，实体移动和公开确认仍按顺序完成。
+                const int hold=event.value("hold",event.value("duration")).toInt();
+                duration=qMax(duration,hold+event.value("delay").toInt());
             }
             if(presentationEnabled_ && duration>0) presentationTimer_.start(duration);
             Reader notice(body);notice.u8();
@@ -437,7 +439,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     const auto oldScene=(msg==50 || msg==90)?before.scene():QVariantMap{};
     if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
-        int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();
+        int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();const auto reason=r.u32();
         if(l || nl) {
             auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
             const auto zoneName=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":l==64?"Extra":nullptr;
@@ -449,6 +451,10 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:l==2 && p!=state_.perspectivePlayer && (nl==4 || nl==8)?420:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
+            if((l==4 || l==8) && l!=nl) {
+                if(reason&1) event["departure"]="destroy";
+                else if(reason&2) event["departure"]="release";
+            }
             if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
                 && event["card"].toMap()["code"].toUInt()) {
                 event["deckPlacement"]=true;
@@ -496,7 +502,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             from["count"]=remaining;
             auto top=deck.value(remaining-1).toMap();
             if(top.value("faceDown").toBool())top={{"code",0},{"known",false}};
-            events.append(QVariantMap{{"kind","move"},{"duration",120},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
+            events.append(QVariantMap{{"kind","move"},{"duration",150},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
                 {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",top}});
         }
     } else if(msg==53) {
@@ -505,10 +511,12 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
     } else if(msg==41 || msg==40) {
         const auto info=state_.info();
-        events.append(QVariantMap{{"kind","banner"},{"duration",msg==41?500:667},{"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
+        events.append(QVariantMap{{"kind","banner"},{"style",msg==41?"phase":"turn"},{"duration",msg==41?160:320},
+            {"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}});
     } else if(msg==110) {
         int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
         events.append(QVariantMap{{"kind","attack"},{"duration",667},{"from",location(p,l,s,pos)},
+            {"attacker",state_.instanceAt(p,l,s,pos)},{"defender",tl?state_.instanceAt(tp,tl,ts,tpos):0},
             {"to",tl?location(tp,tl,ts,tpos):location(p^1,2,0,0)}});
     } else if(msg==35 || msg==55 || msg==36) {
         QSet<int> shuffled;
@@ -555,17 +563,31 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     } else if(msg==60 || msg==62 || msg==64 || msg==70) {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const auto card=cardAt(state_,p,l,s,pos);
-        if(code)events.append(QVariantMap{{"kind","showCard"},{"style",msg==62?"special":msg==70?"activate":"summon"},{"duration",650},{"card",card}});
+        const auto style=msg==62?"special":msg==70?"activate":"summon";
+        const bool visibleSource=card.value("instance").toInt() && card.value("known").toBool()
+            && !card.value("faceDown").toBool() && !card.value("viewLocked").toBool()
+            && (l==4 || l==8 || (msg==70 && (l==16 || l==32)));
+        if(code && visibleSource) {
+            // 召唤消息只保证卡片位置，不据此推测素材、召唤手续或卡组中的地位。
+            events.append(QVariantMap{{"kind","localCue"},{"style",style},{"duration",msg==62?200:160},
+                {"hold",0},{"from",location(p,l,s,pos)},{"card",card},
+                {"number",msg==70?state_.chainCount:0}});
+        } else if(code) {
+            events.append(QVariantMap{{"kind","showCard"},{"style",style},{"duration",500},{"card",card}});
+        }
         if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",before.locationOf(card.value("instance").toInt())},
             {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});
     } else if(msg==75 || msg==76) {
         const int number=r.u8();
         for(const auto& value:before.info().value("chainLinks").toList()) {
             const auto link=value.toMap();if(link.value("number").toInt()!=number)continue;
-            events.append(QVariantMap{{"kind","showCard"},{"style","negate"},{"duration",650},{"card",QVariantMap{{"code",link.value("code")},{"known",true}}}});
+            const int id=link.value("instance").toInt();
+            events.append(QVariantMap{{"kind","localCue"},{"style","negate"},{"duration",160},{"hold",0},
+                {"number",number},{"from",state_.locationOf(id)},{"card",state_.card(id)}});
         }
     } else if(msg==72) {
-        if(state_.chainCount>1 || drawSingleChain)events.append(QVariantMap{{"kind","chainSolve"},{"duration",500}});
+        const int number=r.u8();
+        if(state_.chainCount>1 || drawSingleChain)events.append(QVariantMap{{"kind","chainSolve"},{"number",number},{"duration",125}});
     } else if(msg==81 || msg==83 || msg==101 || msg==102) {
         int count=1;if(msg==81) {r.u8();count=r.u8();}else if(msg==83)count=r.u8();else r.u16();
         for(int i=0;i<count;++i) {
@@ -632,18 +654,19 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     if(quickAnimation) for(auto& value:events) {
         auto event=value.toMap();const auto kind=event.value("kind").toString();
-        if(kind=="banner")event["duration"]=500;
-        // 原版 WaitFrameSignal 的快速模式将长等待限制到 12 帧（200 ms）。
-        // 洗牌和连锁闪动由多个短步骤组成，保留它们的完整节奏。
-        // 中央展示含显现与退场；原版的 12 帧等待不能代替整个显示周期。
+        if(kind=="banner" && !event.contains("style"))event["duration"]=500;
+        // 公开卡面留出读牌时间。多对象错峰亮框，不再按张累加整段时长。
         else if(kind=="showCard")event["duration"]=500;
-        else if(kind=="attack")event["duration"]=200;
+        else if(kind=="attack")event["duration"]=240;
         // 卡组直接表侧放置包含取牌、翻正和落桌，保留完整动作，再由录像统一缩放。
         else if(kind=="move" && event.value("deckPlacement").toBool())continue;
+        else if(kind=="move" && event["from"].toMap()["location"].toInt()==2
+                && (event["to"].toMap()["location"].toInt()&12))event["duration"]=185;
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
-        else if(kind=="target") {event["delay"]=event["delay"].toInt()/500*200;event["duration"]=200;}
-        else if(kind=="shuffleHand")event["duration"]=350;
-        else if(kind=="shuffleSet")event["duration"]=383;
+        else if(kind=="target") {event["delay"]=qMin(120,event["delay"].toInt()/500*30);event["duration"]=150;}
+        else if(kind=="shuffle")event["duration"]=320;
+        else if(kind=="shuffleHand")event["duration"]=260;
+        else if(kind=="shuffleSet")event["duration"]=300;
         else if(kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}

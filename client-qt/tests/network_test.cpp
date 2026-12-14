@@ -88,7 +88,7 @@ private slots:
             if(event["kind"]=="move" && event["from"].toMap()["location"].toInt()==1){durations.append(event["duration"].toInt());times.append(clock.elapsed());}
         });
         QVERIFY(s.replayPlaying());QTRY_COMPARE(durations.size(),3);
-        QCOMPARE(durations,QList<int>({30,30,30}));
+        QCOMPARE(durations,QList<int>({38,38,38}));
         for(int i=1;i<times.size();++i){QVERIFY(times[i]-times[i-1]>=durations[i-1]-5);QVERIFY2(times[i]-times[i-1]<=durations[i-1]+45,"短动画结束后不能仍按固定 160 ms 留空等待");}
     }
     void replaySpeedScalesAllPresentations() {
@@ -101,7 +101,7 @@ private slots:
                 QByteArray::fromHex("5b00b0040000"),QByteArray::fromHex("5e00401f0000")})));
             s.playReplay(false);
             while(s.replayPosition()<s.replayLength())s.stepReplay();
-            const QList<int> normal{500,500,500,120,120,383,167};
+            const QList<int> normal{500,500,160,150,150,383,167};
             QCOMPARE(animations.size(),normal.size());
             for(int i=0;i<normal.size();++i)
                 QCOMPARE(animations[i][0].toMap()["duration"].toInt(),qRound(normal[i]/speed));
@@ -141,7 +141,7 @@ private slots:
         while(s.replayPosition()<s.replayLength())s.stepReplay();
         QCOMPARE(heights,QList<int>({40,39,38,15,0,1,1}));
     }
-    void defaultAnimationsFollowLegacyQuickTiming() {
+    void defaultAnimationsUseTableTiming() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
@@ -151,8 +151,8 @@ private slots:
         peer->write(wire::packet(1,move(0,1,39,0,4,0,1,89631139))+wire::packet(1,position)+wire::packet(1,attack)+wire::packet(1,QByteArray::fromHex("2000")));
         QTRY_VERIFY(animations.size()>=4);
         QMap<QString,int> durations;for(const auto& args:animations){const auto event=args[0].toMap();durations[event["kind"].toString()]=event["duration"].toInt();}
-        QCOMPARE(durations["move"],167);QCOMPARE(durations["position"],167);QCOMPARE(durations["attack"],200);
-        QCOMPARE(durations["shuffle"],500); // 原版五组短洗牌动作仍完整播放。
+        QCOMPARE(durations["move"],167);QCOMPARE(durations["position"],167);QCOMPARE(durations["attack"],240);
+        QCOMPARE(durations["shuffle"],320);
     }
     void drawsStaySequentialAtDoubleSpeed() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
@@ -165,14 +165,38 @@ private slots:
         });
         const auto opening=[](int player){QByteArray b;wire::u8(b,90);wire::u8(b,player);wire::u8(b,5);for(int i=0;i<5;++i)wire::u32(b,player?0:89631139);return b;};
         peer->write(wire::packet(1,opening(0))+wire::packet(1,opening(1))+wire::packet(1,QByteArray::fromHex("2800")));
-        QTRY_COMPARE(times.size(),10);QCOMPARE(players[0],0);QCOMPARE(players[5],1);QVERIFY(times[5]-times[0]>=270);
+        QTRY_COMPARE(times.size(),10);QCOMPARE(players[0],0);QCOMPARE(players[5],1);QVERIFY(times[5]-times[0]>=300);
         QCOMPARE(delays.mid(0,5),QList<int>({0,41,83,124,166}));QCOMPARE(delays.mid(5,5),delays.mid(0,5));
-        for(int duration:durations)QCOMPARE(duration,120);
+        for(int duration:durations)QCOMPARE(duration,150);
         QTest::qWait(100);QCOMPARE(s.state().turn,0); // 等双方抽牌结束，再进入回合提示。
         QTRY_COMPARE(s.state().turn,1);
         peer->write(wire::packet(1,draw(0,89631139))+wire::packet(1,draw(1,0)));
-        QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=110);
-        QCOMPARE(durations[10],120);QCOMPARE(durations[11],120);
+        QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=140);
+        QCOMPARE(durations[10],150);QCOMPARE(durations[11],150);
+    }
+    void fieldCuesAndTargetsScaleWithReplay() {
+        const auto summon=QByteArray::fromHex("3ea3a9570500040001");
+        const auto chain=QByteArray::fromHex("46a3a95705000400000004000000000001");
+        for(double speed:{1.0,4.0}) {
+            DuelSession s;s.drawSingleChain=true;s.setReplaySpeed(speed);
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            QVERIFY(s.loadReplay(replayCache({start(),move(0,1,39,0,4,0,1,89631139),summon,chain,
+                QByteArray::fromHex("53020004000000040000"),QByteArray::fromHex("4801"),QByteArray::fromHex("4c01")})));
+            s.playReplay(false);
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QCOMPARE(events.size(),8);
+            for(int i:{2,3,7}) {
+                const auto cue=events[i][0].toMap();
+                QCOMPARE(cue["kind"].toString(),QStringLiteral("localCue"));
+                QCOMPARE(cue["hold"].toInt(),0);
+                QCOMPARE(cue["duration"].toInt(),qRound((i==2?200:160)/speed));
+                QCOMPARE(cue["from"].toMap()["location"].toInt(),4);
+            }
+            QCOMPARE(events[4][0].toMap()["delay"].toInt(),0);
+            QCOMPARE(events[5][0].toMap()["delay"].toInt(),qRound(30/speed));
+            QCOMPARE(events[6][0].toMap()["kind"].toString(),QStringLiteral("chainSolve"));
+            QCOMPARE(events[6][0].toMap()["duration"].toInt(),qRound(125/speed));
+        }
     }
     void centralCardPresentationKeepsReadableDisplayCycle() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;s.quickAnimation=true;

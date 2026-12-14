@@ -56,6 +56,12 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 用户确认阶段完成后，按全局收尾规则完成必要验证、更新相关文档、清理已确认无用的本任务临时产物，再进行范围明确的普通提交和推送。测试失败或必需验收仍缺失时，说明阻塞，不声称阶段已通过。不得为清理而批量删除 build、未跟踪文件、用户数据或恢复备份。
 
+## 牌桌动效回归
+
+`DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
+
+离屏检查时可配合 `YGO_TEST_CAPTURE_DIR` 运行 `test_preparationAndCustomOpening`，核对合盖、开盒与 60 张主卡组投影。用 `test_tableCueLeavesCardInteractive`、`test_shuffleKeepsWholePileThickness` 和 `test_chainNumbersScaleAndSeparate` 检查原地动作、切牌分层和长连锁回看。界面用例以外，`fieldCuesAndTargetsScaleWithReplay` 覆盖录像中的局部光纹、多目标和连锁处理时长。
+
 ## 发动流光实验室
 
 在仓库根目录运行 `pwsh -NoProfile -File tools/effect-lab/preview.ps1` 打开独立 Qt Quick 预览窗口。使用开发 SDK 的 qml.exe，支持与 dev.ps1 相同的 QtPath 配置。工具不加载客户端、账号或玩家目录。

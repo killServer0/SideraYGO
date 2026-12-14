@@ -49,7 +49,7 @@ Item {
     anchors.fill:parent
     transform:Translate {y:-projection.hoverLift}
     Rectangle {
-        anchors.fill:parent;radius:8;color:pointer.containsMouse?"#e0344650":"#d42b3943";border.color:pointer.containsMouse?Theme.own:"#789bc3b9"
+        anchors.fill:parent;radius:8;color:pointer.containsMouse?"#ec273c55":"#e718263f";border.color:pointer.containsMouse?Theme.own:"#789bc3b9"
         Behavior on color {ColorAnimation {duration:160}}
         Behavior on border.color {ColorAnimation {duration:160}}
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
@@ -77,34 +77,58 @@ Item {
             }
             Repeater {
                 id:groups;model:table.cards
-                delegate:Grid {
+                delegate:Item {
                     id:section
                     required property var modelData
                     required property int index
                     property alias tiles:tiles
-                    visible:modelData.cards.length>0;columns:index===0?10:15;spacing:0
+                    visible:modelData.cards.length>0
+                    width:table.width;height:grid.height
+                    readonly property int columns:index===0?10:15
+                    readonly property color accent:["#e1eaff","#8edff5","#c1a5f0"][index] || Theme.own
                     readonly property real tileWidth:table.width/columns
-                    Repeater {
-                        id:tiles;model:section.modelData.cards
-                        onItemAdded:Qt.callLater(projection.publishIfReady)
-                        delegate:Rectangle {
-                            id:tile
-                            required property var modelData
-                            required property int index
-                            readonly property var cardData:modelData
-                            readonly property bool hovered:false
-                            readonly property bool artworkReady:art.status===Image.Ready
-                            readonly property bool artworkSettled:art.status!==Image.Loading
-                            objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
-                            width:section.tileWidth;height:width*254/177;color:"#283240"
-                            Image {
-                                id:art;anchors.fill:parent;anchors.margins:0.5
-                                source:tile.cardData.image || ""
-                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
-                                fillMode:Image.PreserveAspectFit
-                                onStatusChanged:Qt.callLater(projection.publishIfReady)
+                    Rectangle {
+                        visible:section.index>0
+                        x:0;y:-2;width:table.width;height:1;color:section.accent
+                    }
+                    Rectangle {
+                        anchors.right:parent.left;anchors.rightMargin:4
+                        anchors.verticalCenter:parent.verticalCenter
+                        width:Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
+                        height:Math.min(25,section.height);radius:4;color:"#e718263f"
+                        Text {
+                            objectName:(table.front?"projectedSection-":"loadingSection-")+section.index
+                            anchors.fill:parent;anchors.margins:1
+                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                            text:["主卡组","额外","Side"][section.index]+"  "+section.modelData.cards.length
+                            color:section.accent;font.pixelSize:13;font.weight:Font.DemiBold
+                            fontSizeMode:Text.Fit;minimumPixelSize:8
+                        }
+                    }
+                    Grid {
+                        id:grid;columns:section.columns
+                        Repeater {
+                            id:tiles;model:section.modelData.cards
+                            onItemAdded:Qt.callLater(projection.publishIfReady)
+                            delegate:Rectangle {
+                                id:tile
+                                required property var modelData
+                                required property int index
+                                readonly property var cardData:modelData
+                                readonly property bool hovered:false
+                                readonly property bool artworkReady:art.status===Image.Ready
+                                readonly property bool artworkSettled:art.status!==Image.Loading
+                                objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
+                                width:section.tileWidth;height:width*254/177;color:"#283240"
+                                Image {
+                                    id:art;anchors.fill:parent;anchors.margins:0.5
+                                    source:tile.cardData.image || ""
+                                    asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
+                                    fillMode:Image.PreserveAspectFit
+                                    onStatusChanged:Qt.callLater(projection.publishIfReady)
+                                }
+                                Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                             }
-                            Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                         }
                     }
                 }

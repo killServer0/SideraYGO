@@ -22,15 +22,18 @@ Item {
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property int activeCount: flights.length
     property bool lifeBusy: false
-    readonly property bool presentationBusy: lifeBusy || activeCount > 0 || bannerAnimation.running
+    // 原地光效可以和新指令并行，不能压住操作提示或禁用练习按钮。
+    readonly property bool presentationBusy: lifeBusy || flights.some(f=>f.motion!=="localCue") || bannerAnimation.running
     // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
-    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold") || bannerAnimation.running
+    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue") || bannerAnimation.running
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
     readonly property var movingInstances: heldInstances.concat(flights
-        .filter(f => f.motion!=="target" && f.motion!=="highlight")
+        .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue")
         .map(f => f.instance).filter(id => id > 0))
     // 关系数据可能先于分批提示到达，等待中的对象也要收到进度，避免先露出完整边框。
     readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
+    readonly property var attackMotion: flights.find(f=>f.motion==="attack") || null
+    readonly property var activationCues: flights.filter(f=>f.motion==="localCue" && f.style==="activate")
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
     readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
@@ -125,11 +128,25 @@ Item {
         if(event.kind==="shuffle" && event.from && [1,64].indexOf(event.from.location)>=0){
             // 协议逐张通知洗牌，显示层合并成整叠运动；卡牌仍留在原区域维持厚度。
             if(pileShuffles.some(f=>f.player===event.from.player && f.location===event.from.location))return
-            const motion=pileShuffleComponent.createObject(animationSurface,{player:event.from.player,location:event.from.location,duration:event.duration || 500,rate:rate})
+            const motion=pileShuffleComponent.createObject(animationSurface,{player:event.from.player,location:event.from.location,duration:event.duration || 500})
             if(motion)flights=flights.concat([motion])
             return
         }
+        if(event.kind==="localCue"){
+            const spot=event.from
+            // 墓地、除外区由对应实例的 CardActivity 提示，不能把堆顶的其他卡当成来源。
+            if(!spot || ![4,8].includes(spot.location) || !event.card?.instance || event.card.faceDown || !event.card.code)return
+            const here=locate(spot)
+            if(!here)return
+            for(const old of flights.slice())
+                if(old.motion==="localCue" && old.instance===event.card.instance)finish(old)
+            const cue=cueComponent.createObject(animationSurface,{instance:event.card.instance,
+                pose:Geometry.normalized(here),card:displayCard(event.card),style:event.style,duration:event.duration})
+            if(cue)flights=flights.concat([cue])
+            return
+        }
         if(event.kind === "banner") {
+            if(event.style==="phase")return
             if(event.resetOverlays)for(const flight of flights.slice())if(flight.motion==="overlayHold")finish(flight)
             banner.text = event.text
             banner.rate = rate
@@ -154,12 +171,13 @@ Item {
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
-            const arrow = attackComponent.createObject(animationSurface, {from: from, to: to,duration:event.duration || 200,rate:rate})
+            const arrow = attackComponent.createObject(animationSurface, {from:from,to:to,duration:event.duration || 200,
+                attacker:event.attacker || 0,defender:event.defender || 0})
             if(arrow) flights = flights.concat([arrow])
             return
         }
         const instance = event.card ? event.card.instance || 0 : 0
-        for(const flight of flights.slice()) if(instance && flight.instance === instance) finish(flight)
+        for(const flight of flights.slice()) if(instance && flight.instance === instance && (flight.motion!=="localCue" || event.kind==="move" || event.kind==="disappear")) finish(flight)
         // 批量刷新只保留有限的短动画，避免观战快进产生积压。
         while(flights.length >= 256) finish(flights[0])
         // 取对象只传时间进度，直接点亮实体卡，避免飞行副本覆盖攻守或牌堆。
@@ -188,13 +206,77 @@ Item {
             handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
             handTransfer: handTransfer && !exitingPractice,
             knownSet: knownSet,
-            tableMove: tableMove,
+            tableMove: tableMove, departure:event.departure || "",
             turningDown: flip && (event.kind==="position" ? !!event.card.faceDown : toBack),
             tableFlip: event.kind==="position" && flip && [4,8].includes(event.from.location)
                 && (!!from.table || !!event.fromCard.faceDown),
             flip: flip
         })
         if(flight) flights = flights.concat([flight])
+    }
+    Component {
+        id:cueComponent
+        Item {
+            id:cue
+            objectName:"tableCue"
+            readonly property string motion:"localCue"
+            required property int instance
+            required property var card
+            required property var pose
+            required property string style
+            required property int duration
+            property real progress:0
+            readonly property bool negated:style==="negate"
+            // 按卡面类型选择落点光纹。同一怪兽被苏生时不假造素材路径。
+            readonly property int family:style==="special" ? Number(card.type) : 0
+            readonly property color accent:negated?"#ff687d":style==="activate"?Theme.active
+                :family&0x4000000?"#70baff":family&0x800000?"#ffd797":family&0x2000?"#adffde"
+                :family&0x40?"#d4a4ff":family&0x80?"#8dbfff":family&0x1000000?"#abefe8":"#dcf6ff"
+            width:177;height:254
+            transform: Matrix4x4 {matrix:Geometry.matrix(cue.pose.corners)}
+            Item {
+                anchors.fill:parent
+                scale:1+0.12*cue.progress
+                opacity:Math.sin(cue.progress*Math.PI)
+                Rectangle {anchors.fill:parent;color:"transparent";radius:6;border.color:cue.accent;border.width:12;opacity:0.16}
+                Rectangle {anchors.fill:parent;color:"transparent";radius:5;border.color:cue.accent;border.width:3}
+                Repeater {
+                    model:cue.style==="special"?4:0
+                    delegate:Item {
+                        required property int index
+                        x:index%2?parent.width:0;y:index>1?parent.height:0
+                        rotation:cue.family&0x4000000?45:0
+                        Rectangle {anchors.centerIn:parent;width:4;height:32;radius:2;color:cue.accent}
+                        Rectangle {anchors.centerIn:parent;width:22;height:4;radius:2;color:cue.accent}
+                    }
+                }
+                Canvas {
+                    anchors.fill:parent
+                    visible:cue.style==="special"
+                    onPaint:{
+                        const c=getContext("2d")
+                        c.reset();c.strokeStyle=cue.accent;c.lineWidth=2
+                        c.beginPath()
+                        if(cue.family&0x2000){
+                            for(const [x,y] of [[0,85],[17,55],[6,14],[67,0],[110,13],[147,6],[177,53]]){
+                                c.lineTo(x,y);c.strokeRect(x-2,y-2,4,4)
+                            }
+                        }else if(cue.family&0x800000)c.rect(7,7,163,240)
+                        else if(cue.family&0x4000000){
+                            for(const x of [0,177]){c.moveTo(x,105);c.lineTo(x===0?15:162,127);c.lineTo(x,149)}
+                        }else if(cue.family&0x80)c.ellipse(28,183,121,64)
+                        else if(cue.family&0x40){
+                            c.moveTo(2,210);c.bezierCurveTo(50,120,-32,45,90,1)
+                            c.moveTo(175,44);c.bezierCurveTo(127,134,209,209,87,253)
+                        }else if(cue.family&0x1000000){
+                            c.moveTo(6,54);c.lineTo(6,200);c.moveTo(171,54);c.lineTo(171,200)
+                        }
+                        c.stroke()
+                    }
+                }
+            }
+            NumberAnimation on progress {from:0;to:1;duration:cue.duration;onFinished:animationSurface.finish(cue)}
+        }
     }
     Component {
         id:fieldHintComponent
@@ -229,9 +311,9 @@ Item {
             property int location:1
             property int duration:500
             property real progress:0
-            required property real rate
-            readonly property int cycles:Math.max(1,Math.min(4,Math.floor(duration*rate/125)))
-            readonly property real offset:Math.sin(progress*Math.PI*2*cycles)*7*Math.sin(progress*Math.PI)
+            // 两叠先分离、在最大间距交换上下，再推齐。
+            readonly property real cut:Math.pow(Math.sin(progress*Math.PI),1.6)
+            readonly property real offset:(player===0?1:-1)*(location===1?1:-1)*cut*12
             NumberAnimation on progress {
                 from:0;to:1;duration:shuffle.duration
                 onFinished:animationSurface.finish(shuffle)
@@ -301,12 +383,15 @@ Item {
             property bool tableFlip: false
             property bool tableMove: false
             property bool turningDown: false
+            property string departure:""
+            readonly property real arc:Math.sin(Math.PI*travelProgress)
             property bool handTransfer: false
             property bool opponentSource: false
             property bool opponentTarget: false
             property bool handLanding: false
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
-            readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65 : progress)
+            readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65
+                : departure==="release" ? progress*progress : progress)
             // 在靠近堆顶的一张牌宽内淡出。短途移动也给起点和终点留出独立的时段。
             function nearPile(endpoint, fraction) {
                 const a=endpoint.corners[0], b=endpoint.corners[1]
@@ -340,7 +425,14 @@ Item {
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
-                if(tableMove) return from.placement(to,travelProgress,progress,tableTurn,flip)
+                if(tableMove) {
+                    const placed=from.placement(to,travelProgress,progress,tableTurn,flip)
+                    if(departure==="destroy" && progress<0.25){
+                        const jolt=Math.sin(progress*8*Math.PI)*3
+                        placed.corners=placed.corners.map(c=>({x:c.x+jolt,y:c.y}))
+                    }
+                    return placed
+                }
                 if(tableFlip && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
                 const value=Geometry.interpolate(from,to,travelProgress)
                 // 手牌在场地投影外，取放时略抬高。手牌内部重排仍沿原行滑动。
@@ -352,6 +444,11 @@ Item {
                         y:p.y+(p.y-value.center.y)*0.06*arc-height*0.16*arc})),value.rotation)
                 }
                 let dx=0
+                if(motion==="position" && !flip){
+                    const lift=arc*0.045
+                    return Geometry.pose(value.corners.map(p=>({
+                        x:p.x+(p.x-value.center.x)*lift,y:p.y+(p.y-value.center.y)*lift-arc*5})),value.rotation)
+                }
                 if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
                 else if(motion==="shuffle")dx=Math.sin(progress*Math.PI*10)*(12+(instance%7))*Math.sin(progress*Math.PI)
                 else if(motion==="shuffleHand" || motion==="shuffleSet")dx=(animationSurface.width/2-value.center.x)*Math.sin(progress*Math.PI)
@@ -363,6 +460,19 @@ Item {
             z: finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
+            Rectangle {
+                visible:flight.handTransfer
+                anchors.fill:parent;radius:6
+                color:"#040814";opacity:0.42-0.23*flight.arc
+                scale:1-0.06*flight.arc
+                transform:Translate {x:4+6*flight.arc;y:5+26*flight.arc}
+            }
+            Rectangle {
+                anchors.fill:parent;anchors.margins:-5;radius:5
+                visible:flight.destinationLocation?.location===32 && flight.motion==="move"
+                color:"transparent";border.color:"#cdabff";border.width:4
+                opacity:Math.sin(Math.PI*flight.progress)
+            }
             Loader {
                 active: flight.tableFlip || flight.tableMove
                 anchors.fill: parent
@@ -544,18 +654,35 @@ Item {
             property var from
             property var to
             property int instance: 0
+            readonly property string motion:"attack"
+            required property int attacker
+            required property int defender
             property real flow: 0
             x: from.center.x; y: from.center.y
             width: Math.hypot(to.center.x - x, to.center.y - y); height: 6
             rotation: Math.atan2(to.center.y - y, to.center.x - x) * 180 / Math.PI
             transformOrigin: Item.Left
-            Rectangle { anchors.fill: parent; color: Theme.gold; radius: 3 }
-            Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: "▶"; font.pixelSize: 24; color: Theme.available }
-            required property real rate
-            NumberAnimation on flow {from: 0;to: 1;duration: 300/arrow.rate;loops: Animation.Infinite}
-            Repeater {
-                model: 3
-                Text {required property int index;x: ((arrow.flow+index/3)%1)*Math.max(0,arrow.width-18);anchors.verticalCenter: parent.verticalCenter;text: "›";font.pixelSize: 22;color: Theme.number}
+            NumberAnimation on flow {from:0;to:1;duration:arrow.duration}
+            Rectangle {
+                width:arrow.width*Math.min(1,arrow.flow/0.68);anchors.verticalCenter:parent.verticalCenter
+                height:2;radius:1
+                gradient:Gradient {
+                    orientation:Gradient.Horizontal
+                    GradientStop {position:0;color:"#30ffd79c"}
+                    GradientStop {position:0.85;color:"#ffcf83"}
+                    GradientStop {position:1;color:"#fffbed"}
+                }
+                Rectangle {anchors.fill:parent;anchors.margins:-3;color:"#31ffb952";radius:5}
+                Item {
+                    x:parent.width;y:parent.height/2
+                    Rectangle {x:-15;y:-4;width:16;height:3;rotation:25;color:"#fff3d9"}
+                    Rectangle {x:-15;y:2;width:16;height:3;rotation:-25;color:"#fff3d9"}
+                    Rectangle {
+                        anchors.centerIn:parent;color:"transparent";border.color:"#fff3c0";border.width:2
+                        width:Math.max(0,arrow.flow-0.68)*180;height:width;radius:width/2
+                        visible:arrow.flow>0.68
+                    }
+                }
             }
             SequentialAnimation on opacity {
                 NumberAnimation { from: 0; to: 1; duration: arrow.duration*0.2 }

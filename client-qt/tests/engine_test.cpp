@@ -12,7 +12,7 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
-    void practiceOpeningKeepsPhaseBanners() {
+    void practiceOpeningKeepsOrderedPhasePulses() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));client.enableHome();
         auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
@@ -33,12 +33,12 @@ private slots:
         QVERIFY(service->startPractice(deck.data()));
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
-        QCOMPARE(durations,QList<int>({500,500,500}));
+        QCOMPARE(durations,QList<int>({160,160,160}));
         QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),5);
-        QVERIFY2(firstDrawTimes[1][0]-firstDrawTimes[0][0]>=270,"双方开局起手先后播放，五张牌的动画时长缩短为原来一半");
+        QVERIFY2(firstDrawTimes[1][0]-firstDrawTimes[0][0]>=300,"双方开局起手先后播放，各自五张牌错峰起飞");
         QCOMPARE(openingDrawDelays[0],openingDrawDelays[1]);
         QCOMPARE(openingDrawDelays[0],QList<int>({0,41,83,124,166}));
-        QVERIFY2(times[1]-times[0]>=450 && times[2]-times[1]>=450,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
+        QVERIFY2(times[1]-times[0]>=150 && times[2]-times[1]>=150,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}
@@ -46,8 +46,8 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(session.state().turn>=2 && session.state().phase==4 && !session.request().isEmpty(),15000);
         QVERIFY(bannerTexts.contains(QStringLiteral("第 2 回合")));
         for(int i=0;i<bannerDurations.size();++i) {
-            QVERIFY2(bannerDurations[i]>=500,qPrintable(bannerTexts[i]));
-            if(i)QVERIFY2(bannerTimes[i]-bannerTimes[i-1]>=475,qPrintable(bannerTexts[i-1]+" -> "+bannerTexts[i]));
+            QVERIFY2(QList<int>({160,320,500}).contains(bannerDurations[i]),qPrintable(bannerTexts[i]));
+            if(i)QVERIFY2(bannerTimes[i]-bannerTimes[i-1]>=bannerDurations[i-1]-10,qPrintable(bannerTexts[i-1]+" -> "+bannerTexts[i]));
         }
         phases.clear();QVERIFY(service->undoPractice());
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);

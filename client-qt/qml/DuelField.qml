@@ -9,6 +9,11 @@ Item {
     property var scene: ({})
     property var interaction: null
     property int phase: 0
+    function showPhase(duration) {
+        phasePulse.duration=duration
+        phasePulse.restart()
+    }
+    function clearPhase() {phasePulse.stop();phaseLight.opacity=0}
     property int gameNumber: 1
     property int turn: 0
     property bool live: false
@@ -16,6 +21,8 @@ Item {
     property alias tableSurface: plane
     property var movingInstances: []
     property var fieldHints: []
+    property var attackMotion:null
+    property var activationCues:[]
     property var chainLinks: []
     // 一次发动被无效只影响该环处理期间的原卡，持续无效由场上查询状态决定。
     function isNegated(card) {
@@ -245,6 +252,14 @@ Item {
                                 CardTile {
                                     id: fieldCard
                                     anchors.centerIn: parent
+                                    readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
+                                    readonly property var strike:field.attackMotion
+                                    readonly property real advance:strike && strike.attacker===cardData.instance
+                                        ? Math.sin(strike.flow*Math.PI)*9*(cardData.relativePlayer===1?1:-1) : 0
+                                    readonly property real impact:strike && strike.defender===cardData.instance && strike.flow>0.68
+                                        ? Math.sin((strike.flow-0.68)*Math.PI*12.5)*2 : 0
+                                    scale:lift?1+0.045*Math.sin(Math.PI*lift.progress):1
+                                    transform:Translate {x:fieldCard.impact;y:fieldCard.advance-60*(fieldCard.scale-1)}
                                     height: 116; width: height * 177 / 254
                                     visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
                                     cardData: modelData
@@ -289,7 +304,15 @@ Item {
                     text: field.phaseLabel(field.phase); font.pixelSize: 22
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     color: Theme.number; font.family: numberFont.name
-                    background: Rectangle { color: Theme.badge; border.color: Theme.badgeBorder; radius: 5 }
+                    background: Rectangle {
+                        color: Theme.badge; border.color: Theme.badgeBorder; radius: 5
+                        Rectangle {
+                            id:phaseLight;objectName:"phaseLight"
+                            anchors.fill:parent;radius:5;opacity:0
+                            color:field.phase&0x78?"#ffb56f":"#9ae4ff"
+                            NumberAnimation {id:phasePulse;target:phaseLight;property:"opacity";from:0.45;to:0;easing.type:Easing.OutQuad}
+                        }
+                    }
                     Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
                     Text {
                         objectName: "currentGameTurn"
@@ -372,6 +395,9 @@ Item {
                         }
                         CardPile {
                             id: zonePile
+                            cut: parent.shuffleMotion?.cut ?? 0
+                            cutDirection: (modelData.player===0?1:-1)*(modelData.location===1?-1:1)
+                            returning: (parent.shuffleMotion?.progress ?? 0)>0.5
                             objectName: "cardPile-" + modelData.player + "-" + modelData.location
                             anchors.centerIn: parent
                             anchors.alignWhenCentered: false

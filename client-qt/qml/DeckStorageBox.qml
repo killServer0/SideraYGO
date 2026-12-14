@@ -133,7 +133,7 @@ AbstractButton {
                 box.pointAt(box.width,box.height,box.bodyHeight),box.pointAt(box.width-18,box.height,box.bodyHeight),
                 box.pointAt(box.width-24,box.height,box.bodyHeight-28),box.pointAt(24,box.height,box.bodyHeight-28),
                 box.pointAt(18,box.height,box.bodyHeight),box.pointAt(0,box.height,box.bodyHeight)]
-            face(frontWall,"#2c3035","#596068")
+            face(frontWall,"#1d293e","#526580")
             // 盒身前沿的包边与拉片同样具有真实高度，不能贴到盒盖平面。
             sides(box.cornersAt(5),box.cornersAt(11),"#202429")
             // 六单位的实体包边与八单位的内壁落差，盒内卡盒贴着内壁摆放。
@@ -273,7 +273,7 @@ AbstractButton {
                     // 同一哑光材质接受上方柔光，窄倒角衔接两侧面的明暗。
                     const light=Math.max(0,normal.z/Math.max(0.0001,Math.hypot(normal.x,normal.y,normal.z)))
                     const shade=outer?0.65+0.35*light:0.38+0.62*light
-                    const base=outer?[52,57,63]:[101,109,118]
+                    const base=outer?[37,54,80]:[71,88,116]
                     add(points,outer || inner?Qt.rgba(base[0]*shade/255,base[1]*shade/255,base[2]*shade/255,1):"#252a30")
                 }
                 add(left,"#292e34");add(right.slice().reverse(),"#292e34")
@@ -321,7 +321,45 @@ AbstractButton {
             }
             Item {
                 anchors.fill:parent
-                Rectangle {visible:!box.innerLid;x:24;y:7;width:3;height:parent.height-14;color:"#929da8"}
+                // 内衬跟随铰链投影，内侧印字沿折线翻转后朝向玩家。
+                Rectangle {
+                    visible:box.innerLid
+                    anchors.fill:parent;anchors.margins:6;radius:4
+                    gradient:Gradient {
+                        GradientStop {position:0;color:"#101a2b"}
+                        GradientStop {position:1;color:"#293851"}
+                    }
+                    border.color:"#697b8b"
+                    Text {
+                        id:imprint;anchors.centerIn:parent;text:"SIDERA"
+                        color:"#d3bf93";font.pixelSize:18;font.letterSpacing:4;font.weight:Font.DemiBold
+                        transform:Scale {origin.y:imprint.height/2;yScale:-4}
+                    }
+                }
+                Rectangle {
+                    visible:!box.innerLid
+                    anchors.fill:parent;anchors.margins:5;radius:3
+                    gradient:Gradient {
+                        GradientStop {position:0;color:"#20395474"}
+                        GradientStop {position:0.72;color:"#1505091e"}
+                        GradientStop {position:1;color:"#3805091e"}
+                    }
+                    border.color:"#78c1b68b"
+                    Rectangle {x:15;y:1;width:2;height:parent.height-2;color:"#baad87"}
+                    Canvas {
+                        anchors.right:parent.right;anchors.rightMargin:22;y:12;width:64;height:58
+                        onPaint:{
+                            const c=getContext("2d");c.reset();c.strokeStyle="#cfbd92";c.lineWidth=1
+                            c.beginPath();c.arc(32,29,19,0,Math.PI*2);c.stroke()
+                            c.fillStyle="#e9d6a3";c.beginPath()
+                            for(let i=0;i<8;++i){
+                                const angle=i*Math.PI/4,r=i%2?4:i%4?17:27
+                                c.lineTo(32+Math.sin(angle)*r,29-Math.cos(angle)*r)
+                            }
+                            c.closePath();c.fill()
+                        }
+                    }
+                }
                 Item {
                     anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
                     Text {
@@ -330,7 +368,7 @@ AbstractButton {
                     }
                     Text {
                         objectName:"practiceDeckName"
-                        x:47;y:47;width:parent.width-100
+                        x:47;y:47;width:parent.width-148
                         text:box.deckName;elide:Text.ElideRight
                         color:"#f3f5f3";font.family:"Microsoft YaHei UI";font.pixelSize:22;font.weight:Font.Medium
                     }
