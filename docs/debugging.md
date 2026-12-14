@@ -60,11 +60,13 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。
 
-场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。上方金色询问按收到请求时的连锁状态区分首次发动和继续连锁，青色提示表示可以正常行动。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_shelfRestoresChoicesAndKeepsOriginalIndex` 检查底栏分组、收起及继续选择，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
+场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。中央格的金色询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。额外怪兽区有卡或可选时，中央提示收窄到一格。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、收起后在中央继续选卡及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
 
 ## 牌桌动效回归
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
+
+快速模式下跨区移卡为 167 毫秒。手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
 
 离屏检查时可配合 `YGO_TEST_CAPTURE_DIR` 运行 `test_preparationAndCustomOpening`，核对合盖、开盒与 60 张主卡组投影。用 `test_tableCueLeavesCardInteractive`、`test_shuffleKeepsWholePileThickness` 和 `test_chainNumbersScaleAndSeparate` 检查原地动作、切牌分层和长连锁回看。界面用例以外，`fieldCuesAndTargetsScaleWithReplay` 覆盖录像中的局部光纹、多目标和连锁处理时长。
 

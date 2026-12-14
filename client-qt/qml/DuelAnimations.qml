@@ -34,6 +34,7 @@ Item {
     readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
     readonly property var attackMotion: flights.find(f=>f.motion==="attack") || null
     readonly property var activationCues: flights.filter(f=>f.motion==="localCue" && f.style==="activate")
+    readonly property var handCues: flights.filter(f=>f.motion==="localCue" && f.style==="handShow")
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
     readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
@@ -134,6 +135,12 @@ Item {
         }
         if(event.kind==="localCue"){
             const spot=event.from
+            if(event.style==="handShow" && spot?.location===2 && spot.player===0 && event.card?.instance) {
+                for(const old of handCues.slice())if(old.instance===event.card.instance)finish(old)
+                const pulse=handPulse.createObject(animationSurface,{instance:event.card.instance,duration:event.duration})
+                if(pulse)flights=flights.concat([pulse])
+                return
+            }
             // 墓地、除外区由对应实例的 CardActivity 提示，不能把堆顶的其他卡当成来源。
             if(!spot || ![4,8].includes(spot.location) || !event.card?.instance || event.card.faceDown || !event.card.code)return
             const here=locate(spot)
@@ -203,6 +210,8 @@ Item {
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
+            handReveal: event.kind==="reveal" && event.from.location===2,
+            revealBack: fromBack,
             handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
             handTransfer: handTransfer && !exitingPractice,
             knownSet: knownSet,
@@ -213,6 +222,22 @@ Item {
             flip: flip
         })
         if(flight) flights = flights.concat([flight])
+    }
+    Component {
+        id:handPulse
+        Item {
+            id:pulse
+            readonly property string motion:"localCue"
+            readonly property string style:"handShow"
+            required property int instance
+            required property int duration
+            property real progress:0
+            NumberAnimation on progress {
+                objectName:"handPulseTimeline"
+                from:0;to:1;duration:pulse.duration
+                onFinished:animationSurface.finish(pulse)
+            }
+        }
     }
     Component {
         id:cueComponent
@@ -389,6 +414,10 @@ Item {
             property bool opponentSource: false
             property bool opponentTarget: false
             property bool handLanding: false
+            property bool handReveal: false
+            property bool revealBack: false
+            // 明牌已经在手中，只抬起展示。对方未公开手牌仍在转到侧边时换面。
+            readonly property real displayLift: handReveal ? animationSurface.smooth(Math.min(progress,1-progress)/0.3) : 0
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65
                 : departure==="release" ? progress*progress : progress)
@@ -400,9 +429,10 @@ Item {
             }
             readonly property bool leavingPile: departed && nearPile(from,travelProgress)
             readonly property bool approachingPile: departed && nearPile(to,1-travelProgress)
-            readonly property real flipProgress: animationSurface.smooth(tableMove ? (progress-0.2)/0.5
+            readonly property bool enteringHand:handTransfer && destinationLocation?.location===2
+            readonly property real flipProgress: animationSurface.smooth(enteringHand && !turningDown ? (progress-0.06)/0.68 : tableMove ? (progress-0.2)/0.5
                 : handLanding ? progress/0.35 : progress)
-            readonly property real revealProgress: progress<0.25 ? animationSurface.smooth(progress/0.25)
+            readonly property real revealProgress: handReveal && !revealBack ? 1 : progress<0.25 ? animationSurface.smooth(progress/0.25)
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
             readonly property real tableTurn: turningDown ? 1-faceTurn : faceTurn
@@ -436,12 +466,20 @@ Item {
                 if(tableFlip && from.table) return from.table.project(from.rotation+(to.rotation-from.rotation)*travelProgress)
                 const value=Geometry.interpolate(from,to,travelProgress)
                 // 手牌在场地投影外，取放时略抬高。手牌内部重排仍沿原行滑动。
+                if(handReveal) {
+                    const h=Math.hypot(value.corners[3].x-value.corners[0].x,value.corners[3].y-value.corners[0].y)
+                    const lift=displayLift*h*(opponentSource ? 0.22 : -0.22)
+                    return Geometry.pose(value.corners.map(p=>({
+                        x:p.x+(p.x-value.center.x)*0.09*displayLift,
+                        y:p.y+(p.y-value.center.y)*0.09*displayLift+lift})),value.rotation)
+                }
                 if(handTransfer) {
                     const arc=Math.sin(Math.PI*travelProgress)
+                    const lift=enteringHand ? 0.19 : 0.16
                     const height=Math.hypot(value.corners[3].x-value.corners[0].x,value.corners[3].y-value.corners[0].y)
                     return Geometry.pose(value.corners.map(p=>({
                         x:p.x+(p.x-value.center.x)*0.06*arc,
-                        y:p.y+(p.y-value.center.y)*0.06*arc-height*0.16*arc})),value.rotation)
+                        y:p.y+(p.y-value.center.y)*0.06*arc-height*lift*arc})),value.rotation)
                 }
                 let dx=0
                 if(motion==="position" && !flip){
@@ -511,7 +549,13 @@ Item {
                         && flight.targetBack && flight.progress<1 ? flight.initialCard
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
                     : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
-                effectActive: flight.motion==="highlight" || flight.motion==="reveal"
+                effectActive: flight.motion==="highlight"
+                Rectangle {
+                    visible:flight.handReveal
+                    anchors.fill:parent;anchors.margins:-4;radius:6
+                    color:"transparent";border.color:"#ffdfa5";border.width:3
+                    opacity:flight.displayLift
+                }
                 transform: [
                     Rotation { origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle },
                     Matrix4x4 { matrix: flight.opening ? Geometry.matrix(flight.opening.corners) : Qt.matrix4x4() }
@@ -658,37 +702,70 @@ Item {
             required property int attacker
             required property int defender
             property real flow: 0
-            x: from.center.x; y: from.center.y
-            width: Math.hypot(to.center.x - x, to.center.y - y); height: 6
-            rotation: Math.atan2(to.center.y - y, to.center.x - x) * 180 / Math.PI
-            transformOrigin: Item.Left
-            NumberAnimation on flow {from:0;to:1;duration:arrow.duration}
-            Rectangle {
-                width:arrow.width*Math.min(1,arrow.flow/0.68);anchors.verticalCenter:parent.verticalCenter
-                height:2;radius:1
-                gradient:Gradient {
-                    orientation:Gradient.Horizontal
-                    GradientStop {position:0;color:"#30ffd79c"}
-                    GradientStop {position:0.85;color:"#ffcf83"}
-                    GradientStop {position:1;color:"#fffbed"}
+            readonly property real span: Math.hypot(to.center.x-from.center.x,to.center.y-from.center.y)
+            readonly property real bow: Math.min(span*0.17,58)
+            readonly property real head: Math.min(1,flow/0.68)
+            readonly property real tail: Math.max(0,(flow-0.27)/0.73)
+            function pathY(t) { return -4*bow*t*(1-t) }
+            x:from.center.x; y:from.center.y
+            rotation:Math.atan2(to.center.y-y,to.center.x-x)*180/Math.PI
+            transformOrigin:Item.TopLeft
+            NumberAnimation on flow {
+                objectName:"strikeTimeline"
+                from:0;to:1;duration:arrow.duration
+                onFinished:animationSurface.finish(arrow)
+            }
+            Canvas {
+                id:trail
+                x:-50;y:-arrow.bow-50
+                width:arrow.span+100;height:arrow.bow+100
+                Connections {
+                    target:arrow
+                    function onFlowChanged(){trail.requestPaint()}
                 }
-                Rectangle {anchors.fill:parent;anchors.margins:-3;color:"#31ffb952";radius:5}
-                Item {
-                    x:parent.width;y:parent.height/2
-                    Rectangle {x:-15;y:-4;width:16;height:3;rotation:25;color:"#fff3d9"}
-                    Rectangle {x:-15;y:2;width:16;height:3;rotation:-25;color:"#fff3d9"}
-                    Rectangle {
-                        anchors.centerIn:parent;color:"transparent";border.color:"#fff3c0";border.width:2
-                        width:Math.max(0,arrow.flow-0.68)*180;height:width;radius:width/2
-                        visible:arrow.flow>0.68
+                onPaint:{
+                    const c=getContext("2d")
+                    c.reset()
+                    c.translate(-x,-y)
+                    const end=arrow.head, start=arrow.tail, span=arrow.span
+                    const impact=Math.max(0,(arrow.flow-0.68)/0.32)
+                    // 短弧的两端一起移动，末端与受击卡的震动在同一帧相遇。
+                    function ribbon(thickness,offset,color) {
+                        c.beginPath()
+                        for(const side of [1,-1]) {
+                            for(let i=0;i<=16;i++) {
+                                const u=side===1 ? i/16 : 1-i/16
+                                const t=start+(end-start)*u
+                                const swell=Math.sin(Math.PI*u)*u
+                                const py=arrow.pathY(t)+swell*(offset+side*thickness)
+                                if(i===0 && side===1)c.moveTo(t*span,py)
+                                else c.lineTo(t*span,py)
+                            }
+                        }
+                        c.closePath();c.fillStyle=color;c.fill()
+                    }
+                    c.globalAlpha=Math.min(1,arrow.flow*7)*(1-impact)
+                    ribbon(20,0,"#32ffba62")
+                    ribbon(9,0,"#94ffb357")
+                    ribbon(4,0,"#fff9e6")
+                    ribbon(1.2,-14,"#fff0c0")
+                    c.translate(end*span,arrow.pathY(end))
+                    const r=15+impact*24
+                    const light=c.createRadialGradient(0,0,0,0,0,r)
+                    light.addColorStop(0,"#fffff4")
+                    light.addColorStop(0.28,"#baffd995")
+                    light.addColorStop(1,"#00ffaa60")
+                    c.fillStyle=light;c.fillRect(-r,-r,2*r,2*r)
+                    if(impact>0) {
+                        c.rotate(0.4)
+                        c.fillStyle="#fff8dd"
+                        for(let k=0;k<8;++k) {
+                            const length=(k%2 ? 19 : 39)*Math.sqrt(impact)
+                            c.beginPath();c.moveTo(0,-2);c.lineTo(length,0);c.lineTo(0,2);c.fill()
+                            c.rotate(Math.PI/4)
+                        }
                     }
                 }
-            }
-            SequentialAnimation on opacity {
-                NumberAnimation { from: 0; to: 1; duration: arrow.duration*0.2 }
-                PauseAnimation { duration: arrow.duration*0.4 }
-                NumberAnimation { to: 0; duration: arrow.duration*0.4 }
-                onFinished: animationSurface.finish(arrow)
             }
         }
     }

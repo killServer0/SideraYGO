@@ -18,21 +18,14 @@ Item {
     property Item stage: interaction
     property bool waiting:false
     property bool showSignal:true
-    property real signalInset:0
+    property point cueCenter:presentationCenter
+    property real cellWidth:120
+    property bool extraOccupied:false
+    readonly property bool narrowCue:extraOccupied || (placeRequest && options.some(o=>o.location===4 && o.sequence>=5))
     property string phaseName:""
     property real clockWidth:160
     readonly property bool actionRequest: commandRequest || chainRequest
     readonly property bool hiddenChoices: chainOptions.some(o=>!onBoard(o) && o.location!==1 && o.location!==64)
-    property var pileOptions: []
-    property int pileSerial: -1
-    property string pileTitle: ""
-    readonly property bool browsingPile: pileOptions.length>0 && pileSerial===request.serial
-    function closePile() { pileOptions=[];pileSerial=-1 }
-    function choosePile(entry,anchor) {
-        if(!browsingPile)return
-        if(entry.choices.length===1)send(entry.choices[0].index,pileSerial)
-        else activateOptions(entry.choices,anchor)
-    }
     readonly property var chainOptions: chainRequest ? options.filter(o => !o.decline) : []
     readonly property bool cardRequest: [15, 20, 23, 25, 26].indexOf(request.message) >= 0
     readonly property bool placeRequest: (request.message === 18 || request.message === 24)
@@ -55,6 +48,8 @@ Item {
     property point menuOrigin: Qt.point(0, 0)
     property var galleryOptions: []
     property int gallerySerial: -1
+    property string galleryTitle:""
+    readonly property bool resumeSelection: needsGallery && gallerySerial===request.serial && !cardGallery.visible
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
     readonly property alias extraDeck: extraDeckDialog
@@ -166,15 +161,12 @@ Item {
             for(const option of choices){
                 const key=option.instance || ("s"+(option.sequence ?? option.index))
                 let entry=groups.find(e=>e.key===key)
-                if(!entry){entry={key,code:option.code,choices:[]};groups.push(entry)}
+                if(!entry){entry=Object.assign({},option,{key,choices:[]});groups.push(entry)}
                 entry.choices.push(option)
             }
-            pileTitle=(relativePlayer?"对方":"我方")+({1:"卡组",16:"墓地",32:"除外"})[location]
-            pileSerial=request.serial
-            pileOptions=groups
-        }else{
-            galleryOptions=choices;gallerySerial=request.serial;cardGallery.open()
-        }
+            const title=(relativePlayer?"对方":"我方")+({1:"卡组",16:"墓地",32:"除外"})[location]
+            openGallery(groups,title)
+        }else openGallery(choices)
     }
     function zoneSelectable(relativePlayer, location) {
         return (commandRequest || chainRequest) && (relativePlayer === 0 || relativePlayer === 1) && location > 0
@@ -183,7 +175,6 @@ Item {
     function cancelOrFinish() {
         if(cardMenu.visible) {cardMenu.close();return}
         if(extraDeckDialog.visible) { extraDeckDialog.close(); return }
-        if(browsingPile){closePile();return}
         if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
         if(chainRequest) {
             if(cardGallery.visible){cardGallery.close();return}
@@ -194,12 +185,15 @@ Item {
         if(cardRequest && request.message !== 26 && selected.length && canConfirm) { confirm(); return }
         if(handlesRequest && request.cancelable && (!selected.length || request.message === 26)) session.cancelRequest(request.serial)
     }
+    function openGallery(entries,title="") {
+        galleryTitle=title
+        galleryOptions=entries
+        gallerySerial=request.serial
+        galleryGrid.positionViewAtBeginning()
+        cardGallery.open()
+    }
     function showChoices() {
-        if(cardRequest || chainRequest) {
-            galleryOptions = chainRequest ? chainOptions : options
-            gallerySerial = request.serial
-            cardGallery.open()
-        }
+        if(cardRequest || chainRequest) openGallery(chainRequest ? chainOptions : options)
     }
     function declineChain() {
         if(chainRequest && declineOption) send(declineOption.index, request.serial)
@@ -208,7 +202,6 @@ Item {
         // 新指令收到后，上一帧已按新序号打开的菜单仍然有效。
         if(extraDeckDialog.requestSerial!==request.serial)extraDeckDialog.close()
         if(menuSerial!==request.serial)cardMenu.close()
-        if(pileSerial!==request.serial)closePile()
         if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
         if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
@@ -247,7 +240,7 @@ Item {
         visible: interaction.operationOptions.length>0
         enabled: interaction.actionRequest
         text: "适用效果 · " + interaction.operationOptions.length
-        onClicked: {interaction.galleryOptions=interaction.operationOptions;interaction.gallerySerial=interaction.request.serial;cardGallery.open()}
+        onClicked: interaction.openGallery(interaction.operationOptions)
         SelectionOutline {anchors.fill: parent;accent: Theme.available}
     }
 
@@ -317,7 +310,7 @@ Item {
         presentationCenter: interaction.presentationCenter
         width: Math.min(760, interaction.width - 24)
         height: Math.min(470, interaction.height - 24)
-        title: interaction.actionRequest ? "选择要操作的卡片" : (interaction.request.title || "选择卡片")
+        title: interaction.galleryTitle || (interaction.actionRequest ? "选择要操作的卡片" : interaction.request.title || "选择卡片")
         modal: false
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
@@ -340,6 +333,7 @@ Item {
                     required property var modelData
                     width: 128; spacing: 6; topPadding: 6
                     CardTile {
+                        id: galleryTile
                         objectName: "galleryCard-" + galleryCard.modelData.index
                         width: 112; height: width * 254 / 177
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -351,8 +345,10 @@ Item {
                         onHoveredChanged: if(hovered && galleryCard.modelData.code) client.inspectCode(galleryCard.modelData.code)
                         onClicked: {
                             if(interaction.gallerySerial !== interaction.request.serial) return
-                            if(interaction.actionRequest) interaction.send(galleryCard.modelData.index, interaction.gallerySerial)
-                            else interaction.toggle(galleryCard.modelData.index)
+                            const entry=galleryCard.modelData
+                            if(entry.choices?.length>1) interaction.activateOptions(entry.choices,galleryTile)
+                            else if(interaction.actionRequest) interaction.send(entry.index,interaction.gallerySerial)
+                            else interaction.toggle(entry.index)
                         }
                     }
                     Label {
@@ -360,7 +356,7 @@ Item {
                         elide: Text.ElideRight; font.pixelSize: 12
                         text: (interaction.request.message === 25 && interaction.selected.indexOf(galleryCard.modelData.index) >= 0
                             ? (interaction.selected.indexOf(galleryCard.modelData.index) + 1) + ". " : "")
-                            + (galleryCard.modelData.action || galleryCard.modelData.label)
+                            + (galleryCard.modelData.choices?.length>1 ? "选择操作" : galleryCard.modelData.action || galleryCard.modelData.label)
                     }
                 }
             }
@@ -370,7 +366,7 @@ Item {
                 UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.session.cancelRequest(interaction.request.serial) }
                 Item { Layout.fillWidth: true }
                 UiButton {text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
-                UiButton {objectName:"collapseGallery";text:"收起";onClicked:cardGallery.close()}
+                UiButton {objectName:"collapseGallery";text:interaction.actionRequest ? "关闭" : "收起看场地";onClicked:cardGallery.close()}
             }
         }
         rightClickEnabled: true

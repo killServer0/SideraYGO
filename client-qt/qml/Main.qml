@@ -404,6 +404,7 @@ ApplicationWindow {
                             // 多手牌只增加相互重叠，始终给两侧提示和操作留出空间。
                             leftInset: duelStage.handControlSpace
                             rightInset: duelStage.handControlSpace
+                            handCues:duelAnimations.handCues
                             selectedInstances: client.selectedInstances
                             selectionActive: client.selecting
                             interaction: duelInteraction
@@ -420,7 +421,7 @@ ApplicationWindow {
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
-                            // 实战由场边光带和选卡栏提示，离线选卡体验仍保留引导。
+                            // 实战由场边光带和中央格提示，离线选卡体验仍保留引导。
                             message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
@@ -499,36 +500,14 @@ ApplicationWindow {
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
                     color: sky.surface; radius: 16; border.color: Theme.border
-                    property bool historyOpen:false
-                    readonly property bool both:chainStrip.showing && shelf.active
-                    readonly property bool split:both && !historyOpen
-                    onBothChanged:historyOpen=false
-                    Connections {
-                        target:duelInteraction
-                        function onRequestChanged(){reserve.historyOpen=false}
-                    }
-                    ActionShelf {
-                        id:shelf
-                        control:duelInteraction
-                        x:reserve.split?184:14;y:10;width:parent.width-x-14;height:parent.height-20
-                        opacity:reserve.historyOpen?0:1;enabled:opacity>0
-                    }
-                    UiButton {
-                        visible:reserve.both && (chainStrip.links.length>1 || reserve.historyOpen)
-                        objectName:"toggleHistory";z:3
-                        x:10;y:6;height:26
-                        text:reserve.historyOpen?"返回选卡":"查看全部"
-                        onClicked:reserve.historyOpen=!reserve.historyOpen
-                    }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
                         x:10
-                        width:reserve.split ? 160 : parent.width-20
+                        width:parent.width-20
                         anchors.top:parent.top
-                        anchors.topMargin:reserve.both && chainStrip.links.length>1 ? 34 : 10
+                        anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10
-                        compact:reserve.split
                         links: window.chainLinks
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 同一环的状态刷新不覆盖玩家正在阅读的卡片。
@@ -907,7 +886,9 @@ ApplicationWindow {
     DuelInteraction {
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
         stage:duelStage
-        signalInset:fieldStatus.playerWidth
+        cueCenter:duelField.presentationCenterFor(duelStage)
+        cellWidth:128*duelField.fitScale*duelField.depthScale(360)
+        extraOccupied:(window.scene.extraMonsters || []).some(c=>!!c.instance)
         phaseName: window.session.info.phaseName || ""
         clockWidth:duelStage.handControlSpace-24
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished

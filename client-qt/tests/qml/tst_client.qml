@@ -38,7 +38,6 @@ Item {
             App.DuelAnimations { id: motion; anchors.fill: parent; locate: zone=>table.pointFor(zone,motion) }
         }
     }
-    Component { id: shelfComponent; App.ActionShelf { width:612;height:162;x:100;y:360;z:300 } }
     Component { id: chainComponent; App.ChainStrip { width: 608; height: 164 } }
     Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
@@ -794,6 +793,55 @@ Item {
                 animation.clear()
             }
         }
+        function test_handPulseDoesNotHideOrBlock() {
+            const a=createTemporaryObject(animationComponent,ui.contentItem)
+            const row=createTemporaryObject(handComponent,ui.contentItem,{z:500,
+                cards:client.scene.ownHand, handCues:Qt.binding(()=>a.handCues)})
+            const card=findChild(row,"card-11"),neighbor=findChild(row,"card-12")
+            a.play({kind:"localCue",style:"handShow",from:{player:0,location:2},card:{instance:11},duration:150})
+            compare(a.handCues.length,1)
+            const pulse=a.handCues[0], timeline=findChild(pulse,"handPulseTimeline")
+            timeline.pause()
+            pulse.progress=0.5
+            verify(!a.presentationBusy && !a.transitionBusy)
+            verify(!a.movingInstances.includes(11))
+            verify(card.visible && card.scale>1 && card.enabled && !card.concealed)
+            compare(neighbor.scale,1)
+            timeline.resume()
+            tryCompare(a,"activeCount",0)
+        }
+        function test_strikeFollowsCurveToTarget() {
+            const a=item("duelAnimations")
+            const source=client.scene.ownMonsters.findIndex(c=>c.instance && !c.empty)
+            const target=client.scene.opponentMonsters.findIndex(c=>c.instance && !c.empty)
+            verify(source>=0 && target>=0)
+            const attacker=client.scene.ownMonsters[source].instance
+            const defender=client.scene.opponentMonsters[target].instance
+            a.play({kind:"attack",duration:240,attacker,defender,
+                from:{player:0,location:4,sequence:source,position:1},
+                to:{player:1,location:4,sequence:target,position:1}})
+            const strike=a.attackMotion
+            findChild(strike,"strikeTimeline").pause()
+            compare(strike.duration,240)
+            strike.flow=0.45
+            verify(item("card-"+attacker).advance<0)
+            verify(strike.tail>0 && strike.head<1 && strike.pathY(strike.head)<-10)
+            if(captureDirectory) {
+                wait(50)
+                grabImage(ui.contentItem).save(captureDirectory+"/attack-arc.png")
+            }
+            strike.flow=0.68
+            const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
+            verify(Math.hypot(point.x-strike.to.center.x,point.y-strike.to.center.y)<0.01)
+            strike.flow=0.81
+            verify(Math.abs(item("card-"+defender).impact)>0.1)
+            if(captureDirectory) {
+                wait(50)
+                grabImage(ui.contentItem).save(captureDirectory+"/attack-landing.png")
+            }
+            findChild(strike,"strikeTimeline").resume()
+            tryCompare(a,"activeCount",0)
+        }
         function test_revealFlipsAtEdgeAndReturnsToKnownHand() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
             animation.play({kind:"reveal",duration:917,from:{player:1,location:2},to:{player:1,location:2},
@@ -888,7 +936,7 @@ Item {
             field.scene=data.player===0?{ownDeck:deck}:{opponentDeck:deck}
             const from={player:data.player,location:1,sequence:17,position:8,count:40}
             const to={player:data.player,location:8,sequence:data.sequence,position:1}
-            animation.play({kind:"move",duration:400,deckPlacement:true,from:from,to:to,
+            animation.play({kind:"move",duration:167,deckPlacement:true,from:from,to:to,
                 fromCard:{location:1,faceDown:true,code:83764718,known:true},
                 card:{code:83764718,known:true,location:8,faceDown:false,instance:909}})
             const flight=animation.flights[0], card=flight.presentedCard
@@ -1181,41 +1229,44 @@ Item {
                 animation.clear();compare(animation.activeCount,0)
             }
         }
-        function test_shelfRestoresChoicesAndKeepsOriginalIndex(){
+        function test_galleryRestoresChoicesAndKeepsOriginalIndex(){
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const control=board.control
-            const shelf=createTemporaryObject(shelfComponent,ui.contentItem,{control})
+            const resume=findChild(control,"expandGallery")
             const choices=[4,6,7].map((index,i)=>({instance:i<2?71:75,code:89631139,location:16,relativePlayer:0,
                 action:i===1?"特殊召唤":"发动效果",label:"测试",index}))
             testSession.request={serial:410,message:11,options:choices}
             waitForRendering(board)
             control.activateZone(0,16)
-            tryVerify(()=>shelf.visible && shelf.choices.length===2)
-            mouseClick(findChild(shelf,"shelfCard-0"))
+            tryCompare(control.gallery,"opened",true)
+            compare(control.galleryOptions.length,2)
+            mouseClick(findChild(control.gallery.contentItem,"galleryCard-4"))
             tryCompare(control.menu,"opened",true)
             compare(testSession.answeredSerial,-1)
             mouseClick(findChild(control.menu.contentItem,"cardAction-6"))
             compare(testSession.answeredChoices,[6])
+            tryCompare(control.gallery,"visible",false)
             testSession.request={serial:411,message:11,options:choices}
             waitForRendering(board)
             control.activateZone(0,16)
-            tryVerify(()=>findChild(shelf,"shelfCard-1")!==null)
-            mouseClick(findChild(shelf,"shelfCard-1"))
+            tryCompare(control.gallery,"opened",true)
+            mouseClick(findChild(control.gallery.contentItem,"galleryCard-7"))
             compare(testSession.answeredChoices,[7]);compare(testSession.answerCount,2)
+            tryCompare(control.gallery,"visible",false)
             testSession.request={serial:412,message:15,min:2,max:2,title:"选择两张卡",options:choices.slice(1)}
             tryCompare(control.gallery,"opened",true)
             mouseClick(findChild(control.gallery.contentItem,"galleryCard-6"))
             compare(control.selected,[6])
             mouseClick(findChild(control.gallery.contentItem,"collapseGallery"))
             tryCompare(control.gallery,"visible",false)
-            compare(shelf.choices.length,1)
-            verify(findChild(shelf,"shelfCard-0").chosen)
-            mouseClick(findChild(shelf,"expandGallery"))
+            compare(control.selected,[6])
+            verify(resume.visible && resume.text.includes("1 / 2"))
+            mouseClick(resume)
             tryCompare(control.gallery,"opened",true)
             verify(findChild(control.gallery.contentItem,"galleryCard-6").chosen)
             mouseClick(findChild(control.gallery.contentItem,"galleryCard-7"))
             compare(testSession.answeredChoices,[6,7]);compare(testSession.answeredSerial,412)
-            tryCompare(shelf,"visible",false)
+            tryCompare(resume,"visible",false)
         }
         function test_graveScrollFollowsOnlyCardChanges(){
             const cards=Array.from({length:31},(_,i)=>({instance:100+i,location:16,code:89631139,known:true}))
@@ -3050,21 +3101,21 @@ Item {
         function test_directSelectionActionsStayOffShelf() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const control=board.control
-            const shelf=createTemporaryObject(shelfComponent,ui.contentItem,{control})
+            const resume=findChild(control,"expandGallery")
             const options=[{index:3,instance:42,location:4},{index:5,instance:53,location:8,sequence:2}]
             testSession.request={serial:601,message:15,min:1,max:2,cancelable:true,options}
             const confirm=findChild(control,"directConfirm"), cancel=findChild(control,"directCancel")
             tryCompare(cancel,"visible",true)
-            verify(!shelf.visible && !confirm.visible && !control.gallery.visible)
+            verify(!resume.visible && !confirm.visible && !control.gallery.visible)
             mouseClick(findChild(board,"card-42"))
             tryCompare(confirm,"visible",true)
-            verify(!shelf.visible && shelf.choices.length===0)
+            verify(!resume.visible && !control.gallery.visible)
             mouseClick(confirm)
             compare(testSession.answeredSerial,601)
             compare(testSession.answeredChoices,[3])
             testSession.request={serial:602,message:26,min:1,max:1,finishable:true,cancelable:true,options}
             tryCompare(cancel,"text","完成")
-            verify(!shelf.visible && !confirm.visible)
+            verify(!resume.visible && !confirm.visible)
             mouseClick(cancel)
             compare(testSession.answeredSerial,602)
             compare(testSession.answeredChoices,[])
@@ -3292,8 +3343,8 @@ Item {
                 const corners=[[0,0],[deckTop.width,0],[deckTop.width,deckTop.height],[0,deckTop.height]].map(p=>deckTop.mapToItem(stage,p[0],p[1]))
                 verify(hudPoint.y+hud.height<=Math.min(...corners.map(p=>p.y)),"卡堆升高后也不能被玩家信息遮挡："+data.tag+" / "+(hudPoint.y+hud.height)+" / "+Math.min(...corners.map(p=>p.y)))
             }
-            const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
-            const area=client.liveMode?reserve:duelInfo
+            const action = client.liveMode ? item("timingCue") : item("beginSelectionButton")
+            const area=client.liveMode?stage:duelInfo
             const ap = action.mapToItem(area, 0, 0)
             if(action.visible)verify(ap.y>=0 && ap.y + action.height <= area.height + 1, "操作按钮不能溢出操作区")
             verify(rightTop.width >= 196 && leftTop.width === rightTop.width, "两侧等宽并保留操作空间")
@@ -3517,13 +3568,24 @@ Item {
             const oldWidth=ui.width,oldHeight=ui.height
             for(const [w,h] of [[1920,1080],[1440,940],[1100,760]]) {
                 ui.width=w;ui.height=h;waitForRendering(ui.contentItem)
-                verify(cue.x>=item("fieldStatusPanel").playerWidth+10)
-                verify(cue.y+cue.height<=item("opponentHandRow").mapToItem(stage,0,0).y)
+                verifyFieldCenter(cue)
+                verify(cue.width<control.cellWidth*3 && cue.height<control.cellWidth)
+                verify(item("timingEvent").font.pixelSize>=22)
                 verify(clock.x+clock.width<=item("ownHandRow").mapToItem(stage,item("ownHandRow").leftInset,0).x)
                 verify(clock.y>stage.height*0.8 && clock.x<24)
                 verify(!question.truncated)
                 if(captureDirectory && w===1100)grabImage(ui.contentItem).save(captureDirectory+"/standby-response.png")
             }
+            const occupied=control.extraOccupied
+            control.extraOccupied=true
+            waitForRendering(stage)
+            verifyFieldCenter(cue)
+            verify(cue.width<control.cellWidth && cue.height<control.cellWidth)
+            verify(decline.visible && !question.truncated)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/compact-response.png")
+            control.extraOccupied=Qt.binding(()=> (ui.scene.extraMonsters || []).some(c=>!!c.instance))
+            compare(control.extraOccupied,occupied)
+            waitForRendering(stage)
             mouseClick(decline)
             tryVerify(()=>client.session.request.serial===undefined)
             testDriver.sendFixtureMessage("290400")
@@ -3560,7 +3622,7 @@ Item {
             compare(question.text,"我方行动")
             compare(item("timingEvent").text,"自由行动")
             verify(control.zoneActivatable(0,16) && control.zoneActivatable(0,64))
-            verify(!decline.visible && !item("cardResponseActions").visible)
+            verify(!decline.visible && findChild(item("bottomReserve"),"cardResponseActions")===null)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/normal-action.png")
             control.activateZone(0,64)
             tryCompare(control.extraDeck,"opened",true)
@@ -3692,7 +3754,15 @@ Item {
             wait(100)
             tryCompare(item("duelInteraction").gallery,"opened",true)
             verifyFieldCenter(item("duelInteraction").gallery.background)
-            mouseClick(findChild(item("duelInteraction").gallery.contentItem,"galleryCard-0"))
+            const gallery=item("duelInteraction").gallery
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/gallery-open.png")
+            mouseClick(findChild(gallery.contentItem,"collapseGallery"))
+            tryCompare(item("expandGallery"),"visible",true)
+            verifyFieldCenter(item("expandGallery"))
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/gallery-resume.png")
+            mouseClick(item("expandGallery"))
+            tryCompare(gallery,"opened",true)
+            mouseClick(findChild(gallery.contentItem,"galleryCard-0"))
             tryVerify(()=>client.session.request.serial===undefined)
             testDriver.showIdleCommand()
             tryVerify(() => client.session.request.message===11)
@@ -3755,7 +3825,7 @@ Item {
             verify(control.handlesRequest)
             verify(!control.canConfirm)
             verify(control.directSelection)
-            verify(!item("cardResponseActions").visible,"场上能直接选素材时底栏不再列第二份")
+            verify(findChild(item("bottomReserve"),"cardResponseActions")===null,"场上能直接选素材时底栏不再列第二份")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/direct-material.png")
             const mandatory=client.session.request.requiredCards[0].instance
             verify(control.chosen(mandatory))
@@ -3817,7 +3887,8 @@ Item {
             tryCompare(decline,"visible",true)
             const stage=item("duelStage"), cue=item("timingCue")
             const pos=decline.mapToItem(stage,0,0)
-            verify(pos.x>stage.width/2 && pos.y+decline.height<=item("opponentHandRow").mapToItem(stage,0,0).y)
+            verifyFieldCenter(cue)
+            verify(pos.x>stage.width/2 && pos.y>=cue.y && pos.y+decline.height<=cue.y+cue.height)
             compare(decline.text,"不连锁")
             compare(item("timingQuestion").text,"是否连锁？")
             compare(item("timingEvent").text,"连锁响应")

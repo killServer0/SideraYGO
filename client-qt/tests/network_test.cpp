@@ -88,7 +88,7 @@ private slots:
             if(event["kind"]=="move" && event["from"].toMap()["location"].toInt()==1){durations.append(event["duration"].toInt());times.append(clock.elapsed());}
         });
         QVERIFY(s.replayPlaying());QTRY_COMPARE(durations.size(),3);
-        QCOMPARE(durations,QList<int>({38,38,38}));
+        QCOMPARE(durations,QList<int>(3,qRound(167.0/4)));
         for(int i=1;i<times.size();++i){QVERIFY(times[i]-times[i-1]>=durations[i-1]-5);QVERIFY2(times[i]-times[i-1]<=durations[i-1]+45,"短动画结束后不能仍按固定 160 ms 留空等待");}
     }
     void replaySpeedScalesAllPresentations() {
@@ -101,7 +101,7 @@ private slots:
                 QByteArray::fromHex("5b00b0040000"),QByteArray::fromHex("5e00401f0000")})));
             s.playReplay(false);
             while(s.replayPosition()<s.replayLength())s.stepReplay();
-            const QList<int> normal{500,500,160,150,150,383,167};
+            const QList<int> normal{500,500,160,167,167,383,167};
             QCOMPARE(animations.size(),normal.size());
             for(int i=0;i<normal.size();++i)
                 QCOMPARE(animations[i][0].toMap()["duration"].toInt(),qRound(normal[i]/speed));
@@ -122,9 +122,28 @@ private slots:
             for(int i=0;i<4;++i) {
                 const auto event=animations[i][0].toMap();
                 QCOMPARE(event["deckPlacement"].toBool(),i<2);
-                QCOMPARE(event["duration"].toInt(),qRound((i<2?400:167)/speed));
+                QCOMPARE(event["duration"].toInt(),qRound(167/speed));
                 if(i<2)QCOMPARE(event["from"].toMap()["count"].toInt(),40);
             }
+        }
+    }
+    void handConfirmationDoesNotBlockOwnRevealedCard() {
+        for(double speed:{1.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            QVERIFY(s.loadReplay(replayCache({start(),move(0,1,39,0,2,0,1,89631139),
+                confirmHand(0,0,89631139),draw(1,0),confirmHand(1,0,89631139)})));
+            s.playReplay(false);events.clear();
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QCOMPARE(events.size(),4);
+            const auto arrival=events[0][0].toMap(),own=events[1][0].toMap(),other=events[3][0].toMap();
+            QCOMPARE(arrival["duration"].toInt(),qRound(167/speed));
+            QCOMPARE(own["style"].toString(),QStringLiteral("handShow"));
+            QCOMPARE(own["hold"],QVariant(0));
+            QCOMPARE(own["duration"].toInt(),qRound(150/speed));
+            QCOMPARE(own["card"].toMap()["instance"],arrival["card"].toMap()["instance"]);
+            QCOMPARE(other["kind"].toString(),QStringLiteral("reveal"));
+            QCOMPARE(other["duration"].toInt(),qRound(367/speed));
         }
     }
     void movementStartsAtEachOriginalPileHeight() {
@@ -167,12 +186,12 @@ private slots:
         peer->write(wire::packet(1,opening(0))+wire::packet(1,opening(1))+wire::packet(1,QByteArray::fromHex("2800")));
         QTRY_COMPARE(times.size(),10);QCOMPARE(players[0],0);QCOMPARE(players[5],1);QVERIFY(times[5]-times[0]>=300);
         QCOMPARE(delays.mid(0,5),QList<int>({0,41,83,124,166}));QCOMPARE(delays.mid(5,5),delays.mid(0,5));
-        for(int duration:durations)QCOMPARE(duration,150);
+        for(int duration:durations)QCOMPARE(duration,167);
         QTest::qWait(100);QCOMPARE(s.state().turn,0); // 等双方抽牌结束，再进入回合提示。
         QTRY_COMPARE(s.state().turn,1);
         peer->write(wire::packet(1,draw(0,89631139))+wire::packet(1,draw(1,0)));
         QTRY_COMPARE(times.size(),12);QVERIFY(times[11]-times[10]>=140);
-        QCOMPARE(durations[10],150);QCOMPARE(durations[11],150);
+        QCOMPARE(durations[10],167);QCOMPARE(durations[11],167);
     }
     void fieldCuesAndTargetsScaleWithReplay() {
         const auto summon=QByteArray::fromHex("3ea3a9570500040001");

@@ -449,7 +449,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             }
             const bool samePile=p==np && l==nl && (l&0x71);
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
-                {"duration",!l||!nl?333:l==2 && p!=state_.perspectivePlayer && (nl==4 || nl==8)?420:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
+                {"duration",!l||!nl?333:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
             if((l==4 || l==8) && l!=nl) {
                 if(reason&1) event["departure"]="destroy";
@@ -458,7 +458,6 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
                 && event["card"].toMap()["code"].toUInt()) {
                 event["deckPlacement"]=true;
-                event["duration"]=400;
             }
             const int instance=event.value("card").toMap().value("instance").toInt();
             if((nl&128) && (nl&127)!=4) {
@@ -502,7 +501,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             from["count"]=remaining;
             auto top=deck.value(remaining-1).toMap();
             if(top.value("faceDown").toBool())top={{"code",0},{"known",false}};
-            events.append(QVariantMap{{"kind","move"},{"duration",150},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
+            events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
                 {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",top}});
         }
     } else if(msg==53) {
@@ -629,12 +628,18 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             if(!l || (msg==31 && !(l&14)))continue;
             const int id=state_.instanceAt(p,l,s);auto card=state_.card(id),from=before.card(id);
             if(!id)continue;
+            // 我方已亮出的手牌不再翻回卡背。只点亮该实例，不延迟下一条操作。
+            if(l==2 && p==state_.perspectivePlayer && from.value("code").toUInt()==(code&0x7fffffff) && code) {
+                events.append(QVariantMap{{"kind","localCue"},{"style","handShow"},{"duration",150},{"hold",0},
+                    {"from",state_.locationOf(id)},{"card",card}});
+                continue;
+            }
             // 此条确认消息明确公开身份；只在公开表现期间显示牌面。
             card["code"]=code&0x7fffffff;card["known"]=true;card["faceDown"]=false;
             if(l==1 || l==64 || from.value("faceDown").toBool()) {from["known"]=false;from["code"]=0;}
             const int duration=count>5?367:917;
             events.append(QVariantMap{{"kind","reveal"},{"from",state_.locationOf(id)},{"to",state_.locationOf(id)},
-                {"fromCard",from},{"card",card},{"duration",duration},{"delay",i*duration}});
+                {"fromCard",from},{"card",card},{"duration",duration},{"delay",l==2?0:i*duration}});
         }
     } else if(msg==160) {
         const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int type=r.u8();const auto value=r.u32();
@@ -658,10 +663,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         // 公开卡面留出读牌时间。多对象错峰亮框，不再按张累加整段时长。
         else if(kind=="showCard")event["duration"]=500;
         else if(kind=="attack")event["duration"]=240;
-        // 卡组直接表侧放置包含取牌、翻正和落桌，保留完整动作，再由录像统一缩放。
-        else if(kind=="move" && event.value("deckPlacement").toBool())continue;
-        else if(kind=="move" && event["from"].toMap()["location"].toInt()==2
-                && (event["to"].toMap()["location"].toInt()&12))event["duration"]=185;
+        // 跨区取放共用一个节奏。多张抽卡的错峰和手牌内部让位独立计算。
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
         else if(kind=="target") {event["delay"]=qMin(120,event["delay"].toInt()/500*30);event["duration"]=150;}
         else if(kind=="shuffle")event["duration"]=320;

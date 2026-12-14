@@ -22,6 +22,7 @@ Item {
     readonly property bool emptyResponse: responding && !controller.chainOptions.length
     readonly property bool effect:request.message===12
     readonly property string timing: {
+        if(theirs)return "对方思考中"
         if(controller.commandRequest)return request.message===10 ? "战斗行动" : "自由行动"
         if(chain)return "连锁响应"
         const event=request.eventContext
@@ -40,15 +41,21 @@ Item {
     readonly property string question: {
         if(theirs)return "对方思考中"
         if(responding) {
-            if(emptyResponse)return "当前无可发动效果"
-            if(!controller.declineOption)return "请选择必须发动的效果"
-            if(trigger)return "是否发动诱发效果？"
+            if(emptyResponse)return controller.narrowCue ? "无可发动" : "当前无可发动效果"
+            if(!controller.declineOption)return controller.narrowCue ? "必须发动" : "请选择必须发动的效果"
+            if(trigger)return controller.narrowCue ? "发动诱发？" : "是否发动诱发效果？"
+            if(controller.narrowCue && !chain)return "发动效果？"
             return chain ? "是否连锁？" : "是否发动效果？"
         }
         if(direct) {
-            if(request.message===26)return "点选或撤回卡片"
+            if(request.message===26)return controller.narrowCue ? "选择卡片" : "点选或撤回卡片"
             const progress=request.max>1 ? "  "+controller.selected.length+" / "+request.max : ""
             if(controller.placeRequest)return "选择区域"+progress
+            if(controller.narrowCue) {
+                if(request.message===23)return "合计 "+(request.sumMode ? "≥" : "=")+request.sumTarget
+                if(request.message===20)return "选择解放"
+                return "选卡"+progress
+            }
             const task=(request.title || "选择卡片").split("\n").pop()
             return task+(request.message===15 ? progress : "")
         }
@@ -131,33 +138,37 @@ Item {
             visible:text.length>0 && text!==signalBar.timing
             text:controller.phaseName
             color:Theme.secondary
-            font.pixelSize:12
+            font.pixelSize:Math.max(16,Math.min(21,controller.clockWidth*0.1))
+            font.weight:Font.DemiBold
         }
         Text {
             objectName:"timingEvent"
             width:parent.width
             text:signalBar.timing
             color:signalBar.responding || signalBar.effect ? Theme.gold : signalBar.ink
-            font.pixelSize:17;font.weight:Font.DemiBold
-            fontSizeMode:Text.HorizontalFit;minimumPixelSize:13
+            font.pixelSize:Math.max(22,Math.min(28,controller.clockWidth*0.14));font.weight:Font.DemiBold
+            fontSizeMode:Text.HorizontalFit;minimumPixelSize:16
             maximumLineCount:2;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight
             HoverHandler {id:eventHover}
             ToolTip.visible:eventHover.hovered && truncated
             ToolTip.text:text
         }
     }
+    // 只占中央格一带。共享格有卡或允许落位时，把问题和按钮上下排列。
     Rectangle {
         id: cue
         objectName:"timingCue"
-        visible:signalBar.responding || signalBar.theirs || controller.commandRequest || signalBar.direct
-        anchors.horizontalCenter:parent.horizontalCenter
-        y:6
-        readonly property bool interactive:signalBar.responding || signalBar.direct
-        width: Math.min(parent.width-2*controller.signalInset-38, interactive ? 340 : 148)
-        height:interactive ? 46 : 36
-        radius:12
-        border.color:Qt.alpha(signalBar.ink,interactive?0.84:0.38)
-        color:signalBar.responding ? "#ffda86" : "#f212223c"
+        readonly property bool resume:controller.resumeSelection
+        readonly property bool narrow:controller.narrowCue
+        readonly property bool hasActions:actions.width>0
+        visible:!controller.gallery.visible && (signalBar.responding || signalBar.direct || resume)
+        width:Math.min(narrow ? 140 : resume ? 202 : 288, controller.cellWidth*(narrow ? 0.98 : 2.84))
+        height:resume ? 42 : narrow ? Math.min(78,controller.cellWidth*0.86) : signalBar.context ? 52 : 46
+        x:controller.cueCenter.x-width/2
+        y:controller.cueCenter.y-height/2
+        radius:narrow ? 8 : 12
+        border.color:Qt.alpha(signalBar.ink,0.85)
+        color:signalBar.responding ? "#ffda86" : "#fa12223c"
         Rectangle {
             anchors.fill:parent;radius:parent.radius
             gradient:Gradient {
@@ -166,46 +177,61 @@ Item {
                 GradientStop {position:0.85;color:"transparent"}
             }
         }
-        Rectangle {
-            anchors.verticalCenter:parent.verticalCenter
-            x:14;width:8;height:8;rotation:45;radius:1
-            color:signalBar.responding ? "#95591a" : signalBar.ink
-        }
         Column {
-            anchors.verticalCenter:parent.verticalCenter
-            x:32
-            width:actions.x-x-4
+            visible:!cue.resume
+            x:cue.narrow ? 2 : 8
+            width:cue.narrow || !cue.hasActions ? parent.width-2*x : actions.x-x-3
+            y:((cue.narrow && cue.hasActions ? actions.y : parent.height)-height)/2
             Text {
                 width:parent.width
-                visible:text.length>0 && cue.interactive
-                text: signalBar.context
+                visible:text.length>0
+                text:signalBar.context
                 color:signalBar.ink
-                font.pixelSize:12
-                elide:Text.ElideLeft
+                font.pixelSize:cue.narrow ? 11 : 13
+                horizontalAlignment:Text.AlignHCenter
+                elide:Text.ElideRight
             }
             Text {
                 width:parent.width
                 objectName:"timingQuestion"
                 text:signalBar.question
-                font.pixelSize:signalBar.responding ? 20 : cue.interactive ? 17 : 15
+                horizontalAlignment:Text.AlignHCenter
+                font.pixelSize:signalBar.responding ? 20 : 16
                 font.weight:Font.DemiBold
-                color:signalBar.responding ? "#32223a" : cue.interactive ? Theme.text : signalBar.ink
+                color:signalBar.responding ? "#32223a" : Theme.text
                 fontSizeMode:Text.HorizontalFit
-                minimumPixelSize:12
+                minimumPixelSize:cue.narrow ? 10 : 12
                 elide:Text.ElideRight
             }
             HoverHandler {id:hover}
             ToolTip.visible:hover.hovered
             ToolTip.text:signalBar.description
         }
+        UiButton {
+            objectName:"expandGallery"
+            anchors.fill:parent
+            visible:cue.resume
+            primary:true
+            font.pixelSize:cue.narrow ? 14 : 17
+            leftPadding:3;rightPadding:3
+            text:"继续选卡"+(!cue.narrow && controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
+            property int pressedSerial:-1
+            onPressed:pressedSerial=controller.request.serial
+            onClicked:if(cue.resume && pressedSerial===controller.request.serial)controller.gallery.open()
+        }
         Row {
             id:actions
-            anchors.right:parent.right;anchors.rightMargin:7
-            anchors.verticalCenter:parent.verticalCenter
-            spacing:4
+            x:cue.narrow ? (parent.width-width)/2 : parent.width-width-7
+            y:cue.narrow ? parent.height-height-3 : (parent.height-height)/2
+            spacing:cue.narrow ? 2 : 4
+            readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
+                : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
-                height:32;leftPadding:9;rightPadding:9
+                height:cue.narrow ? 25 : 32
+                width:cue.narrow ? (cue.width-8)/(actions.pair?2:1) : implicitWidth
+                font.pixelSize:cue.narrow && actions.pair ? 11 : 14
+                leftPadding:cue.narrow ? 1 : 8;rightPadding:leftPadding
                 property int pressedSerial:-1
                 signal accepted()
                 onPressed:pressedSerial=controller.request.serial
@@ -226,7 +252,7 @@ Item {
             }
             TimingButton {
                 objectName:"chainNo"
-                text:signalBar.emptyResponse ? "继续" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
+                text:signalBar.emptyResponse ? "继续" : cue.narrow && actions.pair ? "跳过" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
                 visible:signalBar.responding && !!controller.declineOption
                 onAccepted:controller.declineChain()
                 ToolTip.visible:hovered;ToolTip.text:"右键也可跳过"

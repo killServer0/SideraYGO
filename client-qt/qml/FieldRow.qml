@@ -14,6 +14,7 @@ Item {
     property var interaction: null
     property var movingInstances: []
     property var targetHints: []
+    property var handCues: []
     // 多张手牌通过重叠排列容纳，不再因张数增加而缩小卡面。
     function heightFor(count) { return Math.min(maximumCardHeight,height,width*254/177) }
     function stepFor(count) {
@@ -43,6 +44,15 @@ Item {
                 x: row.firstX(row.cards.length)+index*row.stepFor(row.cards.length)
                 y: (row.height-height)/2
                 rotation: 0
+                readonly property var reveal:row.handCues.find(c=>c.instance===modelData.instance)
+                readonly property real gleam:reveal ? Math.sin(Math.PI*reveal.progress) : 0
+                transformOrigin:Item.Bottom
+                scale:1+0.065*gleam
+                Rectangle {
+                    anchors.fill:parent;anchors.margins:-2;radius:5
+                    color:"transparent";border.color:"#ffe2a0";border.width:2
+                    opacity:handCard.gleam
+                }
                 knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand) ? 1 : 0
                 compact: true; cardData: modelData
                 targetHint: row.targetHints.find(hint=>hint.instance===modelData.instance) || null
@@ -51,7 +61,7 @@ Item {
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
                 transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
-                z: hovered ? row.cards.length+1 : showingTarget ? row.cards.length : index
+                z: hovered ? row.cards.length+1 : showingTarget || gleam>0 ? row.cards.length : index
                 onClicked: row.cardActivated(modelData.instance,this)
             }
         }

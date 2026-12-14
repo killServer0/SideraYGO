@@ -7,9 +7,8 @@ Flickable {
     required property var links
     readonly property bool showing: links.some(link => !link.solved)
     readonly property int gap: 22
-    property bool compact:false
-    readonly property int columns: compact ? 1 : Math.max(4, Math.floor((width + gap) / 160))
-    readonly property int step: compact ? width+gap : Math.max(152, Math.floor((width + gap) / columns))
+    readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
+    readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
     readonly property int resolvingIndex: links.findIndex(link => link.resolving)
     property int hoveredNumber: 0
     property real playbackRate:1
@@ -49,7 +48,6 @@ Flickable {
         contentX = Math.min(contentWidth - width, first * step)
     }
     onCurrentChanged: Qt.callLater(revealCurrent)
-    onCompactChanged:Qt.callLater(revealCurrent)
     onLinksChanged:if(hoveredNumber && !links.some(l=>l.number===hoveredNumber))hoveredNumber=0
     onResolvingIndexChanged: Qt.callLater(revealCurrent)
     onWidthChanged: Qt.callLater(revealCurrent)
