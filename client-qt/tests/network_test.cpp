@@ -122,6 +122,51 @@ private slots:
             s.seekReplay(21);QCOMPARE(s.state().scene()["ownGrave"].toList(),grave);
         }
     }
+    void monsterSetWaitsForPlaceAndChecksServerPrompt() {
+        for(int scenario=0;scenario<5;++scenario) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            s.materialInfo=[scenario](quint32)->QVariantMap{return {{"level",scenario==4?6:3}};};
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            const auto idle=QByteArray::fromHex("0b0000000001640000000002000000000100");
+            peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(0,100))
+                +wire::packet(1,move(0,0,0,0,4,1,1,200))+wire::packet(1,QByteArray::fromHex("3804000000"))
+                +wire::packet(1,idle));
+            QTRY_COMPARE(s.request()["message"].toInt(),11);
+            QSignalSpy sent(&s,&DuelSession::packetSent);
+            const int first=s.request()["serial"].toInt();
+            QVERIFY(s.answer(first,{0}));
+            if(scenario==4) {
+                QCOMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());continue;
+            }
+            QCOMPARE(s.request()["message"].toInt(),18);
+            QVERIFY(s.request()["cancelable"].toBool());
+            QCOMPARE(s.request()["options"].toList().size(),3);
+            const int draft=s.request()["serial"].toInt();
+            s.cancelRequest(draft);
+            QCOMPARE(sent.size(),0);
+            QCOMPARE(s.request()["message"].toInt(),11);
+            QVERIFY(!s.answer(first,{0}));
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+            QVERIFY(!s.answer(draft,{1}));
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+            QCOMPARE(sent.size(),1);
+            QCOMPARE(sent[0][1].toByteArray(),wire::integer(3));
+            const auto hint=QByteArray::fromHex(scenario==2?"02030065000000":"02030064000000");
+            const auto place=QByteArray::fromHex(scenario==1?"120001eeffffff":"120001e6ffffff");
+            peer->write(wire::packet(1,hint)+wire::packet(1,place));
+            if(scenario==0 || scenario==3) {
+                QTRY_COMPARE(sent.size(),2);
+                QCOMPARE(sent[1][1].toByteArray(),QByteArray::fromHex("000403"));
+                QVERIFY(s.request().isEmpty());
+                if(!scenario)continue;
+                peer->write(wire::packet(1,QByteArray::fromHex("01")));
+            }
+            QTRY_COMPARE(s.request()["message"].toInt(),18);
+            QVERIFY(!s.request()["cancelable"].toBool());
+            QCOMPARE(sent.size(),scenario==3?2:1);
+        }
+    }
     void batchEndPhaseFieldClearKeepsSlotsAndGraveOrder() {
         QList<QByteArray> frames{start(),move(0,1,39,0,4,2,4,101),move(1,1,39,1,8,3,8,102),
             move(0,1,38,0,8,0,1,103),move(1,1,38,1,4,1,1,104),move(0,1,37,0,4,4,1,105),

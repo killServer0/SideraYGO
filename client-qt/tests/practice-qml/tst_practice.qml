@@ -649,6 +649,65 @@ Item {
                 session.leave()
             }
         }
+        function test_zMonsterSetCancelBeforePlacement() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,control=item("duelInteraction")
+            const cards=[9742784,53129443]
+            verify(client.engine.startCustomPractice({main:cards.concat(Array(38).fill(89631139)),extra:[],side:[]},cards))
+            try {
+                function ready(){
+                    tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+                    tryCompare(item("duelAnimations"),"presentationBusy",false)
+                    waitForRendering(ui.contentItem)
+                }
+                function idle(){
+                    ready()
+                    for(let step=0;step<12 && session.request.message!==11;++step) {
+                        const r=session.request
+                        verify(r.message!==18,"预选成功后不能重复询问区域")
+                        const option=r.message===16?r.options.find(o=>o.decline):r.options[0]
+                        verify(session.answer(r.serial,[option.index]))
+                        ready()
+                    }
+                    compare(session.request.message,11)
+                }
+                function begin(action) {
+                    const r=session.request
+                    const option=r.options.find(o=>o.action===action)
+                    verify(!!option,action)
+                    mouseClick(item("card-"+option.instance))
+                    tryCompare(control.menu,"opened",true)
+                    const choice=findChild(control.menu.contentItem,"cardAction-"+option.index)
+                    verify(!!choice)
+                    mouseClick(choice)
+                    tryCompare(control.menu,"visible",false)
+                    ready()
+                    verify(control.placeRequest && session.request.cancelable)
+                }
+                idle()
+                for(const action of ["盖放怪兽","盖放魔陷","盖放怪兽"]) {
+                    begin(action)
+                    if(captureDirectory && action==="盖放怪兽")grabImage(ui.contentItem).save(captureDirectory+"/monster-set.png")
+                    mouseClick(ui.contentItem,180,520,Qt.RightButton)
+                    idle()
+                    verify(session.request.options.some(o=>o.action==="通常召唤" && o.code===cards[0]))
+                }
+                begin("盖放怪兽")
+                mouseClick(item("directCancel"))
+                idle()
+                begin("盖放怪兽")
+                const pos=control.playField.pointFor({player:0,location:4,sequence:3,position:8},ui.contentItem)
+                mouseClick(ui.contentItem,(pos.corners[0].x+pos.corners[2].x)/2,(pos.corners[0].y+pos.corners[2].y)/2)
+                idle()
+                compare(ui.scene.ownMonsters[3].code,cards[0])
+                verify(ui.scene.ownMonsters[3].faceDown)
+                verify(client.engine.undoPractice())
+                idle()
+                verify(session.request.options.some(o=>o.action==="盖放怪兽" && o.code===cards[0]))
+            } finally {client.engine.stopPractice()}
+        }
         function test_zReselectExtraMonster() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

@@ -407,6 +407,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int msg=quint8(body[0]);
         // 两步选材之间允许提示、等待和场面刷新，其他事件（含重试）使预选失效。
         if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=15 && msg!=23 && msg!=26) nextSynchro_={};
+        if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=18 && monsterSet_.zone>=0)monsterSet_={};
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             const auto before=state_;
@@ -857,7 +858,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
-void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
+void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};monsterSet_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
@@ -908,6 +909,7 @@ bool DuelSession::prompt(const QByteArray& body) {
     if(!((msg>=10&&msg<=26)||msg==132||(msg>=140&&msg<=143))) return false;
     if(observer()) throw Error("观战连接收到了需要对战玩家响应的请求");
     const auto previous=nextSynchro_;
+    const auto placement=monsterSet_;
     clearRequest();waiting_=false;responseOpcode_=1;requestMessage_=msg;lastPrompt_=body;
     Reader r(body); r.u8();
     const int sumMode=msg==23?r.u8():0;
@@ -933,6 +935,8 @@ bool DuelSession::prompt(const QByteArray& body) {
                 auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
                 if(msg==11 && group==1 && l==64 && p==state_.perspectivePlayer)
                     item.insert("extraSummon",true);
+                if(msg==11 && group==3 && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
+                    item.insert("monsterSet",true);
                 item.insert("action",labels[group]);
                 item.insert("operationEffect",((msg==11&&group==5)||(msg==10&&group==0)) && (rawCode&0x80000000)!=0);
                 options.append(item);
@@ -1016,6 +1020,18 @@ bool DuelSession::prompt(const QByteArray& body) {
             {"eventContext",eventText_},{"triggerChoice",specount==0x7f},{"respondingToChain",state_.chainCount>0}});
     } else if(msg==18||msg==24) {
         int count=r.u8();auto allowed=~r.u32();
+        // 只回答同一实例的强制单格问题。区域受限、换题、重试均交回原生选格。
+        if(msg==18 && count==1 && placement.zone>=0 && selectionHint_==placement.code
+            && selectingPlayer==state_.perspectivePlayer && (allowed & (1u<<placement.zone))
+            && state_.instanceAt(selectingPlayer,2,placement.hand)==placement.instance
+            && state_.card(placement.instance).value("code").toUInt()==placement.code) {
+            r.end();
+            selectionHint_=0;
+            QByteArray response;
+            wire::u8(response,selectingPlayer);wire::u8(response,4);wire::u8(response,placement.zone);
+            send(1,response);timePlayer_=-1;
+            return true;
+        }
         for(int bit=0;bit<32;++bit) if(allowed&(quint32(1)<<bit)) {
             int p=(bit/16)^selectingPlayer,l=(bit%16<8)?4:8,s=bit%8; if((l==4&&s>=7)) continue;
             QByteArray response;wire::u8(response,p);wire::u8(response,l);wire::u8(response,s);
@@ -1227,6 +1243,31 @@ bool DuelSession::materialSelectionComplete(int serial,const QVariantList& choic
     }
     return true;
 }
+bool DuelSession::previewMonsterSet(const QVariantMap& action,const QByteArray& command) {
+    // 盖放怪兽时 core 在选格前已处理解放和次数。普通低星怪兽先留在主阶段指令，
+    // 不向引擎发送试选或伪造取消包。需要解放的怪兽仍优先走引擎的解放选择。
+    const auto code=action.value("code").toUInt();
+    const int id=action.value("instance").toInt(),p=state_.perspectivePlayer;
+    if(!id || !code || !materialInfo)return false;
+    const int level=state_.card(id).value("level",materialInfo(code).value("level")).toInt();
+    if(level<1 || level>4)return false;
+    QList<int> zones;
+    for(int i=0;i<5;++i)
+        if(!state_.instanceAt(p,4,i) && !(state_.disabledField & (1u<<(p*16+i))))zones.append(i);
+    if(zones.isEmpty())return false;
+    clearRequest();
+    requestMessage_=18;
+    monsterSet_={command,code,action.value("sequence").toInt(),id};
+    QVariantList options;
+    for(int zone:zones) {
+        QByteArray place;
+        wire::u8(place,p);wire::u8(place,4);wire::u8(place,zone);
+        options.append(located(option(QStringLiteral("我方 · 怪兽区 %1").arg(zone+1),place),p,4,zone));
+    }
+    selectionHint_=code;
+    publishRequest(QStringLiteral("选择场地区域"),options,1,1,true,"places");
+    return true;
+}
 bool DuelSession::answer(int serial,const QVariantList& choices) {
     if(requestMessage_==22 || requestMessage_==142) return false;
     if(!active_||request_.isEmpty()||serial!=serial_) return false;
@@ -1259,9 +1300,18 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         response=wire::integer(qint32(value));
     }
     if(response.size()>256) {error_=QStringLiteral("响应超过当前协议长度限制");emit changed();return false;}
+    if(!monsterSet_.command.isEmpty()) {
+        auto pending=monsterSet_;
+        pending.zone=quint8(response[2]);
+        send(1,pending.command);timePlayer_=-1;clearRequest();
+        pending.command.clear();
+        monsterSet_=pending;
+        emit changed();return true;
+    }
     quint32 target=0;int extra=-1;
     if(requestMessage_==11 && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
+        if(action.value("monsterSet").toBool() && previewMonsterSet(action,response))return true;
         if(action.value("extraSummon").toBool()) {
             target=action.value("code").toUInt();
             extra=action.value("sequence").toInt();
@@ -1281,6 +1331,9 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
 }
 void DuelSession::cancelRequest(int serial) {
     if(!active_||request_.isEmpty()||serial!=serial_||!request_.value("cancelable").toBool()) return;
+    if(!monsterSet_.command.isEmpty()) {
+        prompt(lastPrompt_);emit changed();return;
+    }
     QByteArray response=request_.value("mode")=="places"?QByteArray(3,'\0'):wire::integer(-1);
     send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();emit changed();
 }
