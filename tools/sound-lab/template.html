@@ -84,25 +84,34 @@ footer p,.volume { font-size:13px; color:var(--muted) }
   .transport { padding:12px; gap:8px }
 }
 @media(max-width:720px) {
-  .row { grid-template-columns:1fr repeat(3,1.16fr); padding:0 4px; gap:3px; min-height:61px }
+  .board { overflow:clip }
+  .row { grid-template-columns:1fr repeat(3,1.16fr); padding:0 4px; gap:3px; min-height:68px }
   .row-title,.head>div { flex-direction:column; justify-content:center; gap:1px; font-size:13px; padding:0 }
-  .head { min-height:72px }
+  .head { position:sticky; top:0; z-index:2; background:#152237; min-height:76px }
+  .head button { min-height:38px; width:95% }
   .head .muted { font-size:12px; text-align:center }
   .head .muted span { display:none }
   .head small,.play small,#orbit { display:none }
   .cell { gap:0 }
-  .pick { width:25px }
-  .play { padding:0 2px; gap:2px; font-size:10px }
-  .compare { font-size:10px; padding:3px 6px }
+  .pick { width:clamp(32px,9vw,42px) }
+  .play { padding:0 3px; gap:2px; font-size:10px }
+  .compare { font-size:11px; padding:3px 6px; min-height:36px; width:96% }
   #status { order:4; flex-basis:100%; text-align:left }
-  .transport { justify-content:flex-start }
+  .transport { justify-content:flex-start; gap:6px; padding:10px 8px max(10px,env(safe-area-inset-bottom)) }
   .volume { margin-left:auto; gap:4px }
-  .transport { gap:6px }
   .transport .flex { gap:4px }
   .volume input { width:76px }
-  .speeds button { padding:4px 7px }
-  #mix { font-size:14px; padding:8px }
+  .speeds button { padding:4px 7px; min-height:34px; min-width:36px }
+  #mix { font-size:14px; padding:8px; min-height:40px }
   footer { align-items:flex-start }
+  button { touch-action:manipulation }
+}
+@media(max-width:425px) {
+  #status { order:0; flex-basis:45%; font-size:12px }
+  .speeds { order:1; margin-left:auto }
+  .volume { order:2; margin-left:0 }
+  .volume input { width:clamp(65px,20vw,84px) }
+  .play { font-size:0; gap:0 }
 }
 </style>
 <main>
