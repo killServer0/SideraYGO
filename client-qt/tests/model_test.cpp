@@ -60,6 +60,7 @@ private slots:
         session.swapReplayView();
         QCOMPARE(uses().size(),1);
         QCOMPARE(uses().first().toMap()["selectedOption"].toUInt(),29369059u*16+2);
+        QCOMPARE(uses().first().toMap()["location"].toInt(),8);
         QVERIFY(uses().first().toMap()["activationNegated"].toBool());
         session.seekReplay(10);QVERIFY(uses().isEmpty());
         session.seekReplay(9);QCOMPARE(uses().size(),1);

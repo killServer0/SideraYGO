@@ -367,6 +367,7 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player) const
         if(!link.value("confirmed").toBool() || link.value("code").toUInt()!=code
            || link.value("player").toInt()!=player) return;
         result.append(QVariantMap{{"description",link.value("description")},
+            {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
             {"sameInstance",instance && link.value("instance").toInt()==instance},
             {"activationNegated",link.value("activationNegated").toBool()}});

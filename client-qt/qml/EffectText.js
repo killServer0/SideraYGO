@@ -210,28 +210,49 @@ function formatted(text, active, used) {
     }).join("")
 }
 
+// 只用连锁记录的发动地点。支付代价后卡可能已经离场，不能按当前位置判断。
+const activationZones = {
+    LOCATION_DECK:1, LOCATION_HAND:2, LOCATION_MZONE:4, LOCATION_SZONE:8,
+    LOCATION_GRAVE:16, LOCATION_REMOVED:32, LOCATION_EXTRA:64
+}
+
 function locate(text, context, description, selectedOption, use) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
     const effects = registrations(context.source, context.code)
-    const matches = effects.filter(e => e.id === description)
+    let matches = effects.filter(e => e.id === description)
     const parts = segments(text)
-    if (!matches.length || (!description && parts.length > 1)) return null
+    if (!matches.length) return null
+    if (!description && parts.length > 1) {
+        // 无描述号时，其他候选的范围缺失或动态生成也不能排除它们。
+        if (!context.location || effects.some(e => e.id < 0)
+            || matches.some(e => !Object.prototype.hasOwnProperty.call(activationZones,e.Range))) return null
+        matches = matches.filter(e => activationZones[e.Range] === context.location)
+        if (matches.length !== 1) return null
+    }
+    const part = !parts.length ? legacyPart(text, effects)
+        : parts.length === 1 && isChoice(parts[0]) ? parts[0] : bestPart(parts, matches, context.hint)
+    if (!part) return null
+    const choice = isChoice(part)
     if (use) {
-        const choice = selectedOption && /这个卡名的以下效果1回合各能选择1次/.test(text)
         // 「使用」与「发动」次数的处理不同。发动被无效时只保留明确消耗的使用次数。
         if (use.activationNegated && !/1回合[^。\n]*使用1次/.test(text)) return null
-        if (!choice && !matches.every(e => /^1(?:\s*,|$)/.test(e.CountLimit || "") && !/DUEL|CHAIN/.test(e.CountLimit))) return null
-        if (!use.sameInstance && !choice && !matches.every(e =>
+        // 各选项独立计次时只标记选中的 ●，否则整个注册共用一次机会。
+        if (choice && /以下效果1回合各能选择1次/.test(part.text.split("\n")[0]))
+            return selectedBranch(part, matches, context.code, selectedOption)
+        if (!matches.every(e => /^1(?:\s*,|$)/.test(e.CountLimit || "") && !/DUEL|CHAIN/.test(e.CountLimit))) return null
+        if (!use.sameInstance && !matches.every(e =>
             /^1\s*,\s*(?:id\b|\d+\b)/.test(e.CountLimit) && !/SINGLE/.test(e.CountLimit))) return null
+        return part
     }
-    if (!parts.length) return legacyPart(text, effects)
-    if (parts.length === 1 && isChoice(parts[0]))
-        return selectedBranch(parts[0], matches, context.code, selectedOption)
+    return choice ? selectedBranch(part, matches, context.code, selectedOption) : part
+}
+
+function bestPart(parts, matches, hint) {
     let result = null
     for (let e of matches) {
         let best = 0, second = 0, target = null
         for (let part of parts) {
-            const points = score(e, part, context.hint)
+            const points = score(e, part, hint)
             if (points > best) {
                 second = best
                 best = points
@@ -242,5 +263,5 @@ function locate(text, context, description, selectedOption, use) {
         if (best < 3 || best - second < 2 || (result && result !== target)) return null
         result = target
     }
-    return isChoice(result) ? selectedBranch(result, matches, context.code, selectedOption) : result
+    return result
 }

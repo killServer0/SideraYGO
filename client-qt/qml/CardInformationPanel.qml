@@ -14,9 +14,13 @@ Rectangle {
         ? card.code : 0
     readonly property real description: effectCode ? effectLink.description : -1
     readonly property real selectedOption: effectCode ? (effectLink.selectedOption || 0) : 0
+    readonly property int activationLocation: effectCode ? (effectLink.location || 0) : 0
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
+    function effectContext(code, desc, location) {
+        return Object.assign({location}, client.effectContext(code, desc))
+    }
     readonly property var highlight: effectCode && description >= 0
-        ? EffectText.locate(plainText, client.effectContext(effectCode, description), description, selectedOption) : null
+        ? EffectText.locate(plainText, effectContext(effectCode, description, activationLocation), description, selectedOption) : null
     // 只有当前卡的记录变化才重新读脚本，场面和倒计时刷新不重排正文。
     readonly property string usageKey: inSidebar && card.effectUses?.length
         ? JSON.stringify([card.code,card.effectUses]) : ""
@@ -25,12 +29,15 @@ Rectangle {
         if (!usageKey) return spans
         const [code, uses] = JSON.parse(usageKey)
         for (const use of uses) {
-            const context = client.effectContext(code, use.description)
+            const context = effectContext(code, use.description, use.location)
             const part = EffectText.locate(plainText, context, use.description, use.selectedOption, use)
             if (part && !spans.some(s => s.start === part.start)) spans.push(part)
         }
         return spans
     }
+    // 选项正在发动时，整条效果的已用标记也等到结算后再显示。
+    readonly property var visibleUsedSpans: highlight
+        ? usedSpans.filter(s => s.end <= highlight.start || s.start >= highlight.end) : usedSpans
     color: Theme.surface(Window.window)
     radius: 15
     border.color: Theme.border
@@ -95,7 +102,7 @@ Rectangle {
             TextArea {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.usedSpans) : panel.plainText
+                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans) : panel.plainText
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
                 readOnly: true
                 selectByMouse: true
@@ -145,7 +152,7 @@ Rectangle {
                 }
                 EffectMark { objectName: "effectHighlight"; active: true; span: panel.highlight }
                 Repeater {
-                    model: panel.usedSpans.filter(s => s.start !== panel.highlight?.start)
+                    model: panel.visibleUsedSpans
                     delegate: EffectMark {
                         required property var modelData
                         objectName: "usedEffect-" + modelData.start

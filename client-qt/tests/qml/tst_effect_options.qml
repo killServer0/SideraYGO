@@ -84,4 +84,52 @@ TestCase {
         const part=Effects.locate(choice,{code:code,source:registerEffect+target},activation,activation+3,{sameInstance:false})
         compare(part.text,choice.split("\n")[3])
     }
+
+    function test_sharedChoiceConsumesWholeEffect() {
+        const id=4891376, desc=id*16+1
+        const parent="②：卡的效果发动时，可以从以下效果选择1个发动。\n●那个效果无效并破坏。\n●那个效果连锁的卡的效果无效并破坏。"
+        const body="这个卡名的②的效果1回合只能使用1次。\n①：可以当作调整以外的怪兽使用。\n"+parent
+        const source="local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(id,1))\n"
+            +"e:SetType(EFFECT_TYPE_QUICK_O)\ne:SetCategory(CATEGORY_DISABLE+CATEGORY_DESTROY)\n"
+            +"e:SetCode(EVENT_CHAINING)\ne:SetCountLimit(1,id)\ne:SetTarget(s.distg)\nc:RegisterEffect(e)\n"
+            +"function s.distg(e,tp)\nlocal op=Duel.SelectOption(tp,aux.Stringid(id,2),aux.Stringid(id,3))\nend"
+        const context={code:id,source}
+        for (let n=1;n<=2;++n) {
+            const active=Effects.locate(body,context,desc,desc+n)
+            compare(active?.text,parent.split("\n")[n])
+            const used=Effects.locate(body,context,desc,desc+n,{sameInstance:false})
+            compare(used?.text,parent)
+            compare(used.start,body.indexOf("②："))
+            compare(used.end,body.length)
+            const html=Effects.formatted(body,null,[used])
+            compare(html.split("#95a9c6").length-1,3)
+            compare(html.split("color:transparent").length-1,1)
+        }
+        compare(Effects.locate(body,context,desc,0),null)
+        compare(Effects.locate(body,{code:id,source:source.replace("1,id","2,id")},desc,desc+1,{sameInstance:true}),null)
+    }
+
+    function test_noDescriptionUsesActivationLocation() {
+        // 连接栗子球的两个注册都没有 SetDescription，①解放自身后所在区域会变化。
+        const body="1星怪兽1只\n这个卡名的②的效果1回合只能使用1次。\n"
+            +"①：对方怪兽的攻击宣言时，把这张卡解放才能发动。那只怪兽的攻击力变成0。\n"
+            +"②：这张卡在墓地存在的场合，把1只怪兽解放才能发动。这张卡特殊召唤。"
+        const source="local e1=Effect.CreateEffect(c)\ne1:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_TRIGGER_O)\n"
+            +"e1:SetCategory(CATEGORY_ATKCHANGE)\ne1:SetCode(EVENT_ATTACK_ANNOUNCE)\n"
+            +"e1:SetRange(LOCATION_MZONE)\nc:RegisterEffect(e1)\n"
+            +"local e2=Effect.CreateEffect(c)\ne2:SetType(EFFECT_TYPE_QUICK_O)\n"
+            +"e2:SetCategory(CATEGORY_SPECIAL_SUMMON)\ne2:SetCode(EVENT_FREE_CHAIN)\n"
+            +"e2:SetRange(LOCATION_GRAVE)\ne2:SetCountLimit(1,41999284)\nc:RegisterEffect(e2)"
+        const hit=(location,script=source,use=null)=>Effects.locate(body,
+            {code:41999284,source:script,location},0,0,use)
+        compare(hit(4)?.text,body.split("\n")[2])
+        compare(hit(16)?.text,body.split("\n")[3])
+        compare(hit(4,source,{sameInstance:true}),null)
+        compare(hit(16,source,{sameInstance:false})?.text,body.split("\n")[3])
+        compare(hit(0),null)
+        compare(hit(2),null)
+        compare(hit(4,source.replace("LOCATION_GRAVE","LOCATION_MZONE")),null)
+        compare(hit(4,source.replace("LOCATION_GRAVE","LOCATION_MZONE+LOCATION_GRAVE")),null)
+        compare(hit(4,source.replace("e2:SetRange(LOCATION_GRAVE)","")),null)
+    }
 }
