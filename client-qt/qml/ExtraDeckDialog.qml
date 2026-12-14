@@ -48,7 +48,8 @@ AnimatedDialog {
     modal: true
     // 收到下一条请求时立即释放模态遮罩，不拦截新场面的第一次点击。
     exit: Transition {}
-    title: "我方额外卡组"
+    property bool viewOnlyResponse: false
+    title: viewOnlyResponse ? "额外卡组 · 响应中，仅可查看" : "我方额外卡组"
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     rightClickEnabled: true
     onRightClicked: close()

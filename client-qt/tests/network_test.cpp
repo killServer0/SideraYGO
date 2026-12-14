@@ -916,7 +916,12 @@ private slots:
             QByteArray b;for(int v:{16,0,c.count,c.special})wire::u8(b,v);b.append(8,'\0');
             for(int i=0;i<c.count;++i) {wire::u8(b,0);wire::u8(b,c.forced);wire::u32(b,89631139);b+=QByteArray::fromHex("00020000");wire::u32(b,0);}
             peer->write(wire::packet(1,b));
-            if(c.ask) {QTRY_VERIFY(!s.request().isEmpty());QCOMPARE(sent.size(),0);QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));}
+            if(c.ask) {
+                QTRY_VERIFY(!s.request().isEmpty());QCOMPARE(sent.size(),0);
+                QCOMPARE(s.request()["triggerChoice"].toBool(),c.special==0x7f);
+                QCOMPARE(s.request()["respondingToChain"],QVariant(false));
+                QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+            }
             else {QTRY_COMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());QCOMPARE(sent[0][1].toByteArray(),wire::integer(-1));}
         }
         // 显示时点也不在召唤无效窗口显示无可发动卡片的空询问。
@@ -953,6 +958,7 @@ private slots:
         wire::u32(chain,89631139);chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
         peer->write(wire::packet(1,hint)+wire::packet(1,chain));QTRY_VERIFY(!s.request().isEmpty());
         QVERIFY(s.request()["title"].toString().startsWith(QStringLiteral("战斗阶段结束时\n")));
+        QCOMPARE(s.request()["eventContext"].toString(),QStringLiteral("战斗阶段结束时"));
     }
     void destroyingConnectedSessionDoesNotPublishState() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
@@ -1004,6 +1010,10 @@ private slots:
         QByteArray question=QByteArray::fromHex("0c00");wire::u32(question,123);
         question+=QByteArray::fromHex("00020000");wire::u32(question,221);
         peer->write(wire::packet(1,question));QTRY_VERIFY(!s.request().isEmpty());
+        QCOMPARE(s.request()["effectCode"].toUInt(),123u);
+        QCOMPARE(s.request()["effectName"].toString(),QStringLiteral("奶油蛋糕杯猫☆味美喵"));
+        QCOMPARE(s.request()["effectZone"].toString(),QStringLiteral("手卡"));
+        QCOMPARE(s.request()["effectDescription"].toUInt(),221u);
         QCOMPARE(s.request()["title"].toString(),QStringLiteral("是否在[手卡]发动[奶油蛋糕杯猫☆味美喵]的诱发类效果？\n稍后将询问其他可以发动的效果。"));
     }
     void chainMetadataKeepsOriginalResponse() {

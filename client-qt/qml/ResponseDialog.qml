@@ -14,6 +14,11 @@ AnimatedDialog {
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
+    inlineHeading: effectQuestion
+    readonly property bool standardEffect: request.message===12
+        && (request.effectDescription===0 || request.effectDescription===221) && !!request.effectName
+    readonly property bool triggerEffect: standardEffect && request.effectDescription===221
+    readonly property bool showArt: effectQuestion && !!request.effectCode
     readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
     readonly property bool turnOrderChoice: request.mode === "turnOrder"
     readonly property bool maskChoice: request.mode === "mask"
@@ -35,8 +40,8 @@ AnimatedDialog {
         if(effectQuestion)session.answer(requestSerial,[1])
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
-    width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 440 : 590
-    height: maskChoice ? Math.ceil((request.options || []).length / 4) * 46 + 115 : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? Math.min(400, effectText.implicitHeight + 150)
+    width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? (showArt ? 456 : 370) : 590
+    height: maskChoice ? Math.ceil((request.options || []).length / 4) * 46 + 115 : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 38 + Math.max(showArt ? 158 : 0, effectBody.implicitHeight)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -146,22 +151,76 @@ AnimatedDialog {
                 onHoveredChanged: if(hovered)client.inspectCode(modelData.code)
             }
         }
-        Label {
-            id: effectText
-            visible: dialog.effectQuestion; Layout.fillWidth: true
-            text: dialog.request.title || ""; wrapMode: Text.Wrap; color: Theme.text
-        }
         RowLayout {
-            visible: dialog.effectQuestion
-            Repeater {
-                model: dialog.effectQuestion ? (dialog.request.options || []) : []
-                delegate: UiButton {
-                    required property var modelData
-                    required property int index
-                    primary: index===0
-                    objectName: "effectAnswer-" + index
-                    text: modelData.label
-                    onClicked: dialog.session.answer(dialog.requestSerial, [index])
+            visible:dialog.effectQuestion
+            Layout.fillWidth:true
+            Layout.fillHeight:true
+            spacing:18
+            CardTile {
+                objectName:"effectSourceCard"
+                visible:dialog.showArt
+                Layout.preferredHeight:158
+                Layout.preferredWidth:110
+                compact:true
+                cardData:dialog.showArt ? client.cardInfo(dialog.request.effectCode) : ({empty:true})
+                onHoveredChanged:if(hovered && dialog.showArt)client.inspectCode(dialog.request.effectCode)
+            }
+            ColumnLayout {
+                id:effectBody
+                Layout.fillWidth:true
+                Layout.fillHeight:true
+                spacing:6
+                RowLayout {
+                    spacing:8
+                    Rectangle {width:7;height:7;rotation:45;radius:1;color:Theme.gold}
+                    Label {
+                        Layout.fillWidth:true;color:Theme.gold;wrapMode:Text.Wrap
+                        font.pixelSize:13;font.weight:Font.DemiBold
+                        text:dialog.standardEffect ? [dialog.request.effectZone,
+                            dialog.triggerEffect ? "诱发效果" : "卡片效果"].filter(t=>t && t!=="描述未收录").join("  ·  ")
+                            : dialog.request.message===12 ? "卡片效果" : "请确认"
+                    }
+                }
+                Label {
+                    objectName:"effectQuestionText"
+                    Layout.fillWidth:true
+                    text:dialog.standardEffect ? dialog.request.effectName : dialog.request.title || ""
+                    wrapMode:Text.Wrap; color:Theme.text
+                    font.weight:Font.DemiBold;font.pixelSize:dialog.standardEffect ? 19 : 16
+                    textFormat:Text.PlainText
+                }
+                Label {
+                    visible:dialog.standardEffect
+                    Layout.fillWidth:true
+                    text:dialog.triggerEffect ? "是否发动诱发效果？" : "是否发动这张卡的效果？"
+                    font.pixelSize:15;color:Theme.secondary
+                }
+                Label {
+                    visible:dialog.triggerEffect
+                    Layout.fillWidth:true
+                    text:"稍后仍会询问其他可发动的效果。"
+                    font.pixelSize:12;color:Theme.muted;wrapMode:Text.Wrap
+                }
+                Item {Layout.fillHeight:true;Layout.minimumHeight:4}
+                RowLayout {
+                    spacing:10
+                    Layout.fillWidth:true
+                    Repeater {
+                        model:dialog.effectQuestion ? (dialog.request.options || []) : []
+                        delegate:UiButton {
+                            required property var modelData
+                            required property int index
+                            objectName:"effectAnswer-"+index
+                            Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
+                            primary:index===0
+                            text:dialog.standardEffect ? (primary ? "发动效果" : "不发动") : modelData.label
+                            font.pixelSize:15;font.weight:Font.DemiBold
+                            property int pressedSerial:-1
+                            onPressed:pressedSerial=dialog.requestSerial
+                            onClicked:if(pressedSerial===dialog.incomingRequest.serial)
+                                dialog.session.answer(pressedSerial,[modelData.index ?? index])
+                        }
+                    }
                 }
             }
         }

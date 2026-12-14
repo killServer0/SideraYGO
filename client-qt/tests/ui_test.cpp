@@ -174,6 +174,12 @@ public slots:
             }
         }
         QSqlDatabase::removeDatabase("ui-fixture");
+        QFile strings(directory_.filePath("strings.conf"));
+        if(!strings.open(QIODevice::WriteOnly))qFatal("Cannot write timing strings");
+        strings.write(QStringLiteral("!system 1606 怪兽特殊召唤成功\n!system 1002 怪兽区\n"
+                                     "!system 221 是否在[%ls]发动[%ls]的诱发效果？\n"
+                                     "!system 223 稍后将询问其他可以发动的效果。\n").toUtf8());
+        strings.close();
         QDir(directory_.path()).mkpath("script");
         QFile script(directory_.filePath("script/c46986414.lua"));
         if(!script.open(QIODevice::WriteOnly)) qFatal("Cannot create effect text fixture");

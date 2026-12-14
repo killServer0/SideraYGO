@@ -908,6 +908,8 @@ ApplicationWindow {
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
         stage:duelStage
         signalInset:fieldStatus.playerWidth
+        phaseName: window.session.info.phaseName || ""
+        clockWidth:duelStage.handControlSpace-24
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter

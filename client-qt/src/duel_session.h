@@ -141,7 +141,7 @@ private:
     void fail(const QString& message);
     void log(const QString& message);
     void clearRequest();
-    void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single");
+    void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single", const QVariantMap& details={});
     void publishNotice(const QString& title, const QVariantList& cards={});
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
     QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0);

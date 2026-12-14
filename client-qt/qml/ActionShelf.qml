@@ -3,22 +3,21 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 
-// 只显示当前选卡请求或玩家主动点开的卡堆。连锁响应时不罗列可发动的卡。
+// 只为场上无法直接完成的选卡保留列表。已打开的大图选择器无需再重复一份。
 Item {
     id: shelf
     required property var control
     readonly property bool pile: control.browsingPile
-    readonly property bool picking: control.cardRequest || control.placeRequest
+    readonly property bool picking: control.needsGallery && !expanded
     readonly property bool active: pile || picking
     readonly property bool expanded: control.gallery.visible
     readonly property int serial: control.request.serial ?? -1
     readonly property var choices: {
         if(pile)return control.pileOptions
-        if(!control.cardRequest)return []
-        const request=control.request
+        if(!picking)return []
         const selected=control.selected.map(i=>control.options.find(o=>o.index===i)).filter(o=>!!o)
         const preselected=control.options.filter(o=>o.alreadySelected)
-        const list=selected.length || preselected.length ? preselected.concat(selected) : control.options
+        const list=preselected.concat(selected)
         return list.map(o=>({code:o.code,option:o}))
     }
     objectName:"cardResponseActions"
@@ -41,7 +40,7 @@ Item {
             UiButton {
                 objectName:"expandGallery"
                 visible:shelf.control.cardRequest
-                text:shelf.expanded?"收起":shelf.control.selected.length?"继续选卡":"展开选卡"
+                text:shelf.control.selected.length?"继续选卡":"展开选卡"
                 onClicked:if(shelf.expanded)shelf.control.gallery.close();else shelf.control.showChoices()
             }
         }

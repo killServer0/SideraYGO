@@ -692,7 +692,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         eventText_=desc(1604+msg-61);summoning_=false;
     } else if(msg==70) chainCode_=r.u32();
     else if(msg==71) eventText_=formatQuestion(desc(1609),{name(chainCode_)});
-    else if(msg==74 || msg==41 || msg==5) summoning_=false;
+    else if(msg==74 || msg==41 || msg==5) {summoning_=false;eventText_.clear();}
     else if(msg==90 || msg==91 || msg==92) {
         const bool opponent=r.u8()!=state_.perspectivePlayer;
         const auto value=msg==90?r.u8():r.u32();
@@ -748,7 +748,7 @@ QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) {
     }
     return item;
 }
-void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode) {
+void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode,const QVariantMap& details) {
     if(min<0||max<min||max>255||min>options.size()) throw Error("服务器选择范围无效");
     if(requestMessage_==18 || requestMessage_==24 || requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==23 || requestMessage_==26) {
         // 选放置区域的提示是卡号，其余选择是描述编号；用过即清除，不能串到下一次选择。
@@ -757,6 +757,7 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
         selectionHint_=0;
     }
     request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
+    request_.insert(details);
     emit requestChanged();
 }
 bool DuelSession::prompt(const QByteArray& body) {
@@ -787,6 +788,7 @@ bool DuelSession::prompt(const QByteArray& body) {
         if(r.u8()) {auto item=option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2));item.insert("phase",msg==11?8:256);options.append(item);}
         if(r.u8()) {auto item=option(QStringLiteral("结束回合"),wire::integer(msg==11?7:3));item.insert("phase",512);options.append(item);}
         if(msg==11&&r.u8()) options.append(option(QStringLiteral("整理手牌"),wire::integer(8)));
+        eventText_.clear();
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {
         quint32 code=0,d;int location=0,sequence=0,player=0,sub=0;
@@ -800,14 +802,22 @@ bool DuelSession::prompt(const QByteArray& body) {
             if(d==221) title+="\n"+desc(223);
             if(!eventText_.isEmpty()) title=eventText_+"\n"+title;
         } else title=formatQuestion(desc(d),{name(code)});
-        publishRequest(title,options);
+        QVariantMap details;
+        if(msg==12) {
+            details={{"effectCode",code},{"effectName",name(code)},{"effectDescription",d}};
+            if(d==0 || d==221) {
+                const int where=locationString(location,sequence);
+                details.insert("effectZone",where?desc(where):QString());
+                details.insert("eventContext",eventText_);
+            }
+            if(location!=1) details.insert("highlightInstance",state_.instanceAt(player,location,sequence,sub));
+        }
+        publishRequest(title,options,1,1,false,"single",details);
         if(msg==12 && location!=1) {
-            request_["highlightInstance"]=state_.instanceAt(player,location,sequence,sub);
             if(state_.rememberOpponentHand && player!=state_.perspectivePlayer && code && (location==2 || location==4 || location==8)) {
                 state_.confirmIdentity(player,location,sequence,sub,code);
                 emit stateChanged();
             }
-            emit requestChanged();
         }
     } else if(msg==14||msg==143) {
         int n=r.u8(); for(int i=0;i<n;++i) {
@@ -837,7 +847,9 @@ bool DuelSession::prompt(const QByteArray& body) {
         QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
-        publishRequest(title,options);
+        // 冻结询问时的连锁状态。光效和后续演出都不能改变玩家正在回答的问题。
+        publishRequest(title,options,1,1,false,"single",{
+            {"eventContext",eventText_},{"triggerChoice",specount==0x7f},{"respondingToChain",state_.chainCount>0}});
     } else if(msg==18||msg==24) {
         int count=r.u8();auto allowed=~r.u32();
         for(int bit=0;bit<32;++bit) if(allowed&(quint32(1)<<bit)) {

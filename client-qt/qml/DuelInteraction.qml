@@ -19,6 +19,8 @@ Item {
     property bool waiting:false
     property bool showSignal:true
     property real signalInset:0
+    property string phaseName:""
+    property real clockWidth:160
     readonly property bool actionRequest: commandRequest || chainRequest
     readonly property bool hiddenChoices: chainOptions.some(o=>!onBoard(o) && o.location!==1 && o.location!==64)
     property var pileOptions: []
@@ -40,6 +42,7 @@ Item {
             other.location === 4 && other.relativePlayer !== o.relativePlayer && other.sequence === 11 - o.sequence))
     readonly property bool handlesRequest: commandRequest || chainRequest || cardRequest || placeRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
+    readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
     readonly property var operationOptions: (commandRequest || chainRequest) ? options.filter(o=>o.operationEffect) : []
@@ -222,6 +225,7 @@ Item {
         parent: interaction
         presentationCenter: interaction.presentationCenter
         cards: interaction.ownExtraCards
+        viewOnlyResponse: interaction.chainRequest && choices.length===0
         tileHeight: interaction.handCardHeight
         choices: interaction.actionRequest || interaction.cardRequest
             ? interaction.options.filter(o => o.relativePlayer === 0 && o.location === 64 && !o.decline) : []

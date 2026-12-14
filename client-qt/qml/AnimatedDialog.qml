@@ -11,19 +11,20 @@ Dialog {
     margins: 8
     padding: 16
     topPadding: 12
+    property bool inlineHeading: false
     background: Rectangle {
-        radius: 18; border.color: Theme.border
+        radius: 18; border.color: dialog.inlineHeading ? "#8272cce4" : Theme.border
         gradient: Gradient {
             GradientStop {position:0;color:"#fb26385b"}
             GradientStop {position:1;color:"#fb131d38"}
         }
     }
     header: Rectangle {
-        implicitHeight: heading.implicitHeight + 26
+        implicitHeight: dialog.inlineHeading ? 10 : heading.implicitHeight + 26
         color: "transparent"
         Canvas {
             anchors.right:parent.right;anchors.rightMargin:8;y:2;width:134;height:44
-            visible:heading.implicitWidth < heading.width-width
+            visible:!dialog.inlineHeading && heading.implicitWidth < heading.width-width
             onPaint:{
                 const c=getContext("2d");c.reset()
                 c.beginPath();c.strokeStyle="#6087b5";c.lineWidth=0.7
@@ -36,6 +37,7 @@ Dialog {
         }
         Text {
             id: heading
+            visible: !dialog.inlineHeading
             x: 18; y: 12; width: parent.width - 36
             text: dialog.title; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold
             wrapMode: Text.Wrap
