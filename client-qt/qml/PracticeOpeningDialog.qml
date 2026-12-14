@@ -120,6 +120,7 @@ AnimatedDialog {
                 property bool fromSide:area.side
                 property int fromIndex:entry.index
                 Drag.active:mouse.drag.active;Drag.source:proxy;Drag.keys:["practiceCard"]
+                Drag.onActiveChanged:if(Drag.active)client.playUiSound("cardpick")
                 Drag.hotSpot.x:width/2;Drag.hotSpot.y:height/2
                 states:State {when:mouse.drag.active;ParentChange {target:proxy;parent:dialog.contentItem} PropertyChanges {target:proxy;z:1000}}
                 CardTile {anchors.fill:parent;cardData:entry.modelData;showName:false;visible:dialog.movingId!==dialog.key(entry.modelData);chosen:dialog.selected.indexOf(dialog.key(entry.modelData))>=0
@@ -131,7 +132,7 @@ AnimatedDialog {
                 width:proxy.width;height:proxy.height;hoverEnabled:true;preventStealing:true
                 acceptedButtons:Qt.LeftButton|Qt.RightButton;drag.target:proxy
                 onEntered:client.inspectCode(entry.modelData.code)
-                onReleased:{if(drag.active)proxy.Drag.drop();proxy.x=0;proxy.y=0}
+                onReleased:{if(drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop");proxy.x=0;proxy.y=0}
                 onClicked:event=>{
                     if(event.button===Qt.RightButton){const side=area.side,index=entry.index;Qt.callLater(()=>dialog.move(side,index,!side,-1))}
                     else dialog.toggle(entry.index,area.side)

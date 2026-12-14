@@ -3,7 +3,6 @@
 #include <QFile>
 #include <QTextStream>
 #include <QRandomGenerator>
-#include <QRegularExpression>
 #include <QDebug>
 #include <algorithm>
 #include <vector>
@@ -49,16 +48,20 @@ bool DuelAudio::initialize() {
     if(ma_engine_init(&config,&impl_->engine)!=MA_SUCCESS) {impl_->failed=true;qWarning("音频设备初始化失败；继续静音运行");return false;}
     impl_->initialized=true;return true;
 }
-void DuelAudio::play(const QString& name) {
-    static const QRegularExpression safe("^[a-z]+$");
-    if(!enabled_ || !safe.match(name).hasMatch())return;
-    const auto path=QDir(root_).filePath("sound/"+name+".wav");
-    if(!QFile::exists(path) || !initialize())return;
-    // 限制并发音效，避免快速接收聊天等消息无限占用设备资源。
-    refresh();if(impl_->effects.size()>=32)return;
-    auto sound=std::make_unique<ma_sound>();
-    if(ma_sound_init_from_file_w(&impl_->engine,path.toStdWString().c_str(),MA_SOUND_FLAG_DECODE,nullptr,nullptr,sound.get())!=MA_SUCCESS)return;
-    ma_sound_set_volume(sound.get(),soundVolume_);ma_sound_start(sound.get());impl_->effects.push_back(std::move(sound));
+void DuelAudio::play(const QStringList& paths) {
+    if(!enabled_)return;
+    refresh();
+    if(impl_->effects.size()>=32)return;
+    for(const auto& path:paths) {
+        if(!QFileInfo(path).isFile())continue;
+        if(!initialize())return;
+        auto sound=std::make_unique<ma_sound>();
+        if(ma_sound_init_from_file_w(&impl_->engine,path.toStdWString().c_str(),MA_SOUND_FLAG_DECODE,nullptr,nullptr,sound.get())!=MA_SUCCESS)continue;
+        ma_sound_set_volume(sound.get(),soundVolume_);
+        ma_sound_start(sound.get());
+        impl_->effects.push_back(std::move(sound));
+        return;
+    }
 }
 void DuelAudio::setScene(const QString& scene) {
     if(scene_==scene)return;scene_=scene;currentTrack_.clear();

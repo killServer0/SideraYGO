@@ -480,7 +480,11 @@ void DuelSession::playMessageSound(const QByteArray& message) {
         {40,"nextturn"},{41,"phase"},{54,"set"},{60,"summon"},{62,"specialsummon"},{64,"flip"},{70,"activate"},{75,"negate"},{76,"negate"},
         {81,"diceroll"},{90,"draw"},{91,"damage"},{92,"gainlp"},{93,"equip"},{100,"damage"},{101,"addcounter"},{102,"removecounter"},{130,"coinflip"},{131,"diceroll"}};
     sound=names.value(msg);
-    if(msg==62) {const auto code=r.u32();if(cardType && (cardType(code)&0x4000))sound="token";}
+    if(msg==62) sound=state_.specialSound;
+    else if(msg==71 && r.u8()>1)sound="chain";
+    else if(msg==72)sound="resolve";
+    else if(msg==83)sound="target";
+    else if(msg==100)sound="pay";
     else if(msg==50) {r.u32();r.u8();const int source=r.u8();r.skip(3);const int destination=r.u8();r.skip(2);const auto reason=r.u32();
         if(source!=destination) {if(destination==32)sound="banished";else if(reason&1)sound="destroyed";}}
     else if(msg==53) {r.u32();r.skip(3);const int old=r.u8(),next=r.u8();if((old&10)&&(next&5))sound="flip";}

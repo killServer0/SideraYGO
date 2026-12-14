@@ -315,6 +315,7 @@ FocusScope {
                                 property int fromIndex: -1
                                 property int code: result.modelData.code
                                 Drag.active: searchMouse.drag.active
+                                Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
                                 Drag.source: searchProxy
                                 Drag.keys: ["searchCard"]
                                 Drag.hotSpot.x: width / 2
@@ -347,7 +348,7 @@ FocusScope {
                                 drag.target: searchProxy
                                 drag.smoothed: false
                                 onEntered: dialog.preview = result.modelData
-                                onReleased: { if (drag.active) searchProxy.Drag.drop(); searchProxy.x = 4; searchProxy.y = 4 }
+                                onReleased: { if (drag.active && searchProxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); searchProxy.x = 4; searchProxy.y = 4 }
                                 onClicked: event => {
                                     dialog.forceActiveFocus()
                                     dialog.editor.add(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)

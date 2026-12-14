@@ -15,6 +15,9 @@ class ClientController : public QObject {
     Q_OBJECT
     Q_PROPERTY(int cardCount READ cardCount NOTIFY catalogChanged)
     Q_PROPERTY(QString dataRoot READ dataRoot NOTIFY catalogChanged)
+    Q_PROPERTY(QString soundMode READ soundMode WRITE setSoundMode NOTIFY soundModeChanged)
+    Q_PROPERTY(bool hasVoice READ hasVoice NOTIFY soundModeChanged)
+    Q_PROPERTY(bool hasStar READ hasStar NOTIFY soundModeChanged)
     Q_PROPERTY(QUrl deckDirectory READ deckDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QUrl replayDirectory READ replayDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QUrl playerDirectory READ playerDirectory NOTIFY catalogChanged)
@@ -39,6 +42,11 @@ class ClientController : public QObject {
 public:
     explicit ClientController(QObject* parent = nullptr);
     void setManagedUserRoot(const QString& root);
+    QString soundMode() const {return soundMode_;}
+    bool hasVoice() const {return hasVoice_;}
+    bool hasStar() const {return hasStar_;}
+    void setSoundMode(const QString& mode);
+    QStringList soundPaths(const QString& name) const;
     QUrl playerDirectory() const { return QUrl::fromLocalFile(userRoot_.isEmpty()?root_:userRoot_); }
     QUrl deckDirectory() const { return QUrl::fromLocalFile(QDir(userRoot_.isEmpty()?root_:userRoot_).filePath("deck")); }
     QUrl replayDirectory() const { return QUrl::fromLocalFile(QDir(userRoot_.isEmpty()?root_:userRoot_).filePath("replay")); }
@@ -98,6 +106,7 @@ signals:
     void feedbackChanged();
     void hoveredChanged();
     void uiSoundRequested(const QString& sound);
+    void soundModeChanged();
     void libraryWarning(const QString& message);
     void roomDeckStored(const QUrl& file);
 private:
@@ -108,6 +117,8 @@ private:
     void setFeedback(const QString& value);
     CardCatalog catalog_;
     QString root_, userRoot_, error_, feedback_;
+    QString soundMode_="original";
+    bool hasVoice_=false,hasStar_=false;
     QVariantMap detail_;
     QHash<QString, QVector<Instance>> zones_;
     SelectionSession selection_;

@@ -18,6 +18,8 @@ struct DuelCard {
     bool reversed = false;
     QVariantMap values;
     QVector<DuelCard> overlays;
+    int previousZone = 0;
+    bool fromFaceUpExtra = false;
 };
 
 // 仅保存服务器授予当前连接的状态；不从卡组顺序推测未公开卡片。
@@ -43,6 +45,7 @@ public:
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
     int lp[2] = {0, 0};
     int chainCount = 0;
+    QString specialSound;
     int winner = -1, winReason = 0;
     bool deckReversed = false;
     quint32 disabledField = 0;

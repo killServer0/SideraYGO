@@ -34,6 +34,53 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void personalSoundSelection() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        makeDatabase(dir.filePath("cards.cdb"));
+        ClientController c;
+        QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
+        const auto user=dir.filePath("user"),packs=user+"/sound-packs/";
+        c.setManagedUserRoot(user);
+        QCOMPARE(c.soundMode(),QStringLiteral("original"));
+        QVERIFY(c.soundPaths("resolve").isEmpty());
+        QVERIFY(c.soundPaths("chain").isEmpty());
+        QCOMPARE(c.soundPaths("fusion"),QStringList{dir.filePath("sound/specialsummon.wav")});
+        QCOMPARE(c.soundPaths("pay"),QStringList{dir.filePath("sound/damage.wav")});
+        QVERIFY(QDir().mkpath(packs+"voice"));
+        c.setManagedUserRoot(user);
+        QCOMPARE(c.soundMode(),QStringLiteral("voice"));
+        c.setSoundMode("star");QCOMPARE(c.soundMode(),QStringLiteral("voice"));
+        QVERIFY(QDir().mkpath(packs+"star"));
+        c.setManagedUserRoot(user);
+        c.setSoundMode("star");
+        const QStringList expected={packs+"star/synchro.wav",packs+"voice/synchro.wav",
+            packs+"voice/specialsummon.wav",dir.filePath("sound/specialsummon.wav")};
+        QCOMPARE(c.soundPaths("synchro"),expected);
+        QVERIFY(c.soundPaths("../button").isEmpty());
+        ClientController restored;restored.setManagedUserRoot(user);
+        QCOMPARE(restored.soundMode(),QStringLiteral("star"));
+        restored.setSoundMode("original");
+        c.setManagedUserRoot(user);
+        QCOMPARE(c.soundMode(),QStringLiteral("original"));
+        c.setManagedUserRoot({});
+        QVERIFY(!c.hasVoice());
+    }
+    void summonSoundFollowsOrigin() {
+        DuelState initial;
+        initial.apply(QByteArray::fromHex("040005401f0000401f000028000f0028000f00"));
+        for(auto type:{0x40,0x2000,0x800000,0x4000000}) {
+            auto state=initial;
+            state.cardType=[type](quint32){return quint32(type);};
+            state.apply(QByteArray::fromHex("32010000000040000a0004000100080000"));
+            state.apply(QByteArray::fromHex("3e0100000000040001"));
+            const QMap<int,QString> expected={{0x40,"fusion"},{0x2000,"synchro"},{0x800000,"xyz"},{0x4000000,"link"}};
+            QCOMPARE(state.specialSound,expected.value(type));
+            state.apply(QByteArray::fromHex("3201000000000400010010000100040000"));
+            state.apply(QByteArray::fromHex("3201000000001000010004000100080000"));
+            state.apply(QByteArray::fromHex("3e0100000000040001"));
+            QCOMPARE(state.specialSound,QStringLiteral("specialsummon"));
+        }
+    }
     void specialSummonProcedureNeedsSuccess() {
         DuelState initial;
         for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400","5a0002c3f61904c3f61904"})

@@ -128,6 +128,7 @@ Item {
                         property int fromIndex: deckCard.index
                         property int code: deckCard.modelData.code
                         Drag.active: mouse.drag.active; Drag.source: proxy; Drag.keys: ["deckCard"]
+                        Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
                         Drag.hotSpot.x: width/2; Drag.hotSpot.y: height/2
                         states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: grid.dragLayer } }
                         CardTile {
@@ -153,7 +154,7 @@ Item {
                         drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                         drag.smoothed: false
                         onEntered: grid.inspect(deckCard.modelData)
-                        onReleased: { if (drag.active) proxy.Drag.drop(); proxy.x = 0; proxy.y = 0 }
+                        onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
                         onClicked: event => {
                             grid.inspect(deckCard.modelData)
                             grid.forceActiveFocus()

@@ -465,6 +465,8 @@ void DuelState::parse(Reader& r) {
             if(!hand && !set && !(nl==32 && (npos&0xA))) c.code=0;
             if(p!=np || (!hand && !set)) c.handGuess.reset();
         }
+        c.previousZone=l;
+        c.fromFaceUpExtra=l==64 && (pos&5);
         c.position = npos;
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         if(nl) insert(np,nl,ns,npos,c);
@@ -487,7 +489,22 @@ void DuelState::parse(Reader& r) {
             if(summonAttempt_.announced || summonAttempt_.instance!=instanceAt(p,l,s)) summonAttempt_={};
             else if(summonAttempt_.instance) summonAttempt_.announced=true;
         }
-        auto& c=at(p,l,s); reveal(p,c,code); c.position=pos; break;
+        auto& c=at(p,l,s); reveal(p,c,code); c.position=pos;
+        if(msg==62) {
+            // 特召消息没有召唤方式。仅使用本次公开的卡号和移动来源，避免把苏生播成额外召唤。
+            specialSound="specialsummon";
+            const auto type=code && cardType ? cardType(code&0x7fffffffu) : 0u;
+            if(type&0x4000)specialSound="token";
+            else if((type&0x1000000) && c.fromFaceUpExtra && !chainCount && mayPendulumSummon(p))
+                specialSound="pendulum";
+            else if(c.previousZone==64 && !c.fromFaceUpExtra) {
+                if(type&0x40)specialSound="fusion";
+                else if(type&0x2000)specialSound="synchro";
+                else if(type&0x800000)specialSound="xyz";
+                else if(type&0x4000000)specialSound="link";
+            } else if((c.previousZone==2 || c.previousZone==1) && (type&0x80))specialSound="ritual";
+        }
+        break;
     }
     case 63: {
         if(summonAttempt_.announced) for(const auto& c:zone(turnPlayer,4))

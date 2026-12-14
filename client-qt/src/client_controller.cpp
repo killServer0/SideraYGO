@@ -83,7 +83,51 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
 
 void ClientController::setManagedUserRoot(const QString& root) {
     userRoot_=root;
+    const QDir packs(root+"/sound-packs");
+    hasVoice_=!root.isEmpty() && QFileInfo(packs.filePath("voice")).isDir();
+    hasStar_=hasVoice_ && QFileInfo(packs.filePath("star")).isDir();
+    soundMode_="original";
+    if(hasVoice_) {
+        QSettings settings(packs.filePath("selection.ini"),QSettings::IniFormat);
+        const auto mode=settings.value("mode","voice").toString();
+        if(mode!="original")soundMode_=mode=="star" && hasStar_ ? "star" : "voice";
+    }
+    emit soundModeChanged();
     deckEditor_.setLibraryDirectory(root.isEmpty()?QString():deckDirectory().toLocalFile());
+}
+
+void ClientController::setSoundMode(const QString& mode) {
+    if(mode==soundMode_ || !hasVoice_)return;
+    if(mode!="original" && mode!="voice" && !(mode=="star" && hasStar_))return;
+    QSettings settings(userRoot_+"/sound-packs/selection.ini",QSettings::IniFormat);
+    settings.setValue("mode",mode);
+    settings.sync();
+    if(settings.status()!=QSettings::NoError) {
+        emit libraryWarning(QStringLiteral("无法保存音效方案。"));
+        return;
+    }
+    soundMode_=mode;
+    emit soundModeChanged();
+}
+
+QStringList ClientController::soundPaths(const QString& name) const {
+    static const QRegularExpression safe(QStringLiteral("\\A[a-z]+\\z"));
+    if(!safe.match(name).hasMatch())return {};
+    // 八个扩展位没有独立的原版文件。原版保持之前的事件与回退关系。
+    static const QSet<QString> summons={"fusion","synchro","xyz","link","ritual","pendulum"};
+    const QString base=summons.contains(name) ? QStringLiteral("specialsummon")
+                      : name=="pay" ? QStringLiteral("damage") : name;
+    QStringList paths;
+    if(soundMode_!="original") {
+        const auto packs=userRoot_+"/sound-packs/";
+        if(soundMode_=="star")paths<<packs+"star/"+name+".wav";
+        paths<<packs+"voice/"+name+".wav";
+        if(base!=name)paths<<packs+"voice/"+base+".wav";
+    } else if(name=="chain" || name=="target" || name=="menu" || name=="cardpick" || name=="carddrop") {
+        return {};
+    }
+    if(!root_.isEmpty() && name!="resolve")paths<<QDir(root_).filePath("sound/"+base+".wav");
+    return paths;
 }
 
 void ClientController::enableHome() {

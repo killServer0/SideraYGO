@@ -114,7 +114,16 @@ Item {
             mouseClick(item("homeMenu"))
             const menu=item("mainMenu")
             tryCompare(menu,"opened",true)
-            menu.close();tryCompare(menu,"visible",false)
+            mouseClick(findChild(menu.contentItem,"soundSettingsButton"))
+            tryCompare(menu,"visible",false)
+            const sound=item("soundSettings")
+            tryCompare(sound,"opened",true)
+            verify(findChild(sound.contentItem,"soundMode-original").primary)
+            verify(!findChild(sound.contentItem,"soundMode-voice").enabled)
+            mouseClick(findChild(sound.contentItem,"preview-summon"))
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/sound-settings.png")
+            mouseClick(findChild(sound.contentItem,"soundDone"))
+            tryCompare(sound,"visible",false)
         }
         function test_homeActionsFadeWithoutDisabledStyle(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}

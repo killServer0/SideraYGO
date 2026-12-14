@@ -622,6 +622,7 @@ ApplicationWindow {
                         Menu {
                             id: mainMenu
                             objectName: "mainMenu"
+                            onAboutToShow: client.playUiSound("menu")
                             x: parent.width - width
                             y: parent.height + 4
                             MenuItem { objectName: "connectButton"; text: "联机"; enabled: !client.mycard.busy; onTriggered: {client.engine.stopPractice();connectionDialog.open()} }
@@ -630,6 +631,7 @@ ApplicationWindow {
                             MenuItem { objectName: "replayLibraryButton"; text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: replayLibrary.open() }
                             MenuItem { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onTriggered: searchDialog.open() }
                             MenuItem {text:"外观设置";onTriggered:sky.configure()}
+                            MenuItem {objectName:"soundSettingsButton";text:"音效方案";onTriggered:soundSettings.open()}
                             MenuItem { text: "本地数据目录"; onTriggered: Qt.openUrlExternally(client.playerDirectory) }
                             MenuItem { text: "资源目录"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: {client.engine.stopPractice();folderDialog.open()} }
                         }
@@ -856,6 +858,46 @@ ApplicationWindow {
     }
     MyCardDialog {id:mycardDialog;presentationCenter:workspace.dialogCenter;avatarLookupEnabled:window.avatarLookupEnabled}
     ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
+    AnimatedDialog {
+        id:soundSettings;objectName:"soundSettings"
+        presentationCenter:workspace.dialogCenter;title:"音效方案"
+        width:466;height:270;modal:true;rightClickEnabled:true;onRightClicked:close()
+        ColumnLayout {
+            anchors.fill:parent;spacing:10
+            RowLayout {
+                Layout.fillWidth:true
+                Repeater {
+                    model:[["original","原版"],["voice","个人配音"],["star","个人配音＋星海"]]
+                    UiButton {
+                        required property var modelData
+                        objectName:"soundMode-"+modelData[0];text:modelData[1]
+                        Layout.fillWidth:true;Layout.preferredHeight:38
+                        primary:client.soundMode===modelData[0]
+                        enabled:modelData[0]==="original" || (modelData[0]==="voice"?client.hasVoice:client.hasStar)
+                        onClicked:client.soundMode=modelData[0]
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth:true;color:Theme.muted;wrapMode:Text.Wrap
+                text:!client.hasVoice?"尚未安装本地配音包。":client.soundMode==="star"?
+                     "通常召唤、效果发动和无效叠加星海音效，其余使用个人配音。":
+                     client.soundMode==="voice"?"使用本机配音，缺少的动作沿用原版。":"使用原版音效，保留已安装的个人配音。"
+            }
+            RowLayout {
+                Label {text:"试听";color:Theme.text}
+                Repeater {
+                    model:[["summon","通常召唤"],["activate","效果发动"],["negate","无效"]]
+                    UiButton {
+                        required property var modelData
+                        objectName:"preview-"+modelData[0];text:"▶ "+modelData[1]
+                        Layout.fillWidth:true;onClicked:client.playUiSound(modelData[0])
+                    }
+                }
+            }
+            UiButton {objectName:"soundDone";Layout.alignment:Qt.AlignRight;text:"完成";onClicked:soundSettings.close()}
+        }
+    }
     AnimatedDialog {
         id: duelLogDialog; objectName: "duelLogDialog"
         presentationCenter: workspace.dialogCenter; title: "对局记录"

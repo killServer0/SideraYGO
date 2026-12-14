@@ -112,8 +112,9 @@ int main(int argc, char* argv[]) {
     if(QGuiApplication::platformName()!="offscreen" && !parser.isSet("smoke-test") && !parser.isSet("connection-check")) {
         audio=std::make_unique<sidera::DuelAudio>();audio->setRoot(controller.dataRoot());
         QObject::connect(&controller,&sidera::ClientController::catalogChanged,&app,[&]{audio->setRoot(controller.dataRoot());});
-        QObject::connect(&controller,&sidera::ClientController::uiSoundRequested,audio.get(),&sidera::DuelAudio::play);
-        QObject::connect(&controller.duelSession(),&sidera::DuelSession::soundRequested,audio.get(),&sidera::DuelAudio::play);
+        const auto play=[&](const QString& name){audio->play(controller.soundPaths(name));};
+        QObject::connect(&controller,&sidera::ClientController::uiSoundRequested,audio.get(),play);
+        QObject::connect(&controller.duelSession(),&sidera::DuelSession::soundRequested,audio.get(),play);
         const auto updateMusic=[&]{
             const auto info=controller.duelSession().info();QString scene="menu";
             if(info.value("finished").toBool())scene=info.value("winner").toInt()==0?"win":"lose";
