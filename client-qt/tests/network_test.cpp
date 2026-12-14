@@ -897,6 +897,64 @@ private slots:
         QVERIFY(s.chatMessages().isEmpty());
         QVERIFY(s.chatEntries().isEmpty());
     }
+    void synchroPreviewUsesNextRequestOnly() {
+        for(int scenario=0;scenario<5;++scenario) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            s.materialInfo=[scenario](quint32 code)->QVariantMap {
+                if(code==100)return {{"type",0x2001},{"level",8},{"script",scenario==4?
+                    "aux.AddSynchroProcedure(c,aux.Tuner(nil),aux.NonTuner(nil),1)":
+                    "aux.AddSynchroProcedure(c,nil,aux.NonTuner(nil),1)"}};
+                return {{"type",code<3?0x1011:0x11},{"level",code==1?2:code==2?3:code==3?5:6}};
+            };
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            QByteArray frames=room(0)+wire::packet(1,start());
+            for(int i=0;i<5;++i)frames+=wire::packet(1,move(0,0,0,0,4,i,1,qMin(i+1,4)));
+            peer->write(frames+wire::packet(1,QByteArray::fromHex("0b0000016400000000400000000000000000")));
+            QTRY_COMPARE(s.request()["message"].toInt(),11);
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+            const auto hint=wire::packet(1,QByteArray::fromHex("02030000020000"));
+            peer->write(hint+wire::packet(1,QByteArray::fromHex("0f000101010201000000000400000200000000040100")));
+            QTRY_COMPARE(s.request()["message"].toInt(),15);
+            const int serial=s.request()["serial"].toInt();
+            const auto plans=s.request()["synchroPlans"].toList();
+            if(scenario==4) {QVERIFY(plans.isEmpty());continue;}
+            QCOMPARE(plans.size(),3);
+            const auto id=[&](int slot){return s.state().instanceAt(0,4,slot);};
+            QSignalSpy sent(&s,&DuelSession::packetSent);
+            QVERIFY(!s.answerSynchro(serial,{id(0),id(2)}));
+            QVERIFY(!s.answerSynchro(serial-1,{id(0),id(3)}));
+            QVERIFY(!s.answerSynchro(serial,{id(0),id(3),id(3)}));
+            QCOMPARE(sent.size(),0);
+            QVERIFY(s.answerSynchro(serial,{id(0),id(3)}));
+            QCOMPARE(sent.size(),1);
+            QCOMPARE(sent[0][1].toByteArray(),QByteArray::fromHex("0100"));
+            if(scenario==3) {
+                peer->write(wire::packet(1,QByteArray::fromHex("0d0000000000")));
+                QTRY_COMPARE(s.request()["message"].toInt(),13);
+                QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+                sent.clear();
+            }
+            // 同名卡排在前面，必须依据实例重新取得下标。候选或贡献变化时停在真实选择上。
+            QByteArray sum=QByteArray::fromHex("170000080000000101010100000000040002000000");
+            wire::u8(sum,scenario==1?1:2);
+            for(int slot:{4,3}) {
+                if(scenario==1 && slot==3)break;
+                wire::u32(sum,4);sum+=QByteArray::fromHex("0004");wire::u8(sum,slot);
+                wire::u32(sum,scenario==2 && slot==3?5:6);
+            }
+            peer->write(hint+wire::packet(1,sum));
+            if(scenario==0) {
+                QTRY_COMPARE(sent.size(),2);
+                QCOMPARE(sent[1][1].toByteArray(),QByteArray::fromHex("020001"));
+                QVERIFY(s.request().isEmpty());
+                peer->write(wire::packet(1,QByteArray::fromHex("01")));
+            }
+            QTRY_COMPARE(s.request()["message"].toInt(),23);
+            QCOMPARE(sent.size(),scenario==0?2:scenario==3?0:1);
+            QVERIFY(s.active());
+        }
+    }
     void sumSelectionKeepsConnectionAlive() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));

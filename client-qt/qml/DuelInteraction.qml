@@ -43,6 +43,34 @@ Item {
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
         && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
     property var selected: []
+    // 预选使用实例号，和协议选项下标分开。首张始终是调整。
+    property var materialDraft: []
+    readonly property bool previewing:!!request.synchroPlans
+    readonly property var remainingPlans:previewing ? request.synchroPlans.filter(group=>
+        materialDraft.every(id=>group.includes(id))) : []
+    property var materialHistory:[]
+    readonly property bool reselectable:!!request.extraSummonName && request.cancelable===true && !request.finishable
+    property bool reopenExtra:false
+    function cancelSelection() {
+        if(!request.cancelable)return
+        reopenExtra=reselectable
+        session.cancelRequest(request.serial)
+    }
+    function pickMaterial(instance) {
+        const at=materialDraft.indexOf(instance)
+        if(at===0) {materialDraft=[];return}
+        if(at>0) {materialDraft=materialDraft.filter(id=>id!==instance);return}
+        if(optionsFor(instance).length) {materialDraft=[instance];return}
+        if(!materialDraft.length || !remainingPlans.some(group=>group.includes(instance)))return
+        const next=materialDraft.concat(instance)
+        if(remainingPlans.some(group=>group.length===next.length && group.includes(instance))) {
+            session.answerSynchro(request.serial,next)
+        } else materialDraft=next
+    }
+    function submitTuner() {
+        const option=optionsFor(materialDraft[0])[0]
+        if(previewing && option)send(option.index,request.serial)
+    }
     property var menuOptions: []
     property int menuSerial: -1
     property point menuOrigin: Qt.point(0, 0)
@@ -78,7 +106,10 @@ Item {
                 .some(c => c.instance === option.instance && (option.relativePlayer === 0 || (c.faceDown === false && c.known && c.code > 0)))))
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
-    function selectable(instance) { return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0 }
+    function selectable(instance) {
+        if(previewing && materialDraft.length && remainingPlans.some(group=>group.includes(instance)))return true
+        return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0
+    }
     // 原版只有连锁选择将手牌/场上候选标为 is_selectable；普通指令只设置 cmdFlag。
     function activatable(instance) {
         return chainRequest && optionsFor(instance).some(o => !o.operationEffect && !o.decline
@@ -91,6 +122,7 @@ Item {
                 && (chainRequest || o.action === "特殊召唤" || (location !== 1 && o.action === "发动效果")))
     }
     function chosen(instance) {
+        if(previewing)return materialDraft.includes(instance)
         return cardRequest && (optionsFor(instance).some(o => selected.indexOf(o.index) >= 0 || o.alreadySelected)
             || (request.requiredCards || []).some(o => o.instance === instance && instance > 0))
     }
@@ -110,7 +142,14 @@ Item {
     function send(index, serial) { return session.answer(serial, [index]) }
     function toggle(index) {
         if(!options.some(o => o.index === index)) return
-        if(request.message === 26) { send(index, request.serial); return }
+        if(request.message === 26) {
+            const option=options.find(o=>o.index===index)
+            if(option.instance && (request.materialHint || materialHistory.length))
+                materialHistory=option.alreadySelected ? materialHistory.filter(id=>id!==option.instance)
+                    : materialHistory.concat(option.instance)
+            send(index, request.serial)
+            return
+        }
         let next = selected.slice()
         const at = next.indexOf(index)
         if(at >= 0) next.splice(at, 1)
@@ -128,6 +167,7 @@ Item {
         if(index >= 0) toggle(index)
     }
     function activateCard(instance, anchor) {
+        if(previewing) {pickMaterial(instance);return}
         if(!actionRequest && !cardRequest) return
         activateOptions(optionsFor(instance), anchor)
     }
@@ -182,8 +222,14 @@ Item {
             return
         }
         if(commandRequest) { cardGallery.close(); return }
+        if(previewing && materialDraft.length) {materialDraft=materialDraft.slice(0,-1);return}
+        if(request.materialHint && !canConfirm && selected.length) {selected=selected.slice(0,-1);return}
+        if(request.message===26 && !request.finishable && materialHistory.length) {
+            const undo=options.find(o=>o.alreadySelected && o.instance===materialHistory[materialHistory.length-1])
+            if(undo) {toggle(undo.index);return}
+        }
         if(cardRequest && request.message !== 26 && selected.length && canConfirm) { confirm(); return }
-        if(handlesRequest && request.cancelable && (!selected.length || request.message === 26)) session.cancelRequest(request.serial)
+        if(handlesRequest && request.cancelable && (!selected.length || request.message === 26)) cancelSelection()
     }
     function openGallery(entries,title="") {
         galleryTitle=title
@@ -204,6 +250,16 @@ Item {
         if(menuSerial!==request.serial)cardMenu.close()
         if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
+        materialDraft=[]
+        if(request.serial!==undefined) {
+            // 连续选材可能只在首包给提示。只保留当前可撤回的实例，绝不沿用旧下标。
+            materialHistory=request.message===26 ? materialHistory.filter(id=>
+                options.some(o=>o.alreadySelected && o.instance===id)) : []
+            if(reopenExtra) {
+                reopenExtra=false
+                if(request.message===11 && options.some(o=>o.extraSummon))activateZone(0,64)
+            }
+        }
         if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
             session.cancelRequest(request.serial)
             return
@@ -212,6 +268,13 @@ Item {
         if(needsGallery) showChoices()
     }
     onRequestChanged: Qt.callLater(syncRequest)
+    Connections {
+        target:interaction.session
+        ignoreUnknownSignals:true
+        function onChanged() {
+            if(!interaction.session.active) {interaction.reopenExtra=false;interaction.materialHistory=[]}
+        }
+    }
     Component.onCompleted: Qt.callLater(syncRequest)
     ExtraDeckDialog {
         id: extraDeckDialog
@@ -363,7 +426,7 @@ Item {
             Label { Layout.fillWidth: true; text: interaction.session.error || ""; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap }
             RowLayout {
                 UiButton { primary: true; text: "确认选择"; visible: !interaction.actionRequest; enabled: interaction.canConfirm; onClicked: interaction.confirm() }
-                UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.session.cancelRequest(interaction.request.serial) }
+                UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.cancelSelection() }
                 Item { Layout.fillWidth: true }
                 UiButton {text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
                 UiButton {objectName:"collapseGallery";text:interaction.actionRequest ? "关闭" : "收起看场地";onClicked:cardGallery.close()}

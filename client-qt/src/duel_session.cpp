@@ -12,6 +12,9 @@ namespace sidera {
 using wire::Reader;
 using wire::Error;
 namespace {
+bool isMaterialHint(quint32 id) {
+    return id==511 || id==512 || id==513 || id==533; // 融合、同调、超量、连接
+}
 // 原版 strings.conf 使用 %ls。按顺序替换字符串占位符，不把卡名当成格式串。
 QString formatQuestion(const QString& pattern, const QStringList& values) {
     QString result; int at=0;
@@ -98,7 +101,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     timeout_.start(); socket_.connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
 void DuelSession::send(quint8 op,const QByteArray& body) {
-    if(practiceMode_) {if(op==1)emit practiceResponse(body,!request_.isEmpty());return;}
+    if(practiceMode_) {if(op==1)emit practiceResponse(body,!request_.isEmpty() && !request_.value("autoMaterial").toBool());return;}
     if(socket_.state()!=QAbstractSocket::ConnectedState) return;
     const auto bytes=wire::packet(op,body);
     if(socket_.write(bytes)!=bytes.size()) {fail(QStringLiteral("发送失败")); return;}
@@ -335,6 +338,8 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     case 1: {
         if(body.isEmpty()) throw Error("决斗消息为空");
         const int msg=quint8(body[0]);
+        // 两步选材之间允许提示、等待和场面刷新，其他事件（含重试）使预选失效。
+        if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=15 && msg!=23 && msg!=26) nextSynchro_={};
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             const auto before=state_;
@@ -743,7 +748,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
-void DuelSession::clearRequest() {request_.clear();responses_.clear();++serial_;emit requestChanged();}
+void DuelSession::clearRequest() {nextSynchro_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
@@ -772,6 +777,9 @@ QVariantMap DuelSession::located(QVariantMap item,int p,int l,int s,int sub) {
 }
 void DuelSession::publishRequest(QString title,QVariantList options,int min,int max,bool cancel,QString mode,const QVariantMap& details) {
     if(min<0||max<min||max>255||min>options.size()) throw Error("服务器选择范围无效");
+    const bool material=(requestMessage_==15 || requestMessage_==23 || requestMessage_==26)
+        && isMaterialHint(selectionHint_);
+    const auto materialHint=selectionHint_;
     if(requestMessage_==18 || requestMessage_==24 || requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==23 || requestMessage_==26) {
         // 选放置区域的提示是卡号，其余选择是描述编号；用过即清除，不能串到下一次选择。
         const auto hint=selectionHint_ ? (requestMessage_==18 ? name(selectionHint_) : description?description(selectionHint_):QString()) : QString();
@@ -779,19 +787,29 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
         selectionHint_=0;
     }
     request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
+    if(material) request_.insert("materialHint",materialHint);
     request_.insert(details);
-    emit requestChanged();
+    // 预选自动匹配前不向界面暴露短暂的第二步，避免弹窗抢焦点。
+    if(requestMessage_!=23)emit requestChanged();
 }
 bool DuelSession::prompt(const QByteArray& body) {
     const int msg=quint8(body[0]);
     if(!((msg>=10&&msg<=26)||msg==132||(msg>=140&&msg<=143))) return false;
     if(observer()) throw Error("观战连接收到了需要对战玩家响应的请求");
+    const auto previous=nextSynchro_;
     clearRequest();waiting_=false;responseOpcode_=1;requestMessage_=msg;lastPrompt_=body;
     Reader r(body); r.u8();
     const int sumMode=msg==23?r.u8():0;
     const int selectingPlayer=r.u8();
     if(selectingPlayer>1) throw Error("选择玩家无效");
     QVariantList options;
+    const auto extraChoice=[&](bool cancel) {
+        QVariantMap details;
+        if(cancel && previous.target && selectingPlayer==state_.perspectivePlayer
+            && isMaterialHint(selectionHint_))
+            details.insert("extraSummonName",name(previous.target));
+        return details;
+    };
     if(msg==10||msg==11) {
         const QStringList labels=msg==11?QStringList{QStringLiteral("通常召唤"),QStringLiteral("特殊召唤"),QStringLiteral("改变表示"),QStringLiteral("盖放怪兽"),QStringLiteral("盖放魔陷"),QStringLiteral("发动效果")}:QStringList{QStringLiteral("发动效果"),QStringLiteral("攻击")};
         for(int group=0;group<labels.size();++group) {
@@ -802,6 +820,8 @@ bool DuelSession::prompt(const QByteArray& body) {
                 if((msg==11&&group==5)||(msg==10&&group==0)) d=r.u32();
                 if(msg==10&&group==1) r.u8();
                 auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
+                if(msg==11 && group==1 && l==64 && p==state_.perspectivePlayer)
+                    item.insert("extraSummon",true);
                 item.insert("action",labels[group]);
                 item.insert("operationEffect",((msg==11&&group==5)||(msg==10&&group==0)) && (rawCode&0x80000000)!=0);
                 options.append(item);
@@ -851,7 +871,10 @@ bool DuelSession::prompt(const QByteArray& body) {
     } else if(msg==15) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
-        publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards");
+        auto details=extraChoice(cancel);
+        if(selectionHint_==512 && !details.isEmpty() && min==1 && max==1)
+            details.insert(synchroPreview(previous.target,options));
+        publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards",details);
     } else if(msg==16) {
         int n=r.u8(),specount=r.u8();r.skip(8);bool forced=false;
         for(int i=0;i<n;++i) {
@@ -920,9 +943,11 @@ bool DuelSession::prompt(const QByteArray& body) {
             }
         }
         const int limit=qMin(255-int(required.size()),int(options.size()));
+        r.end();
         publishRequest(QStringLiteral("选择卡片，合计%1 %2").arg(sumMode?QStringLiteral("至少"):QStringLiteral("等于")).arg(target),
-            options,sumMode?0:min,sumMode?limit:qMin(max,limit),false,"sum");
-        request_.insert("sumTarget",target);request_.insert("sumMode",sumMode);request_.insert("requiredCards",required);
+            options,sumMode?0:min,sumMode?limit:qMin(max,limit),false,"sum",
+            {{"sumTarget",target},{"sumMode",sumMode},{"requiredCards",required}});
+        if(!previous.instances.isEmpty() && selectingPlayer==state_.perspectivePlayer && finishSynchro(previous)) return true;
         emit requestChanged();
     } else if(msg==25) {
         int n=r.u8();
@@ -938,10 +963,10 @@ bool DuelSession::prompt(const QByteArray& body) {
                 item.insert("alreadySelected",group==1);options.append(item);
             }
         }
-        publishRequest(QStringLiteral("调整选择，完成后点击结束选择"),options,options.isEmpty()?0:1,1,finish||cancel,"cards");
-        request_.insert("cancelLabel",finish?QStringLiteral("结束选择"):QStringLiteral("取消选择"));
-        request_.insert("finishable",finish);
-        emit requestChanged();
+        auto details=extraChoice(cancel && !finish);
+        details.insert("cancelLabel",finish?QStringLiteral("结束选择"):QStringLiteral("取消选择"));
+        details.insert("finishable",finish);
+        publishRequest(QStringLiteral("调整选择，完成后点击结束选择"),options,options.isEmpty()?0:1,1,finish||cancel,"cards",details);
     } else if(msg==22) {
         selectionHint_=0;
         const int type=r.u16(),required=r.u16(),count=r.u8();
@@ -1111,8 +1136,16 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         response=wire::integer(qint32(value));
     }
     if(response.size()>256) {error_=QStringLiteral("响应超过当前协议长度限制");emit changed();return false;}
+    quint32 target=0;
+    if(requestMessage_==11 && choices.size()==1) {
+        const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
+        if(action.value("extraSummon").toBool())
+            target=action.value("code").toUInt();
+    }
     error_.clear();
-    send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();emit changed();return true;
+    send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();
+    nextSynchro_.target=target;
+    emit changed();return true;
 }
 void DuelSession::cancelRequest(int serial) {
     if(!active_||request_.isEmpty()||serial!=serial_||!request_.value("cancelable").toBool()) return;

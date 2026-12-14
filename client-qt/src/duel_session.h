@@ -78,6 +78,7 @@ public:
     const DeckList& deck() const {return deck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
+    Q_INVOKABLE bool answerSynchro(int serial, const QVariantList& instances);
     Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
     Q_INVOKABLE bool tributeSelectionValid(int serial, const QVariantList& choices) const;
     Q_INVOKABLE bool materialSelectionComplete(int serial, const QVariantList& choices) const;
@@ -106,6 +107,7 @@ public:
     std::function<QString(quint32)> cardName;
     std::function<QString(quint32)> description;
     std::function<quint32(quint32)> cardType;
+    std::function<QVariantMap(quint32)> materialInfo;
     std::function<QString(int,quint32)> hintDescription;
     std::function<QString(quint32)> victoryReason;
     std::function<QString(quint32)> counterName;
@@ -188,5 +190,15 @@ private:
     quint32 chainCode_=0;
     QString eventText_;
     quint32 selectionHint_ = 0;
+    // 仅跨越下一个选择请求。目标来自额外卡组指令，素材始终按场上实例关联。
+    struct SynchroStep {
+        quint32 target = 0;
+        int level = 0;
+        QList<int> instances;
+        QList<quint32> codes;
+    };
+    SynchroStep nextSynchro_;
+    QVariantMap synchroPreview(quint32 target, const QVariantList& tuners) const;
+    bool finishSynchro(const SynchroStep& step);
 };
 }

@@ -224,6 +224,57 @@ private slots:
         QCOMPARE(session.state().scene()["ownHand"].toList().size(),5);QVERIFY(!service->canUndo());
         service->stopPractice();
     }
+    void practiceSynchroDraft() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;
+        QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());
+        auto& session=client.duelSession();
+        DeckList deck;
+        for(int i=0;i<38;++i)deck.zones[0].append(89631139);
+        deck.zones[0]+={65367484,87979586};deck.zones[1]={44508094};
+        QVERIFY(service->startCustomPractice(deck.data(),{65367484,87979586}));
+        // 光子斩击者特召，通常召唤曼陀罗天使号手，二者同调星尘龙。
+        const QList<int> commands{65367484,87979586,44508094};
+        int action=0;
+        bool drafted=false;
+        for(int i=0;i<20;++i) {
+            QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),10000);
+            const auto r=session.request();
+            const int msg=r["message"].toInt(),serial=r["serial"].toInt();
+            const auto options=r["options"].toList();
+            if(msg==11 && action==3)break;
+            if(msg==15) {
+                QCOMPARE(action,3);
+                const auto groups=r["synchroPlans"].toList();
+                QVERIFY2(groups.size()==1,qPrintable(QJsonDocument::fromVariant(r).toJson()));
+                const auto group=groups.first().toList();
+                QCOMPARE(group.size(),2);
+                QCOMPARE(session.state().card(group[0].toInt())["code"].toInt(),87979586);
+                QCOMPARE(session.state().card(group[1].toInt())["code"].toInt(),65367484);
+                QVERIFY(session.answerSynchro(serial,group));
+                drafted=true;
+                continue;
+            }
+            QVERIFY2(msg==11 || msg==18 || msg==19 || msg==16,qPrintable(QJsonDocument::fromVariant(r).toJson()));
+            int pick=-1;
+            for(const auto& opt:options) {
+                const auto item=opt.toMap();
+                if(msg==11 && (item["code"].toInt()!=commands.at(action)
+                    || item["action"]!=(action==1?QStringLiteral("通常召唤"):QStringLiteral("特殊召唤"))))continue;
+                if(msg==16 && !item["decline"].toBool())continue;
+                pick=item["index"].toInt();break;
+            }
+            QVERIFY2(pick>=0,qPrintable(QJsonDocument::fromVariant(r).toJson()));
+            if(msg==11)++action;
+            QVERIFY(session.answer(serial,{pick}));
+        }
+        QVERIFY(drafted);
+        QCOMPARE(session.request()["message"].toInt(),11);
+        QCOMPARE(session.state().scene()["ownGrave"].toList().size(),2);
+        QCOMPARE(session.state().scene()["ownExtra"].toList().size(),0);
+        service->stopPractice();
+    }
     void practiceOpeningActionAndUndo() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();

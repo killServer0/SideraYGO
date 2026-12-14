@@ -418,5 +418,79 @@ Item {
             item("mycardDialog").close()
             client.engine.stopPractice()
         }
+        function test_zReselectExtraMonster() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,control=item("duelInteraction")
+            // 光子斩击者 + 喷气同调士，同时满足馆长和废品增速者的条件。
+            const cards=[65367484,9742784],extra=[90953320,77075360]
+            verify(client.engine.startCustomPractice({main:cards.concat(Array(38).fill(89631139)),extra,side:[]},cards))
+            function ready(){
+                tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                waitForRendering(ui.contentItem)
+            }
+            function chooseExtra(code) {
+                tryCompare(control.extraDeck,"opened",true)
+                const index=ui.scene.ownExtra.findIndex(c=>c.code===code)
+                const tile=findChild(control.extraDeck.contentItem,"extraDeckCard-"+index)
+                verify(tile && tile.enabled)
+                mouseClick(tile)
+                tryVerify(()=>session.request.message===15,8000)
+                ready()
+                verify(control.reselectable && control.previewing,JSON.stringify(session.request))
+                compare(session.request.extraSummonName,client.cardInfo(code).name)
+            }
+            let cmd=0
+            for(let step=0;step<16;++step) {
+                ready()
+                const r=session.request
+                if(r.message===11 && cmd===2)break
+                let option=r.options[0]
+                if(r.message===11) {
+                    option=r.options.find(o=>o.code===cards[cmd] && o.action===(cmd===0?"特殊召唤":"通常召唤"))
+                    ++cmd
+                } else if(r.message===16)option=r.options.find(o=>o.decline)
+                verify(!!option,JSON.stringify(r))
+                verify(session.answer(r.serial,[option.index]))
+            }
+            compare(cmd,2)
+            control.activateZone(0,64)
+            chooseExtra(90953320)
+            mouseClick(ui.contentItem,180,520,Qt.RightButton)
+            tryCompare(control.extraDeck,"opened",true,8000)
+            chooseExtra(90953320)
+            const ids=session.request.synchroPlans[0]
+            const tuner=item("card-"+ids[0]),other=item("card-"+ids[1])
+            mouseClick(tuner)
+            tryVerify(()=>tuner.chosen && other.selectable)
+            const serial=session.request.serial
+            mouseClick(tuner)
+            tryVerify(()=>!tuner.chosen && !other.selectable)
+            compare(session.request.serial,serial)
+            mouseClick(tuner)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/material-draft.png")
+            mouseClick(item("directCancel"))
+            tryCompare(control.extraDeck,"opened",true,8000)
+            chooseExtra(77075360)
+            compare(control.materialDraft,[])
+            const finalIds=session.request.synchroPlans[0]
+            mouseClick(item("card-"+finalIds[0]))
+            mouseClick(item("card-"+finalIds[1]))
+            for(let step=0;step<5;++step) {
+                ready()
+                if(ui.scene.ownExtra.length===1)break
+                const r=session.request
+                verify(r.message===18 || r.message===19,JSON.stringify(r))
+                verify(session.answer(r.serial,[r.options[0].index]))
+            }
+            tryVerify(()=>ui.scene.ownExtra.length===1)
+            compare(ui.scene.ownExtra[0].code,90953320)
+            compare(ui.scene.ownGrave.length,2)
+            verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===77075360))
+            client.engine.stopPractice()
+        }
     }
 }

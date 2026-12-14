@@ -32,6 +32,7 @@ Item {
         return controller.phaseName
     }
     readonly property string context: {
+        if(controller.reselectable)return request.extraSummonName || ""
         if(direct) {
             const parts=(request.title || "").split("\n")
             if(parts.length>1)return parts.slice(0,-1).join(" ")
@@ -47,8 +48,10 @@ Item {
             return chain ? "是否连锁？" : "发动效果？"
         }
         if(direct) {
+            if(controller.previewing)return controller.materialDraft.length ? "选择非调整素材" : "选择调整"
             if(request.message===26)return controller.narrowCue ? "选择卡片" : "点选或撤回卡片"
             const progress=request.max>1 ? "  "+controller.selected.length+" / "+request.max : ""
+            if(controller.reselectable)return "选择素材"+progress
             if(controller.placeRequest)return "选择区域"+progress
             if(controller.narrowCue) {
                 if(request.message===23)return "合计 "+(request.sumMode ? "≥" : "=")+request.sumTarget
@@ -294,7 +297,7 @@ Item {
                 parent.height/2+controller.cellWidth*0.46-height) : (parent.height-height)/2
             spacing:actions.pair && actions.available<90 ? 3 : 6
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
-                : controller.request.cancelable===true && controller.canConfirm
+                : controller.request.cancelable===true && (controller.canConfirm || (controller.previewing && controller.materialDraft.length>0))
             component TimingButton: UiButton {
                 id:button
                 height:cue.stacked ? 31 : 32
@@ -334,10 +337,19 @@ Item {
             }
             TimingButton {
                 objectName:"directCancel"
-                text:controller.request.finishable ? "完成" : "取消"
+                text:controller.reselectable ? (cue.stacked && actions.pair ? "重选" : "重选怪兽")
+                    : controller.request.finishable ? "完成" : "取消"
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true
-                onAccepted:controller.session.cancelRequest(controller.request.serial)
+                onAccepted:controller.cancelSelection()
+            }
+            TimingButton {
+                objectName:"lockTuner"
+                visible:controller.previewing && controller.materialDraft.length>0
+                text:cue.stacked ? "锁定" : "锁定调整"
+                ToolTip.visible:hovered
+                ToolTip.text:"由引擎列出其他素材。锁定后不能更换调整。"
+                onAccepted:controller.submitTuner()
             }
             TimingButton {
                 objectName:"directConfirm"

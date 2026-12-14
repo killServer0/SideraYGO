@@ -19,6 +19,7 @@ qt_add_library(sidera_client_model STATIC
     src/client_controller.cpp src/client_controller.h
     src/mycard_service.cpp src/mycard_service.h
     src/selection_session.h src/duel_protocol.h
+    src/synchro_preview.cpp
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
 target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE archive_static)
 target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)

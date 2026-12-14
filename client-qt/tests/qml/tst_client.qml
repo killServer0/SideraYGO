@@ -99,6 +99,7 @@ Item {
         property int answerCount: 0
         property var answeredChoices: []
         function answer(serial, values) { ++answerCount; answeredSerial = serial; answeredChoices = values.slice(); request = ({}); return true }
+        function answerSynchro(serial, instances) { return answer(serial,instances) }
         function answerCounters(serial, values) { return answer(serial, values) }
         function cancelRequest(serial) { answeredSerial = serial; answeredChoices = []; request = ({}) }
     }
@@ -2908,6 +2909,61 @@ Item {
             verify(!card.activeFocus)
             compare(card.background.border.color,card.edgeColor)
             compare(card.background.border.width,1)
+        }
+        function test_synchroDraftWaitsForCompleteGroup() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control
+            const cards=[970,971,972,973,974].map((instance,sequence)=>
+                Object.assign({},client.cardInfo(89631139),{instance,sequence,relativePlayer:0,
+                    location:4,faceDown:false,empty:false,known:true}))
+            board.field.scene={ownMonsters:cards}
+            const options=cards.slice(0,2).map((card,index)=>Object.assign({},card,{index}))
+            testSession.request={serial:910,message:15,min:1,max:1,cancelable:true,materialHint:512,
+                options,synchroPlans:[[970,972,973],[971,974]]}
+            waitForRendering(board)
+            const card=id=>findChild(board.field,"card-"+id)
+            verify(card(970).selectable && !card(972).selectable)
+            mouseClick(card(970))
+            verify(card(970).chosen && card(972).selectable && !card(974).selectable)
+            mouseClick(card(970))
+            compare(control.materialDraft,[])
+            mouseClick(card(970))
+            mouseClick(card(972))
+            verify(card(972).chosen)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(control.materialDraft,[970])
+            mouseClick(card(973))
+            mouseClick(card(971))
+            compare(control.materialDraft,[971])
+            verify(!card(970).chosen && card(974).selectable && !card(973).chosen)
+            compare(testSession.answerCount,0)
+            mouseClick(card(974))
+            compare(testSession.answeredChoices,[971,974])
+            compare(testSession.answerCount,1)
+        }
+        function test_materialRightClickUndoesIncompleteSelection() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control
+            const options=[{index:0,instance:11,location:2},{index:1,instance:12,location:2}]
+            testSession.request={serial:911,message:15,min:2,max:2,materialHint:513,cancelable:true,options}
+            waitForRendering(board)
+            mouseClick(findChild(board,"card-11"))
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(control.selected,[])
+            compare(testSession.answeredSerial,-1)
+            for(const hint of [511,533]) {
+                testSession.request={serial:hint,message:26,min:1,max:1,materialHint:hint,cancelable:true,options}
+                waitForRendering(board)
+                mouseClick(findChild(board,"card-11"))
+                compare(testSession.answeredChoices,[0])
+                // 连接的连续选择可能只在第一步给出素材提示。
+                testSession.request={serial:hint+1,message:26,min:1,max:1,materialHint:hint===533?0:hint,cancelable:true,
+                    options:[{index:0,instance:12,location:2},{index:1,instance:11,location:2,alreadySelected:true}]}
+                waitForRendering(board)
+                mouseClick(board,60,520,Qt.RightButton)
+                compare(testSession.answeredSerial,hint+1)
+                compare(testSession.answeredChoices,[1])
+            }
         }
         function test_iterativeMaterialsCanUnselectAndFinishAutomatically() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)

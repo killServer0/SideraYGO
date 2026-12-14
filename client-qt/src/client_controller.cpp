@@ -53,6 +53,11 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     connect(&session_,&DuelSession::changed,this,[this]{if(!session_.siding())deckEditor_.endSide();});
     session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
     session_.description=[this](quint32 id){return catalog_.description(id);};
+    session_.materialInfo=[this](quint32 code) {
+        auto card=catalog_.card(code);
+        card.insert("script",effectContext(code,0).value("source"));
+        return card;
+    };
     session_.cardType=[this](quint32 id){return catalog_.card(id).value("type").toUInt();};
     session_.hintDescription=[this](int type,quint32 value){return type==6?catalog_.raceName(value):catalog_.attributeName(value);};
     session_.victoryReason=[this](quint32 value){return catalog_.victoryReason(value);};
