@@ -190,24 +190,30 @@ function legacyPart(text, effects) {
 }
 
 // 标记覆盖原符号或首行缩进，文档中保留原字符，复制、选择与定位共用同一套偏移。
-function formatted(text, active, used) {
+function formatted(text, active, used, pixelSize = 18) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     let start = 0
-    return text.split("\n").map(line => {
+    return text.split("\n").map((line, index, lines) => {
         const current = active && active.start <= start && start < active.end
         const span = current ? active : used.find(s => s.start <= start && start < s.end)
         const first = span && span.start === start
-        const replace = first && (line.startsWith("●") || (!current && /^[①-⑳]/.test(line)))
-        const indent = first && !replace ? 20 : 0
+        const bullet = line.startsWith("●")
+        const replace = first && (bullet || (!current && /^[①-⑳]/.test(line)))
         if (!line) {
             ++start
             return '<p style="margin:0;-qt-paragraph-type:empty"><br/></p>'
         }
+        // 段距只加在原文换行处。选项续行与 ● 后的文字对齐，不插入空格或空行。
+        const gap = !index || !lines[index-1].trim() ? 0
+            : Math.round(pixelSize * (bullet ? 0.35 : /^(?:[①-⑳]|【)/.test(line) ? 0.5 : 0.2))
+        const hanging = bullet ? pixelSize : 0
+        const indent = first && !replace ? 20 : -hanging
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
         const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6" : "color:#edf4ff"
         content += '<span style="' + style + '">' + escape(line.slice(replace ? 1 : 0)) + '</span>'
         start += line.length + 1
-        return '<p style="margin:0;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
+        return '<p style="margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
+            + 'px;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
     }).join("")
 }
 

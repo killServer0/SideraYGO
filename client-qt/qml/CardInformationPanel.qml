@@ -141,7 +141,8 @@ Rectangle {
             TextArea {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans) : panel.plainText
+                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize)
+                                      : panel.plainText
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
                 readOnly: true
                 selectByMouse: true
