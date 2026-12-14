@@ -311,6 +311,25 @@ private slots:
         quint32 hash=0x7dfcee6a;for(const auto pair: {qMakePair(89631139u,1),qMakePair(100u,0),qMakePair(101u,2)})hash^=((pair.first<<18)|(pair.first>>14))^((pair.first<<(27+pair.second))|(pair.first>>(5-pair.second)));
         QCOMPARE(lists[0].toMap()["hash"].toUInt(),hash);QCOMPARE(lists[1].toMap()["limits"].toMap().size(),1);
     }
+    void deckSearchMatchesSubtypeWithinCategory() {
+        QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","search-types");db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);
+            QVERIFY(q.exec("INSERT INTO datas(id,type) VALUES(1,0xA1),(2,0x82),(3,0x20002),(4,0x20004),(5,2),(6,4)"));
+            QVERIFY(q.exec("INSERT INTO texts(id,name) SELECT id,'test' FROM datas WHERE id<7"));
+        }
+        QSqlDatabase::removeDatabase("search-types");
+        CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
+        const auto check=[&](int type,int subtype,int code) {
+            const auto cards=catalog.deckSearch("",{{"type",type},{"subtype",subtype}});
+            QCOMPARE(cards.size(),1);
+            QCOMPARE(cards.first().toMap()["code"].toInt(),code);
+        };
+        check(1,0x80,1);check(2,0x80,2);
+        check(2,0x20000,3);check(4,0x20000,4);
+        check(2,0,5);check(4,0,6);
+        QCOMPARE(catalog.deckSearch("",{{"type",2}}).size(),3);
+    }
     void advancedDeckSearchSeparatesUnknownStatsLinksAndPendulumScales() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
         {

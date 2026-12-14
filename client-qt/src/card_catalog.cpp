@@ -236,6 +236,7 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
 QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters) const {
     QVariantList result;const auto needle=text.trimmed();
     const auto type=filters.value("type").toUInt(),attribute=filters.value("attribute").toUInt(),race=filters.value("race").toUInt();
+    const int subtype=filters.value("subtype",-1).toInt();
     const int level=filters.value("level",-1).toInt();
     const int scale=filters.value("scale",-1).toInt();
     const auto inRange=[&](int value,const QString& key) {
@@ -247,6 +248,8 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     for(auto id:order_) {
         const auto& c=cards_[id];
         if(c.type&0x4000 || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)) || (level>=0 && c.level!=level))continue;
+        // 通常魔法和通常陷阱只有大类位。仪式、永续等子类型位需要与大类同时匹配。
+        if(subtype==0 ? c.type!=type : subtype>0 && !(c.type&subtype))continue;
         if(scale>=0 && (!(c.type&0x1000000) || (c.leftScale!=scale && c.rightScale!=scale)))continue;
         if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
         if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;

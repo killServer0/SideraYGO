@@ -45,15 +45,6 @@ FocusScope {
     }
     NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
     NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
-    function refreshSearch() {
-        const filters={type:typeFilter.currentValue || 0,attribute:attributeFilter.currentValue || 0,race:raceFilter.currentValue || 0,level:levelFilter.value,scale:scaleFilter.value,effects:effects.checked}
-        for(const pair of [["attackMin",attackMin],["attackMax",attackMax],["defenseMin",defenseMin],["defenseMax",defenseMax]]) {
-            const text=pair[1].text.trim()
-            if(text==="?")filters[pair[0].startsWith("attack")?"attackUnknown":"defenseUnknown"]=true
-            else if(text.length && pair[1].acceptableInput)filters[pair[0]]=Number(text)
-        }
-        matches=client.deckSearch(query.text,filters)
-    }
     function syncDeckSelection() {
         deckList.currentIndex=deckList.model.findIndex(d=>String(d.file)===String(editor.file))
         listedFile=String(editor.file)+":"+String(editor.fileTimes.modifiedAt || 0)
@@ -71,7 +62,7 @@ FocusScope {
     }
     onVisibleChanged: {
         if(!visible){closed();return}
-        files=client.deckFiles();syncDeckSelection();refreshSearch()
+        files=client.deckFiles();syncDeckSelection();filters.search()
         preview=editor.sections[0].cards[0] || matches[0] || ({})
     }
     Connections {
@@ -79,19 +70,6 @@ FocusScope {
         function onSideStarted() {dialog.open()}
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
-    function resetFilters() {
-        query.clear()
-        typeFilter.currentIndex = attributeFilter.currentIndex = raceFilter.currentIndex = 0
-        attackMin.clear()
-        attackMax.clear()
-        defenseMin.clear()
-        defenseMax.clear()
-        levelFilter.value = scaleFilter.value = -1
-        effects.checked = false
-        searchDelay.stop()
-        refreshSearch()
-    }
-
     component Choice: ComboBox {
         id: choice
         Layout.fillWidth: true
@@ -121,39 +99,6 @@ FocusScope {
             Rectangle { x: 5; y: 3; width: 7; height: 2; rotation: -40; color: Theme.secondary }
         }
     }
-    component SearchField: TextField {
-        id: field
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 70
-        Layout.preferredHeight: 32
-        leftPadding: 10
-        background: Rectangle {
-            radius: 5
-            color: Theme.canvas
-            border.color: field.activeFocus ? Theme.own : Theme.borderSoft
-        }
-        onTextChanged: searchDelay.restart()
-    }
-    component StatField: SearchField {
-        validator: RegularExpressionValidator { regularExpression: /\?|\d{0,7}/ }
-    }
-    component NumberFilter: SpinBox {
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 100
-        Layout.preferredHeight: 32
-        from: -1
-        value: -1
-        // 窄栏中给“全部”和三位数保留足够的显示宽度。
-        Component.onCompleted: {
-            up.indicator.width = 30
-            down.indicator.width = 30
-        }
-        textFromValue: value => value < 0 ? "全部" : String(value)
-        onValueModified: dialog.refreshSearch()
-    }
-
     Rectangle { anchors.fill: parent; color: "#ba070e22" }
     ColumnLayout {
         id: editorContent
@@ -272,7 +217,10 @@ FocusScope {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             readonly property int spacing: 10
-            readonly property int searchWidth: Math.max(238, Math.round(width * 0.21))
+            // 副卡组一行 15 张，每张至少宽 34，间距 3，两侧各留 10。
+            readonly property int minimumDeckWidth: 15 * (34 + 3) - 3 + 20
+            readonly property int searchWidth: Math.min(width - previewPane.width - 2 * spacing - minimumDeckWidth,
+                                                       Math.max(352, Math.round(width * 0.25)))
 
             CardInformationPanel {
                 id: previewPane
@@ -302,76 +250,24 @@ FocusScope {
                 color: Theme.input
                 border.color: Theme.border
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
+                    // 窄窗口给副卡组留足一行 15 张，检索区等比缩放。
+                    scale: Math.max(0.5, Math.min(1, searchPane.width / 352, searchPane.height / 850))
+                    transformOrigin: Item.TopLeft
+                    x: 10; y: 10
+                    width: (searchPane.width - 20) / scale
+                    height: (searchPane.height - 20) / scale
                     spacing: 7
-                    RowLayout {
+                    DeckSearchFilters {
+                        id: filters
                         Layout.fillWidth: true
-                        Label { text: "卡片检索"; font.bold: true; font.pixelSize: 15 }
-                        Label {
-                            Layout.fillWidth: true
-                            text: dialog.matches.length === 200 ? "前 200 张" : dialog.matches.length + " 张"
-                            color: Theme.muted
-                            font.pixelSize: 12
-                        }
-                        UiButton {
-                            objectName: "resetDeckFilters"
-                            Layout.preferredHeight: 26
-                            text: "重置"
-                            onClicked: dialog.resetFilters()
+                        Layout.fillHeight: false
+                        resultCount: dialog.matches.length
+                        onSearchRequested: (text, options) => {
+                            dialog.matches = client.deckSearch(text, options)
+                            results.positionViewAtBeginning()
+                            if (dialog.matches.length) dialog.preview = dialog.matches[0]
                         }
                     }
-                    SearchField { id: query; objectName: "deckSearchInput"; placeholderText: "输入卡名或卡号" }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Choice {
-                            id: typeFilter
-                            model: [{name:"所有卡片",value:0},{name:"怪兽",value:1},{name:"魔法",value:2},{name:"陷阱",value:4},{name:"通常怪兽",value:0x10},{name:"效果怪兽",value:0x20},{name:"融合",value:0x40},{name:"仪式",value:0x80},{name:"同调",value:0x2000},{name:"超量",value:0x800000},{name:"灵摆",value:0x1000000},{name:"连接",value:0x4000000}]
-                            onActivated: dialog.refreshSearch()
-                        }
-                        UiButton {
-                            id: advanced
-                            objectName: "advancedDeckFilters"
-                            checkable: true
-                            readonly property bool filtered: levelFilter.value >= 0 || scaleFilter.value >= 0
-                                || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text || effects.checked
-                            text: checked ? "收起筛选" : filtered ? "进阶筛选 •" : "进阶筛选"
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Choice { id: attributeFilter; model: client.declarationFlags(false); onActivated: dialog.refreshSearch() }
-                        Choice { id: raceFilter; model: client.declarationFlags(true); onActivated: dialog.refreshSearch() }
-                    }
-                    GridLayout {
-                        visible: advanced.checked
-                        Layout.fillWidth: true
-                        columns: 2
-                        Label { text: "等级 / 阶级"; color: Theme.muted; font.pixelSize: 12 }
-                        Label { text: "灵摆刻度"; color: Theme.muted; font.pixelSize: 12 }
-                        NumberFilter { id: levelFilter; to: 99 }
-                        NumberFilter { id: scaleFilter; to: 255 }
-                    }
-                    GridLayout {
-                        visible: advanced.checked
-                        Layout.fillWidth: true
-                        columns: 4
-                        Label { text: "ATK"; color: Theme.secondary }
-                        StatField { id: attackMin; objectName: "attackMinFilter"; placeholderText: "下限" }
-                        Label { text: "–"; color: Theme.muted }
-                        StatField { id: attackMax; placeholderText: "上限" }
-                        Label { text: "DEF"; color: Theme.secondary }
-                        StatField { id: defenseMin; placeholderText: "下限" }
-                        Label { text: "–"; color: Theme.muted }
-                        StatField { id: defenseMax; placeholderText: "上限" }
-                    }
-                    CheckBox {
-                        id: effects
-                        visible: advanced.checked
-                        text: "同时搜索效果文本"
-                        onToggled: dialog.refreshSearch()
-                    }
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
                     GridView {
                         id: results
                         objectName: "deckSearchResults"
@@ -380,7 +276,7 @@ FocusScope {
                         Layout.minimumHeight: 0
                         clip: true
                         model: dialog.matches
-                        readonly property int columns: Math.max(2, Math.floor(width / 92))
+                        readonly property int columns: Math.max(2, Math.floor(width / 82))
                         cellWidth: Math.floor(width / columns)
                         cellHeight: Math.round((cellWidth - 8) * 254 / 177) + 26
                         boundsBehavior: Flickable.StopAtBounds
@@ -464,7 +360,6 @@ FocusScope {
             UiButton { text: "查看场地"; onClicked: dialog.close() }
         }
     }
-    Timer {id:searchDelay;interval:180;onTriggered:dialog.refreshSearch()}
     FileDialog {id:openFile;title:"导入卡组到本地";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
     FileDialog {id:saveFile;title:"保存卡组";currentFolder:client.deckDirectory;fileMode:FileDialog.SaveFile;defaultSuffix:"ydk";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:{if(dialog.editor.save(selectedFile))dialog.files=client.deckFiles()}}
     AnimatedDialog {
