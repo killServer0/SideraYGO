@@ -935,6 +935,8 @@ bool DuelSession::prompt(const QByteArray& body) {
                 auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
                 if(msg==11 && group==1 && l==64 && p==state_.perspectivePlayer)
                     item.insert("extraSummon",true);
+                if(msg==11 && group==1 && l==2 && p==selectingPlayer)
+                    item.insert("handSummon",true);
                 if(msg==11 && group==3 && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
                     item.insert("monsterSet",true);
                 item.insert("action",labels[group]);
@@ -1328,6 +1330,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     SynchroStep next;
     if(requestMessage_==11 && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
+        state_.selectHandSummon(action.value("handSummon").toBool()?action.value("instance").toInt():0);
         if(action.value("monsterSet").toBool() && previewMonsterSet(action,response))return true;
         if(action.value("extraSummon").toBool()) {
             next.target=action.value("code").toUInt();

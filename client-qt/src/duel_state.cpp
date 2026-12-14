@@ -360,6 +360,24 @@ bool DuelState::selectChainOption(int player, quint32 option) {
     link.insert("selectedOption", option);
     return true;
 }
+void DuelState::resetTurnUses() {
+    turnEffects_.clear();
+    procedureOrigins_[0].clear();
+    procedureOrigins_[1].clear();
+    selectedHandSummon_=0;
+    summonAttempt_={};
+}
+bool DuelState::mayPendulumSummon(int player) const {
+    const auto& spells=zone(player,8);
+    const auto scale=[&](int index){
+        if(index>=spells.size()) return false;
+        const auto& card=spells[index];
+        if(!card.id || !(card.position&5)) return false;
+        const auto type=cardType && card.code ? cardType(card.code) : 0u;
+        return !type || (type&0x1000000u);
+    };
+    return (scale(0) && scale(4)) || (scale(6) && scale(7));
+}
 QVariantList DuelState::effectUses(quint32 code, int instance, int player) const {
     QVariantList result;
     if(!code || !started) return result;
@@ -374,6 +392,18 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player) const
     };
     for(const auto& link:turnEffects_) collect(link);
     for(const auto& link:chainLinks_) collect(link);
+    if(player<0 || player>1) return result;
+    if(const int origins=procedureOrigins_[player].value(code))
+        result.append(QVariantMap{{"description",0},{"summonOrigins",origins}});
+    // 表侧期间的提示跟随具体实例，包括跨回合及控制权转移。仅采用核心仍保留的提示。
+    if(instance) for(const auto& c:zone(player,4)) {
+        if(c.id!=instance || c.code!=code || !(c.position&5)) continue;
+        const auto hints=c.values.value("descriptionHints").toMap();
+        for(auto it=hints.cbegin();it!=hints.cend();++it) {
+            const auto id=it.key().toUInt();
+            if((id>>4)==code) result.append(QVariantMap{{"description",id},{"faceUpHint",true}});
+        }
+    }
     return result;
 }
 void DuelState::apply(const QByteArray& b) {
@@ -415,8 +445,16 @@ void DuelState::parse(Reader& r) {
     case 50: {
         auto code = r.u32() & 0x7fffffff;
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
-        int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); r.u32();
+        int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
+        if(c.id==summonAttempt_.instance || !summonAttempt_.announced) summonAttempt_={};
+        // 对手和录像没有本地选择。可能是灵摆召唤时，仅接受明确选中的手卡特召指令。
+        if((l==2 || l==16) && nl==4 && p==np && p==turnPlayer && (phase==4 || phase==256)
+           && !chainCount && reason==0x800 && (npos&5)) {
+            if(!summonAttempt_.announced && (l==16 || selectedHandSummon_==c.id || !mayPendulumSummon(p)))
+                summonAttempt_={c.id,l,false};
+            selectedHandSummon_=0;
+        }
         const bool set=(nl==4 || nl==8) && (npos&0xA);
         if(code) reveal(p,c,code);
         else {
@@ -445,7 +483,18 @@ void DuelState::parse(Reader& r) {
     }
     case 60: case 62: case 64: {
         auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
+        if(msg==62) {
+            if(summonAttempt_.announced || summonAttempt_.instance!=instanceAt(p,l,s)) summonAttempt_={};
+            else if(summonAttempt_.instance) summonAttempt_.announced=true;
+        }
         auto& c=at(p,l,s); reveal(p,c,code); c.position=pos; break;
+    }
+    case 63: {
+        if(summonAttempt_.announced) for(const auto& c:zone(turnPlayer,4))
+            if(c.id==summonAttempt_.instance && c.code && (c.position&5))
+                procedureOrigins_[turnPlayer][c.code]|=summonAttempt_.origin;
+        summonAttempt_={};
+        break;
     }
     case 55: {
         auto code1=r.u32(); int p1=r.u8(),l1=r.u8(),s1=r.u8(),pos1=r.u8();
@@ -471,7 +520,8 @@ void DuelState::parse(Reader& r) {
         qint64 next = msg==94 ? value : qint64(lp[p]) + (msg==92 ? qint64(value) : -qint64(value));
         lp[p]=int(std::clamp<qint64>(next,0,2147483647)); break;
     }
-    case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; phase=0; turnEffects_.clear(); break;
+    case 40:
+        turnPlayer=r.u8(); key(turnPlayer,1); ++turn; phase=0; resetTurnUses();break;
     case 41: phase=r.u16(); break;
     case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
@@ -557,6 +607,8 @@ void DuelState::parse(Reader& r) {
         c.code=code & 0x7fffffff;c.reversed=bool(code & 0x80000000);break;
     }
     case 70: {
+        selectedHandSummon_=0;
+        summonAttempt_={};
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
         const int cp=r.u8(),cl=r.u8(),cs=r.u8();const auto desc=r.u32();const int link=r.u8();
         if(!link) throw Error("连锁编号无效");
@@ -603,7 +655,7 @@ void DuelState::parse(Reader& r) {
         const int n=r.u8();for(int i=0;i<n;++i) {const int id=packedInstance(r.u32());if(id && chainCount) chainTargets_[chainCount].insert(id);}break;
     }
     case 162: {
-        turnEffects_.clear();
+        resetTurnUses();
         zones_.clear(); started=true; rule=r.u8(); chainCount=0;chainCards_.clear();activeEffect_=0;resolvingEffect_=false;
         chainLinks_.clear();chainTargets_.clear();cardTargets_.clear();equipTargets_.clear();deckReversed=false;disabledField=0;cannotCheckGrave_[0]=cannotCheckGrave_[1]=false;
         for(int p=0;p<2;++p) {
@@ -636,7 +688,7 @@ void DuelState::parse(Reader& r) {
         break;
     }
     // 这些事件只影响动画或提示，不改变上述区域、卡片身份与生命值。
-    case 3: case 61: case 63: case 65: case 112: case 113: case 114: break;
+    case 3: case 61: case 65: case 112: case 113: case 114: break;
     case 34: r.u8(); break;
     case 170: r.skip(4); break;
     case 133: r.skip(1); break;

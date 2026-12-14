@@ -26,6 +26,7 @@ public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
     bool selectChainOption(int player, quint32 option);
+    void selectHandSummon(int instance) { selectedHandSummon_=instance; }
     QVariantList effectUses(quint32 code, int instance, int player) const;
     int declaringSource(int player) const;
     QVariantMap scene() const;
@@ -66,6 +67,14 @@ private:
     QMap<int,int> chainCards_;
     QMap<int,QVariantMap> chainLinks_;
     QVector<QVariantMap> turnEffects_;
+    QMap<quint32,int> procedureOrigins_[2];
+    int selectedHandSummon_ = 0;
+    struct SummonAttempt {
+        int instance = 0, origin = 0;
+        bool announced = false;
+    } summonAttempt_;
+    bool mayPendulumSummon(int player) const;
+    void resetTurnUses();
     QMap<int,QSet<int>> chainTargets_, cardTargets_;
     QMap<int,int> equipTargets_;
     int activeEffect_ = 0;

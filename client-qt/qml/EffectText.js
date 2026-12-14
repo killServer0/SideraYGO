@@ -1,5 +1,5 @@
 // 只分析可静态确认的注册和处理函数。脚本来自资源包，始终作为文本读取。
-function registrations(source, code) {
+function registrations(source, code, summon = false) {
     const variables = Object.create(null), operations = Object.create(null), result = []
     const lines = source.replace(/(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ").split("\n")
     let fn = ""
@@ -17,7 +17,7 @@ function registrations(source, code) {
             variables[m[1]] = Object.assign({}, m[2] ? variables[m[2]] : {})
             continue
         }
-        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Cost|Target|CountLimit)\((.*)\)\s*;?$/.exec(line)
+        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Cost|Target|CountLimit|Property)\((.*)\)\s*;?$/.exec(line)
         if (m && variables[m[1]]) {
             variables[m[1]][m[2]] = m[3].trim()
             continue
@@ -25,7 +25,8 @@ function registrations(source, code) {
         m = /^(?:\w+:|Duel\.)RegisterEffect\(\s*(\w+)\s*[,)]/.exec(line)
         if (!m || !variables[m[1]]) continue
         const e = Object.assign({}, variables[m[1]])
-        if (!/\bEFFECT_TYPE_(ACTIVATE|IGNITION|QUICK_[OF]|TRIGGER_[OF]|FLIP)\b/.test(e.Type)) continue
+        if (summon ? e.Code !== "EFFECT_SPSUMMON_PROC"
+                   : !/\bEFFECT_TYPE_(ACTIVATE|IGNITION|QUICK_[OF]|TRIGGER_[OF]|FLIP)\b/.test(e.Type)) continue
         const expr = e.Description || "0"
         const id = /^(?:aux|Auxiliary)\.Stringid\(\s*(id|\d+)\s*,\s*(\d+)\s*\)$/.exec(expr)
         e.id = id && Number(id[2]) < 16
@@ -216,11 +217,37 @@ const activationZones = {
     LOCATION_GRAVE:16, LOCATION_REMOVED:32, LOCATION_EXTRA:64
 }
 
+function summonPart(text, parts, effects, origins) {
+    const label = /(?:这个卡名|「[^」\n]+」)的([①-⑳])的方法的特殊召唤1回合只能有1次/.exec(text)
+    if (!label || effects.length !== 1 || !/^1\s*,\s*(?:id\b|\d+\b)/.test(effects[0].CountLimit || "")) return null
+    const zones = (effects[0].Range || "").split(/\s*[+|]\s*/)
+    if (zones.some(z => z !== "LOCATION_HAND" && z !== "LOCATION_GRAVE")
+        || !zones.some(z => activationZones[z] & origins)) return null
+    // 「从手卡往那个纵列的自己场上特殊召唤」等写法由编号和脚本范围共同确认。
+    const candidates = parts.filter(part => part.text.startsWith(label[1]) && /特殊召唤/.test(part.text)
+        && (!/从手卡/.test(part.text) || zones.includes("LOCATION_HAND"))
+        && (!/从墓地/.test(part.text) || zones.includes("LOCATION_GRAVE")))
+    return candidates.length === 1 ? candidates[0] : null
+}
+
+// 客户端提示的编号与发动编号不同，只认该效果自身在发动时注册的表侧期间提示。
+function hasFaceUpHint(e, code, hint) {
+    if (!/\bEFFECT_FLAG_NO_TURN_RESET\b/.test(e.Property) || e.Range !== "LOCATION_MZONE") return false
+    const flag = /:RegisterFlagEffect\([^\n]*\bRESETS_STANDARD\b[^\n]*\bEFFECT_FLAG_CLIENT_HINT\b[^\n]*\b(?:aux|Auxiliary)\.Stringid\(\s*(id|\d+)\s*,\s*(\d+)\s*\)/.exec(e.target)
+    return !!flag && (flag[1] === "id" || Number(flag[1]) === code) && code * 16 + Number(flag[2]) === hint
+}
+
 function locate(text, context, description, selectedOption, use) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
-    const effects = registrations(context.source, context.code)
-    let matches = effects.filter(e => e.id === description)
     const parts = segments(text)
+    const effects = registrations(context.source, context.code, !!use?.summonOrigins)
+    if (use?.summonOrigins) return summonPart(text, parts, effects, use.summonOrigins)
+    if (use?.faceUpHint) {
+        const hinted = effects.filter(e => hasFaceUpHint(e, context.code, description))
+        const part = hinted.length === 1 && bestPart(parts, hinted, "")
+        return part && /只在这张卡表侧表示存在才有1次/.test(part.text) ? part : null
+    }
+    let matches = effects.filter(e => e.id === description)
     if (!matches.length) return null
     if (!description && parts.length > 1) {
         // 无描述号时，其他候选的范围缺失或动态生成也不能排除它们。

@@ -34,6 +34,69 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void specialSummonProcedureNeedsSuccess() {
+        DuelState initial;
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400","5a0002c3f61904c3f61904"})
+            initial.apply(QByteArray::fromHex(hex));
+        const auto start=[](DuelState& state){
+            state.apply(QByteArray::fromHex("32c3f619040002000a0004000100080000"));
+            state.apply(QByteArray::fromHex("3ec3f6190400040001"));
+        };
+        const auto used=[](const DuelState& state){
+            return state.effectUses(68810435,state.instanceAt(0,2,0),0);
+        };
+        auto state=initial;
+        start(state);
+        QVERIFY(used(state).isEmpty());
+        auto negated=state;
+        negated.apply(QByteArray::fromHex("32c3f61904000400010010000100040000"));
+        negated.apply(QByteArray::fromHex("3f"));
+        QVERIFY(used(negated).isEmpty());
+        state.apply(QByteArray::fromHex("3f"));
+        QCOMPARE(used(state).size(),1);
+        QCOMPARE(used(state).first().toMap()["summonOrigins"].toInt(),2);
+        QVERIFY(state.effectUses(68810435,0,1).isEmpty());
+        state.apply(QByteArray::fromHex("2801"));
+        QVERIFY(used(state).isEmpty());
+        auto grave=initial;
+        for(const auto* hex:{"32c3f619040002000a0010000100000000","32c3f61904001000010004000100080000",
+                              "3ec3f6190400040001","3f"}) grave.apply(QByteArray::fromHex(hex));
+        QCOMPARE(used(grave).size(),1);
+        QCOMPARE(used(grave).first().toMap()["summonOrigins"].toInt(),16);
+        auto effect=initial;
+        effect.apply(QByteArray::fromHex("46e322c00100020101000201302e021c01"));
+        effect.apply(QByteArray::fromHex("4701"));
+        effect.apply(QByteArray::fromHex("4801"));
+        start(effect);
+        effect.apply(QByteArray::fromHex("3f"));
+        QVERIFY(used(effect).isEmpty());
+        for(const auto* hex:{"3201000000000000000008000100000000","3202000000000000000008040100000000"})
+            initial.apply(QByteArray::fromHex(hex));
+        auto pendulum=initial;
+        start(pendulum);
+        pendulum.apply(QByteArray::fromHex("3f"));
+        QVERIFY(used(pendulum).isEmpty());
+        initial.selectHandSummon(initial.instanceAt(0,2,0));
+        start(initial);
+        initial.apply(QByteArray::fromHex("3f"));
+        QCOMPARE(used(initial).size(),1);
+    }
+    void faceUpHintFollowsOnlyThisCard() {
+        DuelState state;
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800",
+            "32562d0e05000000000004000100000000","32562d0e05000000000004010100000000",
+            "46562d0e050004000100040061d5e25001","a0000400010663d5e250","4701","4901","4a"})
+            state.apply(QByteArray::fromHex(hex));
+        const auto used=[&](int slot){return state.effectUses(84815190,state.instanceAt(0,4,slot),0);};
+        QCOMPARE(used(0).size(),2);
+        QCOMPARE(used(1).size(),1);
+        state.apply(QByteArray::fromHex("2801"));
+        QCOMPARE(used(0).size(),1);
+        QVERIFY(used(0).first().toMap()["faceUpHint"].toBool());
+        QVERIFY(used(1).isEmpty());
+        state.apply(QByteArray::fromHex("a0000400010763d5e250"));
+        QVERIFY(used(0).isEmpty());
+    }
     void turnEffectHistoryFollowsReplay() {
         const QByteArray meta=R"({"players":["first","second"]})";
         QByteArray cache="YGEC1\n";wire::u32(cache,meta.size());cache+=meta;

@@ -109,6 +109,45 @@ TestCase {
         compare(Effects.locate(body,{code:id,source:source.replace("1,id","2,id")},desc,desc+1,{sameInstance:true}),null)
     }
 
+    function test_handSummonMethodAndTriggerAreIndependent() {
+        const id=68810435
+        const body="这个卡名的①的方法的特殊召唤1回合只能有1次，②的效果1回合只能使用1次。\n"
+            +"①：满足条件的场合，这张卡可以从手卡特殊召唤。\n②：这张卡特殊召唤的场合才能发动。那只怪兽的攻击力下降1000。"
+        const proc="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_FIELD)\ne:SetRange(LOCATION_HAND)\n"
+            +"e:SetCode(EFFECT_SPSUMMON_PROC)\ne:SetCountLimit(1,id+EFFECT_COUNT_CODE_OATH)\nc:RegisterEffect(e)\n"
+        const source=proc+"local t=Effect.CreateEffect(c)\nt:SetType(EFFECT_TYPE_TRIGGER_O)\nt:SetDescription(aux.Stringid(id,1))\n"
+            +"t:SetCode(EVENT_SPSUMMON_SUCCESS)\nt:SetCategory(CATEGORY_ATKCHANGE)\nt:SetCountLimit(1,id)\nc:RegisterEffect(t)"
+        const hit=(script,txt=body,origin=2)=>Effects.locate(txt,{code:id,source:script},0,0,{summonOrigins:origin})
+        compare(hit(source)?.text,body.split("\n")[1])
+        const column=body.replace("这个卡名","「示例」").replace("从手卡","从手卡往那个纵列守备表示")
+        compare(hit(source,column)?.text,column.split("\n")[1])
+        const grave=body.replace("从手卡","从墓地")
+        compare(hit(source.replace("LOCATION_HAND","LOCATION_GRAVE"),grave,16)?.text,grave.split("\n")[1])
+        compare(hit(source,grave,16),null)
+        compare(hit(source,grave),null)
+        compare(hit(source.replace("LOCATION_HAND","LOCATION_GRAVE")),null)
+        compare(hit(source.replace("1,id+","2,id+")),null)
+        compare(hit(proc+source),null)
+        compare(hit(source,body.replace("只能有1次","只能有2次")),null)
+        compare(Effects.locate(body,{code:id,source},id*16+1,0,{sameInstance:false})?.text,body.split("\n")[2])
+    }
+
+    function test_faceUpHintSharesTheTurnMarker() {
+        const id=84815190
+        const body="这个卡名的②的效果1回合只能使用1次。\n②：只在这张卡表侧表示存在才有1次，怪兽的效果发动时才能发动。那个发动无效并破坏。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(84815190,1))\ne:SetType(EFFECT_TYPE_QUICK_O)\n"
+            +"e:SetCategory(CATEGORY_NEGATE)\ne:SetCode(EVENT_CHAINING)\ne:SetRange(LOCATION_MZONE)\ne:SetCountLimit(1,84815190)\n"
+            +"e:SetProperty(EFFECT_FLAG_NO_TURN_RESET)\ne:SetTarget(s.tg)\nc:RegisterEffect(e)\nfunction s.tg(e,tp)\n"
+            +"e:GetHandler():RegisterFlagEffect(0,RESET_EVENT+RESETS_STANDARD,EFFECT_FLAG_CLIENT_HINT,1,0,aux.Stringid(84815190,3))\nend"
+        const hint=(script,slot=3)=>Effects.locate(body,{code:id,source:script},id*16+slot,0,{faceUpHint:true})
+        const turn=Effects.locate(body,{code:id,source},id*16+1,0,{sameInstance:false})
+        compare(turn?.text,body.split("\n")[1])
+        compare(hint(source)?.start,turn.start)
+        compare(hint(source,2),null)
+        compare(hint(source.replace("NO_TURN_RESET","DELAY")),null)
+        compare(hint(source.replace("EFFECT_FLAG_CLIENT_HINT","0")),null)
+    }
+
     function test_noDescriptionUsesActivationLocation() {
         // 连接栗子球的两个注册都没有 SetDescription，①解放自身后所在区域会变化。
         const body="1星怪兽1只\n这个卡名的②的效果1回合只能使用1次。\n"
