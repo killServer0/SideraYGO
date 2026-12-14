@@ -32,8 +32,7 @@ Item {
         return controller.phaseName
     }
     readonly property string selectionHint:direct ? (request.title || "").split("\n").slice(0,-1).join(" ") : ""
-    readonly property string context:controller.reselectable ? request.extraSummonName || ""
-        : request.message===26 ? "" : selectionHint
+    readonly property string context:request.extraSummonName || (request.message===26 ? "" : selectionHint)
     readonly property string detail: {
         if(!direct || controller.previewing)return ""
         if(request.message===23 && request.materialHint!==512 && request.sumTarget!==undefined)

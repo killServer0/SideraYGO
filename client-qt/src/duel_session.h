@@ -215,6 +215,11 @@ private:
         int level = 0;
         QList<int> instances;
         QList<quint32> codes;
+        // 逐张选材只传递显示信息，不参与同调合计的自动应答。
+        QString materialName;
+        quint32 materialHint = 0;
+        int toggledInstance = 0;
+        bool removing = false;
     };
     SynchroStep nextSynchro_;
     QVariantMap synchroPreview(quint32 target, const QVariantList& tuners) const;

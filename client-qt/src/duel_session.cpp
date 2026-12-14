@@ -916,9 +916,9 @@ bool DuelSession::prompt(const QByteArray& body) {
     const int selectingPlayer=r.u8();
     if(selectingPlayer>1) throw Error("选择玩家无效");
     QVariantList options;
-    const auto extraChoice=[&](bool cancel) {
+    const auto extraChoice=[&]() {
         QVariantMap details;
-        if(cancel && previous.target && selectingPlayer==state_.perspectivePlayer
+        if(previous.target && selectingPlayer==state_.perspectivePlayer
             && isMaterialHint(selectionHint_))
             details.insert("extraSummonName",name(previous.target));
         return details;
@@ -991,7 +991,7 @@ bool DuelSession::prompt(const QByteArray& body) {
     } else if(msg==15) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
-        auto details=extraChoice(cancel);
+        auto details=cancel?extraChoice():QVariantMap{};
         if(selectionHint_==512 && !details.isEmpty() && min==1 && max==1) {
             r.end();
             if(startLiveProbe(previous.target,previous.extra,options,details))return true;
@@ -1098,7 +1098,24 @@ bool DuelSession::prompt(const QByteArray& body) {
                 item.insert("alreadySelected",group==1);options.append(item);
             }
         }
-        auto details=extraChoice(cancel && !finish);
+        auto details=extraChoice();
+        // SelectUnselect 每点一张就重新发题，选项下标会重排。按实例检查上次点选的结果。
+        if(!previous.materialName.isEmpty() && selectingPlayer==state_.perspectivePlayer
+            && (!selectionHint_ || selectionHint_==previous.materialHint)) {
+            bool matched=false,hasSelected=false;
+            for(const auto& value:options) {
+                const auto item=value.toMap();
+                const bool selected=item.value("alreadySelected").toBool();
+                hasSelected|=selected;
+                if(item.value("instance").toInt()==previous.toggledInstance && selected!=previous.removing)
+                    matched=true;
+            }
+            // 混合同调撤选时脚本可能直接回到第一步，只列出调整。
+            if(matched || (previous.removing && !hasSelected && selectionHint_==previous.materialHint)) {
+                details.insert("extraSummonName",previous.materialName);
+                details.insert("materialHint",previous.materialHint);
+            }
+        }
         details.insert("cancelLabel",finish?QStringLiteral("结束选择"):QStringLiteral("取消选择"));
         details.insert("finishable",finish);
         publishRequest(QStringLiteral("调整选择，完成后点击结束选择"),options,options.isEmpty()?0:1,1,finish||cancel,"cards",details);
@@ -1308,13 +1325,21 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         monsterSet_=pending;
         emit changed();return true;
     }
-    quint32 target=0;int extra=-1;
+    SynchroStep next;
     if(requestMessage_==11 && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
         if(action.value("monsterSet").toBool() && previewMonsterSet(action,response))return true;
         if(action.value("extraSummon").toBool()) {
-            target=action.value("code").toUInt();
-            extra=action.value("sequence").toInt();
+            next.target=action.value("code").toUInt();
+            next.extra=action.value("sequence").toInt();
+        }
+    } else if(requestMessage_==26 && choices.size()==1 && request_.contains("extraSummonName")) {
+        const auto item=request_.value("options").toList().at(choices.first().toInt()).toMap();
+        next.toggledInstance=item.value("instance").toInt();
+        if(next.toggledInstance) {
+            next.materialName=request_.value("extraSummonName").toString();
+            next.materialHint=request_.value("materialHint").toUInt();
+            next.removing=item.value("alreadySelected").toBool();
         }
     }
     // 联机时服务器只把已选提示发给对手和观战者。自己按选项原始 ID 记录，仍回传过滤后的下标。
@@ -1326,7 +1351,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     error_.clear();
     send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();
     if(optionChanged) emit stateChanged();
-    nextSynchro_.target=target;nextSynchro_.extra=extra;
+    nextSynchro_=next;
     emit changed();return true;
 }
 void DuelSession::cancelRequest(int serial) {

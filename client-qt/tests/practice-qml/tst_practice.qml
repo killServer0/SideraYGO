@@ -789,6 +789,65 @@ Item {
             verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===77075360))
             client.engine.stopPractice()
         }
+        function test_zzSynchroNameAcrossMaterialSteps() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            const le=code=>[0,8,16,24].map(n=>("0"+((code>>>n)&255).toString(16)).slice(-2)).join("")
+            const field=[93192592,46057733,79606837]
+            const card=i=>le(field[i])+"00040"+i+"00"
+            const tile=i=>item("card-"+ui.scene.ownMonsters[i].instance)
+            const command=id=>"0b000001"+le(id)+"00400000000000000000"
+            function start(id) {
+                send(command(id))
+                tryVerify(()=>session.request.message===11)
+                verify(session.answer(session.request.serial,[0]))
+            }
+            function pick(available,selected,expected,finish=false,hint=512) {
+                if(hint)send("020300"+le(hint))
+                const group=indices=>"0"+indices.length+indices.map(card).join("")
+                send("1a00"+(finish?"0100":"0001")+"0103"+group(available)+group(selected))
+                tryVerify(()=>session.request.message===26)
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                waitForRendering(ui.contentItem)
+                compare(item("timingContext").text,expected)
+                compare(item("timingContext").visible,!!expected)
+                compare(item("directCancel").text,finish?"完成":"取消")
+            }
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                send("040005"+le(8000)+le(8000)+"0b00010028000f00")
+                field.forEach((code,i)=>send("32"+le(code)+"0000000000040"+i+"0100000000"))
+                send("2800");send("290400")
+                const name=client.cardInfo(4891376).name
+                start(4891376)
+                pick([0,1],[],name)
+                mouseClick(tile(1))
+                tryVerify(()=>session.request.serial===undefined)
+                pick([2,0],[1],name)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/synchro-name.png")
+                mouseClick(ui.contentItem,180,520,Qt.RightButton)
+                tryVerify(()=>session.request.serial===undefined)
+                pick([0,1],[],name)
+                mouseClick(tile(0))
+                tryVerify(()=>session.request.serial===undefined)
+                pick([1,2],[0],name,true,0)
+                mouseClick(item("directCancel"))
+                tryVerify(()=>session.request.serial===undefined)
+                pick([1,2],[],"")
+                mouseClick(item("directCancel"))
+                tryVerify(()=>session.request.serial===undefined)
+                start(77075360)
+                pick([0,1],[],client.cardInfo(77075360).name)
+                mouseClick(tile(1))
+                tryVerify(()=>session.request.serial===undefined)
+                pick([1,2],[0],"")
+            } finally {session.leave()}
+        }
         function test_zzSynchroWithYummyTuners() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
