@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';">
+<title>Sidera YGO · 音效试听室</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; --line:#ffffff16; --muted:#a4b2c9; --gold:#f9d69d }
+body { margin:0; color:#edf4ff; background:radial-gradient(ellipse at 78% 0,#19284a,transparent 64%),#090f1c;
+  font:15px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif; min-height:100vh }
+main { width:min(1140px,96%); margin:auto; padding:clamp(18px,4vh,55px) 0 24px }
+header,.flex,button,.transport,.row-title,.cell { display:flex; align-items:center }
+header,.transport,.row-title { justify-content:space-between }
+header { position:relative; margin:0 6px 22px; gap:18px; isolation:isolate }
+#orbit { width:52%; height:120px; position:absolute; right:0; z-index:-1; opacity:.76 }
+.brand { letter-spacing:4px; color:#98d8ef; font-size:12px; font-weight:600 }
+h1 { font-size:clamp(26px,3vw,36px); letter-spacing:3px; margin:4px 0; font-weight:600 }
+p { color:var(--muted); margin:0; font-size:14px }
+button { border:1px solid transparent; border-radius:8px; font:inherit; cursor:pointer;
+  color:inherit; background:none; justify-content:center; gap:7px; padding:7px 12px; white-space:nowrap }
+button:hover:enabled { background:#ffffff10; border-color:#ffffff25 }
+button:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:1px }
+button:disabled { opacity:.4; cursor:default }
+.board { background:#0e1829e8; border-radius:17px; border:1px solid #b1cfff2e; overflow:hidden;
+  box-shadow:0 24px 64px #0003 }
+.row { display:grid; grid-template-columns:1.02fr repeat(3,1.35fr); padding:0 15px; gap:13px;
+  min-height:clamp(52px,6.65vh,74px); border-top:1px solid var(--line) }
+.head { border:none; min-height:72px; background:#ffffff04 }
+.head>div { display:flex; align-items:center; justify-content:space-between; gap:4px; padding-left:7px }
+.head button,.compare,#copy,#stop { border-color:#accdec36; font-size:13px; padding:6px 10px }
+.head button { color:var(--tint) }
+.head strong { color:var(--tint); font-size:17px; letter-spacing:1px }
+.head small { display:block; color:var(--muted); font-size:12px }
+.head .muted { color:var(--muted); font-size:13px }
+.A { --tint:#a8c1e9; --rgb:168,193,233 }
+.B { --tint:#f4c795; --rgb:244,199,149 }
+.C { --tint:#76e2d3; --rgb:118,226,211 }
+.row-title { padding-left:7px; gap:5px }
+.compare { font:600 12px "Segoe UI",sans-serif; letter-spacing:1px; color:#b9c9df }
+.cell { gap:4px; min-width:0; margin:6px 0; color:var(--tint); border-radius:9px; background:rgba(var(--rgb),.035);
+  border:1px solid transparent; position:relative }
+.cell.chosen { border-color:rgba(var(--rgb),.46); background:rgba(var(--rgb),.09) }
+.play { flex:1; min-width:0; height:100%; padding:0 5px 0 10px; font-size:12px; gap:9px }
+.play svg { width:100%; min-width:0; height:30px }
+.play small { font:12px Consolas,monospace; color:#c0cee2; min-width:43px }
+.pick { padding:0; width:32px; height:100%; flex-shrink:0 }
+.pick:before { content:""; display:grid; place-items:center; font-size:11px; font-weight:bold;
+  border-radius:50%; width:15px; height:15px; border:1px solid #8595ab; color:#112132 }
+.chosen .pick:before { content:"✓"; background:var(--tint); border-color:transparent }
+.playing { box-shadow:inset 0 0 0 1px var(--tint),0 0 18px rgba(var(--rgb),.16) }
+.playing .play { background:linear-gradient(90deg,rgba(var(--rgb),.17) var(--pos),transparent var(--pos)) }
+.empty { justify-content:center; color:var(--muted); font-size:13px }
+.transport { position:sticky; bottom:0; padding:16px 20px; gap:14px; flex-wrap:wrap; background:#152237;
+  border-top:1px solid #abccee2b; z-index:1 }
+#mix { color:#101a2b; background:var(--gold); font-weight:600; padding:9px 15px }
+#mix:hover:enabled { background:#ffe5b8 }
+.flex { gap:10px }
+.speeds { background:#091220; border-radius:9px; padding:3px }
+.speeds button { font-size:13px; padding:4px 10px; color:var(--muted) }
+.speeds [aria-pressed=true] { background:#344967; color:white }
+input { accent-color:#9ddfdc; width:104px; margin:0 }
+#status { flex:1; text-align:center; font-size:14px; color:#cae5ff }
+#stop { min-height:40px }
+footer { padding:14px 6px 0; display:flex; gap:12px; justify-content:space-between; align-items:center }
+footer p,.volume { font-size:13px; color:var(--muted) }
+#result { font-size:14px; color:var(--gold); user-select:all; margin:10px 6px }
+@media(min-width:1650px) and (min-height:1050px) {
+  main { width:min(76%,1480px) }
+  body,.head strong { font-size:19px }
+  p,.head .muted,.head button,.compare,#copy,#stop,.speeds button,#status,.volume,footer p { font-size:16px }
+  .head small,.play small { font-size:14px }
+  .play svg { height:38px }
+  .pick { width:44px }
+  .pick:before { width:20px; height:20px; font-size:14px }
+  .cell { margin:8px 0 }
+  .row { min-height:clamp(68px,6.5vh,94px) }
+}
+@media(max-width:900px) {
+  .row { gap:6px; padding:0 7px }
+  .head button,.compare { padding:5px 6px }
+  .head strong { font-size:15px }
+  .play { gap:4px; padding:0 3px }
+  .transport { padding:12px; gap:8px }
+}
+@media(max-width:720px) {
+  .row { grid-template-columns:1fr repeat(3,1.16fr); padding:0 4px; gap:3px; min-height:61px }
+  .row-title,.head>div { flex-direction:column; justify-content:center; gap:1px; font-size:13px; padding:0 }
+  .head { min-height:72px }
+  .head .muted { font-size:12px; text-align:center }
+  .head .muted span { display:none }
+  .head small,.play small,#orbit { display:none }
+  .cell { gap:0 }
+  .pick { width:25px }
+  .play { padding:0 2px; gap:2px; font-size:10px }
+  .compare { font-size:10px; padding:3px 6px }
+  #status { order:4; flex-basis:100%; text-align:left }
+  .transport { justify-content:flex-start }
+  .volume { margin-left:auto; gap:4px }
+  .transport { gap:6px }
+  .transport .flex { gap:4px }
+  .volume input { width:76px }
+  .speeds button { padding:4px 7px }
+  #mix { font-size:14px; padding:8px }
+  footer { align-items:flex-start }
+}
+</style>
+<main>
+<header>
+  <div><div class="brand">SIDERA &nbsp; / &nbsp; SOUND LAB</div>
+  <h1>音效试听室</h1>
+  <p>点波形试听，点圆圈选用。每行的 ABC 可连续对比同一个动作。</p></div>
+  <svg id="orbit" viewBox="0 0 560 120" aria-hidden="true">
+    <defs><linearGradient id="sky"><stop stop-color="#75daf1" stop-opacity="0"/><stop offset=".5" stop-color="#81f6e1"/><stop offset="1" stop-color="#c8aeff" stop-opacity=".2"/></linearGradient></defs>
+    <g stroke="url(#sky)" fill="none"><ellipse cx="300" cy="61" rx="226" ry="30" transform="rotate(-10 300 61)"/>
+    <ellipse cx="300" cy="61" rx="183" ry="40" transform="rotate(9 300 61)" opacity=".45"/></g>
+    <path d="M460 8l2 10 10 2-10 2-2 10-2-10-10-2 10-2z" fill="#ffdeae"/>
+  </svg>
+</header>
+<div class="board">
+  <div class="row head" id="head"><div class="muted"><div>动作<span> / 逐项对比</span></div></div></div>
+  <div id="rows"></div>
+  <div class="transport">
+    <div class="flex"><button id="mix">▶ 播放我的组合</button><button id="stop" disabled>■ 停止</button></div>
+    <div id="status" role="status">准备就绪</div>
+    <div class="speeds flex" style="gap:2px" title="只改变整段动作间隔，保留原速和音高">
+      <button aria-pressed="true">1×</button><button aria-pressed="false">2×</button>
+    </div>
+    <label class="flex volume">音量<input type="range" min="0" max="100" value="55" id="volume"></label>
+  </div>
+</div>
+<footer><p>已平衡试听音量。倍速只缩短整段动作的间隔。选择保存在本机，经典素材仅供本地对照。</p>
+<button id="copy">复制选择</button></footer>
+<div id="result" role="status"></div>
+</main>
+<script>
+const rows = /* CLIPS */ [];
+const styles = {A:['经典','本机素材'], B:['实体','合成拟音'], C:['星海','拟音 + 泛音']};
+const $ = id => document.getElementById(id);
+const key = 'sidera.sound-lab.choices.v1';
+const picks = {};
+let saved;
+try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+let speed = 1;
+let ctx, output, session;
+const buffers = new Map();
+
+function svgPath(d, stroke, width) {
+  return '<path d="'+d+'" stroke="'+stroke+'" stroke-width="'+width+'" stroke-linecap="round"/>';
+}
+let line = '';
+for(let i=0; i<151; i++){
+  const h = 1 + Math.pow(Math.sin(i*Math.PI/150),4) * (6+37*Math.pow(Math.sin(.17*i)*Math.cos(.71*i),2));
+  line += 'M'+(3*i+70)+' '+(60-h)+'v'+(2*h);
+}
+$('orbit').insertAdjacentHTML('beforeend',svgPath(line,'url(#sky)',1.7));
+
+function wave(peaks) {
+  let d = '';
+  peaks.forEach((p,i)=>{
+    const h = .45 + Math.sqrt(p)*15;
+    d += 'M'+(i*2+1)+' '+(16-h)+'v'+(2*h);
+  });
+  return '<svg aria-hidden="true" viewBox="0 0 192 32" preserveAspectRatio="none">'+svgPath(d,'currentColor',1.2)+'</svg>';
+}
+
+function refreshPicks() {
+  for(const row of rows){
+    for(const s of Object.keys(row.clips)){
+      const cell = $(row.name+s);
+      const selected = picks[row.name]===s;
+      cell.classList.toggle('chosen',selected);
+      cell.querySelector('.pick').setAttribute('aria-pressed',selected);
+    }
+  }
+}
+
+for(const [s,[label,desc]] of Object.entries(styles)){
+  const head = document.createElement('div');
+  head.className = s;
+  head.innerHTML = '<span><strong>'+s+' · '+label+'</strong><small>'+desc+'</small></span><button>▶ 整段</button>';
+  const play = head.querySelector('button');
+  play.setAttribute('aria-label','播放'+label+'整段');
+  play.disabled = rows.some(r=>!r.clips[s]);
+  if(play.disabled) play.title = '未找到所有经典素材';
+  play.onclick = ()=>sequence(s);
+  $('head').append(head);
+}
+for(const row of rows){
+  const {name,title,clips} = row;
+  const choice = saved?.[name];
+  picks[name] = Object.hasOwn(clips, choice) ? choice : 'C';
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = '<div class="row-title">'+title+'<button class="compare" aria-label="对比'+title+'">▶ '+Object.keys(styles).filter(s=>clips[s]).join('')+'</button></div>';
+  div.querySelector('button').onclick = ()=>{
+    let time=0;
+    const plan=[];
+    for(const s of Object.keys(styles)){
+      if(!clips[s]) continue;
+      plan.push({row,s,time});
+      time += Math.max(.7,clips[s].ms/1000+.24);
+    }
+    run(plan);
+  };
+  for(const s of Object.keys(styles)){
+    const cell = document.createElement('div');
+    cell.id = name+s;
+    cell.className = 'cell '+s;
+    div.append(cell);
+    if(!clips[s]){
+      cell.classList.add('empty');
+      cell.textContent='缺少素材';
+      continue;
+    }
+    const label = styles[s][0]+' · '+title;
+    const duration = (clips[s].ms/1000).toFixed(2)+'s';
+    cell.innerHTML = '<button class="play" aria-label="试听'+label+'">▶'+wave(clips[s].peaks)+'<small>'+duration+'</small></button><button class="pick" aria-label="选用'+label+'" title="选用'+label+'"></button>';
+    cell.querySelector('.play').onclick=()=>run([{row,s,time:0}]);
+    cell.querySelector('.pick').onclick=()=>{
+      picks[name]=s;
+      refreshPicks();
+      $('result').textContent='';
+      try {localStorage.setItem(key,JSON.stringify(picks));}
+      catch { $('result').textContent='浏览器限制了本地保存，本次选择可用「复制选择」留存。'; }
+    };
+  }
+  $('rows').append(div);
+}
+refreshPicks();
+
+function stop(message='已停止'){
+  if(session){
+    cancelAnimationFrame(session.frame);
+    session.active?.classList.remove('playing');
+    const now=ctx.currentTime;
+    session.gain.gain.setTargetAtTime(0,now,.002);
+    for(const src of session.sources) src.stop(now+.014);
+    session=null;
+  }
+  $('stop').disabled=true;
+  $('status').textContent=message;
+}
+
+function decode({row,s}){
+  const id=row.name+s;
+  if(!buffers.has(id)){
+    const bytes=Uint8Array.from(atob(row.clips[s].wav),c=>c.charCodeAt(0));
+    buffers.set(id,ctx.decodeAudioData(bytes.buffer).catch(e=>{buffers.delete(id);throw e;}));
+  }
+  return buffers.get(id);
+}
+
+async function run(plan){
+  stop('正在准备…');
+  let current;
+  try {
+    if(!ctx){
+      ctx=new AudioContext();
+      output=ctx.createGain();
+      output.gain.value=$('volume').value/100;
+      output.connect(ctx.destination);
+    }
+    current=session={gain:ctx.createGain(),sources:[]};
+    current.gain.connect(output);
+    $('stop').disabled=false;
+    const [clips]=await Promise.all([Promise.all(plan.map(decode)),ctx.resume()]);
+    if(session!==current) return;
+    const start=ctx.currentTime+.025;
+    let end=0;
+    plan.forEach(({time},i)=>{
+      const src=ctx.createBufferSource();
+      src.buffer=clips[i];
+      src.connect(current.gain);
+      src.start(start+time);
+      current.sources.push(src);
+      end=Math.max(end,time+src.buffer.duration);
+    });
+    let index=-1;
+    function update(){
+      if(session!==current) return;
+      const t=ctx.currentTime-start;
+      if(t>=end){ stop('播放完毕'); return; }
+      if(index+1<plan.length && t>=plan[index+1].time){
+        while(index+1<plan.length && t>=plan[index+1].time) index++;
+        const {row,s}=plan[index];
+        current.active?.classList.remove('playing');
+        current.active=$(row.name+s);
+        current.active.classList.add('playing');
+        $('status').textContent=(index+1)+' / '+plan.length+'　'+styles[s][0]+' · '+row.title;
+      }
+      if(index>=0){
+        const progress=100*(t-plan[index].time)/clips[index].duration;
+        current.active.style.setProperty('--pos',Math.min(100,progress)+'%');
+      }
+      current.frame=requestAnimationFrame(update);
+    }
+    update();
+  } catch(e) {
+    if(!current || session===current) stop('播放失败，请检查浏览器音频设置');
+    console.error(e);
+  }
+}
+function sequence(style){
+  run(rows.map(row=>({row,s:style||picks[row.name],time:row.start/speed})));
+}
+$('mix').onclick=()=>sequence();
+$('stop').onclick=()=>stop();
+window.addEventListener('keydown',e=>{if(e.key==='Escape') stop();});
+window.addEventListener('pagehide',()=>stop());
+$('volume').oninput=e=>output?.gain.setTargetAtTime(e.target.value/100,ctx.currentTime,.01);
+for(const button of document.querySelectorAll('.speeds button')){
+  button.onclick=()=>{
+    speed=parseInt(button.textContent);
+    for(const b of button.parentElement.children) b.setAttribute('aria-pressed',b===button);
+    if(session) stop('间隔已调整，请重新播放');
+  };
+}
+$('copy').onclick=async()=>{
+  const text=rows.map(r=>r.title+' '+picks[r.name]).join('，');
+  $('result').textContent=text;
+  try {await navigator.clipboard.writeText(text); $('result').textContent='已复制　'+text;} catch {}
+};
+</script>
+</html>
