@@ -118,12 +118,49 @@ footer p,.volume { font-size:13px; color:var(--muted) }
   .volume input { width:clamp(65px,20vw,84px) }
   .play { font-size:0; gap:0 }
 }
+.board { overflow:clip }
+.dock { position:sticky; top:0; z-index:2; background:#101d31; box-shadow:0 4px 14px #02081455 }
+.head { position:static }
+.scenes { display:flex; padding:10px 12px 6px; gap:6px }
+.scenes button { color:#b3c2d7; font-weight:600; min-height:38px }
+.scenes button[aria-pressed=true] { color:#102239; background:#93dfdb }
+.monitor { display:flex; align-items:center; gap:16px; margin:3px 18px 8px; min-height:42px }
+#action { flex:1; color:#f9d69d; font-weight:600; font-size:17px }
+.chain { display:flex; gap:4px }
+.chain span { padding:3px 9px; border:1px solid #34445b; border-radius:6px; color:#8294ae; font-weight:600 }
+.chain .on { border-color:#8ed9ff; background:#2b5484; color:#efffff }
+.chain .processing { background:#f9d69d; color:#0e1829 }
+.chain .negated { border-color:#ff8793; color:#ff8793; text-decoration:line-through }
+.meter { width:160px; text-align:right; font:600 16px Consolas,monospace }
+#delta { font-size:13px; margin-right:6px }
+.bar { height:4px; border-radius:2px; background:#33475c; margin-top:5px; overflow:hidden }
+#health,#progress { height:100%; transform-origin:left; background:#76e2d3 }
+.elapsed { height:2px; background:#293c54 }
+#progress { background:#f9d69d; transform:scaleX(0) }
+.row[hidden] { display:none }
+@media(max-width:720px) {
+  header { margin-bottom:12px }
+  .scenes { padding:6px 5px 2px; gap:2px }
+  .scenes button { flex:1; padding:4px 1px; font-size:13px }
+  .scenes button:first-child { flex:1.35 }
+  .monitor { gap:6px; margin:2px 10px 4px }
+  #action,.meter { font-size:14px }
+  .meter { width:107px }
+  #delta { font-size:11px; margin-right:2px }
+  .chain span { font-size:12px; padding:4px 6px }
+  .head strong { font-size:clamp(12px,3.5vw,15px); letter-spacing:0 }
+  .card-level { margin-bottom:8px; gap:4px 10px }
+  .card-level p { font-size:12px }
+}
+@media(max-height:540px) {
+  .dock,.transport { position:static }
+}
 </style>
 <main>
 <header>
-  <div><div class="brand">SIDERA &nbsp; / &nbsp; SOUND LAB &nbsp; 02</div>
+  <div><div class="brand">SIDERA &nbsp; / &nbsp; SOUND LAB &nbsp; 03</div>
   <h1>音效试听室</h1>
-  <p>点波形试听，点圆圈选用。点 ABC 对比同一动作。</p></div>
+  <p>先选片段，再点「整段」。点波形试听，点圆圈选用。</p></div>
   <svg id="orbit" viewBox="0 0 560 120" aria-hidden="true">
     <defs><linearGradient id="sky"><stop stop-color="#75daf1" stop-opacity="0"/><stop offset=".5" stop-color="#81f6e1"/><stop offset="1" stop-color="#c8aeff" stop-opacity=".2"/></linearGradient></defs>
     <g stroke="url(#sky)" fill="none"><ellipse cx="300" cy="61" rx="226" ry="30" transform="rotate(-10 300 61)"/>
@@ -139,7 +176,22 @@ footer p,.volume { font-size:13px; color:var(--muted) }
   <p>只调洗牌、抽卡、盖卡和翻卡。单项试听保持正常音量。</p>
 </div>
 <div class="board">
+  <div class="dock">
+  <nav class="scenes" aria-label="选择试听片段">
+    <button data-scene="duel">模拟对局</button>
+    <button data-scene="chain">连锁</button>
+    <button data-scene="summon">召唤</button>
+    <button data-scene="lp">LP</button>
+    <button data-scene="all">全部</button>
+  </nav>
+  <div class="monitor">
+    <div id="action">模拟对局</div>
+    <div class="chain"><span id="c1">C1</span><span id="c2">C2</span></div>
+    <div class="meter"><span id="delta"></span>LP <span id="lp">8000</span><div class="bar"><div id="health"></div></div></div>
+  </div>
+  <div class="elapsed"><div id="progress"></div></div>
   <div class="row head" id="head"><div class="muted"><div>动作<span> / 逐项对比</span></div></div></div>
+  </div>
   <div id="rows"></div>
   <div class="transport">
     <div class="flex"><button id="mix">▶ 播放我的组合</button><button id="stop" disabled>■ 停止</button></div>
@@ -150,19 +202,25 @@ footer p,.volume { font-size:13px; color:var(--muted) }
     <label class="flex volume">音量<input type="range" min="0" max="100" value="55" id="volume"></label>
   </div>
 </div>
-<footer><p>B 以纸牌实录和短提示为主，C 使用卡牌拟音和游戏特效。倍速只缩短动作间隔，选择保存在本机。</p>
+<footer><p>B 决斗盘偏简洁，C 星海突出登场和连锁。A 仅供素材对照，使用已有连锁音，各类特召共用同一条，连锁处理留白。倍速只调整动作间隔。</p>
 <button id="copy">复制选择</button></footer>
 <div id="result" role="status"></div>
 </main>
 <script>
 const rows = /* CLIPS */ [];
-const styles = {A:['经典','原版对照'], B:['轻触','实录 + 短提示'], C:['对局','卡牌 + 游戏特效']};
+const scenes = /* SCENES */ {};
+const byName=Object.fromEntries(rows.map(r=>[r.name,r]));
+for(const row of rows){
+  if(row.alias && byName[row.alias].clips.A) row.clips.A=byName[row.alias].clips.A;
+}
+const styles = {A:['经典','原版素材'], B:['决斗盘','轻量反馈'], C:['星海','强化演出']};
 const $ = id => document.getElementById(id);
-const key = 'sidera.sound-lab.choices.v2';
+const key = 'sidera.sound-lab.choices.v3';
 const picks = {};
 let saved;
 try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
 let speed = 1;
+let scene='duel';
 let ctx, output, session;
 const buffers = new Map();
 const levels = [...document.querySelectorAll('.levels button')];
@@ -215,14 +273,40 @@ function refreshPicks() {
   }
 }
 
+function showLP(value, delta=0){
+  $('lp').textContent=Math.round(value);
+  $('health').style.transform='scaleX('+Math.min(1,value/8000)+')';
+  $('delta').textContent=delta ? (delta>0?'+':'')+delta : '';
+  $('delta').style.color=delta>0?'#76e2ac':'#ff8592';
+}
+function resetMonitor(label){
+  $('action').textContent=label;
+  $('c1').className=$('c2').className='';
+  $('progress').style.transform='scaleX(0)';
+  showLP(8000);
+}
+function chooseScene(selected){
+  stop('准备就绪');
+  scene=selected;
+  const board=document.querySelector('.board');
+  const scrolled=board.getBoundingClientRect().top<0;
+  const visible=new Set(scenes[scene].normal.map(([id])=>id));
+  for(const row of rows) $(row.name+'B').parentElement.hidden=!visible.has(row.name);
+  for(const button of document.querySelectorAll('[data-scene]')){
+    const chosen=button.dataset.scene===scene;
+    button.setAttribute('aria-pressed',chosen);
+    if(chosen) resetMonitor(button.textContent);
+  }
+  $('head').querySelector('.A button').disabled=rows.some(r=>visible.has(r.name)&&r.name!=='resolve'&&!r.clips.A);
+  if(scrolled) board.scrollIntoView({block:'start'});
+}
+
 for(const [s,[label,desc]] of Object.entries(styles)){
   const head = document.createElement('div');
   head.className = s;
   head.innerHTML = '<span><strong>'+s+' · '+label+'</strong><small>'+desc+'</small></span><button>▶ 整段</button>';
   const play = head.querySelector('button');
   play.setAttribute('aria-label','播放'+label+'整段');
-  play.disabled = rows.some(r=>!r.clips[s]);
-  if(play.disabled) play.title = '未找到所有经典素材';
   play.onclick = ()=>sequence(s);
   $('head').append(head);
 }
@@ -250,7 +334,7 @@ for(const row of rows){
     div.append(cell);
     if(!clips[s]){
       cell.classList.add('empty');
-      cell.textContent='缺少素材';
+      cell.textContent=name==='resolve'?'无独立音':'缺少素材';
       continue;
     }
     const label = styles[s][0]+' · '+title;
@@ -268,6 +352,10 @@ for(const row of rows){
   $('rows').append(div);
 }
 refreshPicks();
+for(const button of document.querySelectorAll('[data-scene]')){
+  button.onclick=()=>chooseScene(button.dataset.scene);
+}
+chooseScene(scene);
 
 function stop(message='已停止'){
   if(session){
@@ -280,10 +368,11 @@ function stop(message='已停止'){
   }
   $('stop').disabled=true;
   $('status').textContent=message;
+  if(message!=='播放完毕') resetMonitor(message);
 }
 
 function decode({row,s}){
-  const id=row.name+s;
+  const id=(s==='A' && row.alias ? row.alias : row.name)+s;
   if(!buffers.has(id)){
     const bytes=Uint8Array.from(atob(row.clips[s].wav),c=>c.charCodeAt(0));
     buffers.set(id,ctx.decodeAudioData(bytes.buffer).catch(e=>{buffers.delete(id);throw e;}));
@@ -307,6 +396,11 @@ async function run(plan,sequence=false){
     const [clips]=await Promise.all([Promise.all(plan.map(decode)),ctx.resume()]);
     if(session!==current) return;
     const start=ctx.currentTime+.025;
+    let lp=8000;
+    for(const step of plan){
+      step.before=sequence ? lp : (step.row.delta>0 ? 6000 : 8000);
+      lp=step.before+step.row.delta;
+    }
     let end=0;
     plan.forEach(({time,row},i)=>{
       const src=ctx.createBufferSource();
@@ -324,18 +418,30 @@ async function run(plan,sequence=false){
     function update(){
       if(session!==current) return;
       const t=ctx.currentTime-start;
-      if(t>=end){ stop('播放完毕'); return; }
+      $('progress').style.transform='scaleX('+Math.min(1,Math.max(0,t/end))+')';
+      if(t>=end){ showLP(lp); stop('播放完毕'); return; }
       if(index+1<plan.length && t>=plan[index+1].time){
         while(index+1<plan.length && t>=plan[index+1].time) index++;
-        const {row,s}=plan[index];
+        const {row,s,label,before}=plan[index];
         current.active?.classList.remove('playing');
         current.active=$(row.name+s);
         current.active.classList.add('playing');
-        $('status').textContent=(index+1)+' / '+plan.length+'　'+styles[s][0]+' · '+row.title;
+        $('status').textContent=styles[s][0]+'　'+(index+1)+' / '+plan.length;
+        $('action').textContent=label||row.title;
+        const chain=sequence && (scene==='duel'||scene==='chain');
+        $('c1').className=chain && row.name==='negate'?'negated':
+          (chain && ['activate','question','chain','resolve'].includes(row.name)?'on':'');
+        $('c2').className=row.name==='chain'?'on':row.name==='resolve'?'processing':'';
+        showLP(before,row.delta);
       }
       if(index>=0){
         const progress=100*(t-plan[index].time)/clips[index].duration;
         current.active.style.setProperty('--pos',Math.min(100,progress)+'%');
+        const {row,before,time}=plan[index];
+        if(row.delta){
+          const amount=Math.max(0,Math.min(1,(t-time-.065)/.325));
+          showLP(before+row.delta*amount,row.delta);
+        }
       }
       current.frame=requestAnimationFrame(update);
     }
@@ -346,8 +452,15 @@ async function run(plan,sequence=false){
   }
 }
 function sequence(style){
-  const audible=rows.filter(row=>!row.card || cardLevel>0);
-  run(audible.map(row=>({row,s:style||picks[row.name],time:(row.start-audible[0].start)/speed})),true);
+  const plan=[];
+  for(const [name,time,label] of scenes[scene][cardLevel?'normal':'quiet']){
+    const row=byName[name], s=style||picks[name];
+    if(!row.clips[s]) continue;
+    plan.push({row,s,time,label});
+  }
+  const first=plan[0].time;
+  for(const step of plan) step.time=(step.time-first)/speed;
+  run(plan,true);
 }
 $('mix').onclick=()=>sequence();
 $('stop').onclick=()=>stop();
@@ -363,7 +476,7 @@ for(const button of document.querySelectorAll('.speeds button')){
 }
 $('copy').onclick=async()=>{
   const level=levels.find(b=>Number(b.dataset.level)===cardLevel).textContent;
-  const text='第 2 版 · 牌声'+level+'，'+rows.filter(r=>!r.card||cardLevel>0).map(r=>r.title+' '+picks[r.name]).join('，');
+  const text='第 3 版 · 牌声'+level+'，'+rows.filter(r=>!r.card||cardLevel>0).map(r=>r.title+' '+picks[r.name]).join('，');
   $('result').textContent=text;
   try {await navigator.clipboard.writeText(text); $('result').textContent='已复制　'+text;} catch {}
 };
