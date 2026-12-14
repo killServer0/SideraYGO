@@ -151,6 +151,9 @@ public slots:
         // Main 是独立窗口，键盘事件应发给输入框所在窗口。
         QTest::keyClick(input->window(), Qt::Key_Return);
     }
+    void pressEscape(QQuickItem* item) {
+        QTest::keyClick(item->window(), Qt::Key_Escape);
+    }
     void applicationAvailable() {
         QQuickStyle::setStyle("Basic");
         {

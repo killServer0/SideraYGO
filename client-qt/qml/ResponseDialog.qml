@@ -287,29 +287,36 @@ AnimatedDialog {
                     Layout.preferredHeight:dialog.maskHeight
                     leftPadding:2;rightPadding:2
                     text: modelData.label; highlighted: dialog.selected.indexOf(index) >= 0
-                    readonly property color ink:["#eabb83","#7ecbff","#ff997c","#76e9c1","#ffe588","#c6a8ff","#f6f2e6"][modelData.attributeIndex] || "#98e7f6"
+                    readonly property color ink:"#98e7f6"
                     readonly property bool lit:hovered || activeFocus || highlighted
                     Accessible.name:text
                     background:Rectangle {
-                        radius:dialog.attributes ? height/2 : 10
+                        visible:!dialog.attributes
+                        radius:10
                         color:Qt.tint("#102239",Qt.alpha(flag.ink,flag.highlighted ? 0.36 : flag.lit ? 0.21 : 0.09))
                         border.width:flag.highlighted ? 2 : 1
                         border.color:Qt.alpha(flag.ink,flag.lit ? 1 : 0.54)
-                        Rectangle {
-                            visible:dialog.attributes
-                            anchors.fill:parent;anchors.margins:4;radius:height/2
-                            color:"transparent";border.color:Qt.alpha(flag.ink,flag.lit ? 0.48 : 0.16)
-                        }
                         Behavior on color {ColorAnimation {duration:90}}
                     }
                     contentItem:Text {
+                        visible:!dialog.attributes
                         text:flag.text;color:flag.lit ? "#ffffff" : flag.ink
-                        font.pixelSize:dialog.attributes ? 21 : 15;font.weight:Font.DemiBold
+                        font.pixelSize:15;font.weight:Font.DemiBold
                         fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
                         horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
                     }
+                    Loader {
+                        anchors.fill:parent
+                        active:dialog.attributes
+                        sourceComponent:AttributeBadge {
+                            attribute:1 << flag.modelData.attributeIndex
+                            label:flag.text
+                            selected:flag.highlighted
+                            hovered:flag.hovered || flag.visualFocus
+                        }
+                    }
                     Rectangle {
-                        visible:flag.highlighted
+                        visible:!dialog.attributes && flag.highlighted
                         anchors.right:parent.right;anchors.bottom:parent.bottom
                         width:17;height:17;radius:9;color:flag.ink;border.color:"#102239"
                         Text {anchors.centerIn:parent;text:"✓";color:"#081a30";font.bold:true;font.pixelSize:12}

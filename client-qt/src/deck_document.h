@@ -45,7 +45,7 @@ public:
     Q_INVOKABLE bool add(quint32 code, int zone=-1);
     Q_INVOKABLE bool remove(int zone, int index);
     Q_INVOKABLE bool move(int from, int index, int to, int before=-1);
-    Q_INVOKABLE bool fillToThree(int zone, int index);
+    Q_INVOKABLE bool duplicateCard(int zone, int index);
     Q_INVOKABLE bool undo();
     bool canUndo() const {return !siding_ && !history_.isEmpty();}
     Q_INVOKABLE void sort();

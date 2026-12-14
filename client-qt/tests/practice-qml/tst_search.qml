@@ -72,6 +72,27 @@ Item {
             compare(item("deckLevelSummary").text, "13")
             verify(dialog.matches.every(c => c.level === 13))
         }
+        function test_monsterMultiSelection_data() {
+            return [
+                {tag: "frames", prefix: "deckSubtype-1-", bits: [64,16777216,16,32,128,8192,8388608,67108864]},
+                {tag: "traits", prefix: "deckSubtype-1-", bits: [4096,2097152,33554432,512,1024,2048,4194304]},
+                {tag: "attributes", prefix: "deckAttribute-", bits: [16,32,1,2,4,8,64]}
+            ]
+        }
+        function test_monsterMultiSelection(data) {
+            choose("deckType-1")
+            waitForRendering(ui.contentItem)
+            const buttons = data.bits.map(bit => item(data.prefix + bit))
+            for (const button of buttons) mouseClick(button)
+            waitForRendering(ui.contentItem)
+            for (const button of buttons) verify(button.selected, button.objectName)
+            mouseClick(buttons[1])
+            for (const button of buttons) compare(button.selected, button !== buttons[1], button.objectName)
+            if (data.tag === "attributes") {
+                for (const button of buttons)
+                    compare(findChild(button, "attributeCheck").visible, button.selected, button.objectName)
+            }
+        }
         function test_anyFrameAllTraits() {
             if (!testDriver.practiceDataRoot()) skip("需要带复合类型的本地测试卡库")
             const dialog = item("deckEditorDialog")
@@ -84,6 +105,8 @@ Item {
             verify(dialog.matches.some(c => (c.type & 0x1000040) === 0x1000000))
             choose("deckAttribute-16")
             choose("deckAttribute-32")
+            for (const name of ["deckSubtype-1-64","deckSubtype-1-16777216","deckAttribute-16","deckAttribute-32"])
+                verify(item(name).selected, name)
             verify(dialog.matches.some(c => c.baseAttribute === 16))
             verify(dialog.matches.some(c => c.baseAttribute === 32))
             verify(dialog.matches.every(c => (c.type & 0x1000040) && (c.baseAttribute & 48)))
@@ -92,6 +115,7 @@ Item {
             waitForRendering(ui.contentItem)
             choose("deckSubtype-1-4096")
             choose("deckSubtype-1-2097152")
+            verify(item("deckSubtype-1-4096").selected)
             verify(dialog.matches.length > 0 && dialog.matches.every(c => (c.type & 0x201000) === 0x201000))
             choose("deckType-2")
             waitForRendering(ui.contentItem)

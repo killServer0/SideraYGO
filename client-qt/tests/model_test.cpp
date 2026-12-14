@@ -311,30 +311,34 @@ private slots:
         quint32 hash=0x7dfcee6a;for(const auto pair: {qMakePair(89631139u,1),qMakePair(100u,0),qMakePair(101u,2)})hash^=((pair.first<<18)|(pair.first>>14))^((pair.first<<(27+pair.second))|(pair.first>>(5-pair.second)));
         QCOMPARE(lists[0].toMap()["hash"].toUInt(),hash);QCOMPARE(lists[1].toMap()["limits"].toMap().size(),1);
     }
-    void deckEditHistoryAndBatchCopies() {
+    void deckEditHistoryAndSingleCopies() {
         QTemporaryDir dir;DeckDocument doc;
         doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",id==3?0x2021:0x21},{"alias",id==2?1:0}};};
         const auto file=QUrl::fromLocalFile(dir.filePath("edit.ydk"));
         QVERIFY(doc.add(1));QVERIFY(doc.add(4));QVERIFY(doc.add(2,2));QVERIFY(doc.save(file));
         QVERIFY(doc.open(file));QVERIFY(!doc.canUndo());
         const auto saved=doc.data();
-        QVERIFY(doc.fillToThree(0,0));
+        QVERIFY(doc.duplicateCard(0,0));
         QCOMPARE(doc.data()["main"].toList(),QVariantList({1,1,4}));
-        QVERIFY(!doc.fillToThree(2,0));QVERIFY(doc.dirty());
+        QVERIFY(!doc.duplicateCard(2,0));QVERIFY(doc.dirty());
         QVERIFY(doc.undo());QCOMPARE(doc.data(),saved);QVERIFY(!doc.dirty());QVERIFY(!doc.canUndo());
-        QVERIFY(doc.add(3));QVERIFY(doc.fillToThree(1,0));
+        QVERIFY(doc.add(3));QVERIFY(doc.duplicateCard(1,0));
+        QCOMPARE(doc.data()["extra"].toList(),QVariantList({3,3}));
+        QVERIFY(doc.duplicateCard(1,1));
         QCOMPARE(doc.data()["extra"].toList().size(),3);
+        QVERIFY(!doc.duplicateCard(1,0));
+        QVERIFY(doc.undo());QCOMPARE(doc.data()["extra"].toList().size(),2);
         QVERIFY(doc.undo());QCOMPARE(doc.data()["extra"].toList().size(),1);
         QVERIFY(doc.move(1,0,2));QVERIFY(doc.remove(0,0));
         DeckList match;match.zones[0]={1};doc.beginSide(match);
-        QVERIFY(!doc.undo());QVERIFY(!doc.fillToThree(0,0));QVERIFY(doc.move(0,0,2));
+        QVERIFY(!doc.undo());QVERIFY(!doc.duplicateCard(0,0));QVERIFY(doc.move(0,0,2));
         doc.endSide();QVERIFY(doc.undo());QVERIFY(doc.undo());QVERIFY(doc.undo());
         QCOMPARE(doc.data(),saved);QVERIFY(!doc.dirty());
         QVERIFY(doc.remove(0,1));QVERIFY(doc.save(file));QVERIFY(doc.undo());QVERIFY(doc.dirty());
         doc.clear();QVERIFY(!doc.canUndo());
         for(int i=0;i<13;++i)QVERIFY(doc.add(4,2));
-        QVERIFY(doc.add(1,2));QVERIFY(doc.fillToThree(2,13));
-        QCOMPARE(doc.data()["side"].toList().size(),15);QVERIFY(!doc.fillToThree(2,13));
+        QVERIFY(doc.add(1,2));QVERIFY(doc.duplicateCard(2,13));
+        QCOMPARE(doc.data()["side"].toList().size(),15);QVERIFY(!doc.duplicateCard(2,13));
         QVERIFY(doc.undo());QCOMPARE(doc.data()["side"].toList().size(),14);
     }
     void deckSearchMatchesSubtypeWithinCategory() {

@@ -3,12 +3,17 @@ import QtTest
 import "../../qml" as App
 
 Item {
-    App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false }
+    App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false; visible: false }
     TestCase {
         name: "DeckEditing"
-        when: windowShown && ui.visible
+        when: windowShown
+        function initTestCase() {
+            // 测试宿主初始化后再显示独立的离屏窗口，让弹层能收到键盘焦点。
+            ui.visible = true
+            waitForRendering(ui.contentItem)
+        }
         function item(name) {
-            const obj = findChild(ui.contentItem, name)
+            const obj = findChild(ui.contentItem, name) || findChild(ui, name)
             verify(!!obj, name)
             return obj
         }
@@ -22,10 +27,37 @@ Item {
             item("deckEditorDialog").close()
             client.deckEditor.clear()
         }
+        function test_shortcutHelp() {
+            const button = item("deckShortcutButton"), popup = item("deckShortcutPopup")
+            mouseClick(button)
+            tryCompare(popup, "opened", true)
+            waitForRendering(ui.contentItem)
+            if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/deck-shortcuts.png")
+            mouseClick(findChild(popup.contentItem, "closeDeckShortcuts"))
+            tryCompare(popup, "opened", false)
+            mouseClick(button)
+            tryCompare(popup, "opened", true)
+            waitForRendering(ui.contentItem)
+            tryCompare(popup, "activeFocus", true)
+            testDriver.pressEscape(popup.contentItem)
+            tryCompare(popup, "opened", false)
+            mouseClick(button)
+            tryCompare(popup, "opened", true)
+            mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.RightButton)
+            tryCompare(popup, "opened", false)
+            compare(client.deckEditor.data.main.length, 1)
+        }
         function test_shortcutsAndUndo() {
             const editor = client.deckEditor
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.LeftButton, Qt.ControlModifier)
+            compare(editor.data.main.length, 1)
+            mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.MiddleButton)
+            compare(editor.data.main.length, 2)
+            waitForRendering(ui.contentItem)
+            mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.MiddleButton)
             compare(editor.data.main.length, 3)
+            keyClick(Qt.Key_Z, Qt.ControlModifier)
+            tryVerify(() => editor.data.main.length === 2)
             mouseClick(item("undoDeckEdit"))
             compare(editor.data.main.length, 1)
             waitForRendering(ui.contentItem)

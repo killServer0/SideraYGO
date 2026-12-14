@@ -37,10 +37,6 @@ ColumnLayout {
         ["调整", 0x1000], ["特召", 0x2000000], ["反转", 0x200000], ["灵魂", 0x200],
         ["同盟", 0x400], ["二重", 0x800], ["卡通", 0x400000]
     ]
-    // 和对局中的属性徽记使用相同的位序与颜色，缺少某种属性的卡库也不影响其他颜色。
-    readonly property var attributeColors: ({
-        1: "#eabb83", 2: "#7ecbff", 4: "#ff997c", 8: "#76e9c1", 16: "#ffe588", 32: "#c6a8ff", 64: "#f6f2e6"
-    })
     function selectLevels(first, last) {
         minLevel = first
         maxLevel = last
@@ -321,24 +317,13 @@ ColumnLayout {
                 objectName: "deckAttribute-" + modelData.value
                 Layout.preferredHeight: 36
                 text: modelData.name
-                accent: filters.attributeColors[modelData.value] || Theme.own
                 selected: !!(filters.attribute & modelData.value)
-                background: Item {
-                    Rectangle {
-                        anchors.centerIn: parent
-                        width: 34; height: 34; radius: 17
-                        color: orb.selected ? orb.accent : Qt.tint("#102239", Qt.alpha(orb.accent, orb.hovered ? 0.32 : 0.11))
-                        border.color: orb.hovered || orb.visualFocus ? Theme.text : Qt.alpha(orb.accent, 0.62)
-                        Rectangle {
-                            anchors.fill: parent; anchors.margins: 3; radius: 14; color: "transparent"
-                            border.color: orb.selected ? Qt.alpha(Theme.primaryInk, 0.55) : Qt.alpha(orb.accent, 0.18)
-                        }
-                    }
-                }
-                contentItem: Text {
-                    text: orb.text; font.pixelSize: 16; font.weight: Font.DemiBold
-                    color: orb.selected ? Theme.primaryInk : orb.accent
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                background: null
+                contentItem: AttributeBadge {
+                    attribute: orb.modelData.value
+                    label: orb.text
+                    selected: orb.selected
+                    hovered: orb.hovered || orb.visualFocus
                 }
                 onClicked: { filters.attribute ^= modelData.value; filters.search() }
             }

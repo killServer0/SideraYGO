@@ -564,6 +564,18 @@ Item {
                 compare(dialog.selected.length,0)
                 for(let i=0;i<3;++i) mouseClick(findChild(dialog.contentItem,"maskChoice-"+i))
                 compare(findChild(dialog.contentItem,"maskProgress").text,"3 / 4")
+                if(count===7) {
+                    for(let i=0;i<count;++i) {
+                        const flag=findChild(dialog.contentItem,"maskChoice-"+i)
+                        const check=findChild(flag,"attributeCheck")
+                        verify(!!check)
+                        compare(check.visible,i<3)
+                    }
+                    if(captureDirectory) {
+                        waitForRendering(ui.contentItem)
+                        grabImage(ui.contentItem).save(captureDirectory+"/duel-attributes.png")
+                    }
+                }
                 compare(testSession.request.serial,950+count)
                 mouseClick(last)
                 compare(testSession.answeredChoices,[0,1,2,count-1])

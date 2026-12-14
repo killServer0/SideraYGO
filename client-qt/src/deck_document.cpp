@@ -206,8 +206,9 @@ bool DeckDocument::add(quint32 code,int zone) {
     const auto previous=deck_;
     deck_.zones[zone].append(code);edited(previous);return true;
 }
-bool DeckDocument::fillToThree(int zone,int index) {
+bool DeckDocument::duplicateCard(int zone,int index) {
     if(siding_ || !cardInfo || zone<0 || zone>2 || index<0 || index>=deck_.zones[zone].size())return false;
+    if(deck_.zones[zone].size()>=(zone==0?60:15))return false;
     const auto code=deck_.zones[zone].at(index);
     const auto info=cardInfo(code);
     if(info.value("name").toString().isEmpty() || info.value("kind")=="unknown" || !accepts(code,zone))return false;
@@ -217,11 +218,10 @@ bool DeckDocument::fillToThree(int zone,int index) {
     };
     const auto target=identity(code);
     int count=0;
-    for(const auto& pile:deck_.zones)for(auto id:pile)if(identity(id)==target)++count;
-    const int amount=std::min(3-count,(zone==0?60:15)-int(deck_.zones[zone].size()));
-    if(amount<=0)return false;
+    for(const auto& pile:deck_.zones)for(auto id:pile)
+        if(identity(id)==target && ++count>=3)return false;
     const auto previous=deck_;
-    deck_.zones[zone].insert(index+1,amount,code);
+    deck_.zones[zone].insert(index+1,code);
     edited(previous);return true;
 }
 bool DeckDocument::remove(int zone,int index) {

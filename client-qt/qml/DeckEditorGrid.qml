@@ -81,16 +81,6 @@ Item {
                 Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.name; color: Theme.text; font.pixelSize: 14; font.bold: true }
                 Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.cards.length; color: section.accent; font.pixelSize: 16; font.bold: true }
             }
-            Label {
-                visible: section.index === 0 && !grid.editor.siding
-                anchors.left: parent.left
-                anchors.leftMargin: 108
-                height: grid.heading - 6
-                verticalAlignment: Text.AlignVCenter
-                text: "Ctrl + 左键 补至 3 张    Shift + 左键 切换副卡    右键 移除"
-                font.pixelSize: 12
-                color: Theme.muted
-            }
             Row {
                 visible: section.index === 0
                 anchors.right: parent.right
@@ -158,9 +148,9 @@ Item {
                         preventStealing: true
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
                         z: 1001
-                        drag.target: proxy
+                        drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                         drag.smoothed: false
                         onEntered: grid.inspect(deckCard.modelData)
                         onReleased: { if (drag.active) proxy.Drag.drop(); proxy.x = 0; proxy.y = 0 }
@@ -168,12 +158,13 @@ Item {
                             grid.inspect(deckCard.modelData)
                             grid.forceActiveFocus()
                             const right = event.button === Qt.RightButton
-                            if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
+                            if (event.button === Qt.MiddleButton) {
+                                grid.editor.duplicateCard(section.index, deckCard.index)
+                            } else if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
                                 const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
                                 grid.editor.move(section.index, deckCard.index, target)
-                            } else if (!grid.editor.siding) {
-                                if (right) grid.editor.remove(section.index, deckCard.index)
-                                else if (event.modifiers & Qt.ControlModifier) grid.editor.fillToThree(section.index, deckCard.index)
+                            } else if (right) {
+                                grid.editor.remove(section.index, deckCard.index)
                             }
                         }
                     }
@@ -198,6 +189,84 @@ Item {
                     event.acceptProposedAction()
                 }
             }
+        }
+    }
+
+    ToolButton {
+        id: helpButton
+        objectName: "deckShortcutButton"
+        x: 102
+        y: (grid.heading - 6 - height) / 2
+        width: 30; height: 30
+        visible: !grid.editor.siding
+        onVisibleChanged: if (!visible) shortcuts.close()
+        Accessible.name: "组卡快捷键"
+        ToolTip.visible: hovered && !shortcuts.visible
+        ToolTip.text: "组卡快捷键"
+        background: Rectangle {
+            anchors.centerIn: parent
+            width: 21; height: 21; radius: 11
+            color: helpButton.hovered || shortcuts.visible ? Theme.buttonHover : Theme.button
+            border.color: helpButton.hovered || helpButton.visualFocus || shortcuts.visible ? Theme.own : Theme.border
+        }
+        contentItem: Text {
+            text: "?"
+            font.pixelSize: 15; font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            color: Theme.own
+        }
+        onClicked: shortcuts.open()
+    }
+    Popup {
+        id: shortcuts
+        objectName: "deckShortcutPopup"
+        x: helpButton.x
+        y: grid.heading
+        width: 390
+        padding: 16
+        focus: true
+        modal: true
+        dim: false
+        background: Rectangle { radius: 12; color: "#101e39"; border.color: "#506584" }
+        component Hint: Row {
+            id: hint
+            required property string keyText
+            required property string action
+            spacing: 14
+            Rectangle {
+                width: 104; height: 26; radius: 6
+                color: Theme.button
+                border.color: Theme.borderSoft
+                Text { anchors.centerIn: parent; text: hint.keyText; color: Theme.own; font.pixelSize: 13; font.bold: true }
+            }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: hint.action; color: Theme.text; font.pixelSize: 14 }
+        }
+        contentItem: Column {
+            spacing: 8
+            Item {
+                width: parent.width; height: 26
+                Label { anchors.verticalCenter: parent.verticalCenter; text: "组卡快捷键"; color: Theme.text; font.pixelSize: 17; font.bold: true }
+                UiButton {
+                    objectName: "closeDeckShortcuts"
+                    anchors.right: parent.right
+                    width: 26; height: 26; padding: 0; leftPadding: 0; rightPadding: 0
+                    text: "×"; font.pixelSize: 18
+                    Accessible.name: "关闭快捷键说明"
+                    onClicked: shortcuts.close()
+                }
+            }
+            Label { text: "卡组内"; color: Theme.gold; font.pixelSize: 13; font.bold: true }
+            Hint { keyText: "中键"; action: "在原卡旁复制一张（最多三张）" }
+            Hint { keyText: "右键"; action: "移除一张" }
+            Hint { keyText: "Shift + 左键"; action: "主卡组或额外卡组 ↔ 副卡组" }
+            Hint { keyText: "拖动"; action: "移动到目标区域" }
+            Hint { keyText: "Ctrl + Z"; action: "撤销上一步" }
+            Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
+            Label { text: "检索结果"; color: Theme.gold; font.pixelSize: 13; font.bold: true }
+            Hint { keyText: "左键"; action: "加入主卡组或额外卡组" }
+            Hint { keyText: "右键"; action: "加入副卡组" }
+            Hint { keyText: "拖动"; action: "加入目标区域" }
         }
     }
 }
