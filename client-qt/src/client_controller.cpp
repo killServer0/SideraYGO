@@ -75,7 +75,7 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
             const auto card=session_.state().card(instance);
             detail_=card.isEmpty() || card.value("viewLocked").toBool()?QVariantMap{}:enrich(card);
             emit detailChanged();
-        }
+        } else if(detail_.contains("effectPlayer")) emit detailChanged();
         emit sceneChanged(); emit selectionChanged();
         emit hoveredChanged();
     });
@@ -353,6 +353,28 @@ QVariantMap ClientController::effectContext(quint32 code, quint32 description) c
                 {"hint", description ? catalog_.description(description) : QString()}};
     }
     return {};
+}
+
+QVariantMap ClientController::detail() const {
+    auto data=detail_;
+    if(!session_.active() || data.value("inferred").toBool()) return data;
+    const auto& state=session_.state();
+    const int instance=data.value("instance",data.value("effectInstance")).toInt();
+    int player=data.value("effectPlayer",-1).toInt();
+    if(player<0 && instance) {
+        const auto position=state.locationOf(instance);
+        if(!position.isEmpty()) player=position.value("player").toInt() ^ state.perspectivePlayer;
+    }
+    if(player>=0) data.insert("effectUses",state.effectUses(data.value("code").toUInt(),instance,player));
+    return data;
+}
+
+void ClientController::inspectEffect(const QVariantMap& link) {
+    // 发动卡可能已经离场，保留公开的发动信息，避免随原格的下一张卡改变。
+    detail_=catalog_.card(link.value("code").toUInt());
+    detail_["effectInstance"]=link.value("instance");
+    detail_["effectPlayer"]=link.value("player").toInt() ^ session_.state().perspectivePlayer;
+    emit detailChanged();
 }
 
 void ClientController::inspectCode(quint32 code) {

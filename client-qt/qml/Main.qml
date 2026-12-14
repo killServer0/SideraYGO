@@ -56,6 +56,11 @@ ApplicationWindow {
     }
     readonly property real reserveHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
+    property Item readingCard: null
+    function trackReading(item, reading) {
+        if (reading) readingCard = item
+        else if (readingCard === item) readingCard = null
+    }
     readonly property var tracedLink: chainStrip.hoveredNumber
         ? chainLinks.find(link=>link.number===chainStrip.hoveredNumber) || null : null
     // 只从当前目标反查来源，场地与侧栏共用同一拍。
@@ -536,13 +541,14 @@ ApplicationWindow {
                             return [4,8,16].includes(from.location) ? duelAnimations.activationEdge(from,event.card) : null
                         }
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
-                        // 同一环的状态刷新不覆盖玩家正在阅读的卡片。
-                        readonly property string previewKey: previewLink && !previewLink.solved
-                            ? [previewLink.number, previewLink.code, previewLink.description, !!previewLink.resolving].join("/") : ""
-                        onPreviewKeyChanged: {
-                            if (previewKey && previewLink.code && !client.hoveredPosition.location && !hoveredNumber)
-                                client.inspectCode(previewLink.code)
+                        // 悬停优先。移开时重新读取当前环，不能补播已经结束的发动。
+                        readonly property string previewKey: !window.readingCard && !hoveredNumber && previewLink?.code
+                            && !previewLink.solved && !previewLink.negated
+                            ? [previewLink.number, previewLink.instance, previewLink.code, previewLink.description, !!previewLink.resolving].join("/") : ""
+                        function followEffect() {
+                            if (previewKey) client.inspectEffect(previewLink)
                         }
+                        onPreviewKeyChanged: Qt.callLater(followEffect)
                     }
                 }
             }

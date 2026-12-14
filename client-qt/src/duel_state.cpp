@@ -360,6 +360,21 @@ bool DuelState::selectChainOption(int player, quint32 option) {
     link.insert("selectedOption", option);
     return true;
 }
+QVariantList DuelState::effectUses(quint32 code, int instance, int player) const {
+    QVariantList result;
+    if(!code || !started) return result;
+    const auto collect = [&](const QVariantMap& link) {
+        if(!link.value("confirmed").toBool() || link.value("code").toUInt()!=code
+           || link.value("player").toInt()!=player) return;
+        result.append(QVariantMap{{"description",link.value("description")},
+            {"selectedOption",link.value("selectedOption").toUInt()},
+            {"sameInstance",instance && link.value("instance").toInt()==instance},
+            {"activationNegated",link.value("activationNegated").toBool()}});
+    };
+    for(const auto& link:turnEffects_) collect(link);
+    for(const auto& link:chainLinks_) collect(link);
+    return result;
+}
 void DuelState::apply(const QByteArray& b) {
     auto next = *this;
     Reader r(b); next.parse(r); r.end();
@@ -455,7 +470,7 @@ void DuelState::parse(Reader& r) {
         qint64 next = msg==94 ? value : qint64(lp[p]) + (msg==92 ? qint64(value) : -qint64(value));
         lp[p]=int(std::clamp<qint64>(next,0,2147483647)); break;
     }
-    case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; phase=0; break;
+    case 40: turnPlayer=r.u8(); key(turnPlayer,1); ++turn; phase=0; turnEffects_.clear(); break;
     case 41: phase=r.u16(); break;
     case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
@@ -561,11 +576,16 @@ void DuelState::parse(Reader& r) {
             entry["solved"]=msg==73;
             entry["resolving"]=false;
             if(msg!=73) entry["negated"]=true;
+            if(msg==75) entry["activationNegated"]=true;
         }
         if(msg!=73) chainCards_[link]=0;
         break;
     }
-    case 74: chainCount=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();activeEffect_=0;resolvingEffect_=false;break;
+    case 74:
+        // 连锁结束才归档，保留本环最终的选项和发动无效状态。录像跳转随决斗状态一起重建。
+        for(const auto& link:std::as_const(chainLinks_))
+            if(link.value("confirmed").toBool()) turnEffects_.append(link);
+        chainCount=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();activeEffect_=0;resolvingEffect_=false;break;
     case 93: {
         const int source=packedInstance(r.u32()),target=packedInstance(r.u32());
         if(!source || !target) throw Error("装备关系卡片不存在");equipTargets_[source]=target;break;
@@ -582,6 +602,7 @@ void DuelState::parse(Reader& r) {
         const int n=r.u8();for(int i=0;i<n;++i) {const int id=packedInstance(r.u32());if(id && chainCount) chainTargets_[chainCount].insert(id);}break;
     }
     case 162: {
+        turnEffects_.clear();
         zones_.clear(); started=true; rule=r.u8(); chainCount=0;chainCards_.clear();activeEffect_=0;resolvingEffect_=false;
         chainLinks_.clear();chainTargets_.clear();cardTargets_.clear();equipTargets_.clear();deckReversed=false;disabledField=0;cannotCheckGrave_[0]=cannotCheckGrave_[1]=false;
         for(int p=0;p<2;++p) {

@@ -56,6 +56,11 @@ AbstractButton {
     padding: 0
     enabled: !emptySlot
     hoverEnabled: true
+    // 选卡预览可能只有卡号，不能只用场上实例判断玩家是否正在读卡。
+    property bool detailHovered: hovered
+    readonly property bool readingDetail: visible && detailHovered && !emptySlot
+        && !!cardData.code && !cardData.viewLocked && cardData.known !== false
+    onReadingDetailChanged: Window.window?.trackReading?.(tile,readingDetail)
     onHoveredChanged: {
         if(hovered && cardData.instance && !emptySlot) {client.hoveredInstance=cardData.instance;client.hoverCard(cardData.instance)}
         else if(!hovered && client.hoveredInstance === cardData.instance) client.hoveredInstance=0

@@ -186,7 +186,7 @@ public slots:
         QFile script(directory_.filePath("script/c46986414.lua"));
         if(!script.open(QIODevice::WriteOnly)) qFatal("Cannot create effect text fixture");
         script.write("local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(46986414,0))\n"
-                     "e:SetType(EFFECT_TYPE_IGNITION)\ne:SetOperation(s.destroy)\nc:RegisterEffect(e)\n"
+                     "e:SetType(EFFECT_TYPE_IGNITION)\ne:SetCountLimit(1)\ne:SetOperation(s.destroy)\nc:RegisterEffect(e)\n"
                      "local f=Effect.CreateEffect(c)\nf:SetDescription(aux.Stringid(46986414,1))\n"
                      "f:SetType(EFFECT_TYPE_TRIGGER_O)\nf:SetCode(EVENT_SUMMON_SUCCESS)\n"
                      "f:SetCategory(CATEGORY_SPECIAL_SUMMON)\nc:RegisterEffect(f)\n"

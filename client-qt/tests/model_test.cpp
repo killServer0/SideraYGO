@@ -34,6 +34,37 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void turnEffectHistoryFollowsReplay() {
+        const QByteArray meta=R"({"players":["first","second"]})";
+        QByteArray cache="YGEC1\n";wire::u32(cache,meta.size());cache+=meta;
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800",
+                "32e322c001000000000008020500040002","46e322c00100080205000802302e021c01",
+                "020400322e021c","4701","4b01","4901","4a","2801"}) {
+            const auto frame=QByteArray::fromHex(hex);
+            wire::u32(cache,frame.size());cache+=frame;
+        }
+        DuelSession session;
+        QVERIFY(session.loadReplay(cache));
+        session.seekReplay(5);
+        const int id=session.state().instanceAt(0,8,2);
+        QVERIFY(id);
+        const auto uses=[&]{return session.state().effectUses(29369059,id,0);};
+        QVERIFY(uses().isEmpty());
+        session.seekReplay(6);
+        QCOMPARE(uses().size(),1);
+        QVERIFY(uses().first().toMap()["sameInstance"].toBool());
+        QVERIFY(!uses().first().toMap()["activationNegated"].toBool());
+        QVERIFY(session.state().effectUses(29369059,id,1).isEmpty());
+        QVERIFY(!session.state().effectUses(29369059,id+1,0).first().toMap()["sameInstance"].toBool());
+        session.seekReplay(9);
+        session.swapReplayView();
+        QCOMPARE(uses().size(),1);
+        QCOMPARE(uses().first().toMap()["selectedOption"].toUInt(),29369059u*16+2);
+        QVERIFY(uses().first().toMap()["activationNegated"].toBool());
+        session.seekReplay(10);QVERIFY(uses().isEmpty());
+        session.seekReplay(9);QCOMPARE(uses().size(),1);
+        session.seekReplay(4);QVERIFY(uses().isEmpty());
+    }
     void localDeckSurvivesRestartAndResourceSwitch() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

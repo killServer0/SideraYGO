@@ -3801,7 +3801,7 @@ Item {
             const strip=item("chainStrip")
             verify(strip.x+strip.width<=reserve.width && strip.y+strip.height<=reserve.height)
             compare(duelInfo.parent.scale,1)
-            compare(item("cardEffectText").font.pixelSize,16)
+            compare(item("cardEffectText").font.pixelSize,18)
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},ui.contentItem)
@@ -4299,9 +4299,15 @@ Item {
             mouseClick(item("card-"+candidates[1].instance))
             tryVerify(() => client.session.request.serial===undefined)
             verify(client.session.active)
-            mouseMove(item("bottomReserve"),12,120)
+            const reading=item("card-"+client.scene.ownMonsters[1].instance)
+            mouseMove(reading,reading.width/2,reading.height/2)
+            tryCompare(ui,"readingCard",reading)
+            const readingCode=reading.cardData.code
+            tryVerify(()=>client.detail.code===readingCode)
             testDriver.showChainActivity()
             tryVerify(()=>client.session.request.message===16)
+            compare(client.detail.code,readingCode,"发动时保留鼠标正在查看的卡")
+            mouseMove(item("bottomReserve"),12,120)
             const sourceId=client.scene.opponentMonsters[2].instance
             const source=item("card-"+sourceId)
             tryCompare(source,"effectActive",true)
@@ -4311,6 +4317,7 @@ Item {
             tryVerify(()=>mark.visible && mark.height>0)
             const effectBody=item("cardEffectText")
             verify(effectBody.text.includes("①：") && effectBody.text.includes("②："))
+            compare(effectBody.getText(0,effectBody.length).replace(/[\u2028\u2029]/g,"\n"),panel.plainText)
             tryVerify(()=>mark.mapToItem(panel,0,mark.height).y<=panel.height)
             const lastLine=effectBody.positionToRectangle(panel.highlight.start)
             tryVerify(()=>Math.abs(mark.mapToItem(panel,0,0).y

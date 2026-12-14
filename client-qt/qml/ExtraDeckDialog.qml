@@ -102,12 +102,14 @@ AnimatedDialog {
                                 // 波纹只占用卡片自身和一半间距，避免覆盖邻卡。
                                 clip: true
                                 HoverHandler {
+                                    id: entryHover
                                     cursorShape: entry.playable ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onHoveredChanged: if (hovered && entry.info.code && entry.info.known !== false)
                                         client.inspectCode(entry.info.code)
                                 }
                                 CardTile {
                                     id: tile
+                                    detailHovered: entryHover.hovered
                                     objectName: "extraDeckCard-" + entry.modelData.sequence
                                     x: Geometry.handGap / 2
                                     y: Geometry.handGap / 2

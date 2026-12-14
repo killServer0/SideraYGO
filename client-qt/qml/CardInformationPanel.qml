@@ -17,6 +17,20 @@ Rectangle {
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
     readonly property var highlight: effectCode && description >= 0
         ? EffectText.locate(plainText, client.effectContext(effectCode, description), description, selectedOption) : null
+    // 只有当前卡的记录变化才重新读脚本，场面和倒计时刷新不重排正文。
+    readonly property string usageKey: inSidebar && card.effectUses?.length
+        ? JSON.stringify([card.code,card.effectUses]) : ""
+    readonly property var usedSpans: {
+        const spans = []
+        if (!usageKey) return spans
+        const [code, uses] = JSON.parse(usageKey)
+        for (const use of uses) {
+            const context = client.effectContext(code, use.description)
+            const part = EffectText.locate(plainText, context, use.description, use.selectedOption, use)
+            if (part && !spans.some(s => s.start === part.start)) spans.push(part)
+        }
+        return spans
+    }
     color: Theme.surface(Window.window)
     radius: 15
     border.color: Theme.border
@@ -81,49 +95,73 @@ Rectangle {
             TextArea {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                text: panel.plainText
+                text: panel.inSidebar ? EffectText.formatted(panel.plainText, panel.highlight, panel.usedSpans) : panel.plainText
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
                 readOnly: true
                 selectByMouse: true
                 activeFocusOnPress: false
                 cursorVisible: false
                 cursorDelegate: Item {}
-                textFormat: TextEdit.PlainText
+                textFormat: panel.inSidebar ? TextEdit.RichText : TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 color: Theme.secondary
-                font.pixelSize: panel.inSidebar ? 16 : 14
+                font.pixelSize: panel.inSidebar ? 18 : 14
                 padding: 0
                 rightPadding: 6
-                // 保留纯文本和正常的鼠标选择。按实际换行后的首尾字符定位底色。
-                background: Item {
-                    clip: true
+                background: null
+                component EffectMark: Item {
+                    required property var span
+                    property bool active: false
+                    visible: !!span
+                    width: 18
+                    height: line.height
+                    y: line.y
+                    readonly property rect line: {
+                        const layout = [body.text,body.width,body.contentHeight]
+                        return body.positionToRectangle(Math.min(body.length,span?.start || 0))
+                    }
                     Rectangle {
-                        id: mark
-                        objectName: "effectHighlight"
-                        property real textY: 0
-                        // ScrollView 中 TextArea 的背景固定在可视区，只有正文随 contentY 移动。
-                        y: textY - scroll.contentItem.contentY
-                        visible: !!panel.highlight
-                        width: parent.width - body.rightPadding
-                        radius: 3
-                        color: "#334b73"
-                        Rectangle {
-                            anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                            width: 2; color: Theme.own
+                        width:16; height:16; radius:8
+                        anchors.centerIn: parent
+                        visible: !parent.active
+                        color: "#70e6bd"
+                    }
+                    Canvas {
+                        anchors.centerIn: parent
+                        width:16; height:16
+                        onPaint: {
+                            const c=getContext("2d")
+                            c.reset()
+                            c.beginPath()
+                            if (parent.active) {
+                                c.fillStyle="#ffda78"
+                                c.moveTo(2,1.5); c.lineTo(13,8); c.lineTo(2,14.5); c.fill()
+                            } else {
+                                c.strokeStyle="#0d2934"; c.lineWidth=2.2; c.lineCap="round"; c.lineJoin="round"
+                                c.moveTo(3.5,8.5); c.lineTo(6.5,11.5); c.lineTo(12.5,4.5); c.stroke()
+                            }
                         }
+                    }
+                }
+                EffectMark { objectName: "effectHighlight"; active: true; span: panel.highlight }
+                Repeater {
+                    model: panel.usedSpans.filter(s => s.start !== panel.highlight?.start)
+                    delegate: EffectMark {
+                        required property var modelData
+                        objectName: "usedEffect-" + modelData.start
+                        span: modelData
                     }
                 }
                 function revealEffect() {
                     const span = panel.highlight
                     if (!span) return
                     const first = positionToRectangle(span.start)
-                    const last = positionToRectangle(span.end)
-                    mark.textY = first.y
-                    mark.height = last.y + last.height - first.y
                     const view = scroll.contentItem
                     view.contentY = Math.max(0, Math.min(first.y, view.contentHeight - view.height))
                 }
                 onContentHeightChanged: if (panel.highlight) Qt.callLater(revealEffect)
+                // 同名卡切换选项或确认次数时，富文本换色可能重建文档但不改变高度。
+                onTextChanged: if (panel.highlight) Qt.callLater(revealEffect)
                 onWidthChanged: if (panel.highlight) Qt.callLater(revealEffect)
                 Connections {
                     target: panel

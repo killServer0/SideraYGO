@@ -17,7 +17,7 @@ function registrations(source, code) {
             variables[m[1]] = Object.assign({}, m[2] ? variables[m[2]] : {})
             continue
         }
-        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Cost|Target)\((.*)\)\s*;?$/.exec(line)
+        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Cost|Target|CountLimit)\((.*)\)\s*;?$/.exec(line)
         if (m && variables[m[1]]) {
             variables[m[1]][m[2]] = m[3].trim()
             continue
@@ -79,9 +79,11 @@ const actions = [
     ["CONTROL", "GetControl", /控制权/], ["ATKCHANGE", "", /攻击力|攻守/],
     ["TOKEN", "CreateToken", /衍生物/], ["COUNTER", "", /指示物/],
     ["XYZ", "XyzSummon", /超量召唤/], ["SYNCHRO", "SynchroSummon", /同调召唤/],
-    ["HANDES", "DiscardHand", /丢弃/]
+    ["HANDES", "DiscardHand", /丢弃/], ["SSET", "SSet", /盖放/],
+    ["FUSION_SUMMON", "", /融合召唤/]
 ]
 const events = {
+    EVENT_BE_MATERIAL: /素材/,
     EVENT_SPSUMMON_SUCCESS: /(?:特殊|融合|同调|超量|连接|灵摆|仪式)召唤/,
     EVENT_SUMMON_SUCCESS: /召唤/, EVENT_CHAINING: /发动时|发动的场合/,
     EVENT_DESTROYED: /被.*破坏/, EVENT_TO_GRAVE: /送去墓地|丢弃去墓地/, EVENT_REMOVE: /除外/,
@@ -176,11 +178,53 @@ function selectedBranch(part, matches, code, selected) {
     return {start, end:start + text.length, text, zone:part.zone}
 }
 
-function locate(text, context, description, selectedOption) {
+// 只认单一发动注册与独占一行的旧卡文，材料说明和召唤条件不随之变暗。
+function legacyPart(text, effects) {
+    if (effects.length !== 1 || !/^1(?:\s*,|$)/.test(effects[0].CountLimit || "")) return null
+    const lines = text.split("\n")
+    const line = lines.pop()
+    if (!/^1回合1次[，、]/.test(line) || !/才能发动/.test(line)
+        || /此外，|另外，|●|①/.test(line) || lines.some(s => !/[＋×]/.test(s) || /。|发动/.test(s))) return null
+    return {start:text.length-line.length, end:text.length, text:line}
+}
+
+// 标记覆盖原符号或首行缩进，文档中保留原字符，复制、选择与定位共用同一套偏移。
+function formatted(text, active, used) {
+    const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    let start = 0
+    return text.split("\n").map(line => {
+        const current = active && active.start <= start && start < active.end
+        const span = current ? active : used.find(s => s.start <= start && start < s.end)
+        const first = span && span.start === start
+        const replace = first && (line.startsWith("●") || (!current && /^[①-⑳]/.test(line)))
+        const indent = first && !replace ? 20 : 0
+        if (!line) {
+            ++start
+            return '<p style="margin:0;-qt-paragraph-type:empty"><br/></p>'
+        }
+        let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
+        const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6" : "color:#edf4ff"
+        content += '<span style="' + style + '">' + escape(line.slice(replace ? 1 : 0)) + '</span>'
+        start += line.length + 1
+        return '<p style="margin:0;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
+    }).join("")
+}
+
+function locate(text, context, description, selectedOption, use) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
-    const matches = registrations(context.source, context.code).filter(e => e.id === description)
+    const effects = registrations(context.source, context.code)
+    const matches = effects.filter(e => e.id === description)
     const parts = segments(text)
-    if (!matches.length || !parts.length || (!description && parts.length !== 1)) return null
+    if (!matches.length || (!description && parts.length > 1)) return null
+    if (use) {
+        const choice = selectedOption && /这个卡名的以下效果1回合各能选择1次/.test(text)
+        // 「使用」与「发动」次数的处理不同。发动被无效时只保留明确消耗的使用次数。
+        if (use.activationNegated && !/1回合[^。\n]*使用1次/.test(text)) return null
+        if (!choice && !matches.every(e => /^1(?:\s*,|$)/.test(e.CountLimit || "") && !/DUEL|CHAIN/.test(e.CountLimit))) return null
+        if (!use.sameInstance && !choice && !matches.every(e =>
+            /^1\s*,\s*(?:id\b|\d+\b)/.test(e.CountLimit) && !/SINGLE/.test(e.CountLimit))) return null
+    }
+    if (!parts.length) return legacyPart(text, effects)
     if (parts.length === 1 && isChoice(parts[0]))
         return selectedBranch(parts[0], matches, context.code, selectedOption)
     let result = null

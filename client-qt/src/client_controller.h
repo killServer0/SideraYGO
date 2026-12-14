@@ -71,6 +71,7 @@ public:
         return request.value("mode")=="declareCard" ? catalog_.declarationSearch(text,request.value("opcodes").toList()) : QVariantList{};
     }
     Q_INVOKABLE void inspectCode(quint32 code);
+    Q_INVOKABLE void inspectEffect(const QVariantMap& link);
     Q_INVOKABLE void activateCard(int instance);
     Q_INVOKABLE void hoverCard(int instance);
     Q_INVOKABLE void beginSelection();
@@ -82,7 +83,7 @@ public:
     QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")},{"drawFieldSpell",drawFieldSpell_},
         {"hand1",catalog_.texture("f1.jpg")},{"hand2",catalog_.texture("f2.jpg")},{"hand3",catalog_.texture("f3.jpg")}}; }
     QString error() const { return error_; }
-    QVariantMap detail() const { return detail_; }
+    QVariantMap detail() const;
     QVariantMap scene() const;
     bool selecting() const { return selection_.active(); }
     bool canConfirm() const { return selection_.canConfirm(); }

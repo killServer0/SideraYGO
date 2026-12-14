@@ -131,7 +131,7 @@ Flickable {
             onFocusedChanged:{
                 if(focused && code){
                     strip.hoveredNumber=link.number
-                    client.inspectCode(code)
+                    client.inspectEffect(link)
                 }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
             }
             // 处理状态独立于玩家归属，编号和玩家名仍沿用各自的颜色。

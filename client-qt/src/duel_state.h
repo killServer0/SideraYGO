@@ -26,6 +26,7 @@ public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
     bool selectChainOption(int player, quint32 option);
+    QVariantList effectUses(quint32 code, int instance, int player) const;
     int declaringSource(int player) const;
     QVariantMap scene() const;
     QJsonObject synchroSnapshot(quint32 target,int extra) const;
@@ -64,6 +65,7 @@ private:
     int packedInstance(quint32 address) const;
     QMap<int,int> chainCards_;
     QMap<int,QVariantMap> chainLinks_;
+    QVector<QVariantMap> turnEffects_;
     QMap<int,QSet<int>> chainTargets_, cardTargets_;
     QMap<int,int> equipTargets_;
     int activeEffect_ = 0;
