@@ -768,6 +768,7 @@ Item {
             verify(session.request.enginePreview===true,"联机模拟应调用独立本地引擎")
             compare(session.request.synchroPlans.length,4)
             compare(item("directCancel").text,"取消")
+            verify(!item("directCancel").rightClick,"右键此时只撤回调整")
             waitForRendering(ui.contentItem)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/yummy-tuners.png")
             mouseClick(tile(2))

@@ -198,6 +198,7 @@ bool DuelSession::presentMoveBatch() {
     QList<QByteArray> messages;
     int moves=0,steps=0;
     const auto pile=[](int zone){return zone==1 || zone==2 || zone==16 || zone==32 || zone==64;};
+    const auto field=[](int zone){return zone==4 || zone==8;};
     for(int i=0;i<available && moves<128;++i) {
         if(!replayMode_ && pendingPresentation_[i].first!=1)break;
         const auto& body=replayMode_?replaySteps_[replayPosition_+i].first():pendingPresentation_[i].second;
@@ -205,8 +206,11 @@ bool DuelSession::presentMoveBatch() {
         if(moves && !body.isEmpty() && (body[0]==6 || body[0]==7)) {
             messages.append(body);
         } else {
-            if(body.size()!=17 || body[0]!=50 || !pile(body[6]) || !pile(body[10]) || body[6]==body[10])break;
-            if(moves && (messages.first()[6]!=body[6] || messages.first()[10]!=body[10]
+            if(body.size()!=17 || body[0]!=50 || !pile(body[10]) || body[6]==body[10])break;
+            if(!pile(body[6]) && !field(body[6]))break;
+            // 同一批离场可跨双方的怪兽区和魔陷区，仍按消息顺序分别入堆。
+            if(moves && ((messages.first()[6]!=body[6] && !(field(messages.first()[6]) && field(body[6])))
+                || messages.first()[10]!=body[10]
                 || messages.first().last(4)!=body.last(4)))break;
             messages.append(body);
             ++moves;
@@ -505,18 +509,28 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     };
     // 出发点取移动前的牌堆和手牌数量，落点使用更新后的场面。
     const auto oldScene=(msg==50 || msg==90)?before.scene():QVariantMap{};
+    const auto departure=[](QVariantMap& event,int from,int to,quint32 reason) {
+        if((from!=4 && from!=8) || from==to)return;
+        if(reason&1) event["departure"]="destroy";
+        else if(reason&2) event["departure"]="release";
+    };
     if(!moved.isEmpty()) {
+        r.skip(12);const auto reason=r.u32();
         const int span=qMin(300,36*(int(moved.size())-1));
         for(int i=0;i<moved.size();++i) {
             const int id=moved[i];
             auto from=before.locationOf(id);
             const auto to=state_.locationOf(id);
             const int l=from.value("location").toInt();
-            const auto side=from.value("player").toInt()?QStringLiteral("opponent"):QStringLiteral("own");
-            const auto zone=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":"Extra";
-            from["count"]=oldScene.value(side+zone).toList().size();
-            events.append(QVariantMap{{"kind","move"},{"from",from},{"to",to},{"fromCard",before.card(id)},
-                {"card",state_.card(id)},{"duration",220},{"delay",int(i*span/(moved.size()-1))}});
+            if(l!=4 && l!=8) {
+                const auto side=from.value("player").toInt()?QStringLiteral("opponent"):QStringLiteral("own");
+                const auto zone=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":"Extra";
+                from["count"]=oldScene.value(side+zone).toList().size();
+            }
+            QVariantMap event{{"kind","move"},{"from",from},{"to",to},{"fromCard",before.card(id)},
+                {"card",state_.card(id)},{"duration",220},{"delay",int(i*span/(moved.size()-1))}};
+            departure(event,l,to.value("location").toInt(),reason);
+            events.append(event);
         }
     } else if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
@@ -532,10 +546,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             QVariantMap event{{"kind",!l?"appear":!nl?"disappear":samePile?"peek":"move"},{"from",source},{"to",nl?location(np,nl,ns,npos):source},
                 {"duration",!l||!nl?333:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
-            if((l==4 || l==8) && l!=nl) {
-                if(reason&1) event["departure"]="destroy";
-                else if(reason&2) event["departure"]="release";
-            }
+            departure(event,l,nl,reason);
             if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
                 && event["card"].toMap()["code"].toUInt()) {
                 event["deckPlacement"]=true;
@@ -680,7 +691,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                 // 大图淡出可和后续送墓、选卡同时进行，不提前处理任何规则消息。
                 show["handActivation"]=true;
                 show["from"]=state_.locationOf(card.value("instance").toInt());
-                show["hold"]=390;
+                show["duration"]=430;
+                show["hold"]=335;
             }
             events.append(show);
         }
@@ -743,7 +755,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             if(source && source==id)continue;
             if(source && count==1) {
                 const auto hand=state_.locationOf(id);
-                events.append(QVariantMap{{"kind","reveal"},{"style","activationReveal"},{"duration",800},
+                events.append(QVariantMap{{"kind","reveal"},{"style","activationReveal"},{"duration",680},
                     {"from",hand},{"to",hand},{"fromCard",from},{"card",card}});
                 continue;
             }
@@ -780,7 +792,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         auto event=value.toMap();const auto kind=event.value("kind").toString();
         if(kind=="banner" && !event.contains("style"))event["duration"]=500;
         // 公开卡面留出读牌时间。多对象错峰亮框，不再按张累加整段时长。
-        else if(kind=="showCard")event["duration"]=500;
+        else if(kind=="showCard")event["duration"]=qMin(500,event["duration"].toInt());
         else if(kind=="attack")event["duration"]=240;
         // 跨区取放共用一个节奏。多张抽卡的错峰和手牌内部让位独立计算。
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
@@ -1095,8 +1107,12 @@ bool DuelSession::prompt(const QByteArray& body) {
         request_.insert("opcodes",opcodes);emit requestChanged();
     } else if(msg==140||msg==141) {
         int n=r.u8();auto mask=r.u32();
-        for(int i=0;i<(msg==140?26:7);++i) if(mask&(quint32(1)<<i))
-            options.append(option(desc((msg==140?1020:1010)+i),wire::integer(1<<i)));
+        for(int i=0;i<(msg==140?26:7);++i) if(mask&(quint32(1)<<i)) {
+            auto item=option(desc((msg==140?1020:1010)+i),wire::integer(1<<i));
+            // 可选属性可能只有一部分，颜色按属性位确定，不按列表顺序推断。
+            if(msg==141)item["attributeIndex"]=i;
+            options.append(item);
+        }
         const QString hint=selectionHint_ && description?description(selectionHint_):QString();selectionHint_=0;
         publishRequest(hint.isEmpty()?(msg==140?QStringLiteral("宣言种族"):QStringLiteral("宣言属性")):hint,options,n,n,false,"mask");
     } else if(msg==132) {

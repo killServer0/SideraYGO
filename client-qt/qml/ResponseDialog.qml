@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 AnimatedDialog {
     id: dialog
+    duelPanel:true
     objectName: "responseDialog"
     property var session: client.session
     property bool autoOpen: true
@@ -14,7 +15,7 @@ AnimatedDialog {
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
-    inlineHeading: effectQuestion
+    inlineHeading: effectQuestion || maskChoice || optionChoice
     readonly property bool standardEffect: request.message===12
         && (request.effectDescription===0 || request.effectDescription===221) && !!request.effectName
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
@@ -29,6 +30,23 @@ AnimatedDialog {
     readonly property int counterTotal: counterAmounts.reduce((sum, value) => sum + value, 0)
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
+    readonly property bool optionChoice: immediateChoice && [14,143].includes(request.message)
+        && !request.revealedCards?.length && !request.cancelable
+    readonly property bool attributes:maskChoice && request.message===141
+    readonly property int optionCount:request.options?.length || 0
+    readonly property int columns:Math.max(1,Math.min(optionCount,attributes ? 7 : 4))
+    readonly property int maskHeight:attributes ? 48 : 40
+    readonly property int maskGap:attributes ? 12 : 7
+    FontMetrics {id:optionFont;font.pixelSize:16;font.weight:Font.DemiBold}
+    readonly property real widest:optionChoice ? Math.ceil(Math.max(0,...(request.options || []).map(o=>optionFont.advanceWidth(o.label)))) : 0
+    readonly property real optionWidth:Math.max(106,widest+38)
+    readonly property real rowWidth:optionWidth*optionCount+10*(optionCount-1)
+    readonly property bool horizontalChoices:optionChoice && optionCount>0 && optionCount<=4 && rowWidth<=Math.min(510,availableSpace-32)
+        && !request.options.some(o=>o.description || /[\r\n]/.test(o.label))
+    readonly property real availableSpace:(parent?.width || 800)-32
+    readonly property real panelWidth:maskChoice ? columns*(attributes ? maskHeight : 108)+(columns-1)*maskGap+40
+        : horizontalChoices ? rowWidth+32 : Math.min(510,Math.max(312,widest+80))
+    readonly property string choiceTitle:request.title==="选择效果或选项" ? "选择一项" : request.title || "请选择"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
@@ -40,8 +58,12 @@ AnimatedDialog {
         if(effectQuestion)session.answer(requestSerial,[1])
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
-    width: turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? (showArt ? 456 : 370) : 590
-    height: maskChoice ? Math.ceil((request.options || []).length / 4) * 46 + 115 : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 38 + Math.max(showArt ? 158 : 0, effectBody.implicitHeight)
+    width: maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
+        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? (showArt ? 456 : 370) : 590
+    height: maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
+            + (maskChoice ? maskGrid.implicitHeight : horizontalChoices ? 46 : Math.min(348,Math.max(50,choices.contentHeight)))
+            + (errorLabel.visible ? errorLabel.implicitHeight+10 : 0)
+        : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 38 + Math.max(showArt ? 158 : 0, effectBody.implicitHeight)
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -49,6 +71,7 @@ AnimatedDialog {
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
         if(requestSerial >= 0 && autoOpen) { request = incomingRequest; open() }
         else close()
+        if(requestSerial>=0 && optionChoice)choices.positionViewAtBeginning()
         if(requestSerial >= 0 && autoOpen && declarationChoice) {
             declarationInput.clear()
             declarationMatches=client.declarationSearch("")
@@ -61,6 +84,28 @@ AnimatedDialog {
         enabled: dialog.requestSerial >= 0 && dialog.requestSerial === dialog.incomingRequest.serial
         anchors.fill: parent
         spacing: 10
+        RowLayout {
+            id:choiceHeading
+            visible:dialog.maskChoice || dialog.optionChoice
+            Layout.fillWidth:true;Layout.bottomMargin:4;spacing:10
+            Rectangle {
+                width:7;height:7;radius:1;rotation:45;color:"#a5edf7"
+                Layout.leftMargin:4;Layout.rightMargin:1
+            }
+            Text {
+                Layout.fillWidth:true
+                text:dialog.choiceTitle
+                font.pixelSize:16;font.weight:Font.DemiBold;color:"#eaf6ff"
+                wrapMode:Text.Wrap
+            }
+            Text {
+                objectName:"maskProgress"
+                visible:dialog.maskChoice && dialog.request.max>1
+                text:dialog.selected.length+" / "+(dialog.request.max || 1)
+                color:"#a2e5f1";font.pixelSize:15;font.weight:Font.DemiBold
+                Layout.rightMargin:3
+            }
+        }
         RowLayout {
             visible: dialog.turnOrderChoice; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
             Repeater {
@@ -224,19 +269,55 @@ AnimatedDialog {
                 }
             }
         }
-        Label { visible: !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: Theme.own }
+        Label { visible: !dialog.maskChoice && !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: Theme.own }
         GridLayout {
-            visible: dialog.maskChoice; Layout.fillWidth: true; columns: 4; rowSpacing: 6; columnSpacing: 6
+            id:maskGrid
+            visible: dialog.maskChoice; Layout.alignment:Qt.AlignHCenter
+            Layout.fillWidth:!dialog.attributes;columns:dialog.columns
+            rowSpacing:dialog.maskGap;columnSpacing:dialog.maskGap
             Repeater {
                 model: dialog.maskChoice ? dialog.request.options : []
                 delegate: UiButton {
+                    id:flag
                     required property var modelData
                     required property int index
                     objectName: "maskChoice-" + index
-                    Layout.fillWidth: true; Layout.preferredHeight: 40
+                    Layout.fillWidth:!dialog.attributes
+                    Layout.preferredWidth:dialog.attributes ? dialog.maskHeight : 108
+                    Layout.preferredHeight:dialog.maskHeight
+                    leftPadding:2;rightPadding:2
                     text: modelData.label; highlighted: dialog.selected.indexOf(index) >= 0
+                    readonly property color ink:["#eabb83","#7ecbff","#ff997c","#76e9c1","#ffe588","#c6a8ff","#f6f2e6"][modelData.attributeIndex] || "#98e7f6"
+                    readonly property bool lit:hovered || activeFocus || highlighted
+                    Accessible.name:text
+                    background:Rectangle {
+                        radius:dialog.attributes ? height/2 : 10
+                        color:Qt.tint("#102239",Qt.alpha(flag.ink,flag.highlighted ? 0.36 : flag.lit ? 0.21 : 0.09))
+                        border.width:flag.highlighted ? 2 : 1
+                        border.color:Qt.alpha(flag.ink,flag.lit ? 1 : 0.54)
+                        Rectangle {
+                            visible:dialog.attributes
+                            anchors.fill:parent;anchors.margins:4;radius:height/2
+                            color:"transparent";border.color:Qt.alpha(flag.ink,flag.lit ? 0.48 : 0.16)
+                        }
+                        Behavior on color {ColorAnimation {duration:90}}
+                    }
+                    contentItem:Text {
+                        text:flag.text;color:flag.lit ? "#ffffff" : flag.ink
+                        font.pixelSize:dialog.attributes ? 21 : 15;font.weight:Font.DemiBold
+                        fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
+                        horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                    }
+                    Rectangle {
+                        visible:flag.highlighted
+                        anchors.right:parent.right;anchors.bottom:parent.bottom
+                        width:17;height:17;radius:9;color:flag.ink;border.color:"#102239"
+                        Text {anchors.centerIn:parent;text:"✓";color:"#081a30";font.bold:true;font.pixelSize:12}
+                    }
+                    property int pressedSerial:-1
+                    onPressed:pressedSerial=dialog.requestSerial
                     onClicked: {
-                        if(dialog.requestSerial !== dialog.incomingRequest.serial) return
+                        if(pressedSerial!==dialog.requestSerial || dialog.requestSerial !== dialog.incomingRequest.serial) return
                         let values = dialog.selected.slice()
                         const at = values.indexOf(index)
                         if(at >= 0) values.splice(at, 1)
@@ -271,30 +352,43 @@ AnimatedDialog {
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             model: dialog.request.options || []
-            spacing: 5
-            ScrollBar.vertical: ScrollBar {}
+            orientation:dialog.horizontalChoices ? ListView.Horizontal : ListView.Vertical
+            spacing: dialog.horizontalChoices ? 10 : 6
+            interactive:!dialog.horizontalChoices && contentHeight>height
+            ScrollBar.vertical: ScrollBar {policy:choices.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff}
             delegate: ItemDelegate {
                 id: choice
                 required property var modelData
                 required property int index
                 objectName: "responseOption-" + index
-                width: ListView.view.width
-                height: Math.max(58, label.implicitHeight + 20)
+                width:dialog.horizontalChoices ? (choices.width-choices.spacing*(dialog.optionCount-1))/Math.max(1,dialog.optionCount) : choices.width
+                height:dialog.horizontalChoices ? 46 : Math.max(dialog.optionChoice ? 48 : 58, label.implicitHeight + 20)
+                leftPadding:dialog.horizontalChoices ? 4 : 14;rightPadding:leftPadding
                 highlighted: dialog.selected.indexOf(index) >= 0
+                hoverEnabled:true
+                readonly property bool lit:hovered || activeFocus || highlighted
                 background: Rectangle {
-                    radius: 6
-                    color: choice.down ? Theme.buttonDown : choice.hovered ? Theme.buttonHover : Theme.input
-                    border.color: choice.highlighted ? Theme.selected : Theme.borderSoft
+                    radius: 11
+                    color: choice.down ? "#344e69" : choice.lit ? "#284765" : "#9a223958"
+                    border.color: choice.highlighted ? Theme.selected : choice.lit ? "#a3edfa" : "#577299ba"
                     border.width: choice.highlighted ? 2 : 1
+                    Behavior on color {ColorAnimation {duration:85}}
+                    Behavior on border.color {ColorAnimation {duration:85}}
                 }
                 contentItem: Text {
                     id: label
                     text: (choice.highlighted ? (dialog.request.mode === "sort" ? (dialog.selected.indexOf(choice.index) + 1) + ".  " : "✓  ") : "") + choice.modelData.label + (choice.modelData.description ? "\n" + choice.modelData.description : "")
-                    color: choice.highlighted ? Theme.own : Theme.text
-                    wrapMode: Text.Wrap; font.pixelSize: 14
+                    color: choice.highlighted ? Theme.own : choice.lit ? "#ffffff" : "#dceeff"
+                    horizontalAlignment:dialog.horizontalChoices ? Text.AlignHCenter : Text.AlignLeft
+                    verticalAlignment:Text.AlignVCenter
+                    wrapMode:Text.Wrap
+                    font.pixelSize:dialog.horizontalChoices ? 16 : 15
+                    font.weight:dialog.horizontalChoices ? Font.DemiBold : Font.Normal
                 }
+                property int pressedSerial:-1
+                onPressed:pressedSerial=dialog.requestSerial
                 onClicked: {
-                    if(dialog.requestSerial !== dialog.request.serial) return
+                    if(pressedSerial!==dialog.requestSerial || dialog.requestSerial!==dialog.incomingRequest.serial) return
                     if(dialog.immediateChoice) {
                         dialog.session.answer(dialog.requestSerial, [index])
                         return
@@ -331,7 +425,7 @@ AnimatedDialog {
                 onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
             }
         }
-        Label { text: dialog.session.error; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        Label { id:errorLabel; text: dialog.session.error; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
             visible: !dialog.effectQuestion && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice && (!dialog.immediateChoice || dialog.request.cancelable === true)
             UiButton {

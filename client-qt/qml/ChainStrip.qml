@@ -39,7 +39,7 @@ Flickable {
         const point=originFor(event)
         if(!point)return
         pendingTrace={number:event.number,instance:event.card?.instance,point:point,rate:event.playbackRate || 1,
-            lead:event.handActivation ? 94 : 0}
+            lead:event.handActivation ? 70 : 0}
         startPendingTrace()
     }
     function startPendingTrace(){
@@ -159,8 +159,9 @@ Flickable {
                 arrive.stop();fade=1
                 origin=point
                 // 手牌先抬起，光点再出发。底栏从第一帧就等待落点，不另开定时器。
-                guide.from=-lead/strip.traceDuration
-                guide.duration=Math.round((strip.traceDuration+lead)/rate)
+                const duration=lead ? 400 : strip.traceDuration
+                guide.from=-lead/duration
+                guide.duration=Math.round((duration+lead)/rate)
                 guide.restart()
             }
             function stopTrace(){guide.stop();travel=1}

@@ -122,6 +122,41 @@ private slots:
             s.seekReplay(21);QCOMPARE(s.state().scene()["ownGrave"].toList(),grave);
         }
     }
+    void batchEndPhaseFieldClearKeepsSlotsAndGraveOrder() {
+        QList<QByteArray> frames{start(),move(0,1,39,0,4,2,4,101),move(1,1,39,1,8,3,8,102),
+            move(0,1,38,0,8,0,1,103),move(1,1,38,1,4,1,1,104),move(0,1,37,0,4,4,1,105),
+            QByteArray::fromHex("290002")};
+        const int begin=frames.size();
+        frames<<move(0,4,2,0,16,0,1,101)<<move(1,8,3,1,16,0,1,102)
+              <<move(0,8,0,0,16,1,1,103)<<move(1,4,1,1,16,1,1,104);
+        for(int i=begin;i<frames.size();++i)frames[i][13]=1;
+        frames<<move(0,4,4,0,16,2,1,105);
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        for(int i=1;i<begin;++i)s.stepReplay();
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        s.stepReplay();
+        QCOMPARE(s.replayPosition(),begin+4);
+        QCOMPARE(events.size(),4);
+        for(int i=0;i<4;++i) {
+            const auto event=events[i][0].toMap(),from=event["from"].toMap(),to=event["to"].toMap();
+            QCOMPARE(from["player"].toInt(),i%2);
+            QCOMPARE(from["location"].toInt(),int(frames[begin+i][6]));
+            QCOMPARE(from["sequence"].toInt(),int(frames[begin+i][7]));
+            QCOMPARE(from["position"].toInt(),int(frames[1+i][12]));
+            QVERIFY(!from.contains("count"));
+            QCOMPARE(to["location"].toInt(),16);
+            QCOMPARE(to["sequence"].toInt(),i/2);
+            QCOMPARE(event["departure"].toString(),QStringLiteral("destroy"));
+            QCOMPARE(event["delay"].toInt(),36*i);
+            QCOMPARE(event["duration"].toInt(),167);
+            const auto grave=s.state().scene()[i%2?"opponentGrave":"ownGrave"].toList();
+            QCOMPARE(grave.size(),2);
+            QCOMPARE(grave[i/2].toMap()["code"].toInt(),101+i);
+        }
+        s.seekReplay(begin);events.clear();s.stepReplay();
+        QCOMPARE(s.replayPosition(),begin+1);QCOMPARE(events.size(),1);
+    }
     void batchBanishStopsAtInput() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
@@ -275,10 +310,11 @@ private slots:
             while(s.replayPosition()<s.replayLength())s.stepReplay();
             QCOMPARE(shows.size(),5);
             QVERIFY(shows[0]["handActivation"].toBool());
-            QCOMPARE(shows[0]["duration"].toInt(),qRound(500/rate));
+            QCOMPARE(shows[0]["duration"].toInt(),qRound(430/rate));
+            QCOMPARE(shows[0]["hold"].toInt(),335);
             QCOMPARE(shows[0]["from"].toMap()["player"].toInt(),p);
             QCOMPARE(shows[1]["style"].toString(),QStringLiteral("activationReveal"));
-            QCOMPARE(shows[1]["duration"].toInt(),qRound(800/rate));
+            QCOMPARE(shows[1]["duration"].toInt(),qRound(680/rate));
             QCOMPARE(shows[1]["from"].toMap()["sequence"].toInt(),1);
             QVERIFY(shows[0]["card"].toMap()["instance"]!=shows[1]["card"].toMap()["instance"]);
             for(int i=2;i<5;++i) {

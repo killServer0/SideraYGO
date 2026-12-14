@@ -218,6 +218,17 @@ Item {
         return (commandRequest || chainRequest) && (relativePlayer === 0 || relativePlayer === 1) && location > 0
             && options.some(o => o.relativePlayer === relativePlayer && o.location === location)
     }
+    // 按钮提示与右键共用同一判断。撤回素材时，右键和取消整次召唤是不同操作。
+    readonly property var undoMaterial:request.message===26 && !request.finishable && materialHistory.length
+        ? options.find(o=>o.alreadySelected && o.instance===materialHistory[materialHistory.length-1]) : null
+    readonly property string selectionShortcut:{
+        if(previewing && materialDraft.length)return "draft"
+        if(request.materialHint && !canConfirm && selected.length)return "undo"
+        if(undoMaterial)return "unselect"
+        if(cardRequest && selected.length && canConfirm)return "confirm"
+        if(handlesRequest && request.cancelable && (!selected.length || request.message===26))return "cancel"
+        return ""
+    }
     function cancelOrFinish() {
         if(cardMenu.visible) {cardMenu.close();return}
         if(extraDeckDialog.visible) { extraDeckDialog.close(); return }
@@ -229,14 +240,13 @@ Item {
         }
         if(commandRequest) { cardGallery.close(); return }
         // 右键先逐张退回素材，空选时才退出召唤。按钮直接取消整次召唤。
-        if(previewing && materialDraft.length) {materialDraft=materialDraft.slice(0,-1);return}
-        if(request.materialHint && !canConfirm && selected.length) {selected=selected.slice(0,-1);return}
-        if(request.message===26 && !request.finishable && materialHistory.length) {
-            const undo=options.find(o=>o.alreadySelected && o.instance===materialHistory[materialHistory.length-1])
-            if(undo) {toggle(undo.index);return}
+        switch(selectionShortcut) {
+        case "draft":materialDraft=materialDraft.slice(0,-1);break
+        case "undo":selected=selected.slice(0,-1);break
+        case "unselect":toggle(undoMaterial.index);break
+        case "confirm":confirm();break
+        case "cancel":cancelSelection();break
         }
-        if(cardRequest && request.message !== 26 && selected.length && canConfirm) { confirm(); return }
-        if(handlesRequest && request.cancelable && (!selected.length || request.message === 26)) cancelSelection()
     }
     function openGallery(entries,title="") {
         galleryTitle=title
@@ -423,6 +433,7 @@ Item {
     }
     AnimatedDialog {
         id: cardGallery
+        duelPanel:true
         objectName: "cardChoiceGallery"
         parent: interaction
         presentationCenter: interaction.presentationCenter

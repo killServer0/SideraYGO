@@ -12,11 +12,23 @@ Dialog {
     padding: 16
     topPadding: 12
     property bool inlineHeading: false
+    property bool duelPanel:false
     background: Rectangle {
-        radius: 18; border.color: dialog.inlineHeading ? "#8272cce4" : Theme.border
+        radius: 18; border.color: dialog.duelPanel ? "#587fc4df" : dialog.inlineHeading ? "#8272cce4" : Theme.border
         gradient: Gradient {
-            GradientStop {position:0;color:"#fb26385b"}
-            GradientStop {position:1;color:"#fb131d38"}
+            GradientStop {position:0;color:dialog.duelPanel ? "#ec1c3452" : "#fb26385b"}
+            GradientStop {position:1;color:dialog.duelPanel ? "#f50b172d" : "#fb131d38"}
+        }
+        Rectangle {
+            visible:dialog.duelPanel
+            anchors.horizontalCenter:parent.horizontalCenter
+            y:1;width:parent.width*0.68;height:1
+            gradient:Gradient {
+                orientation:Gradient.Horizontal
+                GradientStop {position:0;color:"transparent"}
+                GradientStop {position:0.5;color:"#b2cff6ff"}
+                GradientStop {position:1;color:"transparent"}
+            }
         }
     }
     header: Rectangle {
@@ -24,7 +36,7 @@ Dialog {
         color: "transparent"
         Canvas {
             anchors.right:parent.right;anchors.rightMargin:8;y:2;width:134;height:44
-            visible:!dialog.inlineHeading && heading.implicitWidth < heading.width-width
+            visible:!dialog.duelPanel && !dialog.inlineHeading && heading.implicitWidth < heading.width-width
             onPaint:{
                 const c=getContext("2d");c.reset()
                 c.beginPath();c.strokeStyle="#6087b5";c.lineWidth=0.7

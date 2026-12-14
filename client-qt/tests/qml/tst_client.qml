@@ -527,18 +527,41 @@ Item {
             wait(100)
             compare(testDriver.avatarRequestCount("offline"),3)
         }
+        function test_compactOptionsFitContent() {
+            const lists=[["特殊召唤","场地回到手卡"],["宣言2个","宣言3个","宣言4个"],["特殊召唤","从自己的手卡选择一张卡送去墓地，然后从卡组选择一只怪兽加入手卡。"]]
+            for(const [i,labels] of lists.entries()) {
+                testSession.request={serial:920+i,message:14,title:"选择效果或选项",min:1,max:1,options:labels.map(label=>({label}))}
+                const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+                tryCompare(dialog,"opened",true)
+                compare(dialog.horizontalChoices,i!==2)
+                const first=findChild(dialog.contentItem,"responseOption-0")
+                const last=findChild(dialog.contentItem,"responseOption-"+(labels.length-1))
+                if(i!==2) {
+                    compare(first.y,last.y)
+                    compare(first.width,last.width)
+                    verify(dialog.height<150 && dialog.width<460)
+                } else verify(last.y>=first.height)
+                verify(last.y+last.height<=last.ListView.view.height+1)
+                mouseClick(last)
+                compare(testSession.answeredChoices,[labels.length-1])
+                dialog.destroy()
+            }
+        }
         function test_maskChoicesFitAndSubmitAtRequiredCount() {
             for(const count of [7,26]) {
-                testSession.request={serial:950+count,mode:"mask",title:"宣言",min:4,max:4,options:Array.from({length:count},(_,i)=>({label:"选项"+i}))}
+                testSession.request={serial:950+count,message:count===7?141:140,mode:"mask",title:"宣言",min:4,max:4,
+                    options:Array.from({length:count},(_,i)=>({label:count===7?"地水炎风光暗神"[i]:"选项"+i,attributeIndex:i}))}
                 const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
                 tryCompare(dialog,"opened",true)
                 const last=findChild(dialog.contentItem,"maskChoice-"+(count-1))
+                if(count===7)compare(last.y,findChild(dialog.contentItem,"maskChoice-0").y)
                 const point=last.mapToItem(dialog.contentItem,0,0)
                 verify(point.y>=0 && point.y+last.height<=dialog.contentItem.height+1,"所有种族／属性无需滚动即可看到")
                 mouseClick(findChild(dialog.contentItem,"maskChoice-0"))
                 mouseClick(findChild(dialog.contentItem,"maskChoice-0"))
                 compare(dialog.selected.length,0)
                 for(let i=0;i<3;++i) mouseClick(findChild(dialog.contentItem,"maskChoice-"+i))
+                compare(findChild(dialog.contentItem,"maskProgress").text,"3 / 4")
                 compare(testSession.request.serial,950+count)
                 mouseClick(last)
                 compare(testSession.answeredChoices,[0,1,2,count-1])
@@ -3491,9 +3514,11 @@ Item {
             testSession.request={serial:601,message:15,min:1,max:2,cancelable:true,options}
             const confirm=findChild(control,"directConfirm"), cancel=findChild(control,"directCancel")
             tryCompare(cancel,"visible",true)
+            verify(findChild(control,"timingShadow").visible && cancel.rightClick)
             verify(!resume.visible && !confirm.visible && !control.gallery.visible)
             mouseClick(findChild(board,"card-42"))
             tryCompare(confirm,"visible",true)
+            verify(confirm.rightClick && !cancel.rightClick)
             verify(!resume.visible && !control.gallery.visible)
             mouseClick(confirm)
             compare(testSession.answeredSerial,601)
