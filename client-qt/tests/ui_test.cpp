@@ -70,11 +70,13 @@ public slots:
     }
     void startSideLobby() {
         using namespace sidera;
-        if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
-        connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
-            fixturePeer_=sideServer_.nextPendingConnection();
-            fixturePeer_->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0')));
-        });
+        if(!sideServer_.isListening()) {
+            if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
+            connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
+                fixturePeer_=sideServer_.nextPendingConnection();
+                fixturePeer_->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0')));
+            });
+        }
         controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","");
     }
     void sideTransition(bool start) {fixturePeer_->write(sidera::wire::packet(start?0x15:7));}

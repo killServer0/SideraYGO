@@ -2596,6 +2596,26 @@ Item {
                 client.session.chainMode=savedMode
             }
         }
+        function test_tunerOnlyChangesLevelInk() {
+            const status=createTemporaryObject(statusComponent,ui.contentItem,
+                {cardData:{code:31603289,instance:91,type:0x2021,level:2}})
+            const label=findChild(status,"fieldLevel-91"),width=label.parent.width
+            compare(label.text,"L2")
+            const normal=label.color
+            status.cardData=Object.assign({},status.cardData,{type:0x3021})
+            compare(label.text,"L2")
+            compare(label.parent.width,width)
+            compare(label.color,Theme.tunerLevel)
+            status.opponent=true
+            compare(label.color,Theme.tunerLevel)
+            status.cardData=Object.assign({},status.cardData,{faceDown:true})
+            compare(label.color,normal)
+            status.cardData=Object.assign({},status.cardData,{faceDown:false,type:0x2021})
+            compare(label.color,normal)
+            status.cardData=Object.assign({},status.cardData,{type:0x801021,rank:3})
+            compare(label.color,Theme.gold)
+            compare(label.text,"R3")
+        }
         function test_statusValuesAndHiddenCards() {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
                 {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "暗"}})

@@ -51,9 +51,9 @@ Item {
     property var materialHistory:[]
     readonly property bool reselectable:!!request.extraSummonName && request.cancelable===true && !request.finishable
     property bool reopenExtra:false
-    function cancelSelection() {
+    function cancelSelection(reselect=false) {
         if(!request.cancelable)return
-        reopenExtra=reselectable
+        reopenExtra=reselect && reselectable
         session.cancelRequest(request.serial)
     }
     function pickMaterial(instance) {
@@ -222,6 +222,8 @@ Item {
             return
         }
         if(commandRequest) { cardGallery.close(); return }
+        // 右键直接取消额外召唤，只有明确点「重选怪兽」才重新开列表。
+        if(reselectable) {cancelSelection();return}
         if(previewing && materialDraft.length) {materialDraft=materialDraft.slice(0,-1);return}
         if(request.materialHint && !canConfirm && selected.length) {selected=selected.slice(0,-1);return}
         if(request.message===26 && !request.finishable && materialHistory.length) {

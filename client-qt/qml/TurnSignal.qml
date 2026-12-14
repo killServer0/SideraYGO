@@ -54,7 +54,8 @@ Item {
             if(controller.reselectable)return "选择素材"+progress
             if(controller.placeRequest)return "选择区域"+progress
             if(controller.narrowCue) {
-                if(request.message===23)return "合计 "+(request.sumMode ? "≥" : "=")+request.sumTarget
+                if(request.message===23)return request.materialHint===512 ? request.title
+                    : "合计 "+(request.sumMode ? "≥" : "=")+request.sumTarget
                 if(request.message===20)return "选择解放"
                 return "选卡"+progress
             }
@@ -341,7 +342,7 @@ Item {
                     : controller.request.finishable ? "完成" : "取消"
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true
-                onAccepted:controller.cancelSelection()
+                onAccepted:controller.cancelSelection(controller.reselectable)
             }
             TimingButton {
                 objectName:"lockTuner"

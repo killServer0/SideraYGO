@@ -783,7 +783,9 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
     if(requestMessage_==18 || requestMessage_==24 || requestMessage_==14 || requestMessage_==15 || requestMessage_==20 || requestMessage_==23 || requestMessage_==26) {
         // 选放置区域的提示是卡号，其余选择是描述编号；用过即清除，不能串到下一次选择。
         const auto hint=selectionHint_ ? (requestMessage_==18 ? name(selectionHint_) : description?description(selectionHint_):QString()) : QString();
-        if(!hint.isEmpty())title=hint+"\n"+title;
+        // 同调的等级由目标怪兽决定，保留合计校验，无需再重复提示。
+        if(requestMessage_==23 && materialHint==512)title=QStringLiteral("选择同调素材");
+        else if(!hint.isEmpty())title=hint+"\n"+title;
         selectionHint_=0;
     }
     request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};

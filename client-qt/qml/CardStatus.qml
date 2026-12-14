@@ -14,6 +14,7 @@ Item {
     readonly property var attack: cardData.faceDown ? cardData.printedAttack : cardData.attack
     readonly property var defense: cardData.faceDown ? cardData.printedDefense : cardData.defense
     readonly property bool link: (Number(cardData.type) & 0x4000000) !== 0
+    readonly property bool tuner: (Number(cardData.type) & 0x1000) !== 0
     readonly property bool xyz: (Number(cardData.type) & 0x800000) !== 0
     function number(v) {
         return v === undefined || v < 0 ? "?" : String(v);
@@ -59,7 +60,7 @@ Item {
         y: status.opponent ? parent.height - height : 0
         textObjectName: "fieldLevel-" + (status.cardData.instance || 0)
         text: (status.xyz ? "R" : "L") + status.number(status.xyz ? status.cardData.rank : status.cardData.level)
-        ink: status.xyz ? Theme.gold : "#e2e9ee"
+        ink: status.xyz ? Theme.gold : status.tuner && !status.cardData.faceDown ? Theme.tunerLevel : "#e2e9ee"
         textSize: 15
     }
     MetricBadge {

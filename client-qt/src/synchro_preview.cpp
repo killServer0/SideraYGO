@@ -4,11 +4,18 @@
 
 namespace sidera {
 namespace {
-// 只识别普通的“1 调整 + N 非调整”声明，不执行 Lua 或根据卡名猜测限制。
-bool specialMaterial(const QString& source) {
+// 场上素材自己的登场手续不限制本次同调。只排除能确认同一效果
+// 仅在额外卡组生效的等级规则，其余特殊效果仍交给引擎。
+bool specialMaterial(QString source,bool onField) {
+    if(onField) {
+        static const QRegularExpression extraOnly(QStringLiteral(
+            R"rx(\b(\w+):SetCode\(\s*EFFECT_SYNCHRO_LEVEL_EX\s*\)\s*(?:\1:SetProperty\([^\r\n]*\)\s*)?\1:SetRange\(\s*LOCATION_EXTRA\s*\))rx"));
+        source.remove(extraOnly);
+    } else if(source.contains("AddSynchroMixProcedure")) {
+        return true;
+    }
     static const QRegularExpression custom(QStringLiteral(
-        "EFFECT_(?:[^\\s()]*SYNCHRO|TUNER|NONTUNER|MUST_BE_SMATERIAL|MATERIAL_LIMIT)|"
-        "AddSynchroMixProcedure"));
+        "EFFECT_(?:[^\\s()]*SYNCHRO|TUNER|NONTUNER|MUST_BE_SMATERIAL|MATERIAL_LIMIT)"));
     return custom.match(source).hasMatch();
 }
 }
@@ -19,7 +26,7 @@ QVariantMap DuelSession::synchroPreview(quint32 target,const QVariantList& tuner
     const auto monster=materialInfo(target);
     const auto script=monster.value("script").toString();
     const int goal=monster.value("level").toInt();
-    if(!(monster.value("type").toUInt()&0x2000) || goal<2 || goal>12 || specialMaterial(script)) return {};
+    if(!(monster.value("type").toUInt()&0x2000) || goal<2 || goal>12 || specialMaterial(script,false)) return {};
     static const QRegularExpression standard(QStringLiteral(
         R"rx((?m)^\s*aux\.AddSynchroProcedure\s*\(\s*c\s*,\s*(?:nil|(?:c\d+|s)\.tfilter)\s*,\s*aux\.NonTuner\(\s*nil\s*\)\s*,\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)\s*$)rx"));
     const auto match=standard.match(script);
@@ -41,7 +48,7 @@ QVariantMap DuelSession::synchroPreview(quint32 target,const QVariantList& tuner
         const auto type=info.value("type").toUInt();
         const auto source=info.value("script").toString();
         if(!(type&1) || card.value("type",type).toUInt()!=type
-            || ((type&0x20) && source.isEmpty()) || specialMaterial(source)) return {};
+            || ((type&0x20) && source.isEmpty()) || specialMaterial(source,true)) return {};
         if(type&(0x800000|0x4000000)) continue; // 超量、连接没有通常等级
         const int level=card.value("level",info.value("level")).toInt();
         if(level<1 || level>12) return {};

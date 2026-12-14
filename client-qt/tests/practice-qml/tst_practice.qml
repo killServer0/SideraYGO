@@ -459,7 +459,10 @@ Item {
             control.activateZone(0,64)
             chooseExtra(90953320)
             mouseClick(ui.contentItem,180,520,Qt.RightButton)
-            tryCompare(control.extraDeck,"opened",true,8000)
+            tryVerify(()=>session.request.message===11,8000)
+            ready()
+            verify(!control.extraDeck.visible && !control.reopenExtra,"右键取消应直接回到场地")
+            control.activateZone(0,64)
             chooseExtra(90953320)
             const ids=session.request.synchroPlans[0]
             const tuner=item("card-"+ids[0]),other=item("card-"+ids[1])
@@ -491,6 +494,81 @@ Item {
             compare(ui.scene.ownGrave.length,2)
             verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===77075360))
             client.engine.stopPractice()
+        }
+        function test_zzSynchroWithYummyTuners() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,control=item("duelInteraction")
+            testDriver.startSideLobby()
+            tryCompare(session,"joined",true)
+            testDriver.sideTransition(true)
+            function le(code) {
+                let bytes=""
+                for(let i=0;i<4;++i)bytes+=("0"+((code>>>(8*i))&255).toString(16)).slice(-2)
+                return bytes
+            }
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            send("040005"+le(8000)+le(8000)+"0b00010028000f00")
+            // 棒棒糖猫和奶油蛋糕杯猫两只二星奖品，以及棉花糖猫、奶油蛋糕杯猫两只一星非调整。
+            const field=[93192592,0,31603289,10966439,31425736]
+            field.forEach((code,i)=>{
+                if(code)send("32"+le(code)+"0000000000040"+i+(i===0?"01":"04")+"00000000")
+            })
+            send("2800");send("290400")
+            const command="0b000001"+le(46057733)+"00400000000000000000"
+            send(command)
+            tryVerify(()=>session.request.message===11,8000)
+            verify(session.answer(session.request.serial,[0]))
+            send("020300"+le(512))
+            send("0f0001010102"+le(field[0])+"00040000"+le(field[2])+"00040200")
+            tryVerify(()=>session.request.message===15,8000)
+            tryCompare(item("duelAnimations"),"presentationBusy",false)
+            waitForRendering(ui.contentItem)
+            const serial=session.request.serial
+            const tile=i=>item("card-"+ui.scene.ownMonsters[i].instance)
+            mouseClick(tile(2))
+            compare(session.request.serial,serial,"点调整不应立即提交给引擎")
+            verify(tile(2).chosen && tile(3).selectable && tile(4).selectable)
+            compare(session.request.synchroPlans.length,4)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/yummy-tuners.png")
+            mouseClick(tile(2))
+            verify(!tile(2).chosen && !tile(3).selectable)
+            mouseClick(tile(2));mouseClick(tile(0))
+            verify(tile(0).chosen && !tile(2).chosen)
+            compare(session.request.serial,serial)
+            mouseClick(ui.contentItem,180,520,Qt.RightButton)
+            tryVerify(()=>session.request.serial===undefined)
+            send(command)
+            tryVerify(()=>session.request.message===11)
+            waitForRendering(ui.contentItem)
+            verify(!control.extraDeck.visible && !control.reopenExtra)
+            compare(control.materialDraft,[])
+            // 走手动锁定分支，确认真实合计请求仍校验星数，但只显示一次动作。
+            verify(session.answer(session.request.serial,[0]))
+            send("020300"+le(512))
+            send("0f0001010102"+le(field[0])+"00040000"+le(field[2])+"00040200")
+            tryVerify(()=>session.request.message===15)
+            waitForRendering(ui.contentItem)
+            mouseClick(tile(2))
+            waitForRendering(ui.contentItem)
+            mouseClick(item("lockTuner"))
+            tryVerify(()=>session.request.serial===undefined)
+            const sum="170000"+le(3)+"010201"+le(field[2])+"000402"+le(2)
+                +"02"+le(field[3])+"000403"+le(1)+le(field[4])+"000404"+le(1)
+            send("020300"+le(512));send(sum)
+            tryVerify(()=>session.request.message===23)
+            compare(session.request.title,"选择同调素材")
+            compare(item("timingQuestion").text,"选择同调素材")
+            compare(item("turnSignal").context,"")
+            verify(session.sumSelectionValid(session.request.serial,[0]))
+            verify(!session.sumSelectionValid(session.request.serial,[0,1]))
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/yummy-sum.png")
+            send(sum)
+            tryVerify(()=>session.request.title.includes("合计等于 3"))
+            session.leave()
         }
     }
 }
