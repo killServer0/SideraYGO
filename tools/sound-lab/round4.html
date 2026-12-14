@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sidera YGO · 第四版音效试听</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#71e8cf;--gold:#ffd99a;--text:#f0f5ff;--dim:#a4b5cf;--edge:#2c415a;--panel:#101e31}
+body{margin:0;background:radial-gradient(ellipse at 18% 0%,#13314b,transparent 36rem),#091321;color:var(--text);font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main,footer>div{width:min(820px,94%);margin:auto}
+main{padding:30px 0 calc(100px + env(safe-area-inset-bottom))}
+button,input{font:inherit;cursor:pointer;accent-color:var(--mint);touch-action:manipulation}
+button{color:inherit;background:#192c43;border:1px solid var(--edge);border-radius:10px;padding:9px 14px;min-height:44px;font-weight:600}
+button:active{filter:brightness(1.25)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold)}
+a{color:var(--mint);text-underline-offset:3px;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:.04em}h2{font-size:17px}
+.brand{color:var(--mint);font-size:12px;font-weight:700;letter-spacing:.17em;margin-bottom:5px}
+.line,nav,.actions,footer>div{display:flex;align-items:center;gap:8px}
+.line{justify-content:space-between}
+nav{margin:22px 0 13px}nav button,.actions button{flex:1}
+button[aria-pressed=true]{background:var(--mint);color:#092637;border-color:var(--mint)}
+.modes{display:flex;gap:2px;border-radius:11px;background:#091523;padding:3px}
+.modes button{font-size:13px;padding:6px 10px;min-height:36px;border:0;background:transparent;color:var(--dim)}
+.modes button[aria-pressed=true]{background:#254255;color:var(--mint)}
+small,details,p,#choice{color:var(--dim);font-size:14px}
+#group{display:grid;gap:8px;margin:10px 0 20px}
+.item{display:grid;grid-template-columns:1fr 82px 56px;gap:8px;align-items:center;padding:8px;background:var(--panel);border:1px solid var(--edge);border-radius:14px}
+.item:first-child{color:var(--gold);background:#242633;border-color:#584938}
+.item.live{border-color:var(--mint);box-shadow:inset 3px 0 var(--mint)}
+.play{display:grid;grid-template-columns:38px 135px 1fr;align-items:center;text-align:left;background:none;border:0;gap:12px;padding:0 10px 0 4px;min-width:0}
+.letter{display:grid;place-items:center;background:#243c58;border-radius:50%;height:38px}
+.item:first-child .letter{background:#514536}
+.live .letter{background:var(--mint)!important;color:#092637}
+.play small{display:block;font-weight:400;font-variant-numeric:tabular-nums;font-size:12px}
+.wave{width:100%;height:36px;color:#7295b9}
+.item:first-child .wave{color:#c8a76f}
+.live .wave{color:var(--mint)}
+.pair,.pick{padding:5px 0;font-size:14px}
+.pick{font-size:21px;background:transparent;border:0;color:var(--dim)}
+.pick[aria-pressed=true]{color:var(--mint);background:#173d43}
+#series,#copy{font-size:14px;color:var(--mint);background:transparent;padding:6px 10px;min-height:40px}
+section{border:1px solid var(--edge);border-radius:14px;background:var(--panel);padding:16px}
+#choice{margin:6px 0 14px;word-spacing:3px;color:var(--mint)}
+details{margin:20px 4px}summary{cursor:pointer}details p{margin-top:10px}
+footer{position:fixed;bottom:0;width:100%;background:#0c192af7;border-top:1px solid var(--edge);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+#status{flex:1;color:var(--mint);font-weight:600;font-size:14px}
+#volume{margin:0;width:clamp(68px,20vw,140px)}
+#stop{margin-left:8px}
+@media(max-width:580px){
+ main{padding-top:16px}h1{font-size:20px}.brand{font-size:10px}
+ .modes button{font-size:12px;padding:6px}
+ nav{margin:15px 0 9px;gap:5px}nav button,.actions button{padding:7px 2px}
+ .item{grid-template-columns:1fr 58px 42px;gap:4px;padding:6px}
+ .play{grid-template-columns:32px auto 1fr;gap:7px;padding:0 3px;font-size:14px}
+ .letter{height:32px}p,#choice,details{font-size:12px}
+ #group{gap:6px;margin:7px 0 12px}.pair{font-size:13px}
+ section{padding:10px}#stop{margin-left:0;padding:6px 10px}
+ #status{font-size:13px}footer>div{gap:6px}small{font-size:12px}
+}
+@media(max-width:360px){h1{font-size:17px}.play{gap:4px}.modes button{font-size:11px}footer small{display:none}}
+</style>
+<main>
+  <div class="brand">✦　SIDERA YGO　 /　 SOUND LAB　 04</div>
+  <div class="line">
+    <h1>第四版音效试听</h1>
+    <div class="modes"><button id="matched" aria-pressed="true">响度对齐</button><button id="raw" aria-pressed="false">原始比例</button></div>
+  </div>
+  <nav aria-label="选择动作"></nav>
+  <div class="line"><p>点波形单听，点 ○ 选入组合</p><button id="series">▶ 本组连听</button></div>
+  <div id="group"></div>
+  <section>
+    <div class="line"><h2>我的组合</h2><button id="copy">复制选择</button></div>
+    <div id="choice"></div>
+    <div class="actions"><button id="classic">▶ 原版连段</button><button id="mix">▶ 我的连段</button></div>
+  </section>
+  <details>
+    <summary>试听说明与素材来源</summary>
+    <p>每组 A 是客户端原版，B 至 F 各用一条完整音效。A → B 会先放原版再放 B。连段按通常召唤、效果发动、无效的顺序播放，保留尾音交叠。</p>
+    <p>默认在每组内对齐响度。原始比例保留各文件的相对音量，部分素材会很轻。切换时请先调低音量。选择只保存在当前浏览器。</p>
+    <p>新素材来自 Freesound 的高清预览，按 <a href="https://creativecommons.org/publicdomain/zero/1.0/deed.zh-hans" target="_blank" rel="noreferrer">CC0</a> 发布。原版仅供个人对照。</p>
+    <div id="credits"></div>
+  </details>
+</main>
+<footer><div>
+  <span id="status" role="status">待试听</span>
+  <small>音量</small><input type="range" id="volume" min="0" max="100" value="70" aria-label="音量">
+  <button id="stop">■ 停止</button>
+</div></footer>
+<script>
+'use strict';
+const rows = /* CLIPS */ [];
+const $ = id => document.getElementById(id);
+const letters = 'ABCDEF';
+const key = 'sidera.sound.round4';
+const choices = rows.map(() => 0);
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  choices.forEach((_, i) => {
+    if (Number.isInteger(saved?.[i]) && rows[i].clips[saved[i]]) choices[i] = saved[i];
+  });
+} catch {}
+let current = 0, mode = 'matched', context, master, generation = 0, frame;
+const sources = new Set(), buffers = new Map();
+
+function stop(message = '待试听') {
+  generation++;
+  cancelAnimationFrame(frame);
+  for (const source of sources) source.stop();
+  sources.clear();
+  document.querySelector('.live')?.classList.remove('live');
+  $('status').textContent = message;
+}
+
+function decode(clip) {
+  if (!buffers.has(clip)) {
+    const bytes = Uint8Array.from(atob(clip.wav), c => c.charCodeAt(0));
+    buffers.set(clip, context.decodeAudioData(bytes.buffer).catch(error => {
+      buffers.delete(clip);
+      throw error;
+    }));
+  }
+  return buffers.get(clip);
+}
+
+async function play(steps, sequence = false) {
+  stop('准备播放…');
+  const ticket = generation;
+  try {
+    if (!context) {
+      context = new (window.AudioContext || window.webkitAudioContext)();
+      master = context.createGain();
+      master.connect(context.destination);
+    }
+    master.gain.value = $('volume').value / 100;
+    await context.resume();
+    const decoded = await Promise.all(steps.map(([r, i]) => decode(rows[r].clips[i])));
+    if (ticket !== generation) return;
+    const start = context.currentTime + .04;
+    let end = start;
+    const events = steps.map(([r, i], n) => {
+      const row = rows[r], clip = row.clips[i];
+      const at = sequence ? start + row.at : n === 0 ? start : end + .28;
+      const source = context.createBufferSource(), gain = context.createGain();
+      source.buffer = decoded[n];
+      gain.gain.value = clip[mode];
+      source.connect(gain).connect(master);
+      source.onended = () => sources.delete(source);
+      sources.add(source);
+      source.start(at);
+      end = Math.max(end, at + source.buffer.duration);
+      return {r, i, at, text: row.title + ' ' + letters[i] + ' · ' + clip.label};
+    });
+    let next = 0;
+    function tick() {
+      if (ticket !== generation) return;
+      if (context.currentTime >= end) return stop('播放完毕');
+      while (next < events.length && context.currentTime >= events[next].at) {
+        const event = events[next++];
+        document.querySelector('.live')?.classList.remove('live');
+        if (current === event.r) $('group').children[event.i].classList.add('live');
+        $('status').textContent = event.text;
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+  } catch (error) {
+    if (ticket === generation) stop('播放失败，请重试');
+  }
+}
+
+function updateChoices() {
+  $('choice').textContent = rows.map((row,r) => row.title + ' ' + letters[choices[r]]).join('　→　');
+  $('copy').textContent = '复制选择';
+  document.querySelectorAll('.pick').forEach((button,i) => {
+    button.setAttribute('aria-pressed', choices[current] === i);
+    button.textContent = choices[current] === i ? '✓' : '○';
+  });
+}
+
+function render(r) {
+  stop();
+  current = r;
+  document.querySelectorAll('nav button').forEach((tab,i) => tab.setAttribute('aria-pressed', i === r));
+  $('group').replaceChildren();
+  rows[r].clips.forEach((clip,i) => {
+    const item = document.createElement('div');
+    item.className = 'item';
+    const letter = letters[i];
+    const path = clip.peaks.map((v,x) => {
+      const h = Math.max(1, Math.round(v * 19));
+      return 'M' + (x*3+1) + ' ' + (20-h) + 'v' + (2*h);
+    }).join('');
+    item.innerHTML = `<button class="play"><span class="letter">${letter}</span>
+      <span>${clip.label}<small>▶　${(clip.ms/1000).toFixed(2)} s</small></span>
+      <svg class="wave" viewBox="0 0 288 40" preserveAspectRatio="none" aria-hidden="true">
+      <path d="${path}" stroke="currentColor" stroke-width="1.8"/></svg></button>
+      ${i ? '<button class="pair">A → '+letter+'</button>' : '<span></span>'}
+      <button class="pick" aria-label="选用 ${letter} ${clip.label}"></button>`;
+    item.querySelector('.play').onclick = () => play([[r,i]]);
+    if (i) item.querySelector('.pair').onclick = () => play([[r,0],[r,i]]);
+    item.querySelector('.pick').onclick = () => {
+      choices[r] = i;
+      try { localStorage.setItem(key, JSON.stringify(choices)); } catch {}
+      updateChoices();
+    };
+    $('group').append(item);
+  });
+  updateChoices();
+}
+
+rows.forEach((row,r) => {
+  const tab = document.createElement('button');
+  tab.textContent = row.title;
+  tab.onclick = () => render(r);
+  document.querySelector('nav').append(tab);
+  const heading = document.createElement('p');
+  heading.textContent = row.title;
+  $('credits').append(heading);
+  row.clips.slice(1).forEach((clip,i) => {
+    const link = document.createElement('a');
+    link.textContent = letters[i+1] + '　' + clip.author + ' · ' + clip.title;
+    link.href = clip.page;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    $('credits').append(link, document.createElement('br'));
+  });
+});
+for (const name of ['matched','raw']) $(name).onclick = () => {
+  mode = name;
+  stop(name === 'raw' ? '原始比例 · 注意音量' : '已对齐响度');
+  for (const id of ['matched','raw']) $(id).setAttribute('aria-pressed', mode === id);
+};
+$('volume').oninput = () => {
+  if (master) master.gain.setTargetAtTime($('volume').value / 100, context.currentTime, .01);
+};
+$('series').onclick = () => play(rows[current].clips.map((_,i) => [current,i]));
+$('classic').onclick = () => play(rows.map((_,r) => [r,0]), true);
+$('mix').onclick = () => play(choices.map((i,r) => [r,i]), true);
+$('stop').onclick = () => stop('已停止');
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText('Sidera 第四版 · ' + $('choice').textContent);
+    $('copy').textContent = '已复制';
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('choice'));
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    $('copy').textContent = '请手动复制';
+  }
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape') stop('已停止'); });
+window.addEventListener('pagehide', () => stop());
+render(0);
+</script>
+</html>

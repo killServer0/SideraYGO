@@ -1,0 +1,143 @@
+{
+  "summon": [
+    {
+      "label": "闪现冲击",
+      "id": "735062",
+      "page": "https://freesound.org/people/GammaGool/sounds/735062/",
+      "author": "GammaGool",
+      "title": "Fast Warp In",
+      "url": "https://cdn.freesound.org/previews/735/735062_8908475-hq.mp3",
+      "sha256": "ad3c0e53c6d96924736ac4a7f7b32a519a15b7ee38a27d5efc5d13347caaad10"
+    },
+    {
+      "label": "传送落点",
+      "id": "880773",
+      "page": "https://freesound.org/people/Qvantor/sounds/880773/",
+      "author": "Qvantor",
+      "title": "Teleport In Arrival",
+      "url": "https://cdn.freesound.org/previews/880/880773_19512113-hq.mp3",
+      "sha256": "69ff69523c9e8ae4ebf24d04fd781e5c9b21639dc93e0698898f22129b5862ed"
+    },
+    {
+      "label": "聚风登场",
+      "id": "422730",
+      "page": "https://freesound.org/people/Grubzyy/sounds/422730/",
+      "author": "Grubzyy",
+      "title": "S_Spawn_Whoosh.wav",
+      "url": "https://cdn.freesound.org/previews/422/422730_4253642-hq.mp3",
+      "sha256": "03fdfa624a5d5e1e59115436f8f118e00601ae8f9b739c4eabfd46119f38162e"
+    },
+    {
+      "label": "能量升起",
+      "id": "607409",
+      "page": "https://freesound.org/people/colorsCrimsonTears/sounds/607409/",
+      "author": "colorsCrimsonTears",
+      "title": "Upgrade",
+      "url": "https://cdn.freesound.org/previews/607/607409_11785387-hq.mp3",
+      "sha256": "830c596fa907cdfb77550e00eede7fd3af1d8e2fa139d7c2586b562de566594e"
+    },
+    {
+      "label": "快速掠过",
+      "id": "879256",
+      "page": "https://freesound.org/people/CAT-FOX_ALEX/sounds/879256/",
+      "author": "CAT-FOX_ALEX",
+      "title": "Woosh_Anime 5",
+      "url": "https://cdn.freesound.org/previews/879/879256_17675683-hq.mp3",
+      "sha256": "ecf5731646e48211cf99af1e7adffe3c37ea48d477cd8bfe2e6f3049ad444add"
+    }
+  ],
+  "activate": [
+    {
+      "label": "星光泛起",
+      "id": "715067",
+      "page": "https://freesound.org/people/SkySpeira/sounds/715067/",
+      "author": "SkySpeira",
+      "title": "achievement-sparkle",
+      "url": "https://cdn.freesound.org/previews/715/715067_7155498-hq.mp3",
+      "sha256": "18c5963d9d57192d5cfcf2458e568d8c8037866f6623127c69618f47ed11670a"
+    },
+    {
+      "label": "柔和施法",
+      "id": "876167",
+      "page": "https://freesound.org/people/Assetsmith/sounds/876167/",
+      "author": "Assetsmith",
+      "title": "Soft Magic Spell Cast Whoosh (Fantasy RPG)",
+      "url": "https://cdn.freesound.org/previews/876/876167_19429311-hq.mp3",
+      "sha256": "62e36b46b0a0d4f9acd024e23c06ffd32c6f2c4213598e09e75f485f3dc10da6"
+    },
+    {
+      "label": "星点闪烁",
+      "id": "880768",
+      "page": "https://freesound.org/people/Qvantor/sounds/880768/",
+      "author": "Qvantor",
+      "title": "Twinkle Star Sparkle",
+      "url": "https://cdn.freesound.org/previews/880/880768_19512113-hq.mp3",
+      "sha256": "dfb542a938a3f45328f30d455ed5d1ecd3542a87796fc911844ea33e0394a75d"
+    },
+    {
+      "label": "明亮短音",
+      "id": "562292",
+      "page": "https://freesound.org/people/colorsCrimsonTears/sounds/562292/",
+      "author": "colorsCrimsonTears",
+      "title": "Heal - Rpg",
+      "url": "https://cdn.freesound.org/previews/562/562292_11785387-hq.mp3",
+      "sha256": "f7b2d3de49a03d3ed04168008088831259fc448a1d836cae3e1df02ff3ce9e02"
+    },
+    {
+      "label": "魔法回响",
+      "id": "455206",
+      "page": "https://freesound.org/people/LilMati/sounds/455206/",
+      "author": "LilMati",
+      "title": "Magic Spell 01.wav",
+      "url": "https://cdn.freesound.org/previews/455/455206_6142149-hq.mp3",
+      "sha256": "61f9837aa76170835b266a8344889d6170ce86e748d1a964e73fb31bb19b1428"
+    }
+  ],
+  "negate": [
+    {
+      "label": "能量抽离",
+      "id": "742835",
+      "page": "https://freesound.org/people/qubodup/sounds/742835/",
+      "author": "qubodup",
+      "title": "Energy Drain",
+      "url": "https://cdn.freesound.org/previews/742/742835_71257-hq.mp3",
+      "sha256": "11e6bad73c0fdc1103ed059ae6f61216719a9a39e2c311066d544957cec1c1e0"
+    },
+    {
+      "label": "闷声消散",
+      "id": "208111",
+      "page": "https://freesound.org/people/Planman/sounds/208111/",
+      "author": "Planman",
+      "title": "Poof of Smoke",
+      "url": "https://cdn.freesound.org/previews/208/208111_2661585-hq.mp3",
+      "sha256": "eb3eba6ff3c72c97caba84aaed4936c54d25e06d0ac5e94b1905f750bafba917"
+    },
+    {
+      "label": "滑音断电",
+      "id": "467405",
+      "page": "https://freesound.org/people/SergeyIonov/sounds/467405/",
+      "author": "SergeyIonov",
+      "title": "MnG - Power Down.wav",
+      "url": "https://cdn.freesound.org/previews/467/467405_7493652-hq.mp3",
+      "sha256": "8f7152ab42746be0d573a7ed25d502592914110312fcd68d7acac3f16cb5c326"
+    },
+    {
+      "label": "低频衰减",
+      "id": "159399",
+      "page": "https://freesound.org/people/noirenex/sounds/159399/",
+      "author": "noirenex",
+      "title": "Power Down",
+      "url": "https://cdn.freesound.org/previews/159/159399_1656228-hq.mp3",
+      "sha256": "0183a3f61f384c077045659d53ebfb6f4c4085f313b04c39ac350d7fb06b09f9"
+    },
+    {
+      "label": "短促格挡",
+      "id": "641895",
+      "page": "https://freesound.org/people/colorsCrimsonTears/sounds/641895/",
+      "author": "colorsCrimsonTears",
+      "title": "Block - [Rpg] 2",
+      "url": "https://cdn.freesound.org/previews/641/641895_11785387-hq.mp3",
+      "sha256": "f68207ba28d9efc4f9a4433b65f711b8089714b6f5f139919c8bd3f2a8c966b2"
+    }
+  ]
+}
