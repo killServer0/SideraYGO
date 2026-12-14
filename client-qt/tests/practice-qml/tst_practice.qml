@@ -513,6 +513,69 @@ Item {
                 client.engine.stopPractice()
             }
         }
+        function test_zGraveChainTrace() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,oldMode=session.chainMode
+            const le=code=>[0,8,16,24].map(n=>("0"+((code>>>n)&255).toString(16)).slice(-2)).join("")
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            const witch=le(78010363)
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                session.chainMode=3
+                send("040005"+le(8000)+le(8000)+"22000e0023000f00")
+                send("2800");send("290400")
+                send("32"+le(34755994)+"000000000004050100000000")
+                for(let i=0;i<2;++i)send("32"+witch+"0000000000100"+i+"0100000000")
+                send("5a0001"+le(14558127))
+                const layer=item("duelAnimations")
+                tryVerify(()=>client.scene.ownGrave.length===2 && client.scene.ownHand.length===1 && !layer.presentationBusy)
+                waitForRendering(ui.contentItem)
+                const first=client.scene.ownGrave[0].instance
+                const source=item("card-"+first)
+                const center=source.mapToItem(layer,source.width/2,source.height/2)
+                // 非堆顶的黑森林的魔女发动，紧接着服务器询问能否连锁。
+                send("46"+witch+"00100000001000"+le(78010363*16)+"01")
+                send("4701")
+                send("10000101"+"00".repeat(10)+le(14558127)+"00020000"+le(0))
+                tryVerify(()=>session.request.message===16)
+                const entry=item("chainEntry-1")
+                tryVerify(()=>entry.receiving)
+                const guide=findChild(entry,"chainGuide")
+                guide.pause()
+                const trail=item("chainTrail-1")
+                compare(entry.link.instance,first)
+                fuzzyCompare(trail.origin.x,center.x,1)
+                fuzzyCompare(trail.origin.y,center.y,1)
+                verify(!layer.presentationBusy && !layer.transitionBusy && !trail.enabled)
+                verify(!layer.movingInstances.includes(first))
+                compare(item("timingQuestion").text,"是否连锁？")
+                compare(item("chainNo").text,"不连锁")
+                entry.travel=0.38
+                waitForRendering(ui.contentItem)
+                if(captureDirectory) {
+                    wait(90)
+                    grabImage(ui.contentItem).save(captureDirectory+"/witch-trail.png")
+                }
+                entry.travel=0.71
+                waitForRendering(ui.contentItem)
+                const art=findChild(entry,"card-0")
+                const landing=art.mapToItem(layer,art.width/2,art.height*0.45)
+                fuzzyCompare(trail.head.x,landing.x,1);fuzzyCompare(trail.head.y,landing.y,1)
+                verify(entry.landing>0.95)
+                mouseClick(item("chainNo"))
+                tryVerify(()=>session.request.serial===undefined)
+                guide.resume()
+                tryVerify(()=>!entry.receiving)
+                verify(!findChild(ui.contentItem,"chainTrail-1"))
+            } finally {
+                session.chainMode=oldMode
+                session.leave()
+            }
+        }
         function test_zReselectExtraMonster() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

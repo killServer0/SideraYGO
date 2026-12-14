@@ -66,6 +66,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
 
+场上、墓地和除外区的公开发动会从对应卡片引出星光，落在底栏本环的卡图上。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、落点与连锁按钮，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。
+
 快速模式下跨区移卡为 167 毫秒。手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。我方收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，视角切换后不推断对方手牌。用 `searchedHandReordersFaceUpOnlyForItsOwner` 和 `checkOwnHandShuffle` 检查同名卡、位置不变和移动过程。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
 
 离屏检查时可配合 `YGO_TEST_CAPTURE_DIR` 运行 `test_preparationAndCustomOpening`，核对合盖、开盒与 60 张主卡组投影。用 `test_tableCueLeavesCardInteractive`、`test_shuffleKeepsWholePileThickness` 和 `test_chainNumbersScaleAndSeparate` 检查原地动作、切牌分层和长连锁回看。界面用例以外，`fieldCuesAndTargetsScaleWithReplay` 覆盖录像中的局部光纹、多目标和连锁处理时长。

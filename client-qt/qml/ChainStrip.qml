@@ -16,13 +16,32 @@ Flickable {
     property int pulseNumber:0
     property real progress:1
     property bool interrupted:false
-    function resetPulse(){transfer.stop();pulseNumber=0;progress=1}
+    property Item effectSurface
+    property var originFor: event=>null
+    property int generation:0
+    function resetPulse(){
+        ++generation
+        transfer.stop();pulseNumber=0;progress=1
+        for(let i=0;i<entries.count;++i)entries.itemAt(i)?.stopTrace()
+    }
     function pulse(event){
         pulseNumber=event.number || links.length
         interrupted=event.style==="negate"
         resolvingPulse=event.kind==="chainSolve"
         transfer.duration=event.duration
         transfer.restart()
+        if(event.kind!=="localCue" || event.style!=="activate" || !effectSurface || !event.number)return
+        // 发动事件先于底栏委托更新。场上的起点在发动时取，侧栏等列表定位到该实例再取。
+        const pile=[16,32].includes(event.from?.location)
+        const initial=pile ? null : originFor(event)
+        const stamp=generation
+        Qt.callLater(()=>{
+            if(stamp!==generation || !showing || !effectSurface)return
+            const index=links.findIndex(link=>link.number===event.number && link.instance===event.card?.instance)
+            if(index<0 || links[index].solved || links[index].resolving)return
+            const point=pile ? originFor(event) : initial
+            if(point)entries.itemAt(index)?.startTrace(point,event.playbackRate || 1)
+        })
     }
     NumberAnimation {id:transfer;target:strip;property:"progress";from:0;to:1}
     onShowingChanged: if (!showing) {hoveredNumber = 0;resetPulse()}
@@ -51,8 +70,18 @@ Flickable {
     onLinksChanged:if(hoveredNumber && !links.some(l=>l.number===hoveredNumber))hoveredNumber=0
     onResolvingIndexChanged: Qt.callLater(revealCurrent)
     onWidthChanged: Qt.callLater(revealCurrent)
+    // 整数模型在增减时会重建所有委托。只在末端增删，保留在途的前一环和悬停状态。
+    ListModel { id:entrySlots }
+    readonly property int entryCount:showing ? links.length : 0
+    function syncEntries() {
+        if(entrySlots.count>entryCount)entrySlots.remove(entryCount,entrySlots.count-entryCount)
+        while(entrySlots.count<entryCount)entrySlots.append({slot:entrySlots.count})
+    }
+    onEntryCountChanged:syncEntries()
+    Component.onCompleted:syncEntries()
     Repeater {
-        model: strip.showing ? strip.links.length : 0
+        id:entries
+        model:entrySlots
         delegate: Rectangle {
             id: entry
             required property int index
@@ -82,16 +111,47 @@ Flickable {
             border.color: focused ? Theme.own : resolving ? badge.accent : strip.current===index ? "#7399bddc" : Theme.borderSoft
             border.width: resolving ? 2 : 1
             opacity: (link.solved ? 0.48 : 1) * (0.35+0.65*arrival)
-            property real arrival:1
+            property real fade:1
+            property real travel:1
+            property point origin
+            readonly property bool receiving:travel<1
+            readonly property real arrival:receiving ? Math.max(0,Math.min(1,(travel-0.38)/0.31)) : fade
+            readonly property real landing:receiving ? Math.max(0,1-Math.abs(travel-0.71)/0.26) : 0
+            function startTrace(point,rate) {
+                arrive.stop();fade=1
+                origin=point
+                guide.duration=Math.round(460/rate)
+                guide.restart()
+            }
+            function stopTrace(){guide.stop();travel=1}
+            onResolvingChanged:if(resolving)stopTrace()
+            NumberAnimation {id:guide;objectName:"chainGuide";target:entry;property:"travel";from:0;to:1;duration:460}
+            // 轨迹在场地与底栏上方独立绘制，不占用飞牌队列，也不参与点击。
+            Loader {
+                parent:strip.effectSurface
+                enabled:false
+                active:entry.receiving && !!strip.effectSurface
+                z:12
+                sourceComponent:ChainTrail {
+                    objectName:"chainTrail-"+entry.link.number
+                    origin:entry.origin
+                    progress:entry.travel
+                    destination:{
+                        // 后续连锁入列时底栏会居中重排，落点每帧跟随原来那一环。
+                        const layout=[entry.travel,strip.contentX,entry.x,entry.width,entry.height]
+                        return art.mapToItem(strip.effectSurface,art.width*0.5,art.height*0.45)
+                    }
+                }
+            }
             Component.onCompleted:if(index===strip.links.length-1 && !link.solved && !link.resolving)arrive.start()
-            NumberAnimation {id:arrive;target:entry;property:"arrival";from:0;to:1;duration:Math.round(235/strip.playbackRate);easing.type:Easing.OutCubic}
+            NumberAnimation {id:arrive;target:entry;property:"fade";from:0;to:1;duration:Math.round(235/strip.playbackRate);easing.type:Easing.OutCubic}
             transform:Translate {y:6*(1-entry.arrival)}
             scale:0.96+0.04*arrival
             readonly property bool pulsing:strip.pulseNumber===link.number && strip.progress<1
             Rectangle {
                 anchors.fill:parent;radius:entry.radius;color:"transparent";border.width:2
                 border.color:strip.interrupted?"#ff626d":"#b5f6ff"
-                opacity:entry.pulsing?Math.sin(strip.progress*Math.PI):0
+                opacity:entry.receiving ? entry.landing : entry.pulsing ? Math.sin(strip.progress*Math.PI) : 0
             }
             Item {
                 visible:entry.index>0

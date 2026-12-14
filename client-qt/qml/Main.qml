@@ -150,11 +150,13 @@ ApplicationWindow {
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
                 }
                 SideZone {
+                    id: opponentGravePanel
                     objectName: "opponentGravePanel"
                     title: "对方墓地"; visibleRows: 3
                     cards: window.scene.opponentGrave || []
                 }
                 SideZone {
+                    id: opponentBanishedPanel
                     objectName: "opponentBanishedPanel"
                     title: "对方除外"; visibleRows: 2
                     cards: window.scene.opponentBanished || []
@@ -509,6 +511,19 @@ ApplicationWindow {
                         anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10
                         links: window.chainLinks
+                        effectSurface:duelAnimations
+                        originFor:event=>{
+                            const from=event.from
+                            if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
+                            if(from.location===16 || from.location===32) {
+                                const panel=from.location===16 ? (from.player ? opponentGravePanel : ownGravePanel)
+                                    : (from.player ? opponentBanishedPanel : ownBanishedPanel)
+                                return panel.activationPoint(event.card.instance,duelAnimations)
+                            }
+                            if(from.location!==4 && from.location!==8)return null
+                            const center=duelAnimations.locate(from)?.center
+                            return center ? Qt.point(center.x,center.y) : null
+                        }
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 同一环的状态刷新不覆盖玩家正在阅读的卡片。
                         readonly property string previewKey: previewLink && !previewLink.solved
@@ -560,11 +575,13 @@ ApplicationWindow {
                     cards: (window.scene.opponentExtra || []).filter(c => c.faceDown === false && c.known === true && c.code > 0)
                 }
                 SideZone {
+                    id: ownBanishedPanel
                     objectName: "ownBanishedPanel"
                     title: "我方除外"; visibleRows: 2
                     cards: window.scene.ownBanished || []
                 }
                 SideZone {
+                    id: ownGravePanel
                     objectName: "ownGravePanel"
                     title: "我方墓地"; visibleRows: 3
                     cards: window.scene.ownGrave || []

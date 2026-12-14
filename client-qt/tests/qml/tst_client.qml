@@ -1315,6 +1315,41 @@ Item {
             board.field.scene={extraMonsters:[{instance:8,relativePlayer:1},{instance:7,relativePlayer:0}]}
             compare(grid.cornerColor(2,2),theirs);compare(grid.cornerColor(2,4),mine)
         }
+        function test_activationTrailTracksItsLinkAndResets() {
+            const layer=createTemporaryObject(animationComponent,ui.contentItem,{width:800,height:560})
+            const strip=createTemporaryObject(chainComponent,ui.contentItem,{links:[],effectSurface:layer,y:380,
+                originFor:event=>Qt.point(410,110)})
+            const links=[{number:1,instance:702,code:89631139},{number:2,instance:703,code:89631139}]
+            const activation={kind:"localCue",style:"activate",duration:320,number:1,playbackRate:0.5,
+                card:{instance:702,code:89631139},from:{location:4,sequence:2}}
+            strip.pulse(activation)
+            strip.links=links.slice(0,1)
+            const first=findChild(strip,"chainEntry-1")
+            tryVerify(()=>first.receiving)
+            const guide=findChild(first,"chainGuide")
+            guide.pause()
+            compare(guide.duration,920)
+            const trail=findChild(layer,"chainTrail-1")
+            compare(trail.origin,Qt.point(410,110))
+            const x=trail.destination.x
+            strip.links=links
+            first.travel=0.71
+            waitForRendering(strip)
+            verify(trail.destination.x<x-40,"第二环入列后第一环的落点应一起移动")
+            const art=findChild(first,"card-0")
+            fuzzyCompare(trail.head.x,art.mapToItem(layer,art.width/2,0).x,1)
+            verify(!layer.presentationBusy && !layer.transitionBusy)
+            strip.resetPulse()
+            verify(!first.receiving)
+            strip.pulse(activation)
+            strip.resetPulse()
+            waitForRendering(strip)
+            verify(!first.receiving,"跳转前排队的动画不能在重置后启动")
+            strip.pulse(Object.assign({},activation,{number:2,playbackRate:4,duration:40,card:{instance:703}}))
+            const second=findChild(strip,"chainEntry-2")
+            tryCompare(findChild(second,"chainGuide"),"duration",115)
+            tryVerify(()=>!second.receiving)
+        }
         function test_chainNumbersScaleAndSeparate() {
             const links=Array.from({length:12},(_,i)=>({number:i+1,player:0,location:64,sequence:0,code:89631139}))
             const strip=createTemporaryObject(chainComponent,ui.contentItem,{links:[]})

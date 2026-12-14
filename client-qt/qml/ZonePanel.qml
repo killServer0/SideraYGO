@@ -32,6 +32,18 @@ Rectangle {
     // 与场上牌堆一致：飞行中的卡尚未入列，不能隐藏卡面却留下空格。
     readonly property var restingCards: cards.filter(c => movingInstances.indexOf(c.instance) < 0)
     readonly property bool locked: cards.some(c=>c.viewLocked)
+    // 发动轨迹只从对应的实体引出，不能用堆顶或相同卡名的另一张代替。
+    function activationPoint(instance,layer) {
+        if(!visible || locked || !instance)return null
+        const index=cardsView.entries.findIndex(c=>c.instance===instance)
+        if(index<0)return null
+        cardsView.forceLayout()
+        const tile=cardsView.itemAtIndex(index)
+        if(!tile || tile.cardData.instance!==instance)return null
+        const point=tile.mapToItem(cardsView,tile.width/2,tile.height/2)
+        if(point.y<0 || point.y>cardsView.height)return null
+        return cardsView.mapToItem(layer,point.x,point.y)
+    }
     signal cardActivated(int instance, var anchor)
     color: Theme.surface(Window.window)
     radius: 14
