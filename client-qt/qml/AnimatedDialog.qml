@@ -11,16 +11,32 @@ Dialog {
     margins: 8
     padding: 16
     topPadding: 12
-    background: Rectangle { color: Theme.panelRaised; radius: 12; border.color: Theme.border; border.width: 1 }
+    background: Rectangle {
+        radius: 18; border.color: Theme.border
+        gradient: Gradient {
+            GradientStop {position:0;color:"#fb26385b"}
+            GradientStop {position:1;color:"#fb131d38"}
+        }
+    }
     header: Rectangle {
         implicitHeight: heading.implicitHeight + 26
-        color: Theme.header
-        radius: 12
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 12; color: Theme.header }
-        Rectangle { x: 16; y: 15; width: 3; height: 17; radius: 1.5; color: Theme.own }
+        color: "transparent"
+        Canvas {
+            anchors.right:parent.right;anchors.rightMargin:8;y:2;width:134;height:44
+            visible:heading.implicitWidth < heading.width-width
+            onPaint:{
+                const c=getContext("2d");c.reset()
+                c.beginPath();c.strokeStyle="#6087b5";c.lineWidth=0.7
+                for(const [x,y] of [[3,2],[55,21],[81,9],[102,31],[127,21]]){
+                    c.lineTo(x,y);c.fillStyle="#d5edff";c.fillRect(x-1,y-1,2,2)
+                }
+                c.stroke()
+                c.fillStyle="#d1f3ff";c.fillRect(102,24,1,14);c.fillRect(97,31,11,1)
+            }
+        }
         Text {
             id: heading
-            x: 29; y: 12; width: parent.width - 45
+            x: 18; y: 12; width: parent.width - 36
             text: dialog.title; color: Theme.text; font.pixelSize: 15; font.weight: Font.DemiBold
             wrapMode: Text.Wrap
         }

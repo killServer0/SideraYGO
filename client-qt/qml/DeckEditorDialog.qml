@@ -154,7 +154,7 @@ FocusScope {
         onValueModified: dialog.refreshSearch()
     }
 
-    Rectangle { anchors.fill: parent; color: Theme.canvas }
+    Rectangle { anchors.fill: parent; color: "#ba070e22" }
     ColumnLayout {
         id: editorContent
         anchors.fill: parent
@@ -300,7 +300,7 @@ FocusScope {
                 height: parent.height
                 radius: 8
                 color: Theme.input
-                border.color: "#404b55"
+                border.color: Theme.border
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 10

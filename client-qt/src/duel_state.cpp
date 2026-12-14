@@ -198,6 +198,20 @@ QVariantMap DuelState::info() const {
     QVariantList links;
     for(auto link:chainLinks_) {
         if(perspectivePlayer)link["player"]=link.value("player").toInt()^perspectivePlayer;
+        // 发动地点留作历史，追踪只认当前可辨认的同一实例。
+        const int id=link.value("instance").toInt(),number=link.value("number").toInt();
+        const auto current=locationOf(id);
+        const int location=current.value("location").toInt();
+        link["currentLocation"]=location;
+        const auto source=card(id);
+        const bool visible=(location==2 || location==4 || location==8 || location==16 || location==32 || location==64)
+            && !source.value("viewLocked").toBool() && !source.value("faceDown").toBool()
+            && !source.value("inferred").toBool() && source.value("code").toUInt()
+            && (location!=2 || current.value("player").toInt()==0 || source.value("publicHand").toBool());
+        link["traceInstance"]=visible ? id : 0;
+        QVariantList targets;
+        for(int target:chainTargets_.value(number)) targets.append(target);
+        link["targets"]=targets;
         links.append(link);
     }
     return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
@@ -217,6 +231,11 @@ QVariantMap DuelState::locationOf(int id) const {
 }
 int DuelState::packedInstance(quint32 address) const {return instanceAt(address&255,(address>>8)&255,(address>>16)&255,(address>>24)&255);}
 void DuelState::clearRelations(int id) {
+    // 离区使作为对象的关系失效，不抹掉这张卡自己已经发动的效果。
+    for(auto it=chainTargets_.begin();it!=chainTargets_.end();++it) {
+        if(it.value().remove(id) && chainLinks_.contains(it.key()))
+            chainLinks_[it.key()]["lostTarget"]=true;
+    }
     equipTargets_.remove(id);cardTargets_.remove(id);
     for(auto it=equipTargets_.begin();it!=equipTargets_.end();) {if(it.value()==id) it=equipTargets_.erase(it);else ++it;}
     for(auto& targets:cardTargets_) targets.remove(id);

@@ -115,6 +115,12 @@ Item {
             accountName: player.accountName
             lookupEnabled: player.avatarLookup
         }
+        Rectangle {
+            anchors.fill:parent;anchors.margins:-3*player.unit
+            radius:13*player.unit
+            color:Theme.surface(player.Window.window)
+            border.color:Qt.alpha(player.accent,player.current?0.78:0.35)
+        }
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
@@ -147,7 +153,7 @@ Item {
             id: score
             objectName: "playerScore-" + player.relativePlayer
             x: 66 * player.unit
-            width: player.width - 66 * player.unit; height: parent.height; color: Theme.hud
+            width: player.width - 66 * player.unit; height: parent.height; color: "transparent"
             Rectangle {
                 width: parent.width; height: 3 * player.unit; color: Theme.input
                 Rectangle {
@@ -157,7 +163,7 @@ Item {
                 }
             }
             Rectangle {
-                y: 3 * player.unit; width: parent.width; height: 24 * player.unit; color: Theme.buttonDown
+                y: 3 * player.unit; width: parent.width; height: 24 * player.unit; color: "transparent"
                 Text {
                     objectName: "playerName-" + player.relativePlayer
                     anchors.fill: parent
@@ -227,7 +233,7 @@ Item {
                 }
             }
             Rectangle {
-                y: 58 * player.unit; width: parent.width; height: 22 * player.unit; color: Theme.hud
+                y: 58 * player.unit; width: parent.width; height: 22 * player.unit; color: "transparent"
                 Row {
                     visible: !status.homeProfile
                     anchors.verticalCenter: parent.verticalCenter

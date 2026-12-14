@@ -15,9 +15,22 @@ Item {
     readonly property bool commandRequest: request.message === 10 || request.message === 11
     readonly property bool chainRequest: request.message === 16
     readonly property var declineOption: chainRequest ? options.find(o => o.decline === true) : undefined
-    property int acceptedChainSerial: -1
-    readonly property bool chainChoosing: chainRequest && (!declineOption || acceptedChainSerial === request.serial)
-    readonly property bool actionRequest: commandRequest || chainChoosing
+    property Item stage: interaction
+    property bool waiting:false
+    property bool showSignal:true
+    property real signalInset:0
+    readonly property bool actionRequest: commandRequest || chainRequest
+    readonly property bool hiddenChoices: chainOptions.some(o=>!onBoard(o) && o.location!==1 && o.location!==64)
+    property var pileOptions: []
+    property int pileSerial: -1
+    property string pileTitle: ""
+    readonly property bool browsingPile: pileOptions.length>0 && pileSerial===request.serial
+    function closePile() { pileOptions=[];pileSerial=-1 }
+    function choosePile(entry,anchor) {
+        if(!browsingPile)return
+        if(entry.choices.length===1)send(entry.choices[0].index,pileSerial)
+        else activateOptions(entry.choices,anchor)
+    }
     readonly property var chainOptions: chainRequest ? options.filter(o => !o.decline) : []
     readonly property bool cardRequest: [15, 20, 23, 25, 26].indexOf(request.message) >= 0
     readonly property bool placeRequest: (request.message === 18 || request.message === 24)
@@ -42,7 +55,7 @@ Item {
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
     readonly property alias extraDeck: extraDeckDialog
-    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || chainQuestion.visible || extraDeckDialog.visible
+    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || extraDeckDialog.visible
 
     function selectionNeedsGallery() {
         if(request.message === 25) return true
@@ -143,27 +156,35 @@ Item {
             return
         }
         if(!actionRequest) return
-        const choices = options.filter(o => o.relativePlayer === relativePlayer && o.location === location)
-        if(!choices.length) return
-        galleryOptions = choices
-        gallerySerial = request.serial
-        cardGallery.open()
+        const choices=options.filter(o=>o.relativePlayer===relativePlayer && o.location===location && !o.decline)
+        if(!choices.length)return
+        if(location===16 || location===32 || location===1){
+            const groups=[]
+            for(const option of choices){
+                const key=option.instance || ("s"+(option.sequence ?? option.index))
+                let entry=groups.find(e=>e.key===key)
+                if(!entry){entry={key,code:option.code,choices:[]};groups.push(entry)}
+                entry.choices.push(option)
+            }
+            pileTitle=(relativePlayer?"对方":"我方")+({1:"卡组",16:"墓地",32:"除外"})[location]
+            pileSerial=request.serial
+            pileOptions=groups
+        }else{
+            galleryOptions=choices;gallerySerial=request.serial;cardGallery.open()
+        }
     }
     function zoneSelectable(relativePlayer, location) {
         return (commandRequest || chainRequest) && (relativePlayer === 0 || relativePlayer === 1) && location > 0
             && options.some(o => o.relativePlayer === relativePlayer && o.location === location)
     }
     function cancelOrFinish() {
+        if(cardMenu.visible) {cardMenu.close();return}
         if(extraDeckDialog.visible) { extraDeckDialog.close(); return }
+        if(browsingPile){closePile();return}
         if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
-        if(cardMenu.visible) { cardMenu.close(); return }
         if(chainRequest) {
-            if(cardGallery.visible) { cardGallery.close(); return }
-            if(declineOption) {
-                // 淡出期间 visible 仍为 true；按选择状态判断，避免右键误发“不连锁”。
-                if(chainChoosing) askChain()
-                else declineChain()
-            }
+            if(cardGallery.visible){cardGallery.close();return}
+            declineChain()
             return
         }
         if(commandRequest) { cardGallery.close(); return }
@@ -171,46 +192,27 @@ Item {
         if(handlesRequest && request.cancelable && (!selected.length || request.message === 26)) session.cancelRequest(request.serial)
     }
     function showChoices() {
-        if(cardRequest || chainChoosing) {
-            galleryOptions = chainChoosing ? chainOptions : options
+        if(cardRequest || chainRequest) {
+            galleryOptions = chainRequest ? chainOptions : options
             gallerySerial = request.serial
             cardGallery.open()
         }
-    }
-    function askChain() {
-        if(!chainRequest || !declineOption) return
-        acceptedChainSerial = -1
-        cardMenu.close(); cardGallery.close()
-        chainQuestion.requestSerial = request.serial
-        chainQuestion.questionText = request.title || "是否要进行连锁？"
-        chainQuestion.open()
-    }
-    function acceptChain() {
-        if(!chainRequest || chainQuestion.requestSerial !== request.serial) return
-        acceptedChainSerial = request.serial
-        chainQuestion.close()
-        // 叠放素材等不能直接点到的卡片沿用原版的卡图选卡面板。
-        if(chainOptions.some(o => !onBoard(o) && o.location !== 1 && o.location !== 64)) showChoices()
     }
     function declineChain() {
         if(chainRequest && declineOption) send(declineOption.index, request.serial)
     }
     function syncRequest() {
-        extraDeckDialog.close()
+        // 新指令收到后，上一帧已按新序号打开的菜单仍然有效。
+        if(extraDeckDialog.requestSerial!==request.serial)extraDeckDialog.close()
+        if(menuSerial!==request.serial)cardMenu.close()
+        if(pileSerial!==request.serial)closePile()
+        if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
-        acceptedChainSerial = -1
-        chainQuestion.close()
-        cardMenu.close()
-        cardGallery.close()
-        galleryOptions = []
         if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
             session.cancelRequest(request.serial)
             return
         }
-        if(chainRequest) {
-            if(declineOption) askChain()
-            else if(chainOptions.some(o => !onBoard(o) && o.location !== 1 && o.location !== 64)) showChoices()
-        }
+        if(chainRequest)client.playUiSound("question")
         if(needsGallery) showChoices()
     }
     onRequestChanged: Qt.callLater(syncRequest)
@@ -245,31 +247,13 @@ Item {
         SelectionOutline {anchors.fill: parent;accent: Theme.available}
     }
 
-    AnimatedDialog {
-        id: chainQuestion
-        objectName: "chainQuestion"
-        property int requestSerial: -1
-        property string questionText: ""
-        parent: interaction
-        presentationCenter: interaction.presentationCenter
-        width: Math.min(440, interaction.width - 24)
-        title: "连锁确认"
-        onOpened: client.playUiSound("question")
-        modal: false
-        closePolicy: Popup.NoAutoClose
-        ColumnLayout {
-            width: parent.width
-            Label { objectName: "chainQuestionText"; Layout.fillWidth: true; text: chainQuestion.questionText; wrapMode: Text.Wrap }
-            RowLayout {
-                UiButton { objectName: "chainYes"; primary: true; text: "是"; onClicked: interaction.acceptChain() }
-                UiButton {
-                    objectName: "chainNo"; text: "否"
-                    onClicked: if(chainQuestion.requestSerial === interaction.request.serial) interaction.declineChain()
-                }
-            }
-        }
-        rightClickEnabled: true
-        onRightClicked: if(requestSerial === interaction.request.serial)interaction.cancelOrFinish()
+    TurnSignal {
+        parent:interaction.stage
+        anchors.fill:parent;z:20
+        controller:interaction
+        waiting:interaction.waiting
+        enabled:interaction.showSignal
+        opacity:enabled?1:0
     }
     Popup {
         id: cardMenu
@@ -277,9 +261,16 @@ Item {
         parent: interaction
         width: 240
         padding: 5
-        background: Rectangle { radius: 8; color: Theme.panelRaised; border.color: Theme.border }
+        background: Rectangle {
+            radius:12;color:Theme.panelRaised;border.color:Theme.hudBorder
+            Rectangle {
+                width:12;height:12;rotation:45;color:Theme.panelRaised
+                anchors.horizontalCenter:parent.horizontalCenter;y:parent.height-7
+                visible:cardMenu.y>8
+            }
+        }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
-        y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight))
+        y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight-10))
         closePolicy: Popup.CloseOnPressOutside
         enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
         exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
@@ -374,7 +365,8 @@ Item {
                 UiButton { primary: true; text: "确认选择"; visible: !interaction.actionRequest; enabled: interaction.canConfirm; onClicked: interaction.confirm() }
                 UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.session.cancelRequest(interaction.request.serial) }
                 Item { Layout.fillWidth: true }
-                UiButton { text: "返回场地"; onClicked: cardGallery.close() }
+                UiButton {text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
+                UiButton {objectName:"collapseGallery";text:"收起";onClicked:cardGallery.close()}
             }
         }
         rightClickEnabled: true

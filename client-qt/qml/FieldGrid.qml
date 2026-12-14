@@ -6,6 +6,16 @@ Canvas {
     id: grid
     objectName: "fieldGrid"
     property real cellOpacity: 1
+    property var extraMonsters: []
+    onExtraMonstersChanged: requestPaint()
+    function cornerColor(row,column) {
+        if(row!==2) return row<2 ? Theme.fieldOpponentCorner : Theme.fieldOwnCorner
+        if(column===0) return Theme.fieldOpponentCorner
+        if(column===6) return Theme.fieldOwnCorner
+        const card=extraMonsters[column===2?0:1]
+        if(!card?.instance || card.empty) return "#a4aec7"
+        return card.relativePlayer===1 ? Theme.fieldOpponentCorner : Theme.fieldOwnCorner
+    }
     antialiasing: true
     smooth: true
     readonly property var geometry: buildGeometry()
@@ -20,7 +30,7 @@ Canvas {
             for(let column=0;column<7;++column) {
                 if(row===2 && column!==0 && column!==2 && column!==4 && column!==6) continue
                 const x=52+128*column, y=40+128*row
-                cells.push({x:x,y:y,side:column===0 || column===6})
+                cells.push({x:x,y:y,row:row,column:column,side:column===0 || column===6})
                 edge("h",y,x,x+128);edge("h",y+128,x,x+128)
                 edge("v",x,y,y+128);edge("v",x+128,y,y+128)
             }
@@ -48,7 +58,7 @@ Canvas {
             ctx.fillStyle=cell.side?Theme.fieldSide:Theme.fieldCell;ctx.fillRect(x,y,w,h);
             ctx.globalAlpha=1
             ctx.strokeStyle=Theme.fieldLine;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
-            ctx.strokeStyle=cell.y<296?Theme.fieldOpponentCorner:Theme.fieldOwnCorner;ctx.lineWidth=2;
+            ctx.strokeStyle=cornerColor(cell.row,cell.column);ctx.lineWidth=2.6;
             ctx.beginPath();ctx.moveTo(x,y+12);ctx.lineTo(x,y);ctx.lineTo(x+12,y);
             ctx.moveTo(x+w-12,y+h);ctx.lineTo(x+w,y+h);ctx.lineTo(x+w,y+h-12);ctx.stroke();
         }

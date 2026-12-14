@@ -96,6 +96,23 @@ Item {
             }
             client.engine.stopPractice()
         }
+        function test_homeAppearanceAndMenu(){
+            client.enableHome()
+            tryVerify(()=>item("homeHeader").visible)
+            mouseClick(item("homeAppearance"))
+            const settings=item("appearanceDialog")
+            tryCompare(settings,"opened",true)
+            for(const i of [1,2,3,0]){
+                mouseClick(findChild(settings.contentItem,"themeChoice-"+i))
+                compare(ui.appearance.variant,i)
+            }
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/appearance.png")
+            settings.close();tryCompare(settings,"visible",false)
+            mouseClick(item("homeMenu"))
+            const menu=item("mainMenu")
+            tryCompare(menu,"opened",true)
+            menu.close();tryCompare(menu,"visible",false)
+        }
         function test_homeActionsFadeWithoutDisabledStyle(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -284,6 +301,9 @@ Item {
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,5)
             client.engine.stopPractice()
+            // 两侧面板收起后先等全宽牌桌完成布局，再按投影的实际坐标移动鼠标。
+            tryVerify(()=>projection.enabled && projection.visible && stage.width===ui.width-24)
+            waitForRendering(ui.contentItem)
             const currentDetail=JSON.stringify(client.detail),pointer=item("deckProjectionPointer")
             mouseMove(pointer,10,10);tryCompare(projection,"hoverLift",3);compare(JSON.stringify(client.detail),currentDetail)
             mouseMove(pointer,pointer.width-10,pointer.height-10);compare(JSON.stringify(client.detail),currentDetail)

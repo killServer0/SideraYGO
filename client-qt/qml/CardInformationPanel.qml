@@ -16,9 +16,9 @@ Rectangle {
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
     readonly property var highlight: effectCode && description >= 0
         ? EffectText.locate(plainText, client.effectContext(effectCode, description), description) : null
-    color: Theme.input
-    radius: 8
-    border.color: "#404b55"
+    color: Theme.surface(Window.window)
+    radius: 15
+    border.color: Theme.border
 
     ColumnLayout {
         id: stack
@@ -105,7 +105,7 @@ Rectangle {
                         visible: !!panel.highlight
                         width: parent.width - body.rightPadding
                         radius: 3
-                        color: "#415967"
+                        color: "#334b73"
                         Rectangle {
                             anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
                             width: 2; color: Theme.own

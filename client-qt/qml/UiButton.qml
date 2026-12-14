@@ -12,10 +12,11 @@ Button {
     rightPadding: 12
     hoverEnabled: true
     background: Rectangle {
-        radius: 6
+        radius: Math.min(height/2,10)
+        Behavior on color { ColorAnimation { duration: 100 } }
         color: !control.enabled ? Theme.buttonDisabled
             : control.dangerous ? (control.down ? Theme.dangerDown : control.hovered ? Theme.dangerHover : Theme.danger)
-            : control.emphasized ? (control.down ? Theme.primaryDown : Theme.own)
+            : control.emphasized ? (control.down ? Theme.primaryDown : Theme.accent(control.Window.window))
             : control.down ? Theme.buttonDown : control.hovered ? Theme.buttonHover : Theme.button
         border.width: 1
         border.color: control.dangerous && control.enabled ? (control.activeFocus ? Theme.error : Theme.dangerBorder)

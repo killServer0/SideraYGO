@@ -7,7 +7,7 @@ Rectangle {
     id: panel
     required property var session
     property var entries: session.chatEntries
-    color: Theme.panel; radius: 8; border.color: Theme.border
+    color: Theme.surface(Window.window); radius: 15; border.color: Theme.border
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 9; spacing: 8
         RowLayout {

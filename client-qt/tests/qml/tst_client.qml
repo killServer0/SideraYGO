@@ -38,6 +38,7 @@ Item {
             App.DuelAnimations { id: motion; anchors.fill: parent; locate: zone=>table.pointFor(zone,motion) }
         }
     }
+    Component { id: shelfComponent; App.ActionShelf { width:612;height:162;x:100;y:360;z:300 } }
     Component { id: chainComponent; App.ChainStrip { width: 608; height: 164 } }
     Component { id: activityComponent; App.CardActivity { width: 80; height: 80*254/177; visible: false } }
     Component { id: pileComponent; App.CardPile { width: 80; height: 80*254/177; back: true } }
@@ -1180,6 +1181,74 @@ Item {
                 animation.clear();compare(animation.activeCount,0)
             }
         }
+        function test_shelfRestoresChoicesAndKeepsOriginalIndex(){
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control
+            const shelf=createTemporaryObject(shelfComponent,ui.contentItem,{control})
+            const choices=[4,6,7].map((index,i)=>({instance:i<2?71:75,code:89631139,location:16,relativePlayer:0,
+                action:i===1?"特殊召唤":"发动效果",label:"测试",index}))
+            testSession.request={serial:410,message:11,options:choices}
+            waitForRendering(board)
+            control.activateZone(0,16)
+            tryVerify(()=>shelf.visible && shelf.choices.length===2)
+            mouseClick(findChild(shelf,"shelfCard-0"))
+            tryCompare(control.menu,"opened",true)
+            compare(testSession.answeredSerial,-1)
+            mouseClick(findChild(control.menu.contentItem,"cardAction-6"))
+            compare(testSession.answeredChoices,[6])
+            testSession.request={serial:411,message:11,options:choices}
+            waitForRendering(board)
+            control.activateZone(0,16)
+            tryVerify(()=>findChild(shelf,"shelfCard-1")!==null)
+            mouseClick(findChild(shelf,"shelfCard-1"))
+            compare(testSession.answeredChoices,[7]);compare(testSession.answerCount,2)
+            testSession.request={serial:412,message:15,min:2,max:2,title:"选择两张卡",options:choices.slice(1)}
+            tryCompare(control.gallery,"opened",true)
+            mouseClick(findChild(control.gallery.contentItem,"galleryCard-6"))
+            compare(control.selected,[6])
+            mouseClick(findChild(control.gallery.contentItem,"collapseGallery"))
+            tryCompare(control.gallery,"visible",false)
+            compare(shelf.choices.length,1)
+            verify(findChild(shelf,"shelfCard-0").chosen)
+            mouseClick(findChild(shelf,"expandGallery"))
+            tryCompare(control.gallery,"opened",true)
+            verify(findChild(control.gallery.contentItem,"galleryCard-6").chosen)
+            mouseClick(findChild(control.gallery.contentItem,"galleryCard-7"))
+            compare(testSession.answeredChoices,[6,7]);compare(testSession.answeredSerial,412)
+            tryCompare(shelf,"visible",false)
+        }
+        function test_graveScrollFollowsOnlyCardChanges(){
+            const cards=Array.from({length:31},(_,i)=>({instance:100+i,location:16,code:89631139,known:true}))
+            const panel=createTemporaryObject(zoneComponent,ui.contentItem,{title:"我方墓地",width:264,visibleRows:3,compact:true,cardHeight:66})
+            panel.height=panel.implicitHeight
+            const grid=findChild(panel,"zoneCardsView")
+            panel.cards=cards.slice(0,30)
+            tryVerify(()=>grid.atYEnd && grid.contentY>0)
+            compare(grid.itemAtIndex(29).cardData.instance,129)
+            grid.positionViewAtBeginning()
+            panel.cards=panel.cards.map(c=>Object.assign({},c,{selected:true}))
+            waitForRendering(panel);verify(grid.atYBeginning)
+            panel.cards=cards
+            tryVerify(()=>grid.atYEnd && grid.itemAtIndex(30)!==null)
+            grid.positionViewAtBeginning()
+            panel.cards=cards.slice(1)
+            tryVerify(()=>grid.atYEnd && grid.contentY>0)
+            grid.positionViewAtBeginning()
+            panel.cards=cards.slice(0,30)
+            tryVerify(()=>grid.atYEnd && grid.itemAtIndex(29).cardData.instance===129)
+        }
+        function test_fieldCornersTrackOccupiedExtraZone(){
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const grid=findChild(board.field,"fieldGrid")
+            const mine=grid.cornerColor(4,2),theirs=grid.cornerColor(0,2)
+            verify(mine!==theirs)
+            compare(grid.cornerColor(2,0),theirs);compare(grid.cornerColor(2,6),mine)
+            board.field.scene={extraMonsters:[{empty:true},{instance:7,relativePlayer:1}]}
+            verify(![mine,theirs].includes(grid.cornerColor(2,2)))
+            compare(grid.cornerColor(2,4),theirs)
+            board.field.scene={extraMonsters:[{instance:8,relativePlayer:1},{instance:7,relativePlayer:0}]}
+            compare(grid.cornerColor(2,2),theirs);compare(grid.cornerColor(2,4),mine)
+        }
         function test_chainNumbersScaleAndSeparate() {
             const links=Array.from({length:12},(_,i)=>({number:i+1,player:0,location:64,sequence:0,code:89631139}))
             const strip=createTemporaryObject(chainComponent,ui.contentItem,{links:[]})
@@ -2252,7 +2321,8 @@ Item {
             compare(grid.count,3)
             const arrived=findChild(panel,"card-612")
             verify(arrived!==null && arrived.opacity===1)
-            compare(arrived.mapToItem(grid,0,0).x,original.x)
+            compare(findChild(panel,"card-611").mapToItem(grid,0,0).x,original.x)
+            verify(arrived.mapToItem(grid,0,0).x>original.x,"后入墓地的卡排在后面")
         }
         function test_gravePanelRefreshesFromEmpty() {
             const panel = createTemporaryObject(zoneComponent, ui.contentItem)
@@ -2593,17 +2663,16 @@ Item {
             verify(!board.control.activatable(11))
             verify(!board.control.zoneActivatable(0,16))
         }
-        function test_declinedQuestionKeepsTextWhileClosing() {
+        function test_chainSignalUsesRequestAndDeclinesOnce() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const original="对方发动了效果，是否进行连锁？"
             testSession.request={serial:1080,message:16,title:original,min:1,max:1,options:[
                 {index:0,instance:11,location:2,action:"发动效果"},{index:1,decline:true,label:"不连锁"}]}
-            const question=findChild(board.control,"chainQuestion")
-            tryCompare(question,"opened",true)
-            mouseClick(findChild(question.contentItem,"chainNo"))
-            compare(testSession.answeredChoices,[1])
-            compare(findChild(question.contentItem,"chainQuestionText").text,original,"退出动画不能切换成默认询问文字")
-            tryCompare(question,"visible",false)
+            const signalBar=findChild(board.control,"turnSignal")
+            tryVerify(()=>signalBar.visible && signalBar.description.includes(original))
+            mouseClick(findChild(board.control,"chainNo"))
+            compare(testSession.answeredChoices,[1]);compare(testSession.answerCount,1)
+            tryCompare(signalBar,"visible",false)
         }
         function test_effectQuestionKeepsLayoutWhileClosing() {
             const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
@@ -2628,22 +2697,17 @@ Item {
             verify(board.control.handlesRequest, "连锁不应进入通用选项列表")
             verify(!fallback.visible)
             const question = findChild(board.control, "chainQuestion")
-            verify(question !== null)
-            tryCompare(question, "opened", true)
+            compare(question,null,"响应窗口不应遮挡牌桌")
+            tryCompare(findChild(board.control,"chainNo"),"visible",true)
             const candidate=findChild(board,"card-11")
             verify(candidate.activatable,"确认是否连锁之前就应显示可发动提示")
             const glow=findChild(candidate,"cardActivityLoader")
             tryVerify(()=>glow.item!==null)
             const spread=glow.item.waveSpread
             wait(120);verify(glow.item.waveSpread!==spread,"可发动光波必须持续扩散")
-            board.control.activateCard(11,candidate)
-            verify(!board.control.menu.opened,"亮起候选卡不应绕过是否连锁的确认")
-            mouseClick(findChild(question.contentItem, "chainYes"))
-            tryCompare(question, "opened", false)
-            compare(testSession.answeredSerial, -1, "点是只是回到场地，不能发送发动响应")
-            const card = findChild(board, "card-11")
-            mouseClick(card)
+            mouseClick(candidate)
             tryCompare(board.control.menu, "opened", true)
+            compare(testSession.answeredSerial,-1,"点卡只打开动作菜单，选定效果后才可发送")
             compare(board.control.menuOptions.length, 2)
             mouseClick(findChild(board.control.menu.contentItem, "cardAction-1"))
             compare(testSession.answeredSerial, 80)
@@ -2684,18 +2748,18 @@ Item {
             const choices = [{index: 0, instance: 11, location: 2, relativePlayer: 0, sequence: 0, action: "发动效果"}]
             testSession.request = {serial: 81, message: 16, min: 1, max: 1,
                 options: choices.concat([{index: 1, decline: true, label: "不连锁"}])}
-            const question = findChild(board.control, "chainQuestion")
-            tryCompare(question, "opened", true)
-            mouseClick(findChild(question.contentItem, "chainYes"))
-            tryCompare(question, "opened", false)
-            mouseClick(board, 50, 520, Qt.RightButton)
-            tryCompare(question, "opened", true)
-            compare(testSession.answeredSerial, -1, "右键回到询问不能直接放弃连锁")
-            mouseClick(findChild(question.contentItem, "chainNo"))
-            compare(testSession.answeredChoices, [1])
-            testSession.request = {serial: 82, message: 16, min: 1, max: 1, options: choices}
+            const decline=findChild(board.control,"chainNo")
             waitForRendering(board)
-            tryCompare(question, "visible", false)
+            tryCompare(decline,"visible",true)
+            mouseClick(card);tryCompare(board.control.menu,"opened",true)
+            mouseClick(board,50,520,Qt.RightButton)
+            tryCompare(board.control.menu,"visible",false)
+            compare(testSession.answeredSerial,-1,"右键先收起卡片菜单")
+            mouseClick(board,50,520,Qt.RightButton)
+            compare(testSession.answeredChoices,[1]);compare(testSession.answerCount,1)
+            testSession.request={serial:82,message:16,min:1,max:1,options:choices}
+            waitForRendering(board)
+            tryCompare(decline,"visible",false)
             verify(board.control.selectable(11))
             mouseClick(board, 50, 520, Qt.RightButton)
             compare(testSession.answeredSerial, 81)
@@ -2703,7 +2767,7 @@ Item {
             tryCompare(board.control.menu, "opened", true)
             testSession.request = {serial: 83, message: 16, min: 1, max: 1,
                 options: choices.concat([{index: 1, decline: true}])}
-            tryCompare(question, "opened", true)
+            tryCompare(decline, "visible", true)
             tryCompare(board.control.menu, "visible", false)
             verify(board.control.selectable(11),"新的连锁询问也应提前显示候选卡")
             compare(testSession.answeredSerial, 81)
@@ -2947,10 +3011,9 @@ Item {
             testSession.request={serial:79,message:16,options:[
                 {index:12,instance:602,relativePlayer:0,location:64,sequence:1,action:"发动效果"},
                 {index:13,decline:true,label:"不连锁"}]}
-            const question=findChild(board.control,"chainQuestion")
-            tryCompare(question,"opened",true)
-            mouseClick(findChild(question.contentItem,"chainYes"))
-            tryCompare(question,"visible",false)
+            tryCompare(findChild(board.control,"chainNo"),"visible",true)
+            compare(testSession.answeredSerial,-1)
+            waitForRendering(board)
             const popup=board.control.extraDeck
             mouseClick(findChild(board,"pile-0-64"))
             tryCompare(popup,"opened",true)
@@ -3208,8 +3271,9 @@ Item {
                 verify(hudPoint.y+hud.height<=Math.min(...corners.map(p=>p.y)),"卡堆升高后也不能被玩家信息遮挡："+data.tag+" / "+(hudPoint.y+hud.height)+" / "+Math.min(...corners.map(p=>p.y)))
             }
             const action = client.liveMode ? item("cardResponseActions") : item("beginSelectionButton")
-            const ap = action.mapToItem(duelInfo, 0, 0)
-            if(action.visible)verify(ap.y>=0 && ap.y + action.height <= duelInfo.height + 1, "操作按钮不能溢出右侧操作区")
+            const area=client.liveMode?reserve:duelInfo
+            const ap = action.mapToItem(area, 0, 0)
+            if(action.visible)verify(ap.y>=0 && ap.y + action.height <= area.height + 1, "操作按钮不能溢出操作区")
             verify(rightTop.width >= 196 && leftTop.width === rightTop.width, "两侧等宽并保留操作空间")
             compare(info.width,leftTop.width)
             compare(leftBottom.width,leftTop.width)
@@ -3385,6 +3449,15 @@ Item {
             verify(second && second.link.player===1 && second.link.location===64)
             mouseMove(second,second.width/2,second.height/2)
             tryVerify(()=>client.detail.code===89631139)
+            const firstCard=()=>findChild(item("duelField"),"card-"+spell.instance)
+            const secondCard=()=>findChild(item("duelField"),"card-"+second.link.instance)
+            tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
+            const earlier=item("chainEntry-1")
+            mouseMove(earlier,earlier.width/2,earlier.height/2)
+            tryVerify(()=>firstCard().effectActive && !secondCard().effectActive)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hover-source.png")
+            mouseMove(item("bottomReserve"),3,3)
+            tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
             testDriver.sendFixtureMessage("4802")
             tryCompare(second,"resolving",true)
             testDriver.sendFixtureMessage("4902")
@@ -3646,11 +3719,12 @@ Item {
             // 状态刷新会重建卡片委托，检查当前实例对应的新控件。
             tryCompare(mark,"visible",false)
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+sourceId);return card && card.effectActive===false})
-            const question=item("chainQuestion")
-            tryCompare(question,"opened",true)
-            verifyFieldCenter(question.background)
+            const decline=item("chainNo")
+            tryCompare(decline,"visible",true)
+            const pos=decline.mapToItem(item("duelStage"),0,0)
+            verify(pos.x<item("duelStage").width/3 && pos.y>item("duelStage").height*0.8)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")
-            mouseClick(findChild(question.contentItem,"chainNo"))
+            mouseClick(decline)
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})
             testDriver.sendFixtureMessage("0d0000000000")
             tryVerify(()=>client.session.request.message===13)

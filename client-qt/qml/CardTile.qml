@@ -27,9 +27,13 @@ AbstractButton {
     readonly property bool relationFocused: enabled && !!cardData.instance && client.hoveredInstance > 0
         && (cardData.instance === client.hoveredInstance ? isRelationTarget
             : !!Window.window?.hoveredTargetSources?.includes(cardData.instance))
-    readonly property bool related: isRelationTarget || relationFocused
+    readonly property var trace: enabled && cardData.instance ? tile.Window.window?.tracedLink : null
+    readonly property bool tracedTarget: trace?.targets?.includes(cardData.instance) ?? false
+    readonly property bool related: isRelationTarget || relationFocused || tracedTarget
     readonly property bool effectQuestion: !!cardData.instance && client.session.request.highlightInstance === cardData.instance
-    property bool effectActive: fieldHint?.motion === "highlight" || (cardData.effectActive === true && client.session.active)
+    property bool traceable: true
+    property bool effectActive: trace ? traceable && trace.traceInstance===cardData.instance
+        : fieldHint?.motion === "highlight" || (cardData.effectActive === true && client.session.active)
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
     readonly property color operableColor: Theme.operable
@@ -236,7 +240,7 @@ AbstractButton {
         sourceComponent: Canvas {
             antialiasing: true
             readonly property real inset: 2.5 * tile.markerScale
-            readonly property bool focused: tile.relationFocused
+            readonly property bool focused: tile.relationFocused || tile.tracedTarget
             onFocusedChanged: requestPaint()
             onInsetChanged: requestPaint()
             onPaint: {

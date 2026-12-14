@@ -14,6 +14,12 @@ ApplicationWindow {
     visible: true
     title: "Sidera YGO"
     color: Theme.canvas
+    readonly property alias appearance: sky
+    background: AstralBackdrop {
+        id: sky
+        home: window.preparingPractice
+        editing: deckEditorDialog.visible
+    }
     font.family: "Microsoft YaHei UI"
     font.pixelSize: 13
     palette.mid: Theme.borderSoft
@@ -50,6 +56,8 @@ ApplicationWindow {
     }
     readonly property real reserveHeight: 184 + Math.min(24, Math.max(0, (height - 760) * 0.04))
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
+    readonly property var tracedLink: chainStrip.hoveredNumber
+        ? chainLinks.find(link=>link.number===chainStrip.hoveredNumber) || null : null
     // 只从当前目标反查来源，场地与侧栏共用同一拍。
     readonly property var hoveredTargetSources: client.hoveredInstance ? (client.hoveredCard.targetSources ?? []) : []
     readonly property int relationFocus: hoveredTargetSources.length ? client.hoveredInstance : 0
@@ -128,6 +136,7 @@ ApplicationWindow {
             id: duelBody
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
             ColumnLayout {
+                visible: !window.preparingPractice
                 Layout.minimumWidth: window.sidePanelWidth
                 Layout.maximumWidth: window.sidePanelWidth
                 Layout.fillHeight: true; spacing: 6
@@ -175,16 +184,49 @@ ApplicationWindow {
                         + 116 / (1 + 2 * 0.07 / 0.93 * (1 - 10 / 720)) - 45)
                     readonly property real heightScale: (height - 12 - handTopSpace) / scaleHeight
                     readonly property real sceneScale: Math.min((width - 12) / 1000, heightScale)
-                    // 以低对比的石墨色托住卡图，避免风景图片干扰场面阅读。
+                    // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
+                    readonly property real playHeight:height-Math.round(window.reserveHeight)-10
+                    readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
+                        (playHeight-36-Math.max(24,Math.min(48,playHeight*0.055)))/scaleHeight)
                     color: Theme.stageMiddle
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Theme.stageTop }
-                        GradientStop { position: 0.55; color: Theme.stageMiddle }
-                        GradientStop { position: 1; color: Theme.stageBottom }
+                        GradientStop { position: 0; color: window.preparingPractice?"transparent":Theme.stageTop }
+                        GradientStop { position: 0.55; color: window.preparingPractice?"transparent":Theme.stageMiddle }
+                        GradientStop { position: 1; color: window.preparingPractice?"transparent":Theme.stageBottom }
                     }
-                    radius: 8
-                    border.color: Theme.border
+                    radius: 16
+                    border.color: window.preparingPractice?"transparent":Theme.border
                     clip: true
+                    FontLoader {id:brandFont;source:"art/Oxanium.ttf"}
+                    Item {
+                        objectName:"homeHeader"
+                        visible:window.preparingPractice && opacity>0
+                        opacity:1-practiceDeckPicker.zoom;enabled:!practiceDeckPicker.visible
+                        anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top
+                        anchors.margins:18;height:42;z:8
+                        Row {
+                            spacing:10
+                            Text {text:"✧";color:sky.accent;font.pixelSize:38;anchors.verticalCenter:parent.verticalCenter}
+                            Text {text:"SIDERA";font.family:brandFont.name;font.weight:Font.DemiBold;font.pixelSize:24
+                                font.letterSpacing:5;color:Theme.text;anchors.verticalCenter:parent.verticalCenter}
+                            Text {text:"YGO";font.family:brandFont.name;font.pixelSize:17;font.letterSpacing:3
+                                color:sky.accent;anchors.verticalCenter:parent.verticalCenter}
+                        }
+                        Row {
+                            anchors.right:parent.right;spacing:10
+                            UiButton {objectName:"homeEdit";text:"卡组编辑";height:38;onClicked:window.editHomeDeck()}
+                            UiButton {objectName:"homeReplay";text:"播放录像";height:38;enabled:!client.engine.busy && !client.mycard.busy;onClicked:replayLibrary.open()}
+                            UiButton {objectName:"homeAppearance";text:"外观";height:38;onClicked:sky.configure()}
+                            UiButton {id:homeMenu;objectName:"homeMenu";text:"菜单";height:38;onClicked:mainMenu.popup(homeMenu,width-mainMenu.width,height+5)}
+                        }
+                    }
+                    Label {
+                        anchors.horizontalCenter:parent.horizontalCenter
+                        anchors.bottom:practiceActions.top;anchors.bottomMargin:4
+                        visible:window.preparingPractice && text.length>0;z:8
+                        text:client.engine.error || (client.engine.busy?client.engine.status:"")
+                        color:client.engine.error?Theme.error:Theme.text
+                    }
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
                         beamOccluder:practiceStorage.lidSurface
@@ -265,13 +307,14 @@ ApplicationWindow {
                         accountUsername:client.mycard.username
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                        anchors.leftMargin: 10; anchors.rightMargin: 10; anchors.topMargin: 8; z: 5
+                        anchors.leftMargin: window.preparingPractice?24:10; anchors.rightMargin: 10
+                        anchors.topMargin: window.preparingPractice?84:8; z: 5
                         info: window.session.info; live: client.liveMode
                         ownHandCount: (window.scene.ownHand || []).length
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
                         // 首页、登录后和对局共用同一高度；只切换内容，不改变信息卡尺寸。
-                        targetPlayerHeight: opponentHand.heightFor(opponentHand.cards.length)
+                        targetPlayerHeight: window.preparingPractice?duelStage.opponentHandSize*duelStage.playScale:opponentHand.heightFor(opponentHand.cards.length)
                     }
                     Item {
                         id:tabletopRig;objectName:"tabletopCameraRig"
@@ -377,11 +420,8 @@ ApplicationWindow {
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
-                            waiting: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
-                                && window.session.info.waiting && !duelInteraction.commandRequest && !window.session.request.title
-                            message: window.session.inDuel && !window.session.replayMode && !window.session.info.finished
-                                ? (duelInteraction.commandRequest ? "" : window.session.request.title || "")
-                                : (!client.liveMode && client.selecting ? "请选择手牌" : "")
+                            // 实战由场边光带和选卡栏提示，离线选卡体验仍保留引导。
+                            message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
                                 || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || exitDialog.visible
@@ -451,17 +491,44 @@ ApplicationWindow {
                     }
                 }
                 Rectangle {
+                    id:reserve
                     objectName: "bottomReserve"
+                    visible:!window.preparingPractice
                     Layout.fillWidth: true
                     Layout.preferredHeight: window.reserveHeight
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
-                    color: Theme.input; radius: 8; border.color: Theme.panel
+                    color: sky.surface; radius: 16; border.color: Theme.border
+                    property bool historyOpen:false
+                    readonly property bool both:chainStrip.showing && shelf.active
+                    readonly property bool split:both && !historyOpen
+                    onBothChanged:historyOpen=false
+                    Connections {
+                        target:duelInteraction
+                        function onRequestChanged(){reserve.historyOpen=false}
+                    }
+                    ActionShelf {
+                        id:shelf
+                        control:duelInteraction
+                        x:reserve.split?184:14;y:10;width:parent.width-x-14;height:parent.height-20
+                        opacity:reserve.historyOpen?0:1;enabled:opacity>0
+                    }
+                    UiButton {
+                        visible:reserve.both && (chainStrip.links.length>1 || reserve.historyOpen)
+                        objectName:"toggleHistory";z:3
+                        x:10;y:6;height:26
+                        text:reserve.historyOpen?"返回选卡":"查看全部"
+                        onClicked:reserve.historyOpen=!reserve.historyOpen
+                    }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
-                        anchors.fill: parent
-                        anchors.margins: 10
+                        x:10
+                        width:reserve.split ? 160 : parent.width-20
+                        anchors.top:parent.top
+                        anchors.topMargin:reserve.both && chainStrip.links.length>1 ? 34 : 10
+                        anchors.bottom:parent.bottom;anchors.bottomMargin:10
+                        compact:reserve.split
                         links: window.chainLinks
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 同一环的状态刷新不覆盖玩家正在阅读的卡片。
@@ -475,6 +542,7 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
+                visible: !window.preparingPractice
                 Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: window.sidePanelWidth; Layout.maximumWidth: window.sidePanelWidth
                 Layout.fillHeight: true; spacing: 6
@@ -501,6 +569,7 @@ ApplicationWindow {
                             MenuItem { text: "保存录像"; enabled: window.session.replays.length>0; onTriggered: replayDialog.open() }
                             MenuItem { objectName: "replayLibraryButton"; text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: replayLibrary.open() }
                             MenuItem { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onTriggered: searchDialog.open() }
+                            MenuItem {text:"外观设置";onTriggered:sky.configure()}
                             MenuItem { text: "本地数据目录"; onTriggered: Qt.openUrlExternally(client.playerDirectory) }
                             MenuItem { text: "资源目录"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: {client.engine.stopPractice();folderDialog.open()} }
                         }
@@ -612,26 +681,6 @@ ApplicationWindow {
                                 onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
                             }
                         }
-                    }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 4
-                        objectName: "cardResponseActions"
-                        visible: client.liveMode && (duelInteraction.cardRequest || duelInteraction.placeRequest)
-                        OperationButton {
-                            text: "确认"; enabled: duelInteraction.canConfirm; onClicked: duelInteraction.confirm()
-                            SelectionOutline {anchors.fill: parent;visible: duelInteraction.canConfirm;accent: Theme.available}
-                        }
-                        OperationButton {
-                            text: window.session.request.cancelLabel || "取消";visible: window.session.request.cancelable===true;onClicked: window.session.cancelRequest(window.session.request.serial)
-                            SelectionOutline {anchors.fill: parent;visible: window.session.request.finishable===true;accent: Theme.available}
-                        }
-                        OperationButton { text: "卡图选卡"; visible: duelInteraction.cardRequest; onClicked: duelInteraction.showChoices() }
-                    }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 4
-                        visible: client.liveMode && duelInteraction.chainChoosing
-                        OperationButton { text: "返回询问"; visible: !!duelInteraction.declineOption; onClicked: duelInteraction.askChain() }
-                        OperationButton { text: "卡图选卡"; visible: duelInteraction.chainOptions.some(o => !duelInteraction.onBoard(o)); onClicked: duelInteraction.showChoices() }
                     }
                     OperationButton { visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
                     Flow {
@@ -857,6 +906,10 @@ ApplicationWindow {
     }
     DuelInteraction {
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
+        stage:duelStage
+        signalInset:fieldStatus.playerWidth
+        showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
+        waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter
         ownExtraCards: window.scene.ownExtra || []
         handCardHeight: ownHand.heightFor(ownHand.cards.length)

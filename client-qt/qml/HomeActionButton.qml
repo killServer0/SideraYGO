@@ -13,7 +13,7 @@ UiButton {
     font.pixelSize: 15
     font.weight: Font.DemiBold
     background: Rectangle {
-        radius: 10
+        radius: 16
         color: Qt.tint(Theme.button,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,control.down?0.28:control.hovered?0.22:0.12))
         border.color: control.activeFocus || control.hovered ? control.accent : Qt.tint(Theme.borderSoft,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,0.4))
         opacity: control.available ? 1 : 0.5
@@ -25,11 +25,11 @@ UiButton {
     }
     contentItem: Item {
         implicitWidth: label.implicitWidth+28
-        Column {
-            anchors.centerIn:parent;width:parent.width;spacing:9
+        Row {
+            anchors.centerIn:parent;spacing:13
             opacity:control.available?1:0.5
             Canvas {
-                width:27;height:30;anchors.horizontalCenter:parent.horizontalCenter
+                width:30;height:33;anchors.verticalCenter:parent.verticalCenter
                 onPaint: {
                     const c=getContext("2d");c.reset();c.scale(width/18,height/20);c.strokeStyle=control.accent;c.lineWidth=1.2;c.lineCap="round";c.lineJoin="round"
                     if(control.symbol<2) {
@@ -46,7 +46,25 @@ UiButton {
                     }
                 }
             }
-            Text {id:label;width:parent.width;text:control.text;font:control.font;color:Theme.text;horizontalAlignment:Text.AlignHCenter;fontSizeMode:Text.HorizontalFit;minimumPixelSize:11}
+            Column {
+                spacing:4
+                Text {id:label;text:control.text;font:control.font;color:Theme.text}
+                Text {text:["PRACTICE","CUSTOM HAND","ROOM","MYCARD"][control.symbol]
+                    font.pixelSize:10;font.letterSpacing:1.6;font.bold:true;color:control.accent}
+            }
+        }
+        Text {
+            anchors.right:parent.right;anchors.rightMargin:4;anchors.verticalCenter:parent.verticalCenter
+            text:"→";color:control.accent;visible:control.width>196
+        }
+        Canvas {
+            anchors.top:parent.top;anchors.right:parent.right; width:78;height:34
+            visible:control.Window.window?.appearance?.light ?? true
+            onPaint:{
+                const c=getContext("2d");c.reset();c.strokeStyle=Qt.alpha(control.accent,0.32)
+                c.beginPath();c.moveTo(0,1);c.lineTo(43,15);c.lineTo(61,6);c.lineTo(78,23);c.stroke()
+                c.fillStyle=control.accent;c.fillRect(42,14,2,2);c.fillRect(60,5,2,2)
+            }
         }
     }
 }

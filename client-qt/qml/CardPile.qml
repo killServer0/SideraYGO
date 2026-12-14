@@ -120,6 +120,7 @@ Item {
         cardData: pile.back ? ({code: 0, kind: "hidden", known: false, empty: false}) : pile.topCard
         rotation: pile.cardRotation
         compact: true
+        traceable: false
         activatable: pile.activatable
         targetHint: pile.targetHint
         onClicked: pile.activated(cardData.instance || 0, this)

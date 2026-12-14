@@ -71,10 +71,26 @@ Item {
         retry.stop()
         if(pendingRequest) pendingRequest.abort()
     }
-    Image {
+    Rectangle {
         objectName: "avatarFallback"
-        anchors.fill: parent; source: "art/default-avatar.jpg"
-        fillMode: Image.PreserveAspectFit; visible: picture.status !== Image.Ready
+        anchors.fill: parent;radius:width/2;visible: picture.status !== Image.Ready
+        border.color:"#819cbc"
+        gradient: Gradient {
+            GradientStop {position:0;color:"#5083aa"}
+            GradientStop {position:1;color:"#232c5b"}
+        }
+        Canvas {
+            anchors.fill:parent
+            onPaint:{
+                const c=getContext("2d");c.reset();c.scale(width/60,height/60)
+                c.translate(30,30);c.strokeStyle="#91bcd9";c.lineWidth=1
+                c.beginPath();c.arc(0,0,14,0,Math.PI*2);c.stroke()
+                c.beginPath();c.moveTo(0,-26);c.lineTo(4,-4);c.lineTo(20,0);c.lineTo(4,4)
+                c.lineTo(0,26);c.lineTo(-4,4);c.lineTo(-20,0);c.lineTo(-4,-4);c.closePath()
+                c.fillStyle="#d6faff";c.fill();c.stroke()
+                c.beginPath();c.moveTo(-16,-16);c.lineTo(16,16);c.moveTo(-16,16);c.lineTo(16,-16);c.stroke()
+            }
+        }
     }
     Image {
         id: picture; anchors.fill: parent; source: avatar.imageSource

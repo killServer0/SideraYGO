@@ -595,6 +595,19 @@ private slots:
         QVERIFY(s.card(target)["equipRelated"].toList().isEmpty());
         QVERIFY(s.card(target)["chainRelated"].toList().contains(source));
         QCOMPARE(s.card(target)["targetSources"].toList(),QVariantList{source});
+        const auto firstLink=[&]{return s.info()["chainLinks"].toList().first().toMap();};
+        QCOMPARE(firstLink()["currentLocation"].toInt(),16);
+        QCOMPARE(firstLink()["traceInstance"].toInt(),source);
+        QCOMPARE(firstLink()["targets"].toList(),QVariantList{target});
+        s.apply(move(1,4,1,1,16,0,1,200));
+        s.apply(move(1,0,0,1,4,1,1,200));
+        const int replacement=s.instanceAt(1,4,1);
+        QVERIFY(replacement!=target);
+        QVERIFY(firstLink()["lostTarget"].toBool());
+        QVERIFY(firstLink()["targets"].toList().isEmpty());
+        QVERIFY(s.card(target)["targetSources"].toList().isEmpty());
+        QVERIFY(s.card(replacement)["targetSources"].toList().isEmpty());
+        QCOMPARE(firstLink()["traceInstance"].toInt(),source);
         s.apply(QByteArray::fromHex("4a"));QVERIFY(s.card(target)["chainRelated"].toList().isEmpty());
         QVERIFY(s.card(target)["targetSources"].toList().isEmpty());
     }

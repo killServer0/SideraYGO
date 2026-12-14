@@ -33,12 +33,11 @@ Rectangle {
     readonly property var restingCards: cards.filter(c => movingInstances.indexOf(c.instance) < 0)
     readonly property bool locked: cards.some(c=>c.viewLocked)
     signal cardActivated(int instance, var anchor)
-    color: Theme.panel
-    radius: 10
+    readonly property bool grave: title.endsWith("墓地") || cards[0]?.location===16
+    color: Theme.surface(Window.window)
+    radius: 14
     border.color: Theme.border; border.width: 1
     readonly property color zoneAccent: title.indexOf("对方")===0 ? Theme.opponent : title.indexOf("额外")>=0 ? Theme.gold : Theme.own
-    Rectangle { x: 1; y: 1; width: parent.width-2; height: panel.headerHeight-1; radius: 9; color: Theme.header }
-    Rectangle { x: 1; y: panel.headerHeight-10; width: parent.width-2; height: 10; color: Theme.header }
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: panel.horizontalPadding; anchors.rightMargin: panel.horizontalPadding
@@ -77,21 +76,39 @@ Rectangle {
                 // GridView 以步长计算内容高度，最后一行还需留出卡片下半截。
                 footer: Item { width: cardsView.width; height: Math.max(0, panel.cardHeight - cardsView.cellHeight) }
                 boundsBehavior: Flickable.StopAtBounds
-                model: panel.locked ? [] : panel.restingCards.slice().reverse()
-                readonly property int activeSource: model.findIndex(card=>card.effectActive)
+                // 不随悬停、流光、选中等状态重建列表或拉动滚动条。
+                readonly property var entries: panel.locked ? [] : panel.grave ? panel.restingCards : panel.restingCards.slice().reverse()
+                model: entries.length
+                readonly property string order: entries.map(card=>card.instance+"-"+card.code).join("/")
+                readonly property var trace: panel.Window.window?.tracedLink
+                readonly property int activeSource: entries.findIndex(card=>trace ? card.instance===trace.traceInstance : card.effectActive)
                 onActiveSourceChanged: if(activeSource>=0)Qt.callLater(revealSource)
+                onOrderChanged: if(panel.grave) Qt.callLater(scrollLatest)
+                onVisibleChanged: if(visible && panel.grave)Qt.callLater(scrollLatest)
+                function scrollLatest(){
+                    if(!count)return
+                    forceLayout()
+                    // 最后一行未满时，GridView 可能在下一轮布局才更新 footer。
+                    // 按叠放步长和卡片完整高度计算终点，不能少滚最后一排。
+                    const bottom=Math.floor((count-1)/panel.columns)*cellHeight+panel.cardHeight
+                    contentY=originY+Math.max(0,bottom-height)
+                    if(trace)revealSource()
+                }
                 function revealSource(){
-                    if(activeSource>=0 && activeSource<count)positionViewAtIndex(activeSource,GridView.Contain)
+                    if(activeSource<0 || activeSource>=count)return
+                    const y=originY+Math.floor(activeSource/panel.columns)*cellHeight
+                    if(y<contentY)contentY=y
+                    else if(y+panel.cardHeight>contentY+height)contentY=y+panel.cardHeight-height
                 }
                 ScrollBar.vertical: ScrollBar {}
                 delegate: CardTile {
-                    required property var modelData
                     required property int index
+                    readonly property var modelData:cardsView.entries[index] || {empty:true}
                     width: panel.cardWidth
                     height: panel.cardHeight
                     // 只提升绘制层级，不改变卡片所在的格子或列表顺序。
                     targetHint: panel.targetHints.find(hint => hint.instance === modelData.instance) || null
-                    z: index + 1 + cardsView.count * (effectActive ? 4 : relationFocused ? (hovered ? 3 : 2) : showingTarget ? 2 : related ? 1 : 0)
+                    z: index + 1 + cardsView.count * (effectActive ? 5 : tracedTarget ? 4 : relationFocused ? (hovered ? 3 : 2) : showingTarget ? 2 : related ? 1 : 0)
                     // 后一张压住前一张，绘制和点击都遵循同一顺序。
                     transform: Translate { x: (index % panel.columns) * (panel.cardStep - cardsView.cellWidth) }
                     compact: true

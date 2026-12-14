@@ -164,7 +164,7 @@ Item {
                 }
                 Rectangle {
                     x: 7; y: 10; width: 986; height: 700
-                    radius: 10; color: Theme.field; border.color: Theme.fieldBorder; border.width: 2
+                    radius: 18; color: Theme.field; border.color: Theme.fieldBorder; border.width: 2
                 }
                 Item {
                     id: fieldArtwork
@@ -178,7 +178,7 @@ Item {
                     Image {width: parent.width;height: parent.split?parent.height/2:parent.height;source: parent.split?parent.opponentImage:(parent.ownImage || parent.opponentImage);fillMode: Image.Stretch;opacity: 0.65}
                     Image {visible: parent.split;y: parent.height/2;width: parent.width;height: parent.height/2;source: parent.ownImage;fillMode: Image.Stretch;opacity: 0.65}
                 }
-                FieldGrid { anchors.fill: parent; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
+                FieldGrid { anchors.fill: parent; extraMonsters:field.scene.extraMonsters || []; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
                 Repeater {
                     model: [
                         {key: "opponentSpells", y: 40, opponent: true, location: 8},

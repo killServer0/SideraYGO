@@ -7,8 +7,9 @@ Flickable {
     required property var links
     readonly property bool showing: links.some(link => !link.solved)
     readonly property int gap: 22
-    readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
-    readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
+    property bool compact:false
+    readonly property int columns: compact ? 1 : Math.max(4, Math.floor((width + gap) / 160))
+    readonly property int step: compact ? width+gap : Math.max(152, Math.floor((width + gap) / columns))
     readonly property int resolvingIndex: links.findIndex(link => link.resolving)
     property int hoveredNumber: 0
     property real playbackRate:1
@@ -48,6 +49,8 @@ Flickable {
         contentX = Math.min(contentWidth - width, first * step)
     }
     onCurrentChanged: Qt.callLater(revealCurrent)
+    onCompactChanged:Qt.callLater(revealCurrent)
+    onLinksChanged:if(hoveredNumber && !links.some(l=>l.number===hoveredNumber))hoveredNumber=0
     onResolvingIndexChanged: Qt.callLater(revealCurrent)
     onWidthChanged: Qt.callLater(revealCurrent)
     Repeater {
@@ -68,14 +71,22 @@ Flickable {
             y: 2
             width: strip.step - strip.gap
             height: strip.height - 10
-            radius: 7
-            color: resolving ? "#494438" : hover.hovered ? Theme.button : Theme.panelRaised
-            border.color: resolving ? badge.accent : hover.hovered ? side : Theme.borderSoft
+            radius: 13
+            readonly property bool focused: hover.hovered || activeFocus
+            activeFocusOnTab:true
+            onFocusedChanged:{
+                if(focused && code){
+                    strip.hoveredNumber=link.number
+                    client.inspectCode(code)
+                }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
+            }
+            color: resolving ? "#353552" : focused ? Theme.buttonHover : strip.current===index ? "#253e60" : "#14213d"
+            border.color: focused ? Theme.own : resolving ? badge.accent : strip.current===index ? "#7399bddc" : Theme.borderSoft
             border.width: resolving ? 2 : 1
-            opacity: link.solved ? 0.48 : 1
+            opacity: (link.solved ? 0.48 : 1) * (0.35+0.65*arrival)
             property real arrival:1
-            Component.onCompleted:arrive.start()
-            NumberAnimation {id:arrive;target:entry;property:"arrival";from:0;to:1;duration:Math.round(155/strip.playbackRate);easing.type:Easing.OutCubic}
+            Component.onCompleted:if(index===strip.links.length-1 && !link.solved && !link.resolving)arrive.start()
+            NumberAnimation {id:arrive;target:entry;property:"arrival";from:0;to:1;duration:Math.round(235/strip.playbackRate);easing.type:Easing.OutCubic}
             transform:Translate {y:6*(1-entry.arrival)}
             scale:0.96+0.04*arrival
             readonly property bool pulsing:strip.pulseNumber===link.number && strip.progress<1
@@ -87,10 +98,21 @@ Flickable {
             Item {
                 visible:entry.index>0
                 width:strip.gap;x:-width;y:parent.height/2
-                Rectangle {width:parent.width;height:1;color:"#729bc2"}
-                Text {
-                    anchors.centerIn:parent;text:"✦";color:"#c1f3ff";font.pixelSize:15
-                    scale:entry.pulsing?1+0.4*Math.sin(strip.progress*Math.PI):1
+                Rectangle {width:parent.width*entry.arrival;height:1;color:"#729bc2"}
+                Canvas {
+                    anchors.centerIn:parent;width:32;height:32
+                    visible:strip.Window.window?.appearance?.light ?? true
+                    scale:entry.arrival*(entry.pulsing?1+0.44*Math.sin(strip.progress*Math.PI):1)
+                    rotation:(entry.arrival-1)*22
+                    onPaint:{
+                        const c=getContext("2d");c.reset();c.translate(16,16)
+                        const glow=c.createRadialGradient(0,0,0,0,0,16)
+                        glow.addColorStop(0,"#c5edff");glow.addColorStop(0.36,"#536eceff");glow.addColorStop(1,"transparent")
+                        c.fillStyle=glow;c.fillRect(-16,-16,32,32)
+                        c.beginPath();c.moveTo(0,-9)
+                        for(let i=0;i<4;++i){c.quadraticCurveTo(1,-1,9,0);c.rotate(Math.PI/2)}
+                        c.fillStyle="#e3fdff";c.fill()
+                    }
                 }
                 Rectangle {
                     visible:entry.pulsing
@@ -98,15 +120,13 @@ Flickable {
                     width:4;height:4;radius:2;color:"white"
                 }
             }
-            HoverHandler {
-                id: hover
-                onHoveredChanged: {
-                    if (hovered && entry.code) {
-                        strip.hoveredNumber = entry.link.number
-                        client.inspectCode(entry.code)
-                    } else if (strip.hoveredNumber === entry.link.number) strip.hoveredNumber = 0
-                }
+            Text {
+                visible:entry.link.lostTarget===true
+                anchors.bottom:parent.bottom;anchors.bottomMargin:2
+                anchors.horizontalCenter:parent.horizontalCenter
+                text:"原对象已离场";font.pixelSize:12;color:Theme.gold
             }
+            HoverHandler {id:hover}
             CardTile {
                 id: art
                 x: 7
@@ -127,6 +147,8 @@ Flickable {
                     id: badge
                     objectName: "chainNumber-" + number
                     number: entry.link.number || 0
+                    accent: entry.side
+                    height:width*0.65
                     width: Math.max(64, Math.min(76, Math.round(entry.width * 0.44)))
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: !entry.link.solved
@@ -139,15 +161,18 @@ Flickable {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: entry.link.solved ? "已处理" : entry.resolving ? "处理中" : entry.link.confirmed === false ? "发动中"
-                        : ({1:"卡组",2:"手牌",4:"怪兽区",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[entry.link.location] || ""
+                    text: entry.link.solved ? "已处理" : entry.link.negated ? "已无效" : entry.resolving ? "处理中"
+                        : entry.link.currentLocation===16 && entry.link.location!==16 ? "已送墓"
+                        : entry.link.currentLocation===32 && entry.link.location!==32 ? "已除外"
+                        : entry.link.confirmed===false ? "发动中"
+                        : ({1:"卡组",2:"手牌",4:"怪兽区",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[entry.link.currentLocation || entry.link.location] || ""
                     font.pixelSize: 13
                     color: entry.resolving ? badge.accent : Theme.secondary
                 }
             }
             Text {
                 x: 7; width: parent.width - 14
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                anchors.bottom: parent.bottom; anchors.bottomMargin: entry.link.lostTarget?18:8
                 text: entry.card.name || "#" + entry.code
                 font.pixelSize: 14; font.bold: true
                 color: Theme.text
