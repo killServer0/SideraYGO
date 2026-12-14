@@ -26,6 +26,7 @@ public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
     bool selectChainOption(int player, quint32 option);
+    int declaringSource(int player) const;
     QVariantMap scene() const;
     QJsonObject synchroSnapshot(quint32 target,int extra) const;
     QVariantMap info() const;

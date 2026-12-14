@@ -10,6 +10,7 @@ Item {
     property var locate: function(location) { return null }
     property point presentationCenter: Qt.point(width/2, height/2)
     readonly property real showCardHeight:Math.min(300,height*0.36)
+    readonly property real handDisplayHeight:Math.min(320,height*0.36)
     // 按屏幕方向取朝下的边，兼容对方倒置卡、横置守备和有厚度的墓地牌堆。
     function activationEdge(from,card) {
         const spot=card.defensePosition ? Object.assign({},from,{position:4}) : from
@@ -37,7 +38,7 @@ Item {
     // 原地光效可以和新指令并行，不能压住操作提示或禁用练习按钮。
     readonly property bool presentationBusy: lifeBusy || flights.some(f=>f.motion!=="localCue") || bannerAnimation.running
     // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
-    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue") || bannerAnimation.running
+    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || bannerAnimation.running
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
     readonly property var movingInstances: heldInstances.concat(flights
         .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue")
@@ -47,6 +48,7 @@ Item {
     readonly property var attackMotion: flights.find(f=>f.motion==="attack") || null
     readonly property var activationCues: flights.filter(f=>f.motion==="localCue" && f.style==="activate")
     readonly property var handCues: flights.filter(f=>f.motion==="localCue" && f.style==="handShow")
+    readonly property var handActivation: flights.find(f=>f.handActivation) || null
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
     readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
@@ -177,7 +179,9 @@ Item {
         if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 200;zoneHintTimer.restart();return}
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
-            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",number:event.number || 0,duration:event.duration || 500})
+            const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",
+                handActivation:!!event.handActivation,opponentHand:event.from?.player===1,
+                number:event.number || 0,duration:event.duration || 500})
             if(show)flights=flights.concat([show])
             return
         }
@@ -223,6 +227,7 @@ Item {
             opponentSource: event.from.player===1 && event.from.location===2,
             opponentTarget: event.to.player===1 && event.to.location===2,
             handReveal: event.kind==="reveal" && event.from.location===2,
+            activationReveal:event.style==="activationReveal",
             revealBack: fromBack,
             handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
             handTransfer: handTransfer && !exitingPractice,
@@ -427,9 +432,10 @@ Item {
             property bool opponentTarget: false
             property bool handLanding: false
             property bool handReveal: false
+            property bool activationReveal: false
             property bool revealBack: false
             // 明牌已经在手中，只抬起展示。对方未公开手牌仍在转到侧边时换面。
-            readonly property real displayLift: handReveal ? animationSurface.smooth(Math.min(progress,1-progress)/0.3) : 0
+            readonly property real displayLift: handReveal ? animationSurface.smooth(Math.min(progress,1-progress)/(activationReveal ? 0.22 : 0.3)) : 0
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65
                 : departure==="release" ? progress*progress : progress)
@@ -444,7 +450,7 @@ Item {
             readonly property bool enteringHand:handTransfer && destinationLocation?.location===2
             readonly property real flipProgress: animationSurface.smooth(enteringHand && !turningDown ? (progress-0.06)/0.68 : tableMove ? (progress-0.2)/0.5
                 : handLanding ? progress/0.35 : progress)
-            readonly property real revealProgress: handReveal && !revealBack ? 1 : progress<0.25 ? animationSurface.smooth(progress/0.25)
+            readonly property real revealProgress: handReveal && !revealBack ? 1 : activationReveal ? displayLift : progress<0.25 ? animationSurface.smooth(progress/0.25)
                 : progress>0.75 ? 1-animationSurface.smooth((progress-0.75)/0.25) : 1
             readonly property real faceTurn: motion==="reveal" ? revealProgress : flip ? flipProgress : 1
             readonly property real tableTurn: turningDown ? 1-faceTurn : faceTurn
@@ -467,6 +473,12 @@ Item {
             property int delay: 0
             property real progress: 0
             readonly property var pose: {
+                if(activationReveal) {
+                    const center=animationSurface.presentationCenter
+                    const h=animationSurface.handDisplayHeight,w=h*177/254
+                    const display=Geometry.rectangle(center.x-w/2,center.y-h/2,w,h,0)
+                    return Geometry.interpolate(progress<0.5 ? from : to,display,displayLift)
+                }
                 if(tableMove) {
                     const placed=from.placement(to,travelProgress,progress,tableTurn,flip)
                     if(departure==="destroy" && progress<0.25){
@@ -507,7 +519,7 @@ Item {
             width: 177; height: 254
             // 延迟抽出的卡留在实体牌堆中，不用飞行副本盖住数量标签。
             visible:departed || !sourceLocation || [1,64].indexOf(sourceLocation.location)<0 || motion!=="move"
-            z: finalCard.location===128 ? -1 : 0
+            z: activationReveal ? 2 : finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
             Rectangle {
@@ -565,8 +577,39 @@ Item {
                 Rectangle {
                     visible:flight.handReveal
                     anchors.fill:parent;anchors.margins:-4;radius:6
-                    color:"transparent";border.color:"#ffdfa5";border.width:3
+                    color:"transparent";border.color:"#ffdfa5";border.width:flight.activationReveal ? 1.5 : 3
                     opacity:flight.displayLift
+                    Loader {
+                        anchors.fill:parent
+                        active:flight.activationReveal
+                        sourceComponent:Item {
+                            Rectangle {
+                                anchors.fill:parent;anchors.margins:-3;radius:7
+                                color:"transparent";border.color:"#33ffcb77";border.width:5
+                            }
+                            Repeater {
+                                model:2
+                                Canvas {
+                                    required property int index
+                                    width:46;height:46
+                                    x:(index ? 0 : parent.width)-width/2
+                                    y:(index ? parent.height : 0)-height/2
+                                    opacity:0.65+(index ? -0.35 : 0.35)*Math.cos(flight.progress*9)
+                                    onPaint:{
+                                        const c=getContext("2d")
+                                        c.reset();c.translate(23,23)
+                                        const halo=c.createRadialGradient(0,0,0,0,0,23)
+                                        halo.addColorStop(0,"#fff9df");halo.addColorStop(0.28,"#aaffcb77")
+                                        halo.addColorStop(1,"transparent")
+                                        c.fillStyle=halo;c.fillRect(-23,-23,46,46)
+                                        c.beginPath();c.moveTo(0,-10)
+                                        for(let i=0;i<4;i++){c.quadraticCurveTo(1,-1,10,0);c.rotate(Math.PI/2)}
+                                        c.fillStyle="#fffcec";c.fill()
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 transform: [
                     Rotation { origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle },
@@ -589,6 +632,9 @@ Item {
         Item {
             id: show
             objectName: "effectCardDisplay"
+            property bool handActivation:false
+            property bool opponentHand:false
+            readonly property bool releasingHand:handActivation && progress>=0.78
             property int instance: 0
             property var card
             property string style
@@ -607,14 +653,16 @@ Item {
             readonly property real lightProgress:Math.max(0,Math.min(1,(progress-0.06)/0.56))
             readonly property real lightStrength:Math.sin(Math.PI*lightProgress)
             readonly property alias presentation:presentation
-            width: height*177/254; height: animationSurface.showCardHeight
+            width: height*177/254; height: handActivation ? animationSurface.handDisplayHeight : animationSurface.showCardHeight
             x: animationSurface.presentationCenter.x-width/2
             y: animationSurface.presentationCenter.y-height/2
             Item {
                 id:presentation
                 width:parent.width;height:parent.height
-                y:12*(1-show.entrance)-3*show.departure
-                scale:0.94+0.06*show.entrance+0.012*show.departure
+                y:show.handActivation ? (show.opponentHand ? -22 : 22)*(1-show.entrance)-8*show.departure
+                                      : 12*(1-show.entrance)-3*show.departure
+                scale:show.handActivation ? 0.87+0.13*show.entrance-0.045*show.departure
+                                          : 0.94+0.06*show.entrance+0.012*show.departure
                 opacity:show.entrance*(1-show.departure)
                 // 召唤：柔光从牌边向外散开。薄边叠加低亮度光晕，不照白卡面。
                 Item {
@@ -634,6 +682,7 @@ Item {
                 CardTile {
                     objectName: "presentedCard"
                     anchors.fill: parent; cardData: show.card; compact: true
+                    effectActive: !show.handActivation && show.card.effectActive===true && client.session.active
                     grayscale: show.negated
                     grayscaleOpacity: show.powerLoss
                     transform: Translate {
@@ -655,6 +704,11 @@ Item {
                         opacity: show.discharge
                         sourceComponent: Discharge { phase: Math.floor(show.progress*19) }
                     }
+                }
+                Loader {
+                    anchors.fill:parent
+                    active:show.handActivation
+                    sourceComponent:CardActivity {effectActive:true;displayProgress:show.progress}
                 }
                 DuelNumber {
                     objectName: "turnCounterNumber"

@@ -38,7 +38,8 @@ Flickable {
         // 先记录真实起点。发动通知与列表刷新可能分两次到达，在同一帧内配对。
         const point=originFor(event)
         if(!point)return
-        pendingTrace={number:event.number,instance:event.card?.instance,point:point,rate:event.playbackRate || 1}
+        pendingTrace={number:event.number,instance:event.card?.instance,point:point,rate:event.playbackRate || 1,
+            lead:event.handActivation ? 94 : 0}
         startPendingTrace()
     }
     function startPendingTrace(){
@@ -48,7 +49,7 @@ Flickable {
         const entry=i>=0 ? entries.itemAt(i) : null
         if(!entry)return
         pendingTrace=null
-        entry.startTrace(trace.point,trace.rate)
+        entry.startTrace(trace.point,trace.rate,trace.lead)
     }
     NumberAnimation {id:transfer;target:strip;property:"progress";from:0;to:1}
     readonly property var previewLink: links.find(link => link.number === hoveredNumber)
@@ -154,10 +155,12 @@ Flickable {
             readonly property real release:Math.max(0,(travel-strip.impact)/(1-strip.impact))
             readonly property real arrival:receiving ? 1-Math.pow(1-Math.min(1,release*2),3) : fade
             readonly property real landing:receiving ? Math.sin(Math.PI*release) : 0
-            function startTrace(point,rate) {
+            function startTrace(point,rate,lead) {
                 arrive.stop();fade=1
                 origin=point
-                guide.duration=Math.round(strip.traceDuration/rate)
+                // 手牌先抬起，光点再出发。底栏从第一帧就等待落点，不另开定时器。
+                guide.from=-lead/strip.traceDuration
+                guide.duration=Math.round((strip.traceDuration+lead)/rate)
                 guide.restart()
             }
             function stopTrace(){guide.stop();travel=1}
@@ -174,7 +177,7 @@ Flickable {
                 sourceComponent:ChainTrail {
                     objectName:"chainTrail-"+entry.link.number
                     origin:entry.origin
-                    progress:entry.travel
+                    progress:Math.max(0,entry.travel)
                     impact:strip.impact
                     surfaceWidth:strip.effectSurface.width
                     destination:{

@@ -513,6 +513,49 @@ Item {
                 client.engine.stopPractice()
             }
         }
+        function test_zHandActivationAndReveal() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,layer=item("duelAnimations")
+            const le=code=>[0,8,16,24].map(n=>("0"+((code>>>n)&255).toString(16)).slice(-2)).join("")
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                send("040005"+le(8000)+le(8000)+"22000e0023000f00")
+                send("2800");send("290400");send("5a0105"+le(0).repeat(5))
+                tryVerify(()=>client.scene.opponentHand.length===5 && !layer.presentationBusy)
+                waitForRendering(ui.contentItem)
+                send("46"+le(6609736)+"01020000010200"+le(6609736*16)+"01")
+                tryVerify(()=>!!layer.handActivation)
+                const trail=item("chainTrail-1"), hand=item("opponentHandRow")
+                compare(layer.handActivation.card.code,6609736)
+                verify(trail.origin.y<layer.presentationCenter.y)
+                compare(hand.activationPoint(client.scene.opponentHand[1].instance,layer,6609736),null)
+                tryVerify(()=>layer.handActivation && layer.handActivation.progress>0.3)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hand-activation.png")
+                tryVerify(()=>!layer.presentationBusy)
+                send("1f000101"+le(19535693)+"010201")
+                tryVerify(()=>layer.flights.some(f=>f.activationReveal && f.progress>0.32))
+                const reveal=layer.flights.find(f=>f.activationReveal)
+                verify(reveal.revealBack && reveal.showingFinal)
+                compare(reveal.presentedCard.cardData.code,19535693)
+                verify(!reveal.presentedCard.effectActive)
+                fuzzyCompare(reveal.pose.center.x,layer.presentationCenter.x,1)
+                fuzzyCompare(reveal.pose.center.y,layer.presentationCenter.y,1)
+                compare(item("chainStrip").links.length,1)
+                compare(item("chainEntry-1").code,6609736)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hand-reveal.png")
+                send("210105"+le(0).repeat(5));send("4701")
+                tryVerify(()=>client.scene.opponentHand.some(c=>c.inferred && c.code===19535693) && !layer.presentationBusy)
+                for(const c of client.scene.opponentHand)
+                    compare(hand.activationPoint(c.instance,layer,6609736),null)
+            } finally {
+                session.leave()
+            }
+        }
         function test_zGraveChainTrace() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -562,7 +605,7 @@ Item {
                 fuzzyCompare(trail.origin.y,edge.y,1)
                 verify(!layer.presentationBusy && !layer.transitionBusy && !trail.enabled)
                 verify(!layer.movingInstances.includes(first))
-                compare(item("timingQuestion").text,"是否连锁？")
+                compare(item("timingQuestion").text,"选择卡片连锁")
                 compare(item("chainNo").text,"不连锁")
                 entry.travel=0.38
                 waitForRendering(ui.contentItem)

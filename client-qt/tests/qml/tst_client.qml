@@ -73,6 +73,7 @@ Item {
             property alias field: boardField
             App.DuelInteraction {
                 id: boardControl; anchors.fill: parent; z: 10; session: testSession
+                playField:boardField
                 ownExtraCards: boardField.scene.ownExtra || []
                 handCardHeight: 72
             }
@@ -2903,6 +2904,33 @@ Item {
             verify(!board.control.activatable(11))
             verify(!board.control.zoneActivatable(0,16))
         }
+        function test_timingClockKeepsSingleLinePosition() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const clock=findChild(board,"timingClock"),label=findChild(board,"timingEvent")
+            const phase=findChild(board,"timingPhase")
+            board.control.clockWidth=224
+            function show(name,event,lines) {
+                board.control.phaseName=name
+                testSession.request={serial:1089,message:16,eventContext:event,options:[]}
+                tryCompare(label,"text",event)
+                // 字宽、缩放与 Column 重新布局可能分帧完成，等待最终的行数再检查位置。
+                tryCompare(label,"maximumLineCount",lines)
+                tryCompare(label,"lineCount",lines)
+                waitForRendering(board)
+                compare(label.lineCount,lines)
+                verify(!label.truncated)
+            }
+            show("结束阶段","结束阶段中",1)
+            const y=clock.y,h=label.height
+            show("主要阶段 1","即将结束主要阶段",1)
+            compare(label.height,h)
+            compare(clock.y,y)
+            verify(phase.visible)
+            compare(label.verticalAlignment,Text.AlignBottom)
+            // 离屏回退字体的汉字宽度可能只有标准字体的六成。
+            show("主要阶段 1","对方从额外卡组特殊召唤两只以上怪兽成功时",2)
+            tryVerify(()=>clock.y+clock.height===clock.parent.height-13)
+        }
         function test_chainCueHugsVisibleContent() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const cue=findChild(board,"timingCue"), label=findChild(board,"timingQuestion")
@@ -2912,13 +2940,15 @@ Item {
             waitForRendering(board)
             const openingWidth=cue.width
             compare(label.text,"发动效果？")
+            verify(Math.abs(openingWidth-Math.max(124,label.contentWidth+44))<3)
             testSession.request={serial:1091,message:16,respondingToChain:true,options}
             waitForRendering(board)
-            compare(label.text,"是否连锁？")
+            compare(label.text,"选择卡片连锁")
             compare(skip.text,"不连锁")
             verify(findChild(skip,"rightClickHint").visible)
             compare(skip.background.color.a,0)
-            verify(Math.abs(cue.width-openingWidth)<3)
+            const chainWidth=cue.width
+            verify(chainWidth>=openingWidth && !label.truncated)
             verify(Math.abs(cue.width-Math.max(124,label.contentWidth+44))<3)
             verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y+5)
             verify(skip.height>=30 && skip.width>=96,"跳过按钮尺寸 "+skip.width+" × "+skip.height)
@@ -2926,7 +2956,7 @@ Item {
             const openingHeight=cue.height
             board.control.extraOccupied=true
             waitForRendering(board)
-            verify(Math.abs(cue.width-openingWidth)<3)
+            verify(Math.abs(cue.width-chainWidth)<3)
             compare(cue.height,openingHeight)
             verify(!label.truncated && !skip.contentItem.truncated)
             compare(cue.x+cue.width/2,board.control.cueCenter.x)
@@ -2949,7 +2979,7 @@ Item {
             const extra=[monster(970,5),monster(971,6)]
             const center=Object.assign(monster(972,2),{defensePosition:false})
             field.scene={extraMonsters:extra,ownMonsters:[{empty:true},{empty:true},center]}
-            testSession.request={serial:1093,message:16,options:[
+            testSession.request={serial:1093,message:16,respondingToChain:true,options:[
                 ...extra.concat(center).map((card,index)=>({index,instance:card.instance,location:4,relativePlayer:0,
                     sequence:card.sequence,action:"发动效果"})),{index:3,decline:true}]}
             waitForRendering(board)
@@ -2959,6 +2989,20 @@ Item {
             const firstPixel=lower.mapToItem(cue,lower.width/2,1)
             const skip=findChild(board,"chainNo")
             verify(skip.mapToItem(cue,0,skip.height).y<firstPixel.y)
+            const middle=cue.mapToItem(board,cue.width/2,cue.height/2)
+            for(const id of [970,971]) {
+                const tile=findChild(field,"card-"+id)
+                const pt=tile.mapToItem(board,tile.width/2,tile.height/2)
+                mouseMove(board,pt.x,pt.y)
+                tryCompare(cue,"opacity",0)
+                verify(!skip.enabled,"避让时禁用跳过")
+                verify(tile.hovered,"卡片仍须收到悬停")
+                compare(client.hoveredInstance,id)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hover-extra-"+id+".png")
+                mouseMove(board,middle.x,middle.y)
+                tryCompare(cue,"opacity",1)
+                verify(skip.enabled)
+            }
             for(const [x,y,instance] of [[8,cue.height/2,970],[cue.width-8,cue.height/2,971],
                                           [firstPixel.x,firstPixel.y,972]]) {
                 const point=cue.mapToItem(board,x,y)
@@ -2966,9 +3010,28 @@ Item {
                 tryCompare(control.menu,"opened",true)
                 compare(control.menuOptions[0].instance,instance)
                 compare(testSession.answeredSerial,-1)
+                tryCompare(cue,"opacity",0)
                 control.menu.close()
                 tryCompare(control.menu,"visible",false)
+                mouseMove(board,middle.x,middle.y)
+                tryCompare(cue,"opacity",1)
             }
+            // 模拟缩小场地后按钮尚未缩窄的瞬间。未经悬停直接按下重叠部分也要点到卡。
+            field.width=420;field.x=340
+            control.cueCenter=field.presentationCenterFor(board)
+            waitForRendering(board)
+            const hit=Qt.point(3,3)
+            verify(field.overCenterMonster(skip,hit))
+            verify(!skip.contains(hit))
+            const edge=skip.mapToItem(board,hit.x,hit.y)
+            mouseClick(board,edge.x,edge.y)
+            tryCompare(control.menu,"opened",true)
+            compare(control.menuOptions[0].instance,970)
+            compare(testSession.answeredSerial,-1)
+            control.menu.close()
+            tryCompare(control.menu,"visible",false)
+            mouseMove(board,middle.x,middle.y)
+            tryCompare(cue,"opacity",1)
             // 混有不在场上的可选项时，两个按钮都须可读、可点击。
             testSession.request={serial:1094,message:16,options:[
                 {index:0,location:128,instance:973,action:"发动效果"},{index:1,decline:true}]}
@@ -4258,7 +4321,7 @@ Item {
             verify(pos.y>=item("timingQuestion").mapToItem(stage,0,item("timingQuestion").height).y)
             verify(pos.y+decline.height<=cue.y+cue.height)
             compare(decline.text,"不连锁")
-            compare(item("timingQuestion").text,"是否连锁？")
+            compare(item("timingQuestion").text,"选择卡片连锁")
             compare(item("timingEvent").text,"连锁响应")
             verify(Math.abs(cue.x+cue.width/2-stage.width/2)<1)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")

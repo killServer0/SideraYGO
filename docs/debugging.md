@@ -60,7 +60,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。
 
-场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。中央格的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用柔边暗底。可跳过时在问题下保留可点击的右键提示，必须发动时隐藏。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击和双按钮布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、收起后在中央继续选卡及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
+场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。中央格的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用柔边暗底。可选连锁显示「选择卡片连锁」，右键或点「不连锁」均可跳过。悬停额外怪兽区或双方正中怪兽区的卡片时，中央连锁提示暂时淡出，打开卡片菜单时保持隐藏。按钮按卡片实际投影排除重叠部分，避免直接点击卡面时跳过。可跳过时在问题下保留可点击的右键提示，必须发动时隐藏。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击和双按钮布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、收起后在中央继续选卡及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
 
 ## 牌桌动效回归
 
@@ -68,7 +68,11 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 星光从卡图朝向底栏的下沿出发。场上发动按投影和表示形式定位，双方墓地发动从场地上对应墓地牌堆的下沿偏外侧起飞，侧栏仍标出实际发动的实例。除外区沿用侧栏卡面，实例不可见时从区域图标引出。手牌发动保留中央展示，星光从实际手牌下沿出发。对方未公开手牌及找不到可见实例的中央展示改用大图下沿，普通展示不会生成连锁。星光沿左右外侧向下收弧，中间位置近似直落，抵达底栏时才显出本环。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。快速处理完毕的连锁仅保留不可交互的收尾画面，新组连锁与录像跳转会清除旧轨迹。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、手牌发动、落点与连锁按钮，`test_chainTrailBendsOutwardAndSurvivesFastResolution` 检查两侧方向和即时处理，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。
 
-快速模式下跨区移卡为 167 毫秒。手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。我方收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，视角切换后不推断对方手牌。用 `searchedHandReordersFaceUpOnlyForItsOwner` 和 `checkOwnHandShuffle` 检查同名卡、位置不变和移动过程。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
+手牌发动时，已由发动消息明确公开的实例在手牌行以底边为支点抬起，中央蓝色流光跟随大图播放。大图持续 500 毫秒，最后 110 毫秒可以与送墓等动作重叠。洗牌后的推测位置不参与定位。`MSG_CHAINING` 至 `MSG_CHAINED` 之间，发动方用 `MSG_CONFIRM_CARDS` 再次公开自身时不重播。单独公开另一张手牌时，卡片移到场地中央，金色边缘亮起再收回，全程 800 毫秒，只有发动卡进入连锁。用 `activationRevealUsesInstancesAndDeclarationWindow` 检查同名实例、录像倍速和普通确认，用 `test_zHandActivationAndReveal` 检查对方视角的翻面、落点与洗牌。
+
+快速模式下跨区移卡为 167 毫秒。普通手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。我方收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，视角切换后不推断对方手牌。用 `searchedHandReordersFaceUpOnlyForItsOwner` 和 `checkOwnHandShuffle` 检查同名卡、位置不变和移动过程。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
+
+左下角时点按最小字号的实际字宽判断是否换行。用 `test_timingClockKeepsSingleLinePosition` 对比「即将结束主要阶段」和「结束阶段中」的垂直位置，并检查长事件仍能换行。
 
 离屏检查时可配合 `YGO_TEST_CAPTURE_DIR` 运行 `test_preparationAndCustomOpening`，核对合盖、开盒与 60 张主卡组投影。用 `test_tableCueLeavesCardInteractive`、`test_shuffleKeepsWholePileThickness` 和 `test_chainNumbersScaleAndSeparate` 检查原地动作、切牌分层和长连锁回看。界面用例以外，`fieldCuesAndTargetsScaleWithReplay` 覆盖录像中的局部光纹、多目标和连锁处理时长。
 

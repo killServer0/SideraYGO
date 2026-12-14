@@ -16,6 +16,7 @@ Item {
     readonly property bool chainRequest: request.message === 16
     readonly property var declineOption: chainRequest ? options.find(o => o.decline === true) : undefined
     property Item stage: interaction
+    property Item playField
     property bool waiting:false
     property bool showSignal:true
     property point cueCenter:presentationCenter

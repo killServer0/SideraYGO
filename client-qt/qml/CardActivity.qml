@@ -6,14 +6,15 @@ Item {
     property bool effectActive: false
     readonly property color accent: effectActive ? Theme.active : Theme.available
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
-    readonly property real unitScale: Math.min(width/80, height/(80*254/177))
+    property real displayProgress: -1
+    readonly property real unitScale: displayProgress>=0 ? 0.93 : Math.min(width/80, height/(80*254/177))
     readonly property real strokeWidth: 4.2*unitScale
     readonly property real trackOffset: 2.5*unitScale
     readonly property real wavePadding: 12*unitScale
     readonly property real waveSpread: (1.5+9*waveProgress)*unitScale
     property real progress: 0
     property real waveProgress: 0
-    NumberAnimation on progress { from: 0; to: 1; duration: 1900; loops: Animation.Infinite; running: activity.visible && activity.effectActive }
+    NumberAnimation on progress { from: 0; to: 1; duration: 1900; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
     NumberAnimation on waveProgress { from: 0; to: 1; duration: 1800; loops: Animation.Infinite; running: activity.visible && !activity.effectActive }
     Rectangle {
         visible: activity.effectActive
@@ -35,6 +36,7 @@ Item {
         Connections {
             target: activity
             function onProgressChanged() { trail.requestPaint() }
+            function onDisplayProgressChanged() { trail.requestPaint() }
             function onAccentChanged() { trail.requestPaint() }
             function onWaveProgressChanged() { trail.requestPaint() }
             function onEffectActiveChanged() { trail.requestPaint() }
@@ -72,9 +74,11 @@ Item {
                 return [inset,inset+h-(d-w)]
             }
             ctx.lineWidth=activity.strokeWidth;ctx.lineCap="round"
+            const phase=activity.displayProgress>=0 ? activity.displayProgress*0.58 : activity.progress
+            const span=activity.displayProgress>=0 ? 0.15 : 0.25
             for(let head=0;head<2;++head) for(let i=0;i<28;++i) {
-                const a=point((activity.progress+head*0.5-0.25+i/28*0.25)*perimeter)
-                const b=point((activity.progress+head*0.5-0.25+(i+1)/28*0.25)*perimeter)
+                const a=point((phase+head*0.5-span+i/28*span)*perimeter)
+                const b=point((phase+head*0.5-span+(i+1)/28*span)*perimeter)
                 ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,0.24+0.76*i/27)
                 ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
             }

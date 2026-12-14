@@ -256,6 +256,37 @@ private slots:
             QCOMPARE(other["duration"].toInt(),qRound(367/speed));
         }
     }
+    void activationRevealUsesInstancesAndDeclarationWindow() {
+        for(int p:{0,1})for(double rate:{1.,4.}) {
+            DuelSession s;s.setReplaySpeed(rate);
+            const quint32 code=6609736;
+            QByteArray announce(1,char(70));wire::u32(announce,code);
+            for(int v:{p,2,0,0,p,2,0})wire::u8(announce,v);
+            wire::u32(announce,code*16);wire::u8(announce,1);
+            const auto other=confirmHand(p,1,code);
+            QByteArray group=other;group[3]=2;group+=confirmHand(p,2,19535693).mid(4);
+            QVERIFY(s.loadReplay(replayCache({start(),draw(p,code),draw(p,code),draw(p,19535693),announce,
+                confirmHand(p,0,code),other,group,QByteArray::fromHex("4701"),other})));
+            s.playReplay(false);
+            QList<QVariantMap> shows;
+            connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
+                if(event["kind"]!="move")shows.append(event);
+            });
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QCOMPARE(shows.size(),5);
+            QVERIFY(shows[0]["handActivation"].toBool());
+            QCOMPARE(shows[0]["duration"].toInt(),qRound(500/rate));
+            QCOMPARE(shows[0]["from"].toMap()["player"].toInt(),p);
+            QCOMPARE(shows[1]["style"].toString(),QStringLiteral("activationReveal"));
+            QCOMPARE(shows[1]["duration"].toInt(),qRound(800/rate));
+            QCOMPARE(shows[1]["from"].toMap()["sequence"].toInt(),1);
+            QVERIFY(shows[0]["card"].toMap()["instance"]!=shows[1]["card"].toMap()["instance"]);
+            for(int i=2;i<5;++i) {
+                QVERIFY(shows[i]["style"]!="activationReveal");
+                QCOMPARE(shows[i]["kind"].toString(),p?QStringLiteral("reveal"):QStringLiteral("localCue"));
+            }
+        }
+    }
     void movementStartsAtEachOriginalPileHeight() {
         QByteArray draws=QByteArray::fromHex("5a0003");
         for(int i=0;i<3;++i)wire::u32(draws,89631139);

@@ -215,6 +215,13 @@ QVariantMap DuelState::scene() const {
     result.insert("extraMonsters",extra);
     return result;
 }
+// 只在 MSG_CHAINING 到 MSG_CHAINED 之间关联发动手续。结算时的公开另行展示。
+int DuelState::declaringSource(int player) const {
+    const auto it=chainLinks_.constFind(chainCount);
+    if(it==chainLinks_.cend() || it->value("player").toInt()!=player || it->value("confirmed").toBool()
+        || it->value("solved").toBool() || it->value("resolving").toBool())return 0;
+    return it->value("instance").toInt();
+}
 QVariantMap DuelState::info() const {
     const QMap<int,QString> phases={{1,QStringLiteral("抽卡阶段")},{2,QStringLiteral("准备阶段")},{4,QStringLiteral("主要阶段 1")},
         {8,QStringLiteral("战斗开始")},{16,QStringLiteral("战斗阶段")},{32,QStringLiteral("伤害步骤")},{64,QStringLiteral("伤害计算")},

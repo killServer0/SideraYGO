@@ -342,6 +342,7 @@ ApplicationWindow {
                             y: (duelField.projectedHeight * 10 / 720 * duelField.depthScale(10) - 10) * duelStage.sceneScale
                             cards: window.scene.opponentHand || []
                             opponentHand: true
+                            activation:duelAnimations.handActivation
                             leftInset: fieldStatus.playerWidth + 18
                             rightInset: fieldStatus.playerWidth + 18
                             movingInstances: duelAnimations.movingInstances
@@ -407,6 +408,7 @@ ApplicationWindow {
                             leftInset: duelStage.handControlSpace
                             rightInset: duelStage.handControlSpace
                             handCues:duelAnimations.handCues
+                            activation:duelAnimations.handActivation
                             selectedInstances: client.selectedInstances
                             selectionActive: client.selecting
                             interaction: duelInteraction
@@ -516,12 +518,13 @@ ApplicationWindow {
                             if(event.kind==="showCard"){
                                 if(event.card?.location===2){
                                     const point=ownHand.activationPoint(event.card.instance,duelAnimations)
-                                        || opponentHand.activationPoint(event.card.instance,duelAnimations)
+                                        || opponentHand.activationPoint(event.card.instance,duelAnimations,event.handActivation ? event.card.code : 0)
                                     if(point)return point
                                 }
                                 // 没有可公开定位的实例时，保留大图下沿起点。
                                 const center=duelAnimations.presentationCenter
-                                return Qt.point(center.x,center.y+duelAnimations.showCardHeight/2+5)
+                                const height=event.handActivation ? duelAnimations.handDisplayHeight : duelAnimations.showCardHeight
+                                return Qt.point(center.x,center.y+height/2+5)
                             }
                             const from=event.from
                             if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
@@ -910,12 +913,13 @@ ApplicationWindow {
     }
     DuelInteraction {
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
+        playField:duelField
         stage:duelStage
         cueCenter:duelField.presentationCenterFor(duelStage)
         cellWidth:128*duelField.fitScale*duelField.depthScale(360)
         extraOccupied:(window.scene.extraMonsters || []).some(c=>!!c.instance)
         phaseName: window.session.info.phaseName || ""
-        clockWidth:duelStage.handControlSpace-24
+        clockWidth:Math.max(160,duelStage.handControlSpace-24)
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter

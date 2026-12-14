@@ -62,6 +62,20 @@ Item {
         if(!(Number(hover.linkMarkers)&marker(dx,dy,position.player))) return 0
         return card && !card.faceDown && (Number(card.type)&0x4000000) && (Number(card.linkMarkers)&marker(-dx,-dy,player)) ? 2 : 1
     }
+    // 直接映射到实体卡片，沿用场地透视、守备旋转和当前缩放。空格不遮挡响应按钮。
+    property Item hoveredCenterCard:null
+    function overCenterMonster(item,point) {
+        for(let i=0;i<zoneRows.count;++i) {
+            const row=zoneRows.itemAt(i)
+            if(!row || row.modelData.location!==4)continue
+            const extra=row.modelData.extra
+            for(let j=extra ? 0 : 2;j<(extra ? 2 : 3);++j) {
+                const card=row.cells.itemAt(j)?.tile
+                if(card?.visible && card.contains(card.mapFromItem(item,point)))return true
+            }
+        }
+        return false
+    }
     function pointFor(location, target) {
         const p = location.player, l = location.location & 0x7f, s = location.sequence
         let x, y
@@ -180,6 +194,7 @@ Item {
                 }
                 FieldGrid { anchors.fill: parent; extraMonsters:field.scene.extraMonsters || []; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
                 Repeater {
+                    id:zoneRows
                     model: [
                         {key: "opponentSpells", y: 40, opponent: true, location: 8},
                         {key: "opponentMonsters", y: 168, opponent: true, location: 4},
@@ -189,14 +204,17 @@ Item {
                     ]
                     delegate: Item {
                         id: zoneRow
+                        property alias cells:zoneCells
                         required property var modelData
                         readonly property var cards: field.scene[modelData.key] || []
                         y: modelData.y
                         width: plane.width; height: 128
                         Repeater {
+                            id:zoneCells
                             // 录像每步都生成新快照。按卡位数量复用控件，数值刷新无需重新加载卡图。
                             model: zoneRow.cards.length
                             delegate: Rectangle {
+                                property alias tile:fieldCard
                                 required property int index
                                 readonly property var modelData: zoneRow.cards[index] || {empty:true}
                                 readonly property int placePlayer: zoneRow.modelData.extra
@@ -252,6 +270,12 @@ Item {
                                 CardTile {
                                     id: fieldCard
                                     anchors.centerIn: parent
+                                    onHoveredChanged:{
+                                        if(!hovered) {
+                                            if(field.hoveredCenterCard===fieldCard)field.hoveredCenterCard=null
+                                        } else if(zoneRow.modelData.extra || (zoneRow.modelData.location===4 && index===2))
+                                            field.hoveredCenterCard=fieldCard
+                                    }
                                     readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
                                     readonly property var strike:field.attackMotion
                                     readonly property real advance:strike && strike.attacker===cardData.instance

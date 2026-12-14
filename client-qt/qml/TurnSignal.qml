@@ -45,7 +45,7 @@ Item {
             if(emptyResponse)return "无可发动"
             if(!controller.declineOption)return "必须发动"
             if(trigger)return "发动诱发？"
-            return chain ? "是否连锁？" : "发动效果？"
+            return chain ? "选择卡片连锁" : "发动效果？"
         }
         if(direct) {
             if(controller.previewing)return controller.materialDraft.length ? "选择非调整素材" : "选择调整"
@@ -147,17 +147,26 @@ Item {
             fontSizeMode:Text.HorizontalFit;minimumPixelSize:18
             font.weight:Font.DemiBold
         }
+        TextMetrics {
+            id:minimumTimingSize
+            text:timingLabel.text
+            font.family:timingLabel.font.family
+            font.pixelSize:timingLabel.minimumPixelSize
+            font.weight:timingLabel.font.weight
+        }
         Text {
+            id:timingLabel
             objectName:"timingEvent"
             width:parent.width
             text:signalBar.timing
             color:signalBar.responding || signalBar.effect ? Theme.gold : signalBar.ink
             font.pixelSize:Math.round(Math.max(28,Math.min(36,controller.clockWidth*0.18)))
             font.weight:Font.DemiBold
-            // 常用时点优先保留一行，长事件才换行，不挤占手牌区域。
+            // 先判断最小字号能否排成一行，避免换行后再缩字仍保留空白的第二行。
             fontSizeMode:Text.HorizontalFit;minimumPixelSize:20
-            maximumLineCount:text.length<=7 ? 1 : 2
+            maximumLineCount:minimumTimingSize.advanceWidth<=width ? 1 : 2
             wrapMode:maximumLineCount===1 ? Text.NoWrap : Text.WrapAnywhere
+            verticalAlignment:Text.AlignBottom
             elide:Text.ElideRight
             HoverHandler {id:eventHover}
             ToolTip.visible:eventHover.hovered && truncated
@@ -170,6 +179,10 @@ Item {
         objectName:"timingCue"
         readonly property bool resume:controller.resumeSelection
         readonly property bool response:signalBar.responding
+        readonly property bool yielding:response && (controller.menu.visible || !!controller.playField?.hoveredCenterCard?.visible)
+        opacity:yielding ? 0 : 1
+        enabled:!yielding
+        Behavior on opacity {NumberAnimation {duration:cue.yielding ? 65 : 100;easing.type:Easing.OutQuad}}
         readonly property bool stacked:response || controller.narrowCue
         readonly property bool hasActions:actions.width>0
         readonly property bool glass:signalBar.Window.window?.appearance?.glass ?? true
@@ -290,6 +303,13 @@ Item {
                 : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
+                // 即使没有先收到悬停事件，按下卡面也不能触发“不连锁”。
+                containmentMask:QtObject {
+                    function contains(point:point):bool {
+                        return point.x>=0 && point.x<button.width && point.y>=0 && point.y<button.height
+                            && !(cue.response && controller.playField?.overCenterMonster(button,point))
+                    }
+                }
                 height:cue.stacked ? 31 : 32
                 width:cue.stacked ? (actions.pair ? (actions.available-actions.spacing)/2 : Math.min(102,actions.available))
                     : Math.ceil(implicitContentWidth)+leftPadding+rightPadding

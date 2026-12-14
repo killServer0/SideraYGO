@@ -111,7 +111,8 @@ void DuelSession::stepReplay() {
             event["playbackRate"]=replaySpeed_;
             event["duration"]=scaled(event.value("duration").toInt());
             if(event.contains("delay"))event["delay"]=scaled(event.value("delay").toInt());
-            duration=qMax(duration,event["duration"].toInt()+event.value("delay").toInt());
+            const int hold=event.value("handActivation").toBool() ? scaled(event["hold"].toInt()) : event["duration"].toInt();
+            duration=qMax(duration,hold+event.value("delay").toInt());
             emit animationRequested(event);
         }
         emit changed();

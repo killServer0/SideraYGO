@@ -674,8 +674,15 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                 {"number",msg==70?state_.chainCount:0}});
         } else if(code) {
             // 只有真正入链的展示才带环号，普通卡片提示不生成连锁轨迹。
-            events.append(QVariantMap{{"kind","showCard"},{"style",style},{"duration",500},{"card",card},
-                {"number",msg==70?state_.chainCount:0}});
+            QVariantMap show{{"kind","showCard"},{"style",style},{"duration",500},{"card",card},
+                {"number",msg==70?state_.chainCount:0}};
+            if(msg==70 && l==2 && card.value("instance").toInt() && card.value("code").toUInt()==(code&0x7fffffff)) {
+                // 大图淡出可和后续送墓、选卡同时进行，不提前处理任何规则消息。
+                show["handActivation"]=true;
+                show["from"]=state_.locationOf(card.value("instance").toInt());
+                show["hold"]=390;
+            }
+            events.append(show);
         }
         if(msg==64) events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",before.locationOf(card.value("instance").toInt())},
             {"to",state_.locationOf(card.value("instance").toInt())},{"fromCard",before.card(card.value("instance").toInt())},{"card",card}});
@@ -731,6 +738,15 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             if(!l || (msg==31 && !(l&14)))continue;
             const int id=state_.instanceAt(p,l,s);auto card=state_.card(id),from=before.card(id);
             if(!id)continue;
+            // 发动卡已在中央展示。同名的另一张仍按不同实例展示，多张同时确认保留手牌行。
+            const int source=msg==31 && l==2 && (code&0x7fffffff) ? before.declaringSource(p) : 0;
+            if(source && source==id)continue;
+            if(source && count==1) {
+                const auto hand=state_.locationOf(id);
+                events.append(QVariantMap{{"kind","reveal"},{"style","activationReveal"},{"duration",800},
+                    {"from",hand},{"to",hand},{"fromCard",from},{"card",card}});
+                continue;
+            }
             // 我方已亮出的手牌不再翻回卡背。只点亮该实例，不延迟下一条操作。
             if(l==2 && p==state_.perspectivePlayer && from.value("code").toUInt()==(code&0x7fffffff) && code) {
                 events.append(QVariantMap{{"kind","localCue"},{"style","handShow"},{"duration",150},{"hold",0},
@@ -774,7 +790,10 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         else if(kind=="shuffleSet")event["duration"]=300;
         else if(kind=="highlight" || kind=="zones" || kind=="appear" || kind=="disappear")
             event["duration"]=qMin(200,event.value("duration").toInt());
-        else if(kind=="reveal") {event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;event["duration"]=367;}
+        else if(kind=="reveal" && event.value("style")!="activationReveal") {
+            event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;
+            event["duration"]=367;
+        }
         else if(kind=="life")event["duration"]=383;
         value=event;
     }

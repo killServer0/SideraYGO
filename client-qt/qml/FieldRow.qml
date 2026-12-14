@@ -15,6 +15,7 @@ Item {
     property var movingInstances: []
     property var targetHints: []
     property var handCues: []
+    property var activation:null
     // 多张手牌通过重叠排列容纳，不再因张数增加而缩小卡面。
     function heightFor(count) { return Math.min(maximumCardHeight,height,width*254/177) }
     function stepFor(count) {
@@ -29,11 +30,12 @@ Item {
         const pose=Geometry.rectangle(x,y,w,h,0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
-    // 用实际实例的下沿，包含悬停上移。未公开的对方手牌不提供位置。
-    function activationPoint(instance,layer) {
+    // 只认此次发动明确公开的实例。洗手后的同名记忆不能用来定位。
+    function activationPoint(instance,layer,announcedCode) {
         if(!visible || !instance || movingInstances.includes(instance))return null
         const index=cards.findIndex(c=>c.instance===instance)
-        if(index<0 || (opponentHand && !cards[index].publicHand))return null
+        if(index<0 || cards[index].inferred)return null
+        if(opponentHand && !cards[index].publicHand && (!announcedCode || cards[index].code!==announcedCode))return null
         const tile=handTiles.itemAt(index)
         if(!tile || tile.cardData.instance!==instance || !tile.opacity)return null
         return tile.mapToItem(layer,tile.width/2,tile.height)
@@ -55,15 +57,19 @@ Item {
                 y: (row.height-height)/2
                 rotation: 0
                 readonly property var reveal:row.handCues.find(c=>c.instance===modelData.instance)
+                readonly property bool announcing:!!row.activation && !modelData.inferred
+                    && row.activation.card.instance===modelData.instance && row.activation.card.code===modelData.code
+                readonly property real lift:announcing ? row.activation.entrance*(1-row.activation.departure) : 0
                 readonly property real gleam:reveal ? Math.sin(Math.PI*reveal.progress) : 0
                 transformOrigin:Item.Bottom
-                scale:1+0.065*gleam
+                // 从下沿抬牌，让星光出发时仍与实体卡边相接。
+                scale:1+0.065*gleam+0.09*lift
                 Rectangle {
                     anchors.fill:parent;anchors.margins:-2;radius:5
                     color:"transparent";border.color:"#ffe2a0";border.width:2
                     opacity:handCard.gleam
                 }
-                knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand) ? 1 : 0
+                knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand) ? 1-lift : 0
                 compact: true; cardData: modelData
                 targetHint: row.targetHints.find(hint=>hint.instance===modelData.instance) || null
                 opacity: row.movingInstances.indexOf(modelData.instance)>=0 ? 0 : 1
@@ -71,7 +77,7 @@ Item {
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
                 transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
-                z: hovered ? row.cards.length+1 : showingTarget || gleam>0 || (effectActive && (!row.opponentHand || modelData.publicHand)) ? row.cards.length : index
+                z: hovered ? row.cards.length+1 : announcing || showingTarget || gleam>0 || (effectActive && (!row.opponentHand || modelData.publicHand)) ? row.cards.length : index
                 onClicked: row.cardActivated(modelData.instance,this)
             }
         }
