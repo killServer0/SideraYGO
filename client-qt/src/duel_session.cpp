@@ -538,6 +538,26 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         const int p=r.u8(),l=msg==32?1:msg==33?2:64;
         const auto key=(p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent"))+(l==1?"Deck":l==2?"Hand":"Extra");
         const auto cards=state_.scene().value(key).toList();
+        if(msg==33 && p==state_.perspectivePlayer) {
+            // 洗手后同名卡可能重建实例。只用卡号配对画面位置，不改服务端顺序或实例关系。
+            // 原位相同的卡不动，剩下的同名卡按原顺序各取一次；不推断未公开卡。
+            const auto old=before.scene().value(key).toList();
+            if(old.size()!=cards.size())return events;
+            QMap<quint32,QList<int>> sources;
+            for(int i=0;i<old.size();++i) {
+                const auto code=old[i].toMap()["code"].toUInt();
+                if(code && code!=cards[i].toMap()["code"].toUInt())sources[code].append(i);
+            }
+            for(int i=0;i<cards.size();++i) {
+                const auto card=cards[i].toMap();
+                const auto code=card["code"].toUInt();
+                if(!code || code==old[i].toMap()["code"].toUInt() || sources[code].isEmpty())continue;
+                const int from=sources[code].takeFirst();
+                events.append(QVariantMap{{"kind","move"},{"from",location(p,2,from,1)},{"to",location(p,2,i,1)},
+                    {"fromCard",old[from]},{"card",card},{"duration",167}});
+            }
+            return events;
+        }
         for(int i=0;i<cards.size();++i) {
             auto card=cards[i].toMap();if(l==64 && !card.value("faceDown").toBool())continue;
             auto concealed=card;concealed["code"]=0;concealed["known"]=false;

@@ -127,6 +127,42 @@ private slots:
             }
         }
     }
+    void searchedHandReordersFaceUpOnlyForItsOwner() {
+        for(int player:{0,1})for(double speed:{1.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QByteArray shuffle;wire::u8(shuffle,33);wire::u8(shuffle,player);wire::u8(shuffle,3);
+            for(auto code:{89631139u,10045474u,89631139u})wire::u32(shuffle,code);
+            QVERIFY(s.loadReplay(replayCache({start(),draw(player,89631139),draw(player,89631139),
+                move(player,1,37,player,2,2,1,10045474),confirmHand(player,2,10045474),shuffle,shuffle})));
+            s.playReplay(false);
+            if(player)s.swapReplayView();
+            s.seekReplay(5);
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            s.stepReplay();
+            QCOMPARE(events.size(),2);
+            const auto hand=s.state().scene()["ownHand"].toList();
+            for(int i=0;i<2;++i) {
+                const auto event=events[i][0].toMap();
+                QCOMPARE(event["kind"].toString(),QStringLiteral("move"));
+                QCOMPARE(event["duration"].toInt(),qRound(167/speed));
+                QCOMPARE(event["from"].toMap()["sequence"].toInt(),2-i);
+                QCOMPARE(event["to"].toMap()["sequence"].toInt(),1+i);
+                QCOMPARE(event["fromCard"].toMap()["code"],event["card"].toMap()["code"]);
+                QVERIFY(event["fromCard"].toMap()["known"].toBool());
+                QCOMPARE(event["card"].toMap()["instance"],hand[i+1].toMap()["instance"]);
+            }
+            events.clear();s.stepReplay();
+            QVERIFY(events.isEmpty()); // 顺序没变，重复洗手消息不能产生额外闪烁。
+            s.swapReplayView();s.seekReplay(5);s.stepReplay();
+            QCOMPARE(events.size(),3);
+            for(const auto& args:events) {
+                const auto event=args[0].toMap();
+                QCOMPARE(event["kind"].toString(),QStringLiteral("shuffleHand"));
+                QVERIFY(!event["fromCard"].toMap()["known"].toBool());
+                QCOMPARE(event["from"].toMap()["sequence"],event["to"].toMap()["sequence"]);
+            }
+        }
+    }
     void handConfirmationDoesNotBlockOwnRevealedCard() {
         for(double speed:{1.0,4.0}) {
             DuelSession s;s.setReplaySpeed(speed);

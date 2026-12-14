@@ -41,11 +41,10 @@ Item {
     readonly property string question: {
         if(theirs)return "对方思考中"
         if(responding) {
-            if(emptyResponse)return controller.narrowCue ? "无可发动" : "当前无可发动效果"
-            if(!controller.declineOption)return controller.narrowCue ? "必须发动" : "请选择必须发动的效果"
-            if(trigger)return controller.narrowCue ? "发动诱发？" : "是否发动诱发效果？"
-            if(controller.narrowCue && !chain)return "发动效果？"
-            return chain ? "是否连锁？" : "是否发动效果？"
+            if(emptyResponse)return "无可发动"
+            if(!controller.declineOption)return "必须发动"
+            if(trigger)return "发动诱发？"
+            return chain ? "是否连锁？" : "发动效果？"
         }
         if(direct) {
             if(request.message===26)return controller.narrowCue ? "选择卡片" : "点选或撤回卡片"
@@ -154,16 +153,28 @@ Item {
             ToolTip.text:text
         }
     }
-    // 只占中央格一带。共享格有卡或允许落位时，把问题和按钮上下排列。
+    // 响应始终在中央格上下排列，不随两侧额外怪兽区的占用状态换行。
     Rectangle {
         id: cue
         objectName:"timingCue"
         readonly property bool resume:controller.resumeSelection
-        readonly property bool narrow:controller.narrowCue
+        readonly property bool narrow:signalBar.responding || controller.narrowCue
         readonly property bool hasActions:actions.width>0
         visible:!controller.gallery.visible && (signalBar.responding || signalBar.direct || resume)
-        width:Math.min(narrow ? 140 : resume ? 202 : 288, controller.cellWidth*(narrow ? 0.98 : 2.84))
-        height:resume ? 42 : narrow ? Math.min(78,controller.cellWidth*0.86) : signalBar.context ? 52 : 46
+        // 按原始字号量字，避免缩放后的文本宽度反过来影响外框。
+        TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
+        TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
+        readonly property real textWidth:Math.ceil(Math.max(questionSize.advanceWidth,contextSize.advanceWidth))
+        readonly property real side:narrow ? 4 : 10
+        readonly property real gap:8
+        readonly property real inset:5
+        readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+26
+            : narrow ? Math.max(textWidth+2*side,actions.pair ? 74 : 0)
+            : textWidth+side+(hasActions ? gap+actions.width+inset : side)
+        width:Math.min(Math.ceil(contentWidth),controller.cellWidth*(narrow ? 0.98 : 2.84))
+        height:resume ? 42 : signalBar.responding ? Math.min(controller.cellWidth*0.86,
+            Math.ceil(questionSize.height)+(hasActions ? actions.height+11 : 14))
+            : narrow ? Math.min(78,controller.cellWidth*0.86) : signalBar.context ? 52 : 42
         x:controller.cueCenter.x-width/2
         y:controller.cueCenter.y-height/2
         radius:narrow ? 8 : 12
@@ -179,11 +190,12 @@ Item {
         }
         Column {
             visible:!cue.resume
-            x:cue.narrow ? 2 : 8
-            width:cue.narrow || !cue.hasActions ? parent.width-2*x : actions.x-x-3
+            x:cue.side
+            width:Math.max(0, cue.narrow || !cue.hasActions ? parent.width-2*x : actions.x-x-cue.gap)
             y:((cue.narrow && cue.hasActions ? actions.y : parent.height)-height)/2
             Text {
                 width:parent.width
+                id:contextLabel
                 visible:text.length>0
                 text:signalBar.context
                 color:signalBar.ink
@@ -193,10 +205,11 @@ Item {
             }
             Text {
                 width:parent.width
+                id:questionLabel
                 objectName:"timingQuestion"
                 text:signalBar.question
                 horizontalAlignment:Text.AlignHCenter
-                font.pixelSize:signalBar.responding ? 20 : 16
+                font.pixelSize:signalBar.responding ? 17 : 16
                 font.weight:Font.DemiBold
                 color:signalBar.responding ? "#32223a" : Theme.text
                 fontSizeMode:Text.HorizontalFit
@@ -208,6 +221,7 @@ Item {
             ToolTip.text:signalBar.description
         }
         UiButton {
+            id:resumeButton
             objectName:"expandGallery"
             anchors.fill:parent
             visible:cue.resume
@@ -221,15 +235,15 @@ Item {
         }
         Row {
             id:actions
-            x:cue.narrow ? (parent.width-width)/2 : parent.width-width-7
+            x:cue.narrow ? (parent.width-width)/2 : parent.width-width-cue.inset
             y:cue.narrow ? parent.height-height-3 : (parent.height-height)/2
             spacing:cue.narrow ? 2 : 4
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
                 : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
-                height:cue.narrow ? 25 : 32
-                width:cue.narrow ? (cue.width-8)/(actions.pair?2:1) : implicitWidth
+                height:cue.narrow ? 26 : 32
+                width:cue.narrow ? (cue.width-8)/(actions.pair?2:1) : Math.ceil(implicitContentWidth)+leftPadding+rightPadding
                 font.pixelSize:cue.narrow && actions.pair ? 11 : 14
                 leftPadding:cue.narrow ? 1 : 8;rightPadding:leftPadding
                 property int pressedSerial:-1

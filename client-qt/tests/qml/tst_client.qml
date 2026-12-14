@@ -2714,6 +2714,33 @@ Item {
             verify(!board.control.activatable(11))
             verify(!board.control.zoneActivatable(0,16))
         }
+        function test_chainCueHugsVisibleContent() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cue=findChild(board,"timingCue"), label=findChild(board,"timingQuestion")
+            const skip=findChild(board,"chainNo")
+            const options=[{index:0,instance:11,location:2,action:"发动效果"},{index:1,decline:true}]
+            testSession.request={serial:1090,message:16,options}
+            waitForRendering(board)
+            const openingWidth=cue.width
+            compare(label.text,"发动效果？")
+            testSession.request={serial:1091,message:16,respondingToChain:true,options}
+            waitForRendering(board)
+            compare(label.text,"是否连锁？")
+            compare(skip.text,"不连锁")
+            verify(Math.abs(cue.width-openingWidth)<3)
+            verify(Math.abs(cue.width-label.contentWidth-8)<3)
+            verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y)
+            verify(cue.width<board.control.cellWidth)
+            board.control.extraOccupied=true
+            waitForRendering(board)
+            verify(Math.abs(cue.width-openingWidth)<3)
+            verify(!label.truncated && !skip.contentItem.truncated)
+            compare(cue.x+cue.width/2,board.control.cueCenter.x)
+            testSession.request={serial:1092,message:16,options:options.slice(0,1)}
+            waitForRendering(board)
+            verify(!skip.visible && !label.truncated)
+            verify(Math.abs(cue.width-label.contentWidth-8)<3 && cue.width<openingWidth)
+        }
         function test_chainSignalUsesRequestAndDeclinesOnce() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const original="对方发动了效果，是否进行连锁？"
@@ -3481,6 +3508,32 @@ Item {
             compare(JSON.stringify(client.session.request),closingRequest)
             client.session.leave()
         }
+        function checkOwnHandShuffle() {
+            const motion=item("duelAnimations")
+            tryCompare(motion,"activeCount",0)
+            const old=client.scene.ownHand
+            compare(old.length,5)
+            testDriver.sendFixtureMessage("3222489900000122000002050100000000")
+            tryVerify(()=>client.scene.ownHand.length===6)
+            tryCompare(motion,"activeCount",0)
+            testDriver.sendFixtureMessage("1f00010122489900000205")
+            testDriver.sendFixtureMessage("21000622489900"+"a3a95705".repeat(5))
+            tryVerify(()=>motion.flights.filter(f=>f.motion==="move").length===2)
+            const sliding=motion.flights.filter(f=>f.motion==="move")
+            for(const f of sliding)findChild(f,"cardFlightTravel").pause()
+            for(const t of [0,0.25,0.5,0.8,1]) {
+                for(const f of sliding) {
+                    f.progress=t
+                    verify(!f.presentedCard.concealed && !f.flip)
+                    compare(f.presentedCard.backOpacity,0)
+                    compare(f.faceAngle,0)
+                }
+                if(captureDirectory && t===0.25)grabImage(ui.contentItem).save(captureDirectory+"/own-hand-slide.png")
+            }
+            for(const f of sliding)findChild(f,"cardFlightTravel").resume()
+            tryCompare(motion,"activeCount",0)
+            compare(client.scene.ownHand[0].code,10045474)
+        }
         function checkOpponentHandMemory() {
             const animation=item("duelAnimations")
             const hand=()=>client.scene.opponentHand
@@ -3560,7 +3613,7 @@ Item {
             testDriver.sendFixtureMessage("290200")
             testDriver.sendFixtureMessage(response+"a3a957050002000000000000")
             tryCompare(decline,"visible",true)
-            compare(question.text,"是否发动效果？")
+            compare(question.text,"发动效果？")
             compare(decline.text,"不发动")
             compare(control.phaseName,"准备阶段")
             compare(item("timingEvent").text,"自由时点")
@@ -3569,7 +3622,7 @@ Item {
             for(const [w,h] of [[1920,1080],[1440,940],[1100,760]]) {
                 ui.width=w;ui.height=h;waitForRendering(ui.contentItem)
                 verifyFieldCenter(cue)
-                verify(cue.width<control.cellWidth*3 && cue.height<control.cellWidth)
+                verify(cue.width<control.cellWidth && cue.height<control.cellWidth)
                 verify(item("timingEvent").font.pixelSize>=22)
                 verify(clock.x+clock.width<=item("ownHandRow").mapToItem(stage,item("ownHandRow").leftInset,0).x)
                 verify(clock.y>stage.height*0.8 && clock.x<24)
@@ -3602,7 +3655,7 @@ Item {
             tryCompare(popup,"visible",false)
             testDriver.sendFixtureMessage(response+"224899000010000000000000")
             tryCompare(decline,"visible",true)
-            compare(question.text,"是否发动效果？")
+            compare(question.text,"发动效果？")
             verify(control.zoneActivatable(0,16))
             verify(!control.zoneActivatable(0,64))
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/summon-response.png")
@@ -3888,7 +3941,9 @@ Item {
             const stage=item("duelStage"), cue=item("timingCue")
             const pos=decline.mapToItem(stage,0,0)
             verifyFieldCenter(cue)
-            verify(pos.x>stage.width/2 && pos.y>=cue.y && pos.y+decline.height<=cue.y+cue.height)
+            verify(Math.abs(pos.x+decline.width/2-stage.width/2)<1)
+            verify(pos.y>=item("timingQuestion").mapToItem(stage,0,item("timingQuestion").height).y)
+            verify(pos.y+decline.height<=cue.y+cue.height)
             compare(decline.text,"不连锁")
             compare(item("timingQuestion").text,"是否连锁？")
             compare(item("timingEvent").text,"连锁响应")
@@ -3915,6 +3970,7 @@ Item {
             checkGraveTargetHover()
             checkChainStrip()
             checkOpponentHandMemory()
+            checkOwnHandShuffle()
             client.session.leave()
         }
     }
