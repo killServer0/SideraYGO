@@ -3227,15 +3227,24 @@ Item {
             mouseClick(board,60,520,Qt.RightButton)
             compare(control.selected,[])
             compare(testSession.answeredSerial,-1)
-            for(const hint of [511,533]) {
+            const cancel=findChild(control,"directCancel")
+            const icon=findChild(cancel,"rightClickHint")
+            const question=findChild(control,"timingQuestion")
+            for(const hint of [511,512,533]) {
                 testSession.request={serial:hint,message:26,min:1,max:1,materialHint:hint,cancelable:true,options}
                 waitForRendering(board)
+                verify(icon.visible && cancel.rightClick)
+                compare(question.text,hint===512?"选择同调素材":"选择素材")
                 mouseClick(findChild(board,"card-11"))
                 compare(testSession.answeredChoices,[0])
                 // 连接的连续选择可能只在第一步给出素材提示。
                 testSession.request={serial:hint+1,message:26,min:1,max:1,materialHint:hint===533?0:hint,cancelable:true,
+                    title:hint===512?"请选择要作为同调素材的卡\n调整选择，完成后点击结束选择":"",
                     options:[{index:0,instance:12,location:2},{index:1,instance:11,location:2,alreadySelected:true}]}
                 waitForRendering(board)
+                verify(icon.visible && cancel.rightClickUndo)
+                compare(question.text,hint===512?"请选择要作为同调素材的卡":"选择素材")
+                verify(!findChild(control,"timingContext").visible)
                 mouseClick(board,60,520,Qt.RightButton)
                 compare(testSession.answeredSerial,hint+1)
                 compare(testSession.answeredChoices,[1])

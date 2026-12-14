@@ -31,14 +31,9 @@ Item {
         if(responding)return "自由时点"
         return controller.phaseName
     }
-    readonly property string context: {
-        if(controller.reselectable)return request.extraSummonName || ""
-        if(direct) {
-            const parts=(request.title || "").split("\n")
-            if(parts.length>1)return parts.slice(0,-1).join(" ")
-        }
-        return ""
-    }
+    readonly property string selectionHint:direct ? (request.title || "").split("\n").slice(0,-1).join(" ") : ""
+    readonly property string context:controller.reselectable ? request.extraSummonName || ""
+        : request.message===26 ? "" : selectionHint
     readonly property string detail: {
         if(!direct || controller.previewing)return ""
         if(request.message===23 && request.materialHint!==512 && request.sumTarget!==undefined)
@@ -59,7 +54,11 @@ Item {
         }
         if(direct) {
             if(controller.previewing)return controller.materialDraft.length ? "选择非调整素材" : "选择调整"
-            if(request.message===26)return "点选或撤回卡片"
+            if(request.message===26) {
+                if(selectionHint)return selectionHint
+                if(request.materialHint===512)return "选择同调素材"
+                return controller.reselectable || request.materialHint || controller.materialHistory.length ? "选择素材" : "选择卡片"
+            }
             if(controller.reselectable)return "选择素材"
             if(controller.placeRequest)return "选择区域"
             if(request.message===20 && detail)return "选择解放"
@@ -330,10 +329,11 @@ Item {
                 onPressed:pressedSerial=controller.request.serial
                 onClicked:if(pressedSerial===controller.request.serial)accepted()
                 property bool rightClick:false
+                property bool rightClickUndo:false
                 TextMetrics {id:actionText;font:button.font;text:button.text}
-                readonly property bool showMouse:rightClick && width>=Math.ceil(actionText.advanceWidth)+23
+                readonly property bool showMouse:(rightClick || rightClickUndo) && width>=Math.ceil(actionText.advanceWidth)+23
                 readonly property bool lit:hovered || activeFocus
-                Accessible.description:rightClick ? "右键"+text : ""
+                Accessible.description:rightClickUndo ? "右键撤回上一张素材" : rightClick ? "右键"+text : ""
                 background:Rectangle {
                     radius:height/2
                     color:button.down ? "#9a27415a" : button.lit ? "#503d6281" : "transparent"
@@ -351,6 +351,7 @@ Item {
                     Canvas {
                         objectName:"rightClickHint"
                         visible:button.showMouse
+                        onVisibleChanged:if(visible)requestPaint()
                         width:14;height:18
                         anchors.verticalCenter:parent.verticalCenter
                         x:Math.round((parent.width-parent.contentWidth-19)/2)
@@ -386,6 +387,7 @@ Item {
             TimingButton {
                 objectName:"directCancel"
                 rightClick:controller.selectionShortcut==="cancel"
+                rightClickUndo:["draft","undo","unselect"].includes(controller.selectionShortcut)
                 text:controller.request.finishable ? "完成" : "取消"
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true

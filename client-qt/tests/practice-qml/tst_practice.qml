@@ -828,6 +828,7 @@ Item {
             compare(session.request.synchroPlans.length,4)
             compare(item("directCancel").text,"取消")
             verify(!item("directCancel").rightClick,"右键此时只撤回调整")
+            verify(findChild(item("directCancel"),"rightClickHint").visible,"撤回调整时保留右键图标")
             waitForRendering(ui.contentItem)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/yummy-tuners.png")
             mouseClick(tile(2))
