@@ -3,64 +3,86 @@ import "Theme.js" as Theme
 
 UiButton {
     id: control
-    property color accent: Theme.own
     property int symbol: 0
-    // 功能是否可用与父容器的临时输入锁分离，开合卡盒只由外层统一淡入淡出。
-    property bool available:true
-    enabled:available
-    implicitHeight: 84
+    readonly property color accent: ["#80ebff", "#c4b3ff", "#89bbff", "#ffd08a"][symbol]
+    // 开合卡盒时由父容器统一淡入淡出，临时禁止输入不改变按钮材质。
+    property bool available: true
+    enabled: available
+    implicitHeight: 89
+    padding: 0; leftPadding: 0; rightPadding: 0
     font.family: "Microsoft YaHei UI"
-    font.pixelSize: 15
-    font.weight: Font.DemiBold
+    font.pixelSize: 20
+    font.bold: true
     background: Rectangle {
-        radius: 16
-        color: Qt.tint(Theme.button,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,control.down?0.28:control.hovered?0.22:0.12))
-        border.color: control.activeFocus || control.hovered ? control.accent : Qt.tint(Theme.borderSoft,Qt.rgba(control.accent.r,control.accent.g,control.accent.b,0.4))
+        radius: 15
         opacity: control.available ? 1 : 0.5
-        Behavior on color { ColorAnimation { duration:120 } }
-        Rectangle {
-            x:12;y:1;width:parent.width-24;height:1
-            color:control.accent;opacity:control.hovered?0.75:0.25
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop {
+                position: 0
+                color: control.down ? "#0a162b" : control.hovered ? "#203955" : "#fb102039"
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+            GradientStop {
+                position: 1
+                color: Qt.tint("#112139", Qt.alpha(control.accent, control.hovered ? 0.42 : 0.29))
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+        }
+        border.color: Qt.alpha(control.accent, control.visualFocus || control.hovered ? 1 : 0.52)
+        Canvas {
+            anchors.fill: parent
+            visible: control.Window.window?.appearance?.light ?? true
+            onPaint: {
+                const c = getContext("2d")
+                c.reset()
+                // 星轨限制在图标一侧，避免穿过标题。
+                const w = width * 0.81, h = height * 0.81
+                c.scale(1 / 0.81, 1 / 0.81)
+                c.beginPath()
+                c.roundedRect(1, 1, w - 2, h - 2, 11, 11)
+                c.clip()
+                const glow = c.createRadialGradient(w - 38, h / 2, 1, w - 38, h / 2, 68)
+                glow.addColorStop(0, Qt.alpha(control.accent, 0.27))
+                glow.addColorStop(1, Qt.alpha(control.accent, 0))
+                c.fillStyle = glow
+                c.fillRect(0, 0, w, h)
+                for (let i = 1; i < 59; ++i) {
+                    c.fillStyle = Qt.alpha(control.accent, 0.2 + 0.5 * (i % 9) / 9)
+                    c.beginPath()
+                    c.arc(w - 5 - i * 79 % 72, 6 + i * 29 % 57, i % 5 === 1 ? 0.85 : 0.45, 0, 2 * Math.PI)
+                    c.fill()
+                }
+                c.translate(w - 32, h / 2)
+                c.rotate(-0.78)
+                for (let i = 0; i < 2; ++i) {
+                    c.beginPath()
+                    c.ellipse(-54 + i * 4, -18 + i * 4, 108 - i * 8, 36 - i * 6)
+                    c.lineWidth = i ? 0.5 : 1
+                    c.strokeStyle = Qt.alpha(control.accent, i ? 0.24 : 0.46)
+                    c.stroke()
+                }
+            }
         }
     }
     contentItem: Item {
-        implicitWidth: label.implicitWidth+28
-        Row {
-            anchors.centerIn:parent;spacing:13
-            opacity:control.available?1:0.5
-            Canvas {
-                width:30;height:33;anchors.verticalCenter:parent.verticalCenter
-                onPaint: {
-                    const c=getContext("2d");c.reset();c.scale(width/18,height/20);c.strokeStyle=control.accent;c.lineWidth=1.2;c.lineCap="round";c.lineJoin="round"
-                    if(control.symbol<2) {
-                        c.strokeRect(2,6,9,12);c.strokeRect(6,2,9,12)
-                        if(control.symbol===0){c.beginPath();c.moveTo(9,5);c.lineTo(12,5);c.lineTo(12,8);c.moveTo(12,5);c.lineTo(8,10);c.stroke()}
-                        else {c.beginPath();c.moveTo(8,8);c.lineTo(10,10);c.lineTo(13,6);c.stroke()}
-                    } else if(control.symbol===2) {
-                        c.strokeRect(1,2,6,6);c.strokeRect(11,12,6,6)
-                        c.beginPath();c.moveTo(7,5);c.lineTo(14,5);c.lineTo(14,10);c.moveTo(4,10);c.lineTo(4,15);c.lineTo(9,15);c.stroke()
-                    } else {
-                        c.beginPath();c.moveTo(5,2);c.lineTo(13,2);c.lineTo(13,8);c.quadraticCurveTo(13,12,9,12);c.quadraticCurveTo(5,12,5,8);c.closePath()
-                        c.moveTo(5,4);c.lineTo(2,4);c.lineTo(2,7);c.lineTo(5,9);c.moveTo(13,4);c.lineTo(16,4);c.lineTo(16,7);c.lineTo(13,9)
-                        c.moveTo(9,12);c.lineTo(9,17);c.moveTo(5,18);c.lineTo(13,18);c.stroke()
-                    }
-                }
+        Column {
+            x: 18; spacing: 5
+            anchors.verticalCenter: parent.verticalCenter
+            opacity: control.available ? 1 : 0.5
+            FontLoader { id: brand; source: "art/Oxanium.ttf" }
+            Text {
+                text: ["PRACTICE", "CUSTOM HAND", "ROOM", "MYCARD"][control.symbol]
+                font.family: brand.name; font.pixelSize: 12; font.letterSpacing: 1.85; font.bold: true
+                color: control.accent
             }
-            Column {
-                spacing:4
-                Text {id:label;text:control.text;font:control.font;color:Theme.text}
-                Text {text:["PRACTICE","CUSTOM HAND","ROOM","MYCARD"][control.symbol]
-                    font.pixelSize:10;font.letterSpacing:1.6;font.bold:true;color:control.accent}
-            }
+            Text { text: control.text; font: control.font; color: Theme.text }
         }
-        Canvas {
-            anchors.top:parent.top;anchors.right:parent.right; width:78;height:34
-            visible:control.Window.window?.appearance?.light ?? true
-            onPaint:{
-                const c=getContext("2d");c.reset();c.strokeStyle=Qt.alpha(control.accent,0.32)
-                c.beginPath();c.moveTo(0,1);c.lineTo(43,15);c.lineTo(61,6);c.lineTo(78,23);c.stroke()
-                c.fillStyle=control.accent;c.fillRect(42,14,2,2);c.fillRect(60,5,2,2)
-            }
+        HomeIcon {
+            anchors.right: parent.right; anchors.rightMargin: 17
+            anchors.verticalCenter: parent.verticalCenter
+            glyph: control.symbol; width: 53; ink: control.accent
+            opacity: control.available ? 1 : 0.5
         }
     }
 }

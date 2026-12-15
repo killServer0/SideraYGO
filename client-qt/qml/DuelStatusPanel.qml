@@ -7,6 +7,7 @@ Item {
     property var info: ({})
     property bool live: false
     property bool homeProfile: false
+    property real homeScale: hudScale
     property bool practiceMode: false
     readonly property string uiFontFamily: "Microsoft YaHei UI"
     property bool accountLoggedIn: false
@@ -81,9 +82,9 @@ Item {
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
         readonly property color accent: opponent ? Theme.opponent : Theme.own
-        readonly property real unit: status.hudScale
+        readonly property real unit: status.homeProfile ? status.homeScale : status.hudScale
         readonly property string accountName: status.homeProfile || status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "") : (opponent ? status.info.opponentName : status.info.ownName) || ""
-        readonly property bool avatarLookup: (status.homeProfile ? status.accountLoggedIn : status.practiceMode ? !opponent && status.accountLoggedIn : status.live) && status.avatarLookupEnabled
+        readonly property bool avatarLookup: (status.homeProfile ? !opponent && status.accountLoggedIn : status.practiceMode ? !opponent && status.accountLoggedIn : status.live) && status.avatarLookupEnabled
         // 只由决斗事件触发。快进定位、切换视角和首次载入直接使用当前 LP。
         property real rollingLife: 0
         property int delta: 0
@@ -116,7 +117,8 @@ Item {
             }
         }
         objectName: "playerFrame-" + relativePlayer
-        width: status.playerWidth; height: status.height
+        width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.playerWidth
+        height: status.homeProfile ? (status.accountLoggedIn ? 68 : 48) * unit : status.height
         AccountRating {
             id: rating
             objectName: "playerRating-" + player.relativePlayer
@@ -125,17 +127,20 @@ Item {
         }
         Rectangle {
             id: frame
-            anchors.fill:parent;anchors.margins:-3*player.unit
+            anchors.fill:parent;anchors.margins:status.homeProfile ? 0 : -3*player.unit
             radius:13*player.unit
             // 内侧圆弧与外框同心，横条止于右侧圆弧的切点。
             readonly property real innerRadius: radius + anchors.margins
-            color:Theme.surface(player.Window.window)
-            border.color:Qt.alpha(player.accent,player.current?0.78:0.35)
+            color: status.homeProfile ? (playerHover.hovered ? Theme.buttonHover : "#b40f223e") : Theme.surface(player.Window.window)
+            border.color: status.homeProfile ? "#465c98bf" : Qt.alpha(player.accent,player.current?0.78:0.35)
         }
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
-            width: height - ratingStrip.height; height: parent.height
+            x: status.homeProfile ? 7 * player.unit : 0
+            anchors.verticalCenter: parent.verticalCenter
+            width: status.homeProfile ? (status.accountLoggedIn ? 48 : 36) * player.unit : player.height - ratingStrip.height
+            height: status.homeProfile ? width : parent.height
             AccountAvatar {
                 id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer
@@ -149,6 +154,7 @@ Item {
                 objectName: "playerRatingStrip-" + player.relativePlayer
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                 height: 19 * player.unit; color: player.accent
+                visible: !status.homeProfile
                 // 软件渲染仅设置 bottomLeftRadius 会按不透明矩形剔除下方的外框。
                 radius: frame.innerRadius
                 topLeftRadius: 0; topRightRadius: 0; bottomRightRadius: 0
@@ -166,6 +172,7 @@ Item {
         }
         Rectangle {
             id: score
+            visible: !status.homeProfile
             objectName: "playerScore-" + player.relativePlayer
             x: 66 * player.unit
             width: player.width - 66 * player.unit; height: parent.height; color: "transparent"
@@ -271,25 +278,6 @@ Item {
                             : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
                     }
                 }
-                Row {
-                    id: profileMetrics
-                    visible:status.homeProfile
-                    x:12*player.unit;width:parent.width-24*player.unit;height:parent.height-6*player.unit
-                    anchors.verticalCenter:parent.verticalCenter
-                    Repeater {
-                        model:["排名 "+(rating.rank>0?rating.rank:"—"),"胜率 "+(rating.winRate>=0?rating.winRate.toFixed(1)+"%":"—")]
-                        delegate:Text {
-                            required property string modelData
-                            required property int index
-                            objectName:"homeAccountMetric-"+index
-                            width:profileMetrics.width/2;height:profileMetrics.height
-                            text:modelData;color:Theme.secondary
-                            font.family:status.uiFontFamily;font.pixelSize:11*player.unit
-                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:6
-                            verticalAlignment:Text.AlignVCenter
-                        }
-                    }
-                }
             }
             Rectangle {
                 visible: player.timed
@@ -299,6 +287,41 @@ Item {
                     objectName: "playerTimeBar-" + player.relativePlayer
                     width: player.timed ? parent.width * Math.min(1, player.timeLeft / status.info.timeLimit) : 0
                     height: parent.height; color: timeMetric.ink
+                }
+            }
+        }
+        Column {
+            visible: status.homeProfile
+            anchors.left: portrait.right; anchors.leftMargin: 10 * player.unit
+            anchors.right: parent.right; anchors.rightMargin: 8 * player.unit
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3 * player.unit
+            Text {
+                objectName: "homeAccountName"
+                width: parent.width; elide: Text.ElideRight
+                text: player.playerName; textFormat: Text.PlainText
+                font.family: status.uiFontFamily; font.bold: true
+                font.pixelSize: (status.accountLoggedIn ? 15 : 14) * player.unit
+                color: Theme.text
+            }
+            Row {
+                id: profileMetrics
+                visible: status.accountLoggedIn
+                width: parent.width
+                spacing: 4 * player.unit
+                Repeater {
+                    model: ["D.P " + (rating.available ? Math.round(rating.points) : "—"),
+                            "排名 " + (rating.rank > 0 ? rating.rank : "—"),
+                            "胜率 " + (rating.winRate >= 0 ? rating.winRate.toFixed(1) + "%" : "—")]
+                    delegate: Text {
+                        required property string modelData
+                        required property int index
+                        objectName: index === 0 ? "homePoints" : "homeAccountMetric-" + (index - 1)
+                        width: (profileMetrics.width - 2 * profileMetrics.spacing) * (index === 2 ? 0.36 : 0.32)
+                        text: modelData; color: Theme.own
+                        font.family: status.uiFontFamily; font.pixelSize: 11 * player.unit
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 7
+                    }
                 }
             }
         }
@@ -313,7 +336,7 @@ Item {
         ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
             + (first ? " · 先攻" : "")
             + (current ? " · 当前回合" : "") + " · 手牌 " + handCount + " 张"
-        Accessible.name: status.homeProfile ? playerName+"，LP 8000" : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
+        Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
             + "，手牌 " + handCount + " 张" + (status.info.timeLimit > 0 ? "，剩余 " + timeLeft + " 秒" : "")
     }
     PlayerPanel { id: own; relativePlayer: 0; anchors.left: parent.left }

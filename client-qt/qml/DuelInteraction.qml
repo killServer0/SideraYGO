@@ -327,7 +327,7 @@ Item {
         controller:interaction
         waiting:interaction.waiting
         enabled:interaction.showSignal
-        opacity:enabled?1:0
+        opacity:enabled ? interaction.opacity : 0
     }
     Popup {
         id: cardMenu

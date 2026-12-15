@@ -18,6 +18,8 @@ Item {
     property int turn: 0
     property bool live: false
     property bool homeMode: false
+    property real entryProgress: 1
+    property real opponentPileOpacity: 1
     property alias tableSurface: plane
     property var movingInstances: []
     property var fieldHints: []
@@ -340,6 +342,7 @@ Item {
                 }
                 Label {
                     objectName: "currentPhaseIndicator"
+                    opacity: field.entryProgress
                     visible: field.live && text.length > 0
                     x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
                     width: 100; height: 68; topPadding: 24
@@ -368,6 +371,7 @@ Item {
                     delegate: UiButton {
                         required property var modelData
                         objectName: "phaseAction-" + modelData.index
+                        opacity: field.entryProgress
                         // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
                         x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
                         y: 296 + (128 - height) / 2; width: 100; height: 43
@@ -411,6 +415,7 @@ Item {
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
+                        opacity: modelData.player === 1 ? field.opponentPileOpacity : 1
                         visible: !(field.collectingPractice && modelData.player===1) && (!field.homeMode || modelData.player===0 || (modelData.location!==1 && modelData.location!==64))
                         // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)

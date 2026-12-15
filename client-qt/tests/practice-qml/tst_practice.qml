@@ -7,18 +7,67 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_tableEntersPractice(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            ui.width=1440;ui.height=940
+            const plane=item("duelPlane"),box=item("practiceChangeDeck"),transition=item("homeTransition")
+            function point(x,y){return plane.mapToItem(ui.contentItem,x,y)}
+            function capture(name){if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/entry-"+name+".png")}
+            tryVerify(()=>!item("homeDeckProjection").loading)
+            wait(250)
+            const start=point(500,360),corner=point(0,720)
+            capture("home")
+            const projection=item("homeDeckProjection")
+            if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
+            mouseClick(item("practiceRandomStart"))
+            tryVerify(()=>client.session.practiceMode,15000)
+            const timeline=item("homeEntryTimeline")
+            verify(timeline.running)
+            compare(timeline.duration,800)
+            timeline.pause()
+            transition.entryProgress=0.16
+            wait(60)
+            verify(item("practicePreparation").opacity<1)
+            verify(item("homeDeckProjection").opacity<1)
+            transition.entryProgress=0.275
+            wait(100)
+            for(const [p,q] of [[point(500,360),start],[point(0,720),corner]]){
+                fuzzyCompare(p.x,q.x,1,"布局交接时横向不跳位")
+                fuzzyCompare(p.y,q.y,1,"同一张牌桌连续移动")
+            }
+            verify(!ui.preparingPractice)
+            verify(box.visible && box.opacity>0)
+            capture("handoff")
+            transition.entryProgress=0.64
+            wait(60)
+            const midway=point(500,360)
+            verify(!box.visible)
+            verify(item("bottomReserve").opacity>0 && item("bottomReserve").opacity<1)
+            capture("middle")
+            timeline.complete()
+            tryVerify(()=>!client.engine.busy && client.session.info.phase===4,15000)
+            wait(100)
+            verify(point(500,360).y<midway.y && midway.y<start.y)
+            compare(item("tabletopCameraRig").scale,1)
+            compare(item("bottomReserve").opacity,1)
+            capture("duel")
+            client.engine.stopPractice()
+        }
         function test_returnFromReplay(){
             if(testDriver.practiceDataRoot())verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
             const session=client.session,transition=item("homeTransition"),timeline=item("homeReturnTimeline")
             verify(testDriver.startFastReplayFixture(false,5,true,false,true))
+            compare(item("homeEntryTimeline").duration,200,"四倍速录像按相同倍率进场")
             tryCompare(session,"replayPlaying",false)
             verify(session.info.finished)
             compare(session.replayPosition,session.replayLength)
             compare(transition.progress,1)
             session.swapReplayView();session.seekReplay(1)
             session.swapReplayView();session.seekReplay(session.replayLength)
-            compare(transition.entryShade,0)
+            compare(transition.entryProgress,1)
             verify(!ui.preparingPractice)
             fuzzyCompare(ui.uiScale,Math.max(0.85,Math.min(ui.width/1280,ui.height/940)*0.80),0.0001)
             compare(item("cardEffectText").font.pixelSize,20)
@@ -54,6 +103,7 @@ Item {
             verify(testDriver.startFastReplayFixture())
             compare(transition.progress,1)
             verify(!timeline.running)
+            verify(!transition.entering)
             verify(!ui.preparingPractice)
             session.leave()
             tryCompare(transition,"progress",1)
@@ -63,6 +113,8 @@ Item {
             const transition=item("homeTransition")
             testDriver.startLiveFixture()
             tryVerify(()=>client.session.inDuel && client.scene.ownGrave.length===6)
+            tryVerify(()=>!transition.entering)
+            verify(!ui.preparingPractice)
             testDriver.sendFixtureMessage("050001")
             const result=item("duelResultDialog")
             tryCompare(result,"opened",true)
@@ -102,7 +154,13 @@ Item {
         function test_homeAppearanceAndMenu(){
             client.enableHome()
             tryVerify(()=>item("homeHeader").visible)
-            mouseClick(item("homeAppearance"))
+            compare(findChild(item("homeHeader"),"homeAppearance"),null)
+            mouseClick(item("homeMenu"))
+            const menu=item("mainMenu")
+            tryCompare(menu,"opened",true)
+            const appearance=item("appearanceMenuItem")
+            compare(appearance.text,"外观设置")
+            mouseClick(appearance)
             const settings=item("appearanceDialog")
             tryCompare(settings,"opened",true)
             for(const i of [1,2,3,0]){
@@ -112,7 +170,6 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/appearance.png")
             settings.close();tryCompare(settings,"visible",false)
             mouseClick(item("homeMenu"))
-            const menu=item("mainMenu")
             tryCompare(menu,"opened",true)
             for(let i=0;i<menu.count;++i)verify(menu.itemAt(i).text!=="音效方案")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-menu.png")
@@ -182,6 +239,9 @@ Item {
             wait(100)
             function frame(){return {p:picker.zoom,x:projection.x,y:projection.y,width:projection.width,height:projection.height}}
             const closed=frame(),samples=[]
+            verify(closed.width>370 && closed.width<380,"卡盒下移后，合盖投影宽约 374，实际 "+closed.width)
+            verify(closed.y>=20)
+            verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
             picker.open()
             for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
             tryCompare(picker,"opened",true)
@@ -213,22 +273,33 @@ Item {
             const readyProjection=item("homeDeckProjection")
             tryVerify(()=>!readyProjection.loading && readyProjection.mainCount===client.deckEditor.data.main.length,10000)
             const profileSizes=[[1100,760],[2560,1377],[1920,1080]]
-            const homeSizes=[]
+            const duelSizes=[]
             function playerGeometry(){
                 const frame=item("playerFrame-0"),avatar=item("playerAvatar-0"),life=item("playerLife-0"),score=item("playerScore-0")
                 return {width:frame.width,height:frame.height,avatar:avatar.width,font:life.font.pixelSize,score:score.width}
             }
             for(const size of profileSizes) {
                 ui.width=size[0];ui.height=size[1];wait(100)
-                homeSizes.push(playerGeometry())
+                const guest=playerGeometry()
+                compare(guest.width,184);compare(guest.height,48)
                 const hud=item("fieldStatusPanel")
                 hud.accountLoggedIn=true
-                compare(playerGeometry(),homeSizes[homeSizes.length-1],"登录只替换内容，不改变尺寸")
+                hud.accountUsername="星海旅人"
+                wait(20)
+                const rating=item("playerRating-0")
+                rating.points=1540;rating.rank=328;rating.winRate=62
+                const loggedIn=playerGeometry()
+                compare(loggedIn.width,232);compare(loggedIn.height,68);compare(loggedIn.avatar,48)
+                verify(item("homePoints").visible)
+                if(captureDirectory){wait(60);grabImage(ui.contentItem).save(captureDirectory+"/home-profile-"+size[0]+".png")}
+                hud.accountUsername=Qt.binding(()=>client.mycard.username)
                 hud.accountLoggedIn=Qt.binding(()=>client.mycard.loggedIn)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-"+size[0]+".png")
                 const stage=item("duelStage"),point=prep.mapToItem(stage,0,0)
                 const end=prep.mapToItem(stage,prep.width,prep.height)
                 fuzzyCompare(prep.scale,0.81,0.001)
+                fuzzyCompare(end.x-point.x,870,1)
+                fuzzyCompare(end.y-point.y,72,1)
                 fuzzyCompare(ui.uiScale,Math.min(size[0]/1100,size[1]/760,Math.min(size[0]/1280,size[1]/940)*1.2),0.0001)
                 fuzzyCompare(hud.targetPlayerHeight,stage.opponentHandSize*stage.playScale*1.20,0.001)
                 verify(point.x>=0 && end.x<=stage.width)
@@ -297,12 +368,14 @@ Item {
             verify(!item("fieldStatusPanel").homeProfile)
             for(const [index,size] of profileSizes.entries()) {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
-                const actual=playerGeometry(),expected=homeSizes[index]
+                const actual=playerGeometry()
+                duelSizes.push(actual)
+                const expected=duelSizes[0]
                 const opponentHand=item("opponentHandRow")
                 const target=opponentHand.heightFor(opponentHand.cards.length)*1.03
                 fuzzyCompare(item("fieldStatusPanel").targetPlayerHeight,target,0.001)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-"+size[0]+".png")
-                // 两个场景各用自己的倍率，面板内部仍按同一比例排版。
+                // 首页使用独立账号卡，对局玩家面板在不同窗口保持内部比例。
                 const ratio=actual.height/expected.height
                 fuzzyCompare(actual.height,target*80/87,0.01)
                 for(const key of Object.keys(expected))fuzzyCompare(actual[key],expected[key]*ratio,

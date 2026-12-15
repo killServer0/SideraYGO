@@ -739,8 +739,13 @@ Item {
             if(captureDirectory)frame.save(captureDirectory+"/avatar-"+data.tag+".png")
             verify(pixel(2,2).r<0.4,"方形头像的左上角须沿外框留白")
             verify(pixel(avatar.width+4,20).r<0.4,"高 DPI 头像不得越过右边界")
-            compare(p.y,hud.y,"头像和血条顶边对齐")
-            compare(findChild(hud,"playerRatingStrip-0").y,avatar.height)
+            if(data.home){
+                fuzzyCompare(p.y-hud.y,(findChild(hud,"playerFrame-0").height-avatar.height)/2,0.01,"首页头像垂直居中")
+                verify(!findChild(hud,"playerRatingStrip-0").visible)
+            }else{
+                compare(p.y,hud.y,"头像和血条顶边对齐")
+                compare(findChild(hud,"playerRatingStrip-0").y,avatar.height)
+            }
             avatar.imageSource=testDriver.avatarFixtureEndpoint()+"art/avatar"
             tryCompare(avatar,"status",Image.Ready)
             tryVerify(()=>{
@@ -762,9 +767,9 @@ Item {
         }
         function test_homeAccountUsesProfileMetrics() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
-            compare(findChild(hud,"playerLife-0").text,"8000")
+            verify(!findChild(hud,"playerLife-0").visible)
             compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
-            verify(findChild(hud,"playerRatingStrip-0").visible)
+            verify(!findChild(hud,"playerRatingStrip-0").visible)
             verify(!findChild(hud,"playerTimeBar-0").parent.visible)
             compare(findChild(hud,"playerRatingLabel-0").text,"")
             verify(!findChild(hud,"playerFrame-1").visible)
@@ -780,6 +785,8 @@ Item {
             compare(findChild(hud,"playerRatingLabel-0").text,"D.P 1186")
             verify(!findChild(hud,"firstBadge-0").visible)
             compare(findChild(hud,"homeAccountMetric-2"),null)
+            compare(findChild(hud,"homePoints").text,"D.P 1186")
+            verify(findChild(hud,"homePoints").visible)
         }
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})
