@@ -795,12 +795,6 @@ ApplicationWindow {
                         width: Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
                         z: 6
                         spacing: 4
-                        OperationButton {
-                            objectName: "resumeResponse"
-                            visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest
-                            text: "处理当前操作"; primary: true
-                            onClicked: responseDialog.open()
-                        }
                         Label {
                             objectName: "duelStatusText"
                             visible: text.length > 0

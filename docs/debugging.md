@@ -82,7 +82,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_windowSizeProfile` 检查分组倍率与小窗下限。用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、中央询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
 
-固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和处理当前操作出现前后的布局，并验证整理手牌不会切换时点。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
+固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认中央询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
 录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。搜索包含显示的卡组名以及完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
 
