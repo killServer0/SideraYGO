@@ -2,8 +2,44 @@
 #include "duel_protocol.h"
 #include "../../gframe/lzma/LzmaLib.h"
 #include <QFile>
+#include <QDir>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 namespace sidera {
+ReplayCardIds loadReplayCardIds(const QString& directory) {
+    if(directory.isEmpty())return {};
+    QFile file(QDir(directory).filePath("replay-card-ids.json"));
+    if(!file.open(QIODevice::ReadOnly) || file.size()>1024*1024)return {};
+    const auto root=QJsonDocument::fromJson(file.read(1024*1024)).object();
+    if(root["version"].toInt()!=1)return {};
+    ReplayCardIds ids;
+    for(const auto& item:root["pairs"].toArray()) {
+        const auto pair=item.toArray();
+        if(pair.size()!=2)return {};
+        const int old=pair[0].toInt(),current=pair[1].toInt();
+        if(old<100000000 || current<=0 || current>=100000000 || ids.contains(old))return {};
+        ids.insert(old,current);
+    }
+    return ids;
+}
+
+QList<quint32> ReplaySetup::resolveCardIds(const ReplayCardIds& ids,const std::function<bool(quint32)>& exists) {
+    // 仅替换开局卡组中缺失的先行卡密。既不猜测卡名，也不改写响应或原录像。
+    QList<quint32> replaced;
+    if(ids.isEmpty())return replaced;
+    for(auto& player:decks)for(auto& zone:player)for(auto& code:zone) {
+        if(code<100000000)continue;
+        const auto replacement=ids.value(code);
+        if(replacement && !exists(code) && exists(replacement)) {
+            replaced.append(code);
+            code=replacement;
+        }
+    }
+    return replaced;
+}
+
 ReplaySetup readReplaySetup(const QString& file) {
     constexpr int fileLimit=2*1024*1024;
     constexpr int bodyLimit=0x80000;

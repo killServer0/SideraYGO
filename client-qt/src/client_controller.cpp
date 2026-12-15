@@ -82,6 +82,7 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
 
 void ClientController::setManagedUserRoot(const QString& root) {
     userRoot_=root;
+    engine_.setPlayerRoot(root);
     const QDir packs(root+"/sound-packs");
     hasVoice_=!root.isEmpty() && QFileInfo(packs.filePath("voice")).isDir();
     hasStar_=hasVoice_ && QFileInfo(packs.filePath("star")).isDir();

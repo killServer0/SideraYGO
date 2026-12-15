@@ -58,7 +58,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         }
     });
     connect(&process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){
-        if(error==QProcess::FailedToStart){deadline_.stop();busy_=hosting_=false;password_.clear();error_=QStringLiteral("无法启动本机引擎，请确认 SideraEngine.exe 与客户端放在同一目录。");emit changed();}
+        if(error==QProcess::FailedToStart){deadline_.stop();busy_=hosting_=false;password_.clear();error_=QStringLiteral("无法启动本机引擎，请确认 SideraEngine.exe 与客户端放在同一目录。");publishResult();}
     });
     connect(&process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
         delete probe_;probe_=nullptr;
@@ -70,12 +70,22 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
             else {status_=QStringLiteral("录像已载入");emit replayAvailable(replaySource_);}
         } else if(error_.isEmpty() && (code!=0 || exit!=QProcess::NormalExit)) {
             const auto detail=QString::fromUtf8(stderr_).trimmed();
-            error_=replayJob_ ? QStringLiteral("无法还原这份录像，请核对卡库和脚本版本。\n")+detail : detail;
+            error_=replayJob_ && detail.isEmpty()?QStringLiteral("引擎未能还原录像"):detail;
         }
         if(error_.isEmpty() && exit==QProcess::CrashExit)error_=QStringLiteral("本机引擎意外停止");
-        hosting_=false;ready_=false;password_.clear();emit changed();
+        hosting_=false;ready_=false;password_.clear();publishResult();
     });
     connect(&session_,&DuelSession::changed,this,[this]{if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}});
+}
+void EngineService::publishResult() {
+    // 录像错误只交给发起播放的录像库，避免脚本日志常驻首页或出现在联机窗口。
+    if(replayJob_ && !error_.isEmpty()) {
+        const auto detail=error_;
+        error_.clear();status_.clear();
+        emit replayFailed(detail);
+    }
+    replayJob_=false;
+    emit changed();
 }
 void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArray>& sums) {
     busy_=false;
@@ -101,7 +111,9 @@ bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
     replaySource_=file;
-    practiceJob_=false;replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin")});return true;
+    practiceJob_=false;replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin"),
+        "--player-root",playerRoot_.isEmpty()?root_:playerRoot_});
+    return true;
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;

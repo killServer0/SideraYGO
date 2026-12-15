@@ -3,6 +3,7 @@
 #include <QSettings>
 #include "client_controller.h"
 #include "player_files.h"
+#include "replay_setup.h"
 #include "selection_session.h"
 #include <QtTest>
 #include <QFile>
@@ -286,6 +287,93 @@ private slots:
         const auto record=index.get(0);
         QCOMPARE(record["first"].toMap()["series"].toString(),QStringLiteral("60ABC后缀"));
         QCOMPARE(record["second"].toMap()["series"].toString(),QStringLiteral("未识别"));
+    }
+    void replayCardIdsOnlyReplaceMissingTemporaryCodes() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        makeDatabase(dir.filePath("cards.cdb"));
+        CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
+        QVERIFY(QDir().mkpath(dir.filePath("replay")));
+        QFile map(dir.filePath("replay-card-ids.json"));
+        QVERIFY(loadReplayCardIds(dir.path()).isEmpty());
+        QVERIFY(map.open(QIODevice::WriteOnly));
+        map.write(R"({"version":1,"pairs":[[101000001,89631139],[101000001,2]]})");map.close();
+        QVERIFY(loadReplayCardIds(dir.path()).isEmpty());
+        QVERIFY(map.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        map.write(R"({"version":1,"pairs":[[101000001,89631139],[101000002,2],[101000003,89631139]]})");map.close();
+        const auto ids=loadReplayCardIds(dir.path());QCOMPARE(ids.size(),3);
+        QByteArray body=wire::utf16("North",20)+wire::utf16("South",20);
+        for(int n:{8000,1,1,5<<16,1,101000001,1,101000002,1,101000003,1,101000001})wire::u32(body,n);
+        body.append(QByteArray::fromHex("040120abff"));
+        QByteArray bytes="yrp1";
+        for(int n:{0x1362,16,0,int(body.size()),1700000000,0,0})wire::u32(bytes,n);
+        bytes+=body;
+        QFile file(dir.filePath("replay/test.yrp"));QVERIFY(file.open(QIODevice::WriteOnly));file.write(bytes);file.close();
+        auto setup=readReplaySetup(file.fileName());
+        setup.resolveCardIds(ids,[](quint32 code){return code==89631139 || code==101000003;});
+        QCOMPARE(setup.decks[0][0].first(),89631139u);
+        QCOMPARE(setup.decks[0][1].first(),101000002u);
+        QCOMPARE(setup.decks[1][0].first(),101000003u);
+        QCOMPARE(setup.decks[1][1].first(),89631139u);
+        QCOMPARE(setup.actions,QByteArray::fromHex("040120abff"));
+        ReplayIndex index(nullptr);
+        index.scan(dir.filePath("replay"),catalog);QTRY_VERIFY(!index.busy());
+        index.filter(QStringLiteral("青眼白龙 101000001 89631139"));QCOMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["first"].toMap()["opening"].toList().first().toUInt(),89631139u);
+        QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
+    }
+    void replayRenameTrashAndRestore() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto root=dir.filePath("replay"),trash=dir.filePath("replay-trash");
+        QVERIFY(QDir().mkpath(root+"/2026"));
+        const auto create=[](const QString& path,const QByteArray& content){
+            QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::NewOnly));
+            QCOMPARE(file.write(content),content.size());
+        };
+        const auto read=[](const QString& path){
+            QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();
+        };
+        const auto source=QUrl::fromLocalFile(root+"/2026/one.yrp");
+        const auto other=QUrl::fromLocalFile(root+"/2026/two.yrp");
+        const auto outside=QUrl::fromLocalFile(dir.filePath("one.yrp"));
+        create(source.toLocalFile(),"original");create(other.toLocalFile(),"other");create(outside.toLocalFile(),"outside");
+        ReplayIndex index(nullptr);CardCatalog catalog;
+        index.scan(root,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),2);
+        QVERIFY(!index.moveReplay(outside,true).isEmpty());
+        QVERIFY(!index.moveReplay(source,false).isEmpty());
+        for(const auto& bad:QStringList{"", "  ", "../escape", "a/b", "x\\y", "x:stream", "NUL", "com1.test", "two.yrp", "end."})
+            QVERIFY2(!index.renameReplay(source,bad).isEmpty(),qPrintable(bad));
+        QCOMPARE(read(source.toLocalFile()),"original");
+        index.filter("one");QCOMPARE(index.rowCount(),1);
+        const auto modified=index.get(0)["mtime"];
+        QSignalSpy changed(&index,&ReplayIndex::dataChanged);
+        QVERIFY(index.renameReplay(source,"one-final").isEmpty());
+        QCOMPARE(changed.size(),1);
+        QCOMPARE(index.get(0)["name"].toString(),"2026/one-final");
+        QVERIFY(index.renameReplay(index.get(0)["file"].toUrl(),"one").isEmpty());
+        QVERIFY(index.renameReplay(source,QStringLiteral(" 决赛 #2.yrp ")).isEmpty());
+        QCOMPARE(index.rowCount(),0);QCOMPARE(index.scanned(),2);
+        index.filter(QStringLiteral("决赛"));QCOMPARE(index.rowCount(),1);
+        const auto renamed=QUrl::fromLocalFile(root+QStringLiteral("/2026/决赛 #2.yrp"));
+        QCOMPARE(index.get(0)["file"].toUrl(),renamed);
+        QCOMPARE(read(renamed.toLocalFile()),"original");
+        QVERIFY(!index.moveReplay(source,true).isEmpty());
+        QVERIFY(index.moveReplay(renamed,true).isEmpty());
+        QCOMPARE(index.rowCount(),0);QCOMPARE(index.scanned(),1);
+        index.filter("");QCOMPARE(index.get(0)["file"].toUrl(),other);
+        QVERIFY(!QFile::exists(renamed.toLocalFile()));
+        create(renamed.toLocalFile(),"new");
+        index.scan(trash,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["mtime"],modified);
+        const auto deleted=index.get(0)["file"].toUrl();
+        QVERIFY(!index.moveReplay(deleted,true).isEmpty());
+        QVERIFY(index.moveReplay(deleted,false).isEmpty());QCOMPARE(index.scanned(),0);
+        QCOMPARE(read(root+QStringLiteral("/2026/决赛 #2 (2).yrp")),"original");
+        QCOMPARE(read(renamed.toLocalFile()),"new");
+        QCOMPARE(read(outside.toLocalFile()),"outside");
+        index.scan(root,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),3);
+        QFile replaced(other.toLocalFile());QVERIFY(replaced.open(QIODevice::Append));replaced.write("!");replaced.close();
+        QVERIFY(!index.moveReplay(other,true).isEmpty());
+        QCOMPARE(read(other.toLocalFile()),"other!");
     }
     void replayIndexFiltersDuringScanAndCancelsOldResults() {
         QTemporaryDir dir;QVERIFY(dir.isValid());

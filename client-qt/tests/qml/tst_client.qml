@@ -4181,6 +4181,108 @@ Item {
             keyClick(Qt.Key_Space)
             compare(client.selecting, true)
         }
+        function test_localReplayFailureStaysInLibrary() {
+            const library=item("replayLibrary"), failure=item("replayFailure")
+            library.open();tryCompare(library,"opened",true)
+            const list=findChild(library.contentItem,"localReplayList")
+            const search=findChild(library.contentItem,"replayFilter")
+            try {
+                search.text="practice"
+                tryCompare(list,"count",1)
+                tryVerify(()=>!!list.itemAtIndex(0))
+                mouseClick(list.itemAtIndex(0))
+                tryCompare(failure,"opened",true,10000)
+                verify(library.opened && !client.engine.busy)
+                compare(client.engine.error,"")
+                compare(search.text,"practice")
+                compare(library.playbackName,"practice.yrp")
+                const detail=findChild(failure.contentItem,"replayFailureDetail")
+                verify(!!detail.text && !detail.visible)
+                verify(failure.explain("CallCardFunction: 卡库缺少卡片 101307067").includes("缺少"))
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-error.png")
+                mouseClick(findChild(failure.contentItem,"replayFailureToggle"))
+                tryCompare(detail,"visible",true)
+                verify(detail.readOnly && detail.selectByMouse)
+                mouseClick(findChild(failure.contentItem,"replayFailureBack"))
+                tryCompare(failure,"visible",false)
+                compare(list.count,1)
+                compare(search.text,"practice")
+                verify(library.opened)
+            } finally {
+                failure.close();library.close();tryCompare(library,"visible",false)
+            }
+        }
+        function test_localReplayFileActions() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
+            const library=item("replayLibrary")
+            library.open()
+            tryCompare(library,"opened",true)
+            const search=findChild(library.contentItem,"replayFilter")
+            const list=findChild(library.contentItem,"localReplayList")
+            const toggle=findChild(library.contentItem,"replayTrashToggle")
+            const edit=item("replayEditDialog")
+            const title=findChild(edit.contentItem,"replayNameInput")
+            const confirm=findChild(edit.contentItem,"replayEditConfirm")
+            const cancel=findChild(edit.contentItem,"replayEditCancel")
+            function ready(n) {
+                tryCompare(list.model,"busy",false)
+                tryCompare(list,"count",n)
+                waitForRendering(ui.contentItem)
+            }
+            function action(name) {
+                tryVerify(()=>!!list.itemAtIndex(0))
+                const button=findChild(list.itemAtIndex(0),name)
+                verify(!!button && button.visible)
+                mouseClick(button)
+                tryCompare(edit,"opened",true)
+                verify(library.opened && !client.engine.busy)
+            }
+            function save() {
+                mouseClick(confirm)
+                tryCompare(edit,"visible",false)
+            }
+            try {
+                ready(2)
+                search.text="match"
+                ready(1)
+                action("replayRename")
+                compare(title.text,"match")
+                tryCompare(title,"activeFocus",true)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-rename.png")
+                title.text="../invalid"
+                mouseClick(confirm)
+                tryVerify(()=>findChild(edit.contentItem,"replayEditError").visible)
+                compare(list.model.get(0).name,"match")
+                tryCompare(title,"activeFocus",true)
+                title.text="决赛复盘"
+                testDriver.pressReturn(title)
+                tryCompare(edit,"visible",false)
+                compare(list.count,0)
+                search.text="复盘"
+                ready(1)
+                compare(list.model.get(0).name,"决赛复盘")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-note.png")
+                action("replayDelete")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-delete.png")
+                mouseClick(cancel);tryCompare(edit,"visible",false)
+                compare(list.count,1)
+                action("replayDelete");save()
+                compare(list.count,0)
+                mouseClick(toggle);ready(1)
+                compare(list.model.get(0).name,"决赛复盘")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-trash.png")
+                action("replayRestore");save()
+                compare(list.count,0)
+                mouseClick(toggle);ready(2)
+                search.text="决赛复盘";ready(1)
+                action("replayRename")
+                title.text="match";save()
+                search.clear();ready(2)
+            } finally {
+                edit.close();library.close();tryCompare(library,"visible",false)
+            }
+        }
         function test_localReplayLibrary() {
             mouseClick(item("mainMenuButton"))
             const menu=item("mainMenu")

@@ -2,6 +2,7 @@
 #include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QVariantMap>
+#include <QUrl>
 
 namespace sidera {
 class CardCatalog;
@@ -15,6 +16,8 @@ public:
     explicit ReplayIndex(QObject* parent):QAbstractListModel(parent) {}
     ~ReplayIndex() override;
     void scan(const QString& directory,const CardCatalog& catalog);
+    Q_INVOKABLE QString renameReplay(const QUrl& file,const QString& name);
+    Q_INVOKABLE QString moveReplay(const QUrl& file,bool toTrash);
     Q_INVOKABLE void clear();
     Q_INVOKABLE void filter(const QString& text);
     Q_INVOKABLE QVariantMap get(int row) const;
@@ -30,6 +33,9 @@ private:
     using Batch=QList<Entry>;
     void append(const Batch& batch);
     bool matches(const Entry& entry) const;
+    enum class Action { Rename, Trash, Restore };
+    QString changeFile(const QUrl& file,Action action,QString name);
+    QString directory_;
     Batch entries_;
     QList<int> visible_;
     QStringList terms_;

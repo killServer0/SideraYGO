@@ -322,7 +322,7 @@ ApplicationWindow {
                     Label {
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:practiceActions.top;anchors.bottomMargin:4
-                        visible:window.preparingPractice && text.length>0;z:8
+                        visible:window.preparingPractice && !replayLibrary.visible && text.length>0;z:8
                         text:client.engine.error || (client.engine.busy?client.engine.status:"")
                         color:client.engine.error?Theme.error:Theme.text
                     }

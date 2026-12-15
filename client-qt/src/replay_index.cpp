@@ -1,5 +1,7 @@
 #include "replay_index.h"
 #include "replay_setup.h"
+#include "player_files.h"
+#include "resource_update.h"
 #include "card_catalog.h"
 #include "duel_protocol.h"
 #include <QDirIterator>
@@ -8,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPromise>
+#include <QRegularExpression>
 #include <QThreadPool>
 #include <QTimeZone>
 #include <QUrl>
@@ -27,6 +30,7 @@ QVariantList listReplayFiles(const QString& path) {
     result.reserve(entries.size());
     for(const auto& info:entries) {
         result.append(QVariantMap{{"name",folder.relativeFilePath(info.filePath()).chopped(4)},
+            {"size",info.size()},{"mtime",info.lastModified().toMSecsSinceEpoch()},
             {"file",QUrl::fromLocalFile(info.filePath())},{"modified",info.lastModified().toString("yyyy-MM-dd HH:mm")}});
     }
     return result;
@@ -126,13 +130,14 @@ void ReplayIndex::clear() {
         watcher_=nullptr;
     }
     beginResetModel();
-    entries_.clear();visible_.clear();
+    entries_.clear();visible_.clear();directory_.clear();
     endResetModel();
     emit progressChanged();
 }
 
 void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     clear();
+    directory_=QDir(directory).absolutePath();
     // 后台任务只持有卡库的隐式共享副本，不访问控制器和当前对局。
     QPromise<Batch> promise;
     promise.start();
@@ -149,13 +154,16 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     emit progressChanged();
     QThreadPool::globalInstance()->start([directory,catalog,work=std::move(promise)]() mutable {
         const auto naming=DeckNaming::load(directory);
+        const auto ids=loadReplayCardIds(QDir(directory).absoluteFilePath(".."));
         Batch batch;
         for(const auto& file:listReplayFiles(directory)) {
             if(work.isCanceled())break;
             auto record=file.toMap();
-            QStringList keywords{record["name"].toString(),record["modified"].toString()};
+            QStringList keywords{record["modified"].toString()};
             try {
-                const auto setup=readReplaySetup(record["file"].toUrl().toLocalFile());
+                auto setup=readReplaySetup(record["file"].toUrl().toLocalFile());
+                const auto oldCodes=setup.resolveCardIds(ids,[&](quint32 code){return !catalog.cardName(code).isEmpty();});
+                for(auto code:oldCodes)keywords<<QString::number(code);
                 if(setup.startTime) {
                     const auto time=QDateTime::fromSecsSinceEpoch(setup.startTime).toString("yyyy-MM-dd HH:mm:ss");
                     record.insert("started",time);
@@ -178,8 +186,86 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
 }
 
 bool ReplayIndex::matches(const Entry& entry) const {
-    for(const auto& term:terms_)if(!entry.keywords.contains(term))return false;
+    for(const auto& term:terms_)
+        if(!entry.keywords.contains(term) && !entry.record.value("name").toString().contains(term,Qt::CaseInsensitive))
+            return false;
     return true;
+}
+
+QString ReplayIndex::renameReplay(const QUrl& file,const QString& name) {
+    return changeFile(file,Action::Rename,name.trimmed());
+}
+
+QString ReplayIndex::moveReplay(const QUrl& file,bool toTrash) {
+    return changeFile(file,toTrash?Action::Trash:Action::Restore,{});
+}
+
+QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
+    // 对话框打开后列表可能重排，按原 URL 找回当前可见项，不能沿用行号。
+    const auto stale=QStringLiteral("录像已变动，请重新打开录像库后再试。");
+    const QDir root(directory_);
+    if(directory_.isEmpty() || root.dirName()!=(action==Action::Restore?"replay-trash":"replay"))return stale;
+    const auto it=std::find_if(visible_.cbegin(),visible_.cend(),[&](int i){
+        return entries_.at(i).record.value("file").toUrl()==file;
+    });
+    if(it==visible_.cend())return stale;
+    const int row=int(it-visible_.cbegin()),id=*it;
+    const auto& record=entries_.at(id).record;
+    const QFileInfo src(file.toLocalFile());
+    if(!src.isFile() || src.suffix().compare("yrp",Qt::CaseInsensitive) || !inPlayerDirectory(directory_,file)
+        || src.size()!=record.value("size").toLongLong()
+        || src.lastModified().toMSecsSinceEpoch()!=record.value("mtime").toLongLong())return stale;
+
+    QDir folder=src.dir();
+    if(action==Action::Rename) {
+        if(name.endsWith(".yrp",Qt::CaseInsensitive))name.chop(4);
+        name=name.trimmed();
+        static const QRegularExpression forbidden(R"([\\/:*?"<>|\x00-\x1f])");
+        static const QRegularExpression device(R"(^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$))",
+                                               QRegularExpression::CaseInsensitiveOption);
+        if(name.isEmpty() || name.startsWith('.') || name.endsWith('.') || name.contains(forbidden) || name.contains(device))
+            return QStringLiteral("请输入有效的录像名，不能使用路径或文件名保留字符。");
+        if(name==src.completeBaseName())return {};
+    } else {
+        // 两个目录互为同级，保留原来的子目录。还原时也不覆盖后来保存的同名录像。
+        const auto other=action==Action::Trash?"../replay-trash":"../replay";
+        const auto relative=root.relativeFilePath(src.absolutePath());
+        folder=QDir(QDir::cleanPath(root.filePath(other)+"/"+relative));
+        name=src.completeBaseName();
+    }
+    try {
+        validateResourceLocation(src.absoluteFilePath());
+        validateResourceLocation(folder.absolutePath());
+    } catch(const std::exception&) {
+        return QStringLiteral("不能操作链接目录中的录像。");
+    }
+    const auto ext="."+src.suffix();
+    QString target=folder.filePath(name+ext);
+    for(int n=2;QFileInfo::exists(target) || QFileInfo(target).isSymLink();++n) {
+        if(action==Action::Rename)return QStringLiteral("同一目录已有这个名字的录像，请换一个名字。");
+        target=folder.filePath(name+QString(" (%1)").arg(n)+ext);
+    }
+    if(!folder.mkpath(".") || !QFile::rename(src.absoluteFilePath(),target))
+        return QStringLiteral("操作失败，请检查录像是否被占用、名称是否过长或目录是否可写。");
+
+    if(action==Action::Rename) {
+        auto& entry=entries_[id];
+        entry.record["name"]=root.relativeFilePath(target).chopped(4);
+        entry.record["file"]=QUrl::fromLocalFile(target);
+        if(matches(entry)) {
+            emit dataChanged(index(row),index(row),{Qt::UserRole});
+            return {};
+        }
+    }
+    beginRemoveRows({},row,row);
+    visible_.removeAt(row);
+    if(action!=Action::Rename) {
+        entries_.removeAt(id);
+        for(auto& i:visible_)if(i>id)--i;
+    }
+    endRemoveRows();
+    emit progressChanged();
+    return {};
 }
 
 void ReplayIndex::append(const Batch& batch) {

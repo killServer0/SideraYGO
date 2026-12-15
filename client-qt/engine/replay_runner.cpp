@@ -170,8 +170,10 @@ void practiceStream(const QString& file,const QString& output) {
         if(command!="STEP")throw wire::Error("练习命令无效");
     } while(true);
 }
-void replay(const QString& file,const QString& output) {
+void replay(const QString& file,const QString& output,const QString& playerRoot) {
     auto setup=readReplaySetup(file);
+    const auto& cards=ygo::dataManager.GetDataTable();
+    setup.resolveCardIds(loadReplayCardIds(playerRoot),[&](quint32 code){return cards.find(code)!=cards.end();});
     static_assert(std::size(setup.seeds)==SEED_COUNT);
     const auto& decks=setup.decks;
     wire::Reader r(setup.actions);

@@ -19,6 +19,7 @@ class EngineService : public QObject {
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
+    void setPlayerRoot(const QString& root){playerRoot_=root;}
     void setDataRoot(const QString& root){root_=root;}
     bool busy() const{return busy_;}
     bool hosting() const{return hosting_;}
@@ -39,6 +40,7 @@ public:
 signals:
     void changed();
     void replayAvailable(const QUrl& file);
+    void replayFailed(const QString& detail);
 private:
     PracticeProbe* probe_=nullptr;
     void presentPractice(const QByteArray& cache,const QList<QByteArray>& sums={});
@@ -52,11 +54,12 @@ private:
     quint32 practiceSeed_=0;
     bool practiceJob_=false,practiceReset_=false,practiceOpening_=false;
     void launch(const QStringList& arguments);
+    void publishResult();
     DuelSession& session_;
     QProcess process_;
     QTemporaryDir work_;
     QTimer deadline_;
-    QString root_,error_,status_,nickname_,room_,password_;
+    QString root_,playerRoot_,error_,status_,nickname_,room_,password_;
     QVariantMap settings_;
     QByteArray stdout_,stderr_;
     int port_=0;
