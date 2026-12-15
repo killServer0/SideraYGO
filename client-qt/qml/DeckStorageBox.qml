@@ -337,35 +337,63 @@ AbstractButton {
                     }
                 }
                 Rectangle {
+                    id: face
+                    objectName:"deckBoxFace"
                     visible:!box.innerLid
-                    anchors.fill:parent;anchors.margins:5;radius:3
+                    anchors.fill:parent;radius:4
+                    readonly property bool highlighted:box.enabled && !box.selectionEnabled && (box.hovered || lidMouse.containsMouse || box.visualFocus)
                     gradient:Gradient {
-                        GradientStop {position:0;color:"#20395474"}
-                        GradientStop {position:0.72;color:"#1505091e"}
-                        GradientStop {position:1;color:"#3805091e"}
+                        GradientStop {position:0;color:"#425573"}
+                        GradientStop {position:0.045;color:"#2b405c"}
+                        GradientStop {position:0.64;color:"#1a2b45"}
+                        GradientStop {position:0.94;color:"#142239"}
+                        GradientStop {position:1;color:"#0b1729"}
                     }
-                    border.color:"#78c1b68b"
-                    Rectangle {x:15;y:1;width:2;height:parent.height-2;color:"#baad87"}
-                    HomeIcon {
-                        anchors.right:parent.right;anchors.rightMargin:22;y:9;width:64
-                        glyph:8;ink:"#e9d6a3"
+                    border.color:highlighted?"#acc4d6":"#667991"
+                    Behavior on border.color {ColorAnimation {duration:110}}
+                    // 固定的低对比磨砂颗粒只绘制一次，不随悬停或翻盖重画。
+                    Canvas {
+                        anchors.fill:parent;anchors.margins:2
+                        onPaint:{
+                            const c=getContext("2d")
+                            c.reset()
+                            let seed=79
+                            function random(){seed=seed*16807%2147483647;return seed/2147483647}
+                            for(let i=0;i<14500;++i){
+                                c.fillStyle=i%2?"#0dffffff":"#1b051120"
+                                c.fillRect(random()*width,random()*height,0.8,0.8)
+                            }
+                        }
                     }
-                }
-                Item {
-                    anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
-                    Text {
-                        x:48;y:23;text:"当前卡组";color:"#d0dcdf"
-                        font.family:"Microsoft YaHei UI";font.pixelSize:14;font.weight:Font.Normal
+
+                    Rectangle {
+                        anchors.fill:parent;anchors.margins:6;radius:3
+                        color:"transparent";border.color:"#65091221"
+                        Rectangle {
+                            anchors.fill:parent;anchors.margins:1;radius:2
+                            color:"transparent";border.color:"#244c7399"
+                        }
                     }
-                    Text {
-                        objectName:"practiceDeckName"
-                        x:47;y:47;width:parent.width-148
-                        text:box.deckName;elide:Text.ElideRight
-                        color:"#f3f5f3";font.family:"Microsoft YaHei UI";font.pixelSize:22;font.weight:Font.Medium
-                    }
-                    Text {
-                        anchors.right:parent.right;anchors.rightMargin:28;y:83
-                        text:"更换卡组  ›";color:"#c1e8dd";font.family:"Microsoft YaHei UI";font.pixelSize:12
+                    Item {
+                        anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
+                        Text {
+                            objectName:"practiceDeckName"
+                            x:24;y:15;width:parent.width-48;height:62
+                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                            text:box.deckName;textFormat:Text.PlainText;elide:Text.ElideRight
+                            color:"#f8f3e8";font.family:"Microsoft YaHei UI"
+                            font.pixelSize:26;font.bold:true;font.letterSpacing:0.8
+                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:18
+                            style:Text.Raised;styleColor:"#b6091427"
+                        }
+                        Text {
+                            anchors.horizontalCenter:parent.horizontalCenter
+                            objectName:"deckBoxSwitchLabel"
+                            y:77;text:"更换卡组"
+                            color:face.highlighted?"#fff1cc":"#d0bc93"
+                            font.family:"Microsoft YaHei UI";font.pixelSize:13;font.letterSpacing:2
+                            Behavior on color {ColorAnimation {duration:110}}
+                        }
                     }
                 }
             }

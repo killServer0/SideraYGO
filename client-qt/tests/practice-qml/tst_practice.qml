@@ -509,6 +509,10 @@ Item {
                     verify(Math.abs(buttons[i].width-buttons[0].width)<=1,"四个入口等宽 "+JSON.stringify(buttons.map(b=>b.width)))
                     verify(!buttons[i].primary,"四个首页入口采用同一种按钮样式")
                 }
+                const deckName=item("practiceDeckName"),switchLabel=item("deckBoxSwitchLabel")
+                compare(deckName.text,box.deckName)
+                fuzzyCompare(deckName.x+deckName.width/2,box.width/2,0.1)
+                verify(deckName.y+deckName.height<=switchLabel.y && switchLabel.y+switchLabel.height<box.height,"卡组名和换组提示都在主盖内，前折边留空")
                 // 用独立的三维相机投影校验实际盒盖四角；能抓住先画假侧面再整体压平的错误。
                 const lid=item("deckBoxLid"),plane=item("duelPlane")
                 const angle=box.tiltDegrees*Math.PI/180,s=Math.sin(angle),c=Math.cos(angle),d=box.cameraDistance
@@ -683,7 +687,7 @@ Item {
                 mouseMove(first,first.width/2,first.height/2);wait(250)
                 compare(first.lift,1,"悬停卡盒抬起")
                 verify(!findChild(first,"deckUseMark-0"))
-                verify(findChild(first,"deckImprint-0").visible)
+                verify(!findChild(first,"deckImprint-0"),"小卡盒只保留卡组名和日期贴纸")
                 compare(findChild(picker.contentItem,"practiceDeckChoice-1").lift,0)
                 compare(wheelHint.page,1)
                 verify(wheelHint.x+wheelHint.width<=stage.width && wheelHint.y+wheelHint.height<=stage.height)

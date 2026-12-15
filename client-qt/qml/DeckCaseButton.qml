@@ -101,14 +101,6 @@ AbstractButton {
                 wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
             }
         }
-        // 两次错位印刷形成浅压印，选中时只改变盒身和边缘。
-        Item {
-            objectName:"deckImprint-"+control.deckIndex
-            anchors.horizontalCenter:parent.horizontalCenter
-            y:parent.height*0.58-height/2;width:21;height:21
-            HomeIcon {y:0.65;width:parent.width;glyph:8;ink:"white";opacity:0.32}
-            HomeIcon {width:parent.width;glyph:8;ink:"#101b2c";opacity:0.54}
-        }
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
             radius:1.5;color:"#f0ebdc";border.color:"#70695840";border.width:0.5
