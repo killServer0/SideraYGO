@@ -631,7 +631,6 @@ ApplicationWindow {
                             MenuItem { objectName: "replayLibraryButton"; text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: replayLibrary.open() }
                             MenuItem { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onTriggered: searchDialog.open() }
                             MenuItem {text:"外观设置";onTriggered:sky.configure()}
-                            MenuItem {objectName:"soundSettingsButton";text:"音效方案";onTriggered:soundSettings.open()}
                             MenuItem { text: "本地数据目录"; onTriggered: Qt.openUrlExternally(client.playerDirectory) }
                             MenuItem { text: "资源目录"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: {client.engine.stopPractice();folderDialog.open()} }
                         }

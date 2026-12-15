@@ -3943,6 +3943,8 @@ Item {
             mouseClick(item("mainMenuButton"))
             const menu=item("mainMenu")
             tryCompare(menu,"opened",true)
+            for(let i=0;i<menu.count;++i)verify(menu.itemAt(i).text!=="音效方案")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-menu.png")
             mouseClick(findChild(menu.contentItem,"replayLibraryButton"))
             const library=item("replayLibrary")
             tryCompare(library,"opened",true)
