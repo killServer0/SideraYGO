@@ -1,6 +1,7 @@
 #pragma once
 #include "duel_state.h"
 #include "deck_document.h"
+#include <QElapsedTimer>
 #include <QObject>
 #include <QTcpSocket>
 #include <QProcess>
@@ -30,6 +31,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
+    Q_PROPERTY(int replyWaitSeconds READ replyWaitSeconds NOTIFY replyWaitChanged)
     Q_PROPERTY(bool siding READ siding NOTIFY changed)
     Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
     Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
@@ -90,6 +92,7 @@ public:
     int chainMode() const { return chainMode_; }
     void setChainMode(int mode);
     QString eventText() const { return eventText_; }
+    int replyWaitSeconds() const {return replyWaitSeconds_;}
     bool active() const { return active_; }
     bool joined() const { return joined_; }
     bool inLobby() const { return joined_ && !inDuel_ && !siding_ && !practiceMode_ && gameNumber_==0; }
@@ -124,6 +127,7 @@ signals:
     void changed();
     void stateChanged();
     void requestChanged();
+    void replyWaitChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
     void animationRequested(const QVariantMap& event);
     void soundRequested(const QString& sound);
@@ -172,6 +176,10 @@ private:
     QTimer timeout_;
     QTimer presentationTimer_;
     QTimer clockTimer_;
+    void clearReplyWait();
+    QElapsedTimer replyElapsed_;
+    QTimer replyTimer_;
+    int replyWaitSeconds_=-1; // 未提交或尚在半秒内，不显示提示
     int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
     int gameNumber_=0;
     int matchWins_[2]={0,0},matchDraws_=0;

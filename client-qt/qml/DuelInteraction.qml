@@ -321,6 +321,48 @@ Item {
         SelectionOutline {anchors.fill: parent;accent: Theme.available}
     }
 
+    Label {
+        id: replyWait
+        objectName: "duelReplyWait"
+        parent: interaction.stage
+        z: 20
+        readonly property int seconds: interaction.session.replyWaitSeconds ?? -1
+        visible: interaction.showSignal && seconds >= 0 && interaction.request.serial === undefined
+        scale: interaction.sizes.cue / 100
+        x: interaction.cueCenter.x - width / 2
+        y: interaction.cueCenter.y - height / 2
+        text: "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
+        color: seconds >= 3 ? "#ffb174" : Theme.gold
+        font.pixelSize: 16
+        font.weight: Font.DemiBold
+        leftPadding: 42; rightPadding: 16
+        topPadding: 9; bottomPadding: 9
+        background: Rectangle {
+            color: "#ed0b192e"
+            radius: height / 2
+            border.color: Qt.alpha(replyWait.color, 0.55)
+        }
+        Row {
+            x: 14; anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
+            Repeater {
+                model: 3
+                Rectangle {
+                    required property int index
+                    width: 5; height: 5; radius: 3
+                    color: replyWait.color
+                    SequentialAnimation on opacity {
+                        running: replyWait.visible
+                        loops: Animation.Infinite
+                        PauseAnimation { duration: index * 130 }
+                        NumberAnimation { from: 0.35; to: 1; duration: 220 }
+                        NumberAnimation { to: 0.35; duration: 320 }
+                        PauseAnimation { duration: (2 - index) * 130 }
+                    }
+                }
+            }
+        }
+    }
     TurnSignal {
         parent:interaction.stage
         anchors.fill:parent;z:20

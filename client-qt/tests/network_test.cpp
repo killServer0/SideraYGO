@@ -863,6 +863,34 @@ private slots:
         peer->write(wire::packet(1,QByteArray::fromHex("71"))+wire::packet(1,QByteArray::fromHex("72")));
         QTest::qWait(30);QVERIFY(s.active());QCOMPARE(s.eventText(),QStringLiteral("攻击被无效"));
     }
+    void duelReplyWaitFollowsGamePackets() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto question=wire::packet(1,QByteArray::fromHex("0d0000000000"));
+        peer->write(room(0)+wire::packet(0x15,{})+wire::packet(1,start())+question);
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        const auto answer=[&]{return s.answer(s.request()["serial"].toInt(),{1});};
+        QVERIFY(answer());
+        QCOMPARE(s.replyWaitSeconds(),-1);
+        QByteArray chat;wire::u16(chat,1);chat+=wire::utf16("hi",3);
+        peer->write(wire::packet(0x19,chat)+wire::packet(0x18,QByteArray::fromHex("01003c00")));
+        QTRY_COMPARE(s.chatMessages().size(),1);
+        QTRY_VERIFY(s.replyWaitSeconds()>=0);
+        peer->write(wire::packet(1,QByteArray(1,char(3))));
+        QTRY_VERIFY(s.info()["waiting"].toBool());
+        QCOMPARE(s.replyWaitSeconds(),-1);
+        peer->write(question);QTRY_VERIFY(!s.request().isEmpty());
+        QVERIFY(answer());
+        peer->write(wire::packet(1,QByteArray(1,char(1))));
+        QTRY_VERIFY(!s.request().isEmpty());
+        QTest::qWait(600);
+        QCOMPARE(s.replyWaitSeconds(),-1);
+        QVERIFY(answer());
+        QTRY_VERIFY(s.replyWaitSeconds()>=0);
+        peer->disconnectFromHost();QTRY_VERIFY(!s.active());
+        QCOMPARE(s.replyWaitSeconds(),-1);
+    }
     void presentationOrdersBoardButDoesNotDelayChat() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

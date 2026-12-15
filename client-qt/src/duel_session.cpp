@@ -39,6 +39,17 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     presentationTimer_.setSingleShot(true);
     presentationTimer_.setTimerType(Qt::PreciseTimer);
     connect(&presentationTimer_,&QTimer::timeout,this,&DuelSession::drainPresentation);
+    replyTimer_.setTimerType(Qt::PreciseTimer);
+    replyTimer_.setInterval(500);
+    connect(&replyTimer_,&QTimer::timeout,this,[this]{
+        const int seconds=int(replyElapsed_.elapsed()/1000);
+        if(replyWaitSeconds_==seconds)return;
+        replyWaitSeconds_=seconds;
+        emit replyWaitChanged();
+    });
+    connect(&socket_,&QTcpSocket::stateChanged,this,[this](QAbstractSocket::SocketState state){
+        if(state!=QAbstractSocket::ConnectedState)clearReplyWait();
+    });
     clockTimer_.setInterval(1000);
     connect(&clockTimer_,&QTimer::timeout,this,[this]{if(active_ && timePlayer_>=0 && timeLeft_[timePlayer_]>0){--timeLeft_[timePlayer_];emit changed();}});
     timeout_.setSingleShot(true); timeout_.setInterval(10000);
@@ -101,12 +112,24 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     error_.clear(); status_=QStringLiteral("正在连接");
     timeout_.start(); socket_.connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
+void DuelSession::clearReplyWait() {
+    replyTimer_.stop();
+    if(replyWaitSeconds_<0)return;
+    replyWaitSeconds_=-1;
+    emit replyWaitChanged();
+}
 void DuelSession::send(quint8 op,const QByteArray& body) {
     if(practiceMode_) {if(op==1)emit practiceResponse(body,!request_.isEmpty() && !request_.value("autoMaterial").toBool());return;}
     if(socket_.state()!=QAbstractSocket::ConnectedState) return;
     const auto bytes=wire::packet(op,body);
     if(socket_.write(bytes)!=bytes.size()) {fail(QStringLiteral("发送失败")); return;}
     if(op==1)timePlayer_=-1;
+    // 猜拳需等双方提交，不能据此判断响应慢。先后攻、对局回答和投降则等待服务器推进。
+    if(inDuel_ && !observer() && (op==1 || op==4 || op==0x14)) {
+        clearReplyWait();
+        replyElapsed_.start();
+        replyTimer_.start();
+    }
     // 不向调试接口暴露入房参数和可能含认证信息的昵称。
     if(op!=0x10 && op!=0x11 && op!=0x12) emit packetSent(op,body);
 }
@@ -171,6 +194,8 @@ void DuelSession::receive() {
             }
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
+            // 完整对局帧或错误一到就结束等待，避免把动画排队算进网络延迟。
+            if(ordered || op==2)clearReplyWait();
             // 一次收包中的连续移动一起检查，单张不额外等下一次收包。
             const bool move=presentationEnabled_ && op==1 && data.size()>1 && data[1]==50;
             if(ordered && (move || (presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
