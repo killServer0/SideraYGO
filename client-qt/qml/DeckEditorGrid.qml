@@ -7,40 +7,85 @@ Item {
     id: grid
     required property var editor
     required property Item dragLayer
+    property var opening: null
     signal inspect(var card)
 
-    readonly property var sections: visible ? editor.sections : []
+    readonly property bool exchanging: !!opening || editor.siding
+    readonly property var sections: !visible ? [] : opening ? opening.sections : editor.sections
     readonly property int gap: height >= 760 ? 5 : 4
-    readonly property int inset: 10
-    readonly property int heading: height >= 700 ? 36 : 32
+    readonly property int inset: exchanging ? 7 : 10
+    readonly property int rail: exchanging ? (width < 620 ? 72 : 88) : 0
+    readonly property int heading: exchanging ? 6 : height >= 700 ? 36 : 32
     readonly property int bottomInset: 6
     readonly property int zoneGap: 6
     // 预留主卡四排、额外与副卡各一排。增减卡片只调整横向步长，换备时各区不会跳动。
     readonly property int available: height - 3 * (heading + bottomInset) - 2 * zoneGap
     readonly property int maximumCard: Math.floor(Math.floor((available - 3 * gap) / 6) * 177 / 254)
-    readonly property int maximumSpan: 2 * inset + maximumCard * 10 + 9 * gap
-    readonly property int tileWidth: Math.max(10, Math.min(maximumCard, Math.floor((width - 2 * inset - 9 * gap) / 10)))
+    readonly property int maximumSpan: rail + 2 * inset + maximumCard * 10 + 9 * gap
+    readonly property int tileWidth: Math.max(10, Math.min(maximumCard, Math.floor((width - rail - 2 * inset - 9 * gap) / 10)))
     readonly property int tileHeight: Math.round(tileWidth * 254 / 177)
     readonly property int rowGap: Math.max(gap, Math.min(9, Math.floor((available - 6 * tileHeight) / 3)))
     readonly property int spare: Math.max(0, available - 6 * tileHeight - 3 * rowGap)
     readonly property int shortSection: heading + tileHeight + bottomInset + Math.floor(spare / 4)
 
+    function cardAt(zone, index) { return groups.itemAt(zone)?.tiles.itemAt(index) }
+
     Repeater {
-        model: grid.sections
+        id: groups
+        model: grid.sections.length
         delegate: Rectangle {
             id: section
-            required property var modelData
             required property int index
+            readonly property var modelData: grid.sections[index]
+            property alias tiles: tiles
             readonly property int zoneIndex: index
             readonly property color accent: [Theme.own, Theme.gold, Theme.link][index]
             width: grid.width
             height: index === 0 ? grid.height - 2 * (grid.shortSection + grid.zoneGap) : grid.shortSection
             y: index === 0 ? 0 : grid.height - height - (2 - index) * (height + grid.zoneGap)
-            color: drop.containsDrag ? Theme.chatOwn : Theme.input
-            radius: 8
-            border.color: drop.containsDrag ? accent : "#404b55"
+            color: drop.containsDrag ? Theme.chatOwn : grid.exchanging ? "#e40c1831" : Theme.input
+            radius: grid.exchanging ? 12 : 8
+            border.color: drop.containsDrag ? accent : grid.exchanging ? Qt.alpha(accent, 0.26) : "#404b55"
 
             Rectangle {
+                visible: grid.exchanging
+                x: 1; y: 1; height: parent.height - 2; width: grid.rail
+                radius: 11
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Qt.alpha(section.accent, 0.15) }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 3
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: section.modelData.name
+                        color: section.accent; font.pixelSize: 13; font.bold: true
+                    }
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 3
+                        Label {
+                            objectName: "exchangeCount-" + section.index
+                            text: section.modelData.cards.length
+                            color: section.modelData.targetCount !== undefined && section.modelData.targetCount !== section.modelData.cards.length
+                                   ? Theme.error : Theme.text
+                            font.pixelSize: 20; font.bold: true
+                        }
+                        Label {
+                            visible: section.modelData.targetCount !== undefined
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "/ " + (section.modelData.targetCount ?? "")
+                            color: Theme.muted; font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                visible: !grid.exchanging
                 x: 1; y: 1
                 width: parent.width - 2
                 height: grid.heading - 7
@@ -49,6 +94,7 @@ Item {
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 8; color: parent.color }
             }
             Row {
+                visible: !grid.exchanging
                 x: grid.inset + 2
                 height: grid.heading - 6
                 spacing: 9
@@ -57,7 +103,7 @@ Item {
                 Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.cards.length; color: section.accent; font.pixelSize: 16; font.bold: true }
             }
             Row {
-                visible: section.index === 0
+                visible: !grid.exchanging && section.index === 0
                 anchors.right: parent.right
                 anchors.rightMargin: grid.inset + 2
                 height: grid.heading - 6
@@ -76,13 +122,13 @@ Item {
             }
             Flickable {
                 id: cards
-                objectName: "editorZone-" + section.index
-                readonly property int columns: Geometry.deckColumns(section.modelData.cards.length, section.index === 0)
+                objectName: grid.opening ? ["practiceOpeningMainGrid","practiceOpeningExtraGrid","practiceOpeningSideGrid"][section.index] : "editorZone-" + section.index
+                readonly property int columns: Geometry.deckColumns(section.modelData.cards.length, section.index === 0, grid.exchanging)
                 readonly property real step: Geometry.deckStep(width, grid.tileWidth, columns)
                 readonly property int cellHeight: grid.tileHeight + grid.rowGap
                 width: grid.tileWidth * 10 + grid.gap * 9
                 height: cellHeight * (section.index === 0 ? 4 : 1) - grid.rowGap
-                x: Math.round((parent.width - width) / 2)
+                x: Math.round((parent.width + grid.rail - width) / 2)
                 y: grid.heading + Math.max(0, Math.floor((parent.height - grid.heading - grid.bottomInset - height) / 2))
                 clip: true
                 contentWidth: width
@@ -94,7 +140,7 @@ Item {
                     model: section.modelData.cards
                     delegate: Item {
                         id: deckCard
-                        objectName: "editorCard-" + section.index + "-" + index
+                        objectName: (grid.opening ? "openingTile-" : "editorCard-") + section.index + "-" + index
                         required property var modelData
                         required property int index
                         x: Math.round((index % cards.columns) * cards.step)
@@ -105,6 +151,7 @@ Item {
                         height: grid.tileHeight
                         Item {
                             id: proxy
+                            visible: !grid.opening || grid.opening.movingId !== deckCard.modelData.practiceId
                             width: grid.tileWidth
                             height: grid.tileHeight
                             z: 1000
@@ -119,24 +166,27 @@ Item {
                                 anchors.fill: parent
                                 compact: true
                                 cardData: deckCard.modelData
+                                chosen: !!grid.opening && grid.opening.selected.includes(deckCard.modelData.practiceId)
+                                opacity: grid.opening && !chosen && grid.opening.selected.length >= grid.opening.maxOpening ? 0.55 : 1
                                 edgeColor: mouse.containsMouse ? section.accent : Theme.input
                             }
                             DeckLimitMarker {
                                 objectName: "deckLimit-" + section.index + "-" + deckCard.index
                                 x: 1; y: 1
-                                limit: deckCard.modelData.limit
+                                limit: grid.opening ? 3 : deckCard.modelData.limit
                             }
                         }
                         MouseArea {
                             id: mouse
-                            objectName: "editorCardMouse-" + section.index + "-" + deckCard.index
+                            objectName: grid.opening ? ["practiceOpeningCard-","practiceOpeningExtraCard-","practiceOpeningSideCard-"][section.index] + deckCard.index
+                                                     : "editorCardMouse-" + section.index + "-" + deckCard.index
                             // 命中层始终按原来的叠放顺序排列，卡面置顶后仍能顺畅扫到右邻。
                             parent: cards.contentItem
                             anchors.fill: deckCard
                             z: tiles.count + 1 + deckCard.index
                             preventStealing: true
                             hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.exchanging ? 0 : Qt.MiddleButton)
                             drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                             drag.smoothed: false
                             onEntered: Window.window.previewOnHover(mouse, () => grid.inspect(deckCard.modelData))
@@ -147,9 +197,12 @@ Item {
                                 const right = event.button === Qt.RightButton
                                 if (event.button === Qt.MiddleButton) {
                                     grid.editor.duplicateCard(section.index, deckCard.index)
-                                } else if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
+                                } else if ((grid.exchanging && right) || (!right && (event.modifiers & Qt.ShiftModifier))) {
                                     const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
-                                    grid.editor.move(section.index, deckCard.index, target)
+                                    if (grid.opening) grid.opening.move(section.index, deckCard.index, target)
+                                    else grid.editor.move(section.index, deckCard.index, target)
+                                } else if (grid.opening) {
+                                    grid.opening.toggle(section.index, deckCard.index)
                                 } else if (right) {
                                     grid.editor.remove(section.index, deckCard.index)
                                 }
@@ -161,7 +214,7 @@ Item {
             Label {
                 visible: tiles.count === 0
                 anchors.centerIn: cards
-                text: "拖入卡片"
+                text: grid.exchanging ? "可将卡片拖到这里" : "拖入卡片"
                 color: Theme.muted
             }
             DropArea {
@@ -172,8 +225,15 @@ Item {
                     // 延后修改模型，避免在正在处理拖放的委托中销毁它自身。
                     const from=source.fromZone,at=source.fromIndex,code=source.code,to=section.zoneIndex
                     grid.forceActiveFocus()
-                    const editor = grid.editor
-                    Qt.callLater(()=>{if(from>=0)editor.move(from,at,to);else editor.add(code,to)})
+                    const editor = grid.opening || grid.editor
+                    const point = drop.mapToItem(cards.contentItem, event.x, event.y)
+                    const column = Math.max(0,Math.min(cards.columns-1,Math.floor(point.x/cards.step)))
+                    const target = Math.max(0,Math.floor(point.y/cards.cellHeight))*cards.columns + column
+                    Qt.callLater(()=>{
+                        if (!grid.enabled || !grid.visible) return
+                        if (from<0) editor.add(code,to)
+                        else editor.move(from,at,to,grid.exchanging ? target : -1)
+                    })
                     event.acceptProposedAction()
                 }
             }
@@ -186,7 +246,7 @@ Item {
         x: 102
         y: (grid.heading - 6 - height) / 2
         width: 30; height: Math.min(30, grid.heading - 6)
-        visible: !grid.editor.siding
+        visible: !grid.exchanging
         onVisibleChanged: if (!visible) shortcuts.close()
         Accessible.name: "组卡快捷键"
         ToolTip.visible: hovered && !shortcuts.visible

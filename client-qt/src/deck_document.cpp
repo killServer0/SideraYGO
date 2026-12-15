@@ -127,7 +127,9 @@ QVariantList DeckDocument::sections() const {
             card["limit"]=cardLimit(id);
             cards.append(card);
         }
-        result.append(QVariantMap{{"name",QStringList{QStringLiteral("主卡组"),QStringLiteral("额外卡组"),QStringLiteral("副卡组")}[z]},{"cards",cards},{"zone",z}});
+        QVariantMap section{{"name",QStringList{QStringLiteral("主卡组"),QStringLiteral("额外卡组"),QStringLiteral("副卡组")}[z]},{"cards",cards},{"zone",z}};
+        if(siding_)section["targetCount"]=int(baseline_.zones[z].size());
+        result.append(section);
     }
     return result;
 }

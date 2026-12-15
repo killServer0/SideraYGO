@@ -62,6 +62,7 @@ FocusScope {
     }
     onVisibleChanged: {
         if(!visible){closed();return}
+        if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
         files=client.deckFiles();syncDeckSelection();filters.search()
         preview=editor.sections[0].cards[0] || matches[0] || ({})
     }
@@ -99,7 +100,18 @@ FocusScope {
             Rectangle { x: 5; y: 3; width: 7; height: 2; rotation: -40; color: Theme.secondary }
         }
     }
-    Rectangle { anchors.fill: parent; color: "#ba070e22" }
+    Rectangle {
+        anchors.fill: parent
+        color: "#ba070e22"
+        // 换备面板的空白处也要挡住下层玩家信息的悬停提示。
+        MouseArea { anchors.fill: parent; enabled: dialog.editor.siding; hoverEnabled: true; acceptedButtons: Qt.AllButtons }
+    }
+    Rectangle {
+        visible: dialog.editor.siding
+        anchors.fill: editorContent
+        anchors.margins: -12
+        color: "#111e37"; radius: 16; border.color: Theme.border
+    }
     // 拖动中的卡片独立悬浮，不能成为 ColumnLayout 的新行。
     Item { id: floatingCards; anchors.fill: parent; z: 1 }
     Shortcut {
@@ -111,7 +123,10 @@ FocusScope {
     ColumnLayout {
         id: editorContent
         anchors.fill: parent
-        anchors.margins: dialog.editor.siding ? 8 : 12
+        anchors.margins: 12
+        // 超宽牌桌上让数量、卡片和操作栏仍靠在一起。
+        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16) / 2)) : 12
+        anchors.rightMargin: anchors.leftMargin
         spacing: 10
 
         RowLayout {
@@ -215,16 +230,29 @@ FocusScope {
             }
             UiButton { text: "关闭"; onClicked: dialog.close() }
         }
-        Label {
+        RowLayout {
             Layout.fillWidth: true
             visible: dialog.editor.siding
-            Layout.minimumHeight: 22; Layout.maximumHeight: 22
-            text: dialog.editor.error || dialog.session.error || (dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint)
-            color: dialog.editor.sideValid && !dialog.editor.error && !dialog.session.error ? Theme.selected : Theme.error
-            textFormat: Text.PlainText; elide: Text.ElideRight
-            HoverHandler { id: sideHintHover }
-            ToolTip.visible: truncated && sideHintHover.hovered
-            ToolTip.text: text
+            spacing: 16
+            Layout.minimumHeight: 26; Layout.maximumHeight: 26
+            Label { text: "局间换备"; font.pixelSize: 18; font.bold: true; color: Theme.text }
+            Label {
+                objectName: "sideHint"
+                Layout.fillWidth: true
+                readonly property string warning: dialog.editor.error || dialog.session.error
+                text: warning || (dialog.session.sideSubmitted ? dialog.session.status
+                      : dialog.editor.sideValid ? "Shift + 左键或右键换备，也可拖动卡片" : "请将各区张数调整至原数量")
+                color: warning || !dialog.editor.sideValid ? Theme.error : Theme.secondary
+                textFormat: Text.PlainText; elide: Text.ElideRight
+                HoverHandler { id: sideHintHover }
+                ToolTip.visible: sideHintHover.hovered && (truncated || !!dialog.editor.sideHint)
+                ToolTip.text: warning || dialog.editor.sideHint || text
+            }
+            Label {
+                text: dialog.session.sideSubmitted ? "已提交" : dialog.editor.sideValid ? "张数一致" : "待调整"
+                color: dialog.editor.sideValid ? Theme.selected : Theme.gold
+                font.pixelSize: 14; font.bold: true
+            }
         }
         Item {
             id: editorBody
@@ -367,10 +395,11 @@ FocusScope {
         }
         RowLayout {
             visible: dialog.editor.siding
-            Label { text: "换备"; font.bold: true; color: Theme.own }
+            spacing: 8
             UiButton { text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
-            UiButton { text: "恢复换备前"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.resetSide() }
+            UiButton { objectName: "resetSideButton"; text: "恢复换备前"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.resetSide() }
             Item { Layout.fillWidth: true }
+            UiButton { text: "查看场地"; onClicked: dialog.close() }
             UiButton {
                 primary: true
                 objectName: "submitSideButton"
@@ -379,7 +408,6 @@ FocusScope {
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted
                 onClicked: dialog.session.submitDeckData(dialog.editor.data)
             }
-            UiButton { text: "查看场地"; onClicked: dialog.close() }
         }
     }
     FileDialog {id:openFile;title:"导入卡组到本地";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}

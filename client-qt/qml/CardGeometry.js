@@ -3,9 +3,10 @@
 // 手牌正常展开时的卡间距，额外卡组弹窗也沿用这个值。
 var handGap = 8
 
-// 主卡组共用四排的列宽，末排靠左。额外与 Side 各占一排，换备临时超量时再换行。
-function deckColumns(count, main) {
-    return Math.max(10, Math.min(15, main ? Math.ceil(count / 4) : count))
+// 换备时允许临时超量，继续缩短横向步长，避免增加行数或藏住最后一张卡。
+function deckColumns(count, main, exchanging) {
+    const columns = Math.max(10, main ? Math.ceil(count / 4) : count)
+    return exchanging ? columns : Math.min(15, columns)
 }
 
 function deckRows(count, main) {

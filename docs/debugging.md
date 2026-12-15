@@ -114,6 +114,10 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 进出场共用 `HomeTransition.qml` 的镜头曲线，常速各 800 毫秒，录像进场按进入时的倍速折算。退场时按当前窗口反算首页镜头，练习收牌后直接显示已归堆的牌，联机和录像在布局交接前保留原场面。投影收回后切换布局，镜头先按首页的实际倍率和纵向中心补偿，再向对局位置移动。练习起手直接飞到最终手牌栏，牌堆起点随镜头更新。用 `test_openingDrawFollowsTable` 核对随机五张和自定义七张在进场过程中每张牌的起点与落点。用 `test_tableEntersPractice` 检查中央格和场地边角的连续性，设置截图目录后对比 `entry-home.png`、`entry-handoff.png`、`entry-middle.png`、`entry-duel.png`、`entry-return-middle.png` 和 `entry-return-home.png`。用 `test_returnFromDuel`、`test_returnFromLobby` 和 `test_returnFromReplay` 覆盖本地模拟房间、录像换视角与快速重新进入。
 
+自定义起手、局间换备和组卡共用 `DeckEditorGrid`。练习和换备时，Shift + 左键与右键只移卡，副卡按卡种返回主卡组或额外卡组。练习时普通左键选择主卡，点副卡里的主卡会同时换入并选中，额外怪兽只能查看和换备。练习使用独立副本。局间换备显示各区当前和原有张数，数量不符时不能提交。临时超出 60 / 15 / 15 张时继续横向叠放。
+
+用 `test_customOpeningShowsEveryCard`、`test_customOpeningExtraExchange` 和 `test_zzSideDeckingOpensAndRestoresDraft` 检查第 41 张主卡、临时第 16 张额外或副卡、拖动和提交锁定。用 `test_customOpeningUsesExchangedExtra` 在本机引擎核对起手和换入的额外怪兽。对照 `custom-41.png`、`custom-exchanged.png`、`side-pending-1100.png` 和 `side-deck.png`。
+
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 
 详情、检索和对局宣言共用 `AttributeBadge.qml`。用 `test_monsterMultiSelection` 检查类型、特性和属性能连续点选及独立取消，用 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查对局勾选和提交数量。设置截图目录后可查看 `deck-shortcuts.png` 和 `duel-attributes.png`。若升级后仍是单选，先对照运行进程所在版本目录和启动器的 `current.txt`，已打开的窗口会继续运行原版本。

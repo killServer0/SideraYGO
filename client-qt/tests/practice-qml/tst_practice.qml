@@ -653,6 +653,33 @@ Item {
                        "开合盖应沿两端点直达，不在中途改变轨迹 "+JSON.stringify({key:key,progress:sample.p,actual:sample[key],expected:expected}))
             }
         }
+        function test_customOpeningUsesExchangedExtra(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const dialog=item("practiceOpeningDialog"),original=client.deckEditor.data
+            const result=client.deckSearch("23995346",{})[0]
+            verify(result && result.code===23995346)
+            try {
+                dialog.open();tryCompare(dialog,"opened",true)
+                dialog.extraCards=[]
+                dialog.sideCards=[Object.assign({},result,{practiceId:"side-fusion"})]
+                waitForRendering(ui.contentItem)
+                mouseClick(findChild(dialog.contentItem,"practiceOpeningSideCard-0"),5,5,Qt.LeftButton,Qt.ShiftModifier)
+                tryCompare(dialog,"movingId","")
+                compare(dialog.practiceDeck().extra,[23995346]);compare(dialog.selected.length,0)
+                mouseClick(findChild(dialog.contentItem,"practiceOpeningCard-0"))
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/custom-exchanged.png")}
+                mouseClick(findChild(dialog.contentItem,"practiceOpeningConfirm"))
+                tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
+                compare(client.scene.ownExtra.map(card=>card.code),[23995346])
+                compare(client.scene.ownHand.map(card=>card.code),[original.main[0]])
+                compare(client.deckEditor.data,original)
+            } finally {
+                dialog.close()
+                client.engine.stopPractice()
+            }
+        }
         function test_preparationAndCustomOpening(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
