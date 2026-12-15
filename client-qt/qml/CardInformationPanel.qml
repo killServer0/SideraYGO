@@ -52,7 +52,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: panel.inSidebar ? 8 : 12
         spacing: panel.inSidebar ? 6 : 8
-        // 分隔线紧跟等比卡图。切卡不改变图高，右侧多出的资料仍可滚动。
+        // 分隔线紧跟等比卡图，切卡不改变图高。
         readonly property int sidebarImageWidth: panel.standalone ? 156
             : Math.floor(Math.min(Math.max(81, width * 0.38), Math.max(120, height - 338) * 177 / 254, 126))
         GridLayout {
@@ -81,8 +81,12 @@ Rectangle {
                 Layout.minimumWidth: 0
                 objectName: panel.inSidebar ? "detailFactsView" : "editorFactsView"
                 // 外层已按窗口等比缩放。侧栏变宽后，整组资料再利用新增的空间。
-                readonly property real factsScale: Math.max(1, Math.min(1.22,
+                readonly property real preferredScale: Math.max(1, Math.min(1.22,
                     panel.inSidebar ? Math.min(width / 170, artwork.height / 136) : width / 280))
+                // 先定排版宽度，再按实际行高等比适配，避免缩放和换行互相影响。
+                readonly property real factsScale: panel.inSidebar
+                    ? Math.min(width / Math.max(1, facts.width), Math.max(0, height - 1) / Math.max(1, facts.firstRowHeight))
+                    : preferredScale
                 implicitHeight: panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
                 contentWidth: width; contentHeight: Math.ceil(facts.implicitHeight * factsScale)
                 clip: true
@@ -96,7 +100,7 @@ Rectangle {
                     onSeriesRequested: name => panel.seriesRequested(name)
                     transformOrigin: Item.TopLeft
                     scale: factsView.factsScale
-                    width: factsView.width / scale
+                    width: Math.max(inSidebar && pendulum ? pairedStatsWidth : 0, factsView.width / factsView.preferredScale)
                     card: panel.card.known === false || panel.card.kind === "hidden"
                         ? {name: "未公开卡片"} : panel.card
                     inSidebar: panel.inSidebar

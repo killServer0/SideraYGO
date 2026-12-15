@@ -16,6 +16,14 @@ ColumnLayout {
     readonly property int attribute: card.currentAttribute ?? card.baseAttribute ?? 0
     readonly property bool singleAttribute: attribute !== 0 && !(attribute & (attribute - 1))
     readonly property bool narrow: width < 150
+    readonly property bool pendulum: !!(card.type & 0x1000000)
+    readonly property int pairedStatsWidth: 114
+    readonly property real scalesSpace: width - badge.Layout.preferredWidth - badge.Layout.leftMargin
+        - race.implicitWidth - scales.implicitWidth - 2 * identity.spacing
+    readonly property bool inlineScales: inSidebar && pendulum && scalesSpace >= 0
+    // 只给首排系列预留高度，额外的行不再挤小整块资料。
+    readonly property real firstRowHeight: implicitHeight - (seriesButtons.count > 1
+        ? seriesRow.implicitHeight - (seriesButtons.itemAt(0)?.height ?? seriesRow.implicitHeight) : 0)
     spacing: narrow ? 1 : 3
 
     GridLayout {
@@ -107,6 +115,7 @@ ColumnLayout {
             visible: facts.monster
             spacing: facts.narrow ? 2 : 5
             AttributeBadge {
+                id: badge
                 objectName: "detailAttribute"
                 visible: facts.singleAttribute && !!label
                 Layout.preferredWidth: facts.narrow ? 24 : 27; Layout.preferredHeight: Layout.preferredWidth
@@ -116,6 +125,7 @@ ColumnLayout {
                 selected: false; hovered: false
             }
             Label {
+                id: race
                 objectName: "detailRace"
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: {
@@ -126,6 +136,12 @@ ColumnLayout {
                 color: Theme.secondary
                 font.pixelSize: facts.narrow && facts.link ? 12 : facts.narrow ? 13 : 14
                 wrapMode: Text.Wrap
+            }
+            LayoutItemProxy {
+                target: scales
+                visible: facts.inlineScales
+                // 优先与 DEF 左对齐，同时为完整的种族名留出空间。
+                Layout.rightMargin: Math.max(0, Math.min(facts.scalesSpace, defense.width - scales.implicitWidth))
             }
             // 卡库以防御力字段保存连接标记。对局查询的防御力可能已被置零。
             Item {
@@ -176,7 +192,7 @@ ColumnLayout {
         Layout.minimumWidth: 0
         Layout.preferredWidth: 1
         // 小于一行两组四位数所需的宽度时，单位放到数值上方。
-        columns: facts.width < 114 ? 1 : 2
+        columns: facts.width < facts.pairedStatsWidth ? 1 : 2
         columnSpacing: facts.narrow ? 2 : 5
         rowSpacing: 0
         Text {
@@ -207,6 +223,7 @@ ColumnLayout {
         }
         Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.borderSoft }
         Stat {
+            id: defense
             visible: !facts.link
             caption: "DEF"; ink: Theme.own
             value: facts.card.faceDown ? facts.card.printedDefense : facts.card.defense
@@ -218,19 +235,22 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        visible: !!(facts.card.type & 0x1000000)
-        spacing: facts.narrow ? 2 : 5
-        Label { text: "刻度"; color: Theme.muted; font.pixelSize: 13 }
-        Label {
-            objectName: "detailLeftScale"
-            text: "◀ " + (facts.card.lscale ?? facts.card.leftScale ?? "?")
-            color: Theme.link; font.pixelSize: 14; font.bold: true
-        }
-        Label {
-            objectName: "detailRightScale"
-            text: (facts.card.rscale ?? facts.card.rightScale ?? "?") + " ▶"
-            color: Theme.opponent; font.pixelSize: 14; font.bold: true
+    LayoutItemProxy {
+        visible: facts.pendulum && !facts.inlineScales
+        target: RowLayout {
+            id: scales
+            spacing: facts.narrow ? 2 : 5
+            Label { text: "刻度"; color: Theme.muted; font.pixelSize: 13 }
+            Label {
+                objectName: "detailLeftScale"
+                text: "◀ " + (facts.card.lscale ?? facts.card.leftScale ?? "?")
+                color: Theme.link; font.pixelSize: 14; font.bold: true
+            }
+            Label {
+                objectName: "detailRightScale"
+                text: (facts.card.rscale ?? facts.card.rightScale ?? "?") + " ▶"
+                color: Theme.opponent; font.pixelSize: 14; font.bold: true
+            }
         }
     }
     Flow {
@@ -240,6 +260,7 @@ ColumnLayout {
         visible: !!facts.card.series?.length
         spacing: 4
         Repeater {
+            id: seriesButtons
             model: facts.card.series || []
             delegate: AbstractButton {
                 id: series
@@ -249,7 +270,7 @@ ColumnLayout {
                 text: modelData
                 width: Math.min(implicitWidth,seriesRow.width)
                 hoverEnabled: true
-                horizontalPadding: facts.narrow ? 4 : 6
+                horizontalPadding: facts.narrow ? 3 : 6
                 verticalPadding: 2
                 Accessible.name: "查看「" + text + "」系列卡片"
                 onClicked: facts.seriesRequested(text)
@@ -260,7 +281,7 @@ ColumnLayout {
                     border.color: series.hovered || series.visualFocus ? Theme.own : Qt.alpha(Theme.own,0.35)
                 }
                 contentItem: RowLayout {
-                    spacing: facts.narrow ? 3 : 4
+                    spacing: facts.narrow ? 2 : 4
                     Item {
                         implicitWidth: 11; implicitHeight: 11
                         Rectangle {

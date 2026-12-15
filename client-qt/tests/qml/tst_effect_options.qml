@@ -40,6 +40,39 @@ TestCase {
         tryVerify(()=>findChild(editor,"editorEffectScroll").height>=400)
     }
 
+    function test_pendulumSeriesFit() {
+        const card = {
+            name:"创圣魔导王 恩底弥翁", type:0x1000021, level:7, baseAttribute:32, attribute:"暗",
+            race:"魔法师", attack:2800, defense:1700, lscale:8, rscale:8, series:["魔导","恩底弥翁"]
+        }
+        const panel = createTemporaryObject(detail,this,{card})
+        const field = key => findChild(panel,"detail"+key)
+        const view = field("FactsView")
+        for (const [w,h] of [[420,482],[280,482],[242,445],[196,475],[360,480]]) {
+            panel.width = w
+            panel.height = h
+            waitForRendering(panel)
+            compare(field("Series-0").y,field("Series-1").y)
+            verify(!view.interactive && view.contentHeight <= view.height, "侧栏宽度 " + w)
+            compare(field("Race").lineCount,1)
+            for (const key of ["Name","Level","Type","Race","ATK","DEF","LeftScale","RightScale","Series"]) {
+                const item = field(key)
+                verify(item.visible,key)
+                const top = item.mapToItem(view,0,0)
+                const end = item.mapToItem(view,item.width,item.height)
+                verify(top.x >= -0.01 && top.y >= -0.01 && end.x <= view.width+0.01 && end.y <= view.height+0.01,key)
+            }
+        }
+        const tags = Array.from({length:8},(_,i) => "长系列名" + i)
+        panel.card = Object.assign({},card,{series:tags})
+        tryVerify(() => view.interactive)
+        view.contentY = view.contentHeight - view.height
+        const last = field("Series-7")
+        verify(last.mapToItem(view,0,last.height).y <= view.height)
+        panel.card = Object.assign({},card,{name:"另一张灵摆卡",series:["魔导"]})
+        tryVerify(() => !view.interactive && view.contentY === 0)
+    }
+
     function test_linkMarkersFollowCardFrame() {
         const card = {name:"连接", type:0x4000021, link:4, linkMarkers:0xaa}
         const panel = createTemporaryObject(detail,this,{card,width:196})
@@ -116,7 +149,7 @@ TestCase {
             for (const key of ["Type","Race","Level","ATK","DEF","LINK","Series","LinkMarkers","RightScale"]) {
                 const field = item(key)
                 if (!field.visible) continue
-                // 窄侧栏的长资料可独立滚动，逐项核对从首行到末行都能读全。
+                // 窄侧栏的多排系列可独立滚动，逐项核对从首行到末行都能读全。
                 const overflow = field.mapToItem(panel,field.width,field.height).y - bottom
                 if (overflow > 0.01) {
                     verify(facts.interactive && data.sidebar,key)
