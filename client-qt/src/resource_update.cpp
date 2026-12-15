@@ -64,7 +64,9 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
                    QIODevice* output = nullptr, const QByteArray& body = {},
                    std::function<void(qint64)> onBytes = {}) {
     QElapsedTimer requestTime;requestTime.start();
-    constexpr int metadataDeadlineMs=8000;
+    // 目录很小，可快速切换官方节点。正式版清单约 2.5 MB，单独限制无数据时间和总时间。
+    const int metadataDeadlineMs=url.path()=="/apps.json"?8000:
+        url.path().contains("/checksums/ygopro/")?90000:25000;
     for (int redirect=0; redirect<5; ++redirect) {
         checkCancelled();
         if(!output && requestTime.elapsed()>=metadataDeadlineMs)fail(QStringLiteral("检查资源服务器超时。"));
@@ -72,7 +74,7 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
         QNetworkRequest req(url);
         req.setRawHeader("User-Agent", "SideraYGO/0.1 (MyCard resource protocol)");
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-        req.setTransferTimeout(output?30000:metadataDeadlineMs);
+        req.setTransferTimeout(output?30000:qMin(20000,metadataDeadlineMs));
         if(!body.isEmpty())req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
         auto reply = body.isEmpty() ? network.get(req) : network.post(req,body);
         QEventLoop loop; QTimer cancel,deadline; cancel.setInterval(100);deadline.setSingleShot(true);
@@ -289,6 +291,23 @@ ResourceUpdate::ResourceUpdate(QString home,bool verifyInstalled,QObject* parent
 QByteArray ResourceUpdate::fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)> onBytes) {
     return request(network,url,limit,output,body,onBytes);
 }
+QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& url,qint64 limit,
+                                    const QString& label,const QUrl& mirror) {
+    // 只重试只读请求。版本解析、清单校验和增量包创建不在重试范围内。
+    for(int attempt=0;attempt<2;++attempt) {
+        checkCancelled();
+        const auto endpoint=attempt && !mirror.isEmpty()?mirror:url;
+        emit progress(!attempt?QStringLiteral("正在检查%1…").arg(label):
+            mirror.isEmpty()?QStringLiteral("正在重新获取%1…").arg(label):QStringLiteral("正在通过备用节点检查%1…").arg(label),-1);
+        try {
+            return fetch(network,endpoint,limit);
+        } catch(const std::exception& e) {
+            checkCancelled();
+            qWarning().noquote()<<"资源请求失败"<<endpoint.host()+endpoint.path()<<e.what();
+        }
+    }
+    fail(QStringLiteral("暂时无法获取%1，请稍后重试。").arg(label));return {};
+}
 void ResourceUpdate::install(QNetworkAccessManager& network,const QString& module,const QString& version,
                              const QByteArray& checksumBytes,const QString& previous,const QString& destination,
                              const QString& label,bool scriptsOnly) {
@@ -311,7 +330,11 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     // 完整初始化与增量修复都使用官方返回的同一份包清单及摘要。
     const bool full=previous.isEmpty() && !scriptsOnly;
     QList<ResourcePackage> packages;
-    if(!changed.isEmpty())packages=parseResourcePackages(fetch(network,QUrl(api(full?"metalinks":"update",module,version)),8*1024*1024,nullptr,full?QByteArray():QJsonDocument(changed).toJson(QJsonDocument::Compact)));
+    if(!changed.isEmpty()) {
+        const QUrl endpoint(api(full?"metalinks":"update",module,version));
+        packages=parseResourcePackages(full?metadata(network,endpoint,8*1024*1024,label+QStringLiteral("下载信息")):
+            fetch(network,endpoint,8*1024*1024,nullptr,QJsonDocument(changed).toJson(QJsonDocument::Compact)));
+    }
     QTemporaryDir stage(home_+"/.staging-XXXXXX");if(!stage.isValid())fail(QStringLiteral("无法创建资源暂存目录。"));
     for(auto it=manifest.cbegin();it!=manifest.cend();++it){
         if(changedNames.contains(it.key()))continue;checkCancelled();const auto target=stage.path()+"/"+it.key();
@@ -356,21 +379,23 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     stage.setAutoRemove(false);
 }
 void ResourceUpdate::run() {
-    prepared.reset();changes.clear();succeeded=false;resultRoot.clear();error.clear();
+    deferredBaseCheck=false;prepared.reset();changes.clear();succeeded=false;resultRoot.clear();error.clear();
     try {
         rejectLinks(home_);
         for(const auto& relative:{"downloads","versions","user/deck","user/replay","update.lock","active.json"})rejectLinks(home_+"/"+relative);
         if(!QDir().mkpath(home_+"/downloads") || !QDir().mkpath(home_+"/versions") || !QDir().mkpath(home_+"/user/deck") || !QDir().mkpath(home_+"/user/replay"))fail(QStringLiteral("软件资源目录不可写，请将软件放到可写目录。"));
         QLockFile lock(home_+"/update.lock");lock.setStaleLockTime(0);if(!lock.tryLock())fail(QStringLiteral("另一个 Sidera 正在更新资源，请稍后重试。"));
         QNetworkAccessManager network;
-        emit progress(QStringLiteral("正在检查官方资源版本…"),-1);
-        const auto catalog=fetch(network,QUrl("https://cdntx.moecube.com/apps.json"),16*1024*1024);
+        const auto catalog=metadata(network,QUrl("https://cdntx.moecube.com/apps.json"),16*1024*1024,
+                                    QStringLiteral("官方资源版本"),QUrl("https://cdncf.moecube.com/apps.json"));
         const auto version=resourceVersion(catalog);
         const auto superVersion=moduleVersion(catalog,"ygopro-super-pre");
         if(!QRegularExpression(R"(^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$)").match(superVersion).hasMatch())
             fail(QStringLiteral("未能获取超先行资源版本。"));
         const auto checksums=[&](const QString& module,const QString& tag) {
-            return fetch(network,QUrl(api("checksums",module,tag)),32*1024*1024);
+            const QString label=module=="ygopro"?QStringLiteral("正式版资源清单"):
+                tag==superVersion?QStringLiteral("超先行卡包清单"):QStringLiteral("录像兼容脚本清单");
+            return metadata(network,QUrl(api("checksums",module,tag)),32*1024*1024,label);
         };
         const auto id=[](const QByteArray& bytes) {
             return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
@@ -379,20 +404,31 @@ void ResourceUpdate::run() {
         const auto extra=checksums("ygopro-super-pre",superVersion);
         const auto extraRoot=home_+"/super-pre/"+id(extra);
         auto compat=replayScriptRoot(home_);
-        // 超先行可独立更新。大清单超时时，仅复用本机同版本、清单摘要正确的正式版。
-        QByteArray base;
-        try {
-            base=checksums("ygopro",version);
-        } catch(const std::exception& e) {
-            checkCancelled();
-            if(verifyInstalled_ || previous.isEmpty() || (previousExtra==extraRoot && !compat.isEmpty()))throw;
+        // 从旧版补装超先行时，已验证的同版本正式版可先用，联网复核留到首页首帧后。
+        const auto cachedBase=[&]() -> QByteArray {
+            if(verifyInstalled_ || previous.isEmpty())return {};
             QFile state(home_+"/active.json"),manifest(previous+"/manifest.sha256");
             rejectLinks(manifest.fileName());
             if(!state.open(QIODevice::ReadOnly) || QJsonDocument::fromJson(state.read(16384)).object()["version"]!=version
-                || !manifest.open(QIODevice::ReadOnly) || manifest.size()>32*1024*1024)throw;
-            base=manifest.readAll();
-            if(id(base)!=QFileInfo(previous).fileName())throw;
-            qWarning("正式版清单检查失败，复用同版资源: %s",e.what());
+                || !manifest.open(QIODevice::ReadOnly) || manifest.size()>32*1024*1024)return {};
+            const auto bytes=manifest.readAll();
+            return id(bytes)==QFileInfo(previous).fileName()?bytes:QByteArray();
+        };
+        QByteArray base;
+        if(previousExtra.isEmpty() && !checkOnly) {
+            base=cachedBase();
+            deferredBaseCheck=!base.isEmpty();
+        }
+        if(base.isEmpty()) {
+            try {
+                base=checksums("ygopro",version);
+            } catch(const std::exception&) {
+                checkCancelled();
+                if(previousExtra==extraRoot && !compat.isEmpty())throw;
+                base=cachedBase();
+                if(base.isEmpty())throw;
+                qWarning("正式版清单检查失败，复用同版资源");
+            }
         }
         const auto destination=home_+"/versions/"+id(base);
         if(previous!=destination)changes.append(QStringLiteral("正式版资源  %1").arg(version));

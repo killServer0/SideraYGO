@@ -45,7 +45,7 @@ ResourceStartup prepareResources(QGuiApplication& app,const QString& home,bool h
     update.requestInterruption();
     update.wait();
     app.setQuitOnLastWindowClosed(quitOnClose);
-    return {result};
+    return {result, !headless && !result.isEmpty() && update.deferredBaseCheck};
 }
 int resourceStartupSmoke(QGuiApplication& app,const QString& capture) {
     QQmlApplicationEngine engine;engine.loadFromModule("Sidera.Client","ResourceStartup");

@@ -35,6 +35,7 @@ public:
     QString resultRoot, error;
     bool succeeded = false;
     bool checkOnly = false;
+    bool deferredBaseCheck = false;
     QStringList changes;
     std::unique_ptr<LoadedResources> prepared;
 public slots:
@@ -52,6 +53,8 @@ protected:
                              QIODevice* output = nullptr, const QByteArray& body = {},
                              std::function<void(qint64)> onBytes = {});
 private:
+    QByteArray metadata(QNetworkAccessManager& network, const QUrl& url, qint64 limit,
+                        const QString& label, const QUrl& mirror = {});
     void install(QNetworkAccessManager& network, const QString& module, const QString& version,
                  const QByteArray& checksums, const QString& previous, const QString& destination,
                  const QString& label, bool scriptsOnly = false);

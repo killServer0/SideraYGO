@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QSignalSpy>
 #include <QElapsedTimer>
+#include <QScopeGuard>
 #include <QCryptographicHash>
 #include <QNetworkAccessManager>
 #include <stdexcept>
@@ -37,6 +38,8 @@ public:
 protected:
     QByteArray fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)> onBytes) override {
         if(output || url.path().contains("metalinks") || url.path().contains("/update/update/"))throw std::runtime_error("live check stops before package download");
+        QElapsedTimer elapsed;elapsed.start();
+        const auto report=qScopeGuard([&]{qInfo().noquote()<<url.host()+url.path()<<elapsed.elapsed()<<"ms";});
         return ResourceUpdate::fetch(network,url,limit,output,body,onBytes);
     }
 };

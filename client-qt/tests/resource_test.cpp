@@ -57,13 +57,24 @@ class FixtureUpdate:public sidera::ResourceUpdate {
 public:
     using ResourceUpdate::ResourceUpdate;
     QByteArray checksums,extraChecksums,archive,metalink,lastChanges;
-    bool baseUnavailable=false;
+    bool baseUnavailable=false,primaryUnavailable=false;
+    QStringList catalogHosts;
+    int extraFailures=0,baseChecks=0,extraChecks=0;
     bool offline=false,corrupt=false,cancelOnDownload=false;
     int downloads=0,extraRequests=0;
     ~FixtureUpdate(){requestInterruption();wait();}
 protected:
     QByteArray fetch(QNetworkAccessManager&,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)>) override {
-        if(baseUnavailable && url.path().contains("checksums/ygopro/"))throw std::runtime_error("base timeout");
+        if(url.path().endsWith("apps.json")) {
+            catalogHosts.append(url.host());
+            if(primaryUnavailable && url.host()=="cdntx.moecube.com")throw std::runtime_error("catalog timeout");
+        }
+        if(url.path().contains("checksums/ygopro/")) {
+            ++baseChecks;
+            if(baseUnavailable)throw std::runtime_error("base timeout");
+        }
+        if(url.path().contains("checksums/ygopro-super-pre/30.10") && ++extraChecks<=extraFailures)
+            throw std::runtime_error("extra timeout");
         if(offline)throw std::runtime_error("fixture offline");
         QByteArray bytes;
         if(url.path().endsWith("apps.json"))bytes=R"([{"id":"ygopro","version":{"win32":"1.036.2-20"}},{"id":"ygopro-super-pre","version":{"win32":"30.10"}}])";
@@ -131,6 +142,39 @@ class ResourceTest:public QObject {
     }
     void execute(FixtureUpdate& update) {QSignalSpy finished(&update,&QThread::finished);update.start();QVERIFY(finished.wait(30000));update.wait();}
 private slots:
+    void catalogTimeoutUsesOfficialMirror() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.primaryUnavailable=true;execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.catalogHosts,QStringList({"cdntx.moecube.com","cdncf.moecube.com"}));
+    }
+    void transientManifestFailureRetriesOnlyOnce() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.extraFailures=1;execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.extraChecks,2);
+        update.extraChecks=0;update.extraFailures=3;execute(update);
+        QVERIFY(!update.succeeded);QCOMPARE(update.extraChecks,2);
+        QVERIFY(update.error.contains(QStringLiteral("超先行")));
+    }
+    void supplementSkipsOnlyVerifiedSameVersionManifest() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);
+        QVERIFY(update.succeeded);
+        auto formalOnly=[&]{
+            QFile file(update.home()+"/active.json");
+            if(!file.open(QIODevice::ReadOnly))return false;
+            auto state=QJsonDocument::fromJson(file.readAll()).object();file.close();
+            state.remove("superPreSnapshot");state.remove("superPreVersion");
+            return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(state).toJson())>0;
+        };
+        QVERIFY(formalOnly());update.baseChecks=0;execute(update);
+        QVERIFY(update.succeeded);QCOMPARE(update.baseChecks,0);QVERIFY(update.deferredBaseCheck);
+        QVERIFY(!sidera::activeSuperPreRoot(update.home()).isEmpty());
+        QVERIFY(formalOnly());QFile file(update.resultRoot+"/manifest.sha256");
+        QVERIFY(file.open(QIODevice::WriteOnly));file.write("bad");file.close();
+        update.baseUnavailable=true;execute(update);
+        QVERIFY(!update.succeeded);QVERIFY(update.baseChecks>0);
+        QVERIFY(sidera::activeSuperPreRoot(update.home()).isEmpty());
+    }
     void incrementalPostAcceptsCreatedWithoutRelaxingGet() {
         QTemporaryDir temp;RequestProbe update(temp.path());TrickleNetwork network;network.status=201;
         const QUrl url("https://sapi.moecube.com:444/release/update/update/ygopro-super-pre/30.9");
