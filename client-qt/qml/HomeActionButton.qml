@@ -53,10 +53,6 @@ UiButton {
                     font.pixelSize:10;font.letterSpacing:1.6;font.bold:true;color:control.accent}
             }
         }
-        Text {
-            anchors.right:parent.right;anchors.rightMargin:4;anchors.verticalCenter:parent.verticalCenter
-            text:"→";color:control.accent;visible:control.width>196
-        }
         Canvas {
             anchors.top:parent.top;anchors.right:parent.right; width:78;height:34
             visible:control.Window.window?.appearance?.light ?? true
