@@ -261,6 +261,7 @@ ApplicationWindow {
                     // 进场前半段的牌桌宽于最终中栏，不可被两侧裁掉。
                     clip: !homeTransition.moving
                     HomeHeader {
+                        id: homeHeader
                         objectName: "homeHeader"
                         visible: window.preparingPractice && opacity > 0
                         opacity: window.homeOpacity
@@ -298,18 +299,15 @@ ApplicationWindow {
                         }
                         readonly property real closedSourceY:tabletopRig.y+duelField.y+sourceDepth(480)*duelStage.sceneScale
                         readonly property real closedBottom:closedSourceY-Math.max(18,26*duelStage.sceneScale)
-                        readonly property real closedAvailable:Math.max(100,(closedSourceY-Math.max(36,65*duelStage.sceneScale)-fieldStatus.height-34)*1.12)
-                        // 满卡组反算卡高会有浮点误差，给顶部 20 像素安全区留一像素余量。
-                        readonly property real closedMaximum:Math.max(100,closedBottom-Math.max(21,duelStage.height*0.03))
+                        readonly property real closedMaximum:Math.max(100,closedBottom-homeHeader.y-homeHeader.height-11)
                         property point lightSource:Qt.point(0,0)
                         beamLength:Math.max(0,lightSource.y-y-height)
                         sourceX:lightSource.x-x
-                        availableHeight:blend(closedAvailable,practiceDeckPicker.projectionSpace)
                         maximumHeight:blend(closedMaximum,practiceDeckPicker.projectionSpace)
                         maximumWidth:blend(Math.min(470,duelStage.width*0.46),Math.min(620,duelStage.width*0.72))
                         // 先求两端尺寸再插值；逐帧对约束取最小值会换挡，导致顶部先上后下。
-                        unit:blend(unitForSize(Math.min(470,duelStage.width*0.46),closedAvailable,closedMaximum),
-                                   unitForSize(Math.min(620,duelStage.width*0.72),practiceDeckPicker.projectionSpace,practiceDeckPicker.projectionSpace))
+                        unit:blend(unitForSize(Math.min(470,duelStage.width*0.46),closedMaximum),
+                                   unitForSize(Math.min(620,duelStage.width*0.72),practiceDeckPicker.projectionSpace))
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height

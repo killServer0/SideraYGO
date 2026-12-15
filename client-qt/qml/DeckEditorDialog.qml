@@ -238,8 +238,8 @@ FocusScope {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             readonly property int spacing: 10
-            // 副卡组一行 15 张，每张至少宽 34，间距 3，两侧各留 10。
-            readonly property int minimumDeckWidth: 15 * (34 + 3) - 3 + 20
+            // 按十列卡图给卡组预留宽度，多于十列时横向叠放。
+            readonly property int minimumDeckWidth: 10 * 51 + 9 * 5 + 20
             readonly property int searchWidth: Math.min(width - previewPane.width - 2 * spacing - minimumDeckWidth,
                                                        Math.max(352, Math.round(width * 0.25)))
 
@@ -272,7 +272,7 @@ FocusScope {
                 color: Theme.input
                 border.color: Theme.border
                 ColumnLayout {
-                    // 窄窗口给副卡组留足一行 15 张，检索区等比缩放。
+                    // 窄窗口优先保证卡组宽度，检索区等比缩放。
                     scale: Math.max(0.5, Math.min(1, searchPane.width / 352, searchPane.height / 850))
                     transformOrigin: Item.TopLeft
                     x: 10; y: 10

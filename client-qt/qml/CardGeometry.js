@@ -3,6 +3,20 @@
 // 手牌正常展开时的卡间距，额外卡组弹窗也沿用这个值。
 var handGap = 8
 
+// 主卡组共用四排的列宽，末排靠左。额外与 Side 各占一排，换备临时超量时再换行。
+function deckColumns(count, main) {
+    return Math.max(10, Math.min(15, main ? Math.ceil(count / 4) : count))
+}
+
+function deckRows(count, main) {
+    return Math.ceil(count / deckColumns(count, main))
+}
+
+// 两端的卡边固定，列数增加时先吃掉留白，再由右卡覆盖左卡。
+function deckStep(span, width, columns) {
+    return (span - width) / (columns - 1)
+}
+
 // 侧栏横纵共用同一叠放比例，每张卡沿两个方向都露出四分之三。
 var sideColumns = 6
 var sideStep = 0.75

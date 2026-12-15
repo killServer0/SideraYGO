@@ -161,9 +161,20 @@ Item {
             view.sections=sections(Array.from({length:40},()=>card("四十卡","latest")))
             tryVerify(()=>!view.loading && view.displayedSections[0].cards.length===40)
             const cardWidth=findChild(view,"projectedDeckCard-0-0").width,smallHeight=view.height
+            const tile=i=>findChild(view,"projectedDeckCard-0-"+i)
+            verify(tile(1).x>cardWidth)
+            view.sections=sections(Array.from({length:41},()=>card("四十一卡","latest")))
+            tryVerify(()=>!view.loading && view.mainCount===41)
+            compare(tile(33).x,0)
+            compare(tile(40).x,tile(7).x)
+            compare(tile(40).y,tile(33).y)
+            compare(view.height,smallHeight)
             view.sections=sections(Array.from({length:60},()=>card("六十卡","latest")))
             tryVerify(()=>!view.loading && view.displayedSections[0].cards.length===60)
-            compare(findChild(view,"projectedDeckCard-0-0").width,cardWidth);verify(view.height>smallHeight)
+            compare(tile(0).width,cardWidth)
+            compare(view.height,smallHeight)
+            verify(tile(1).x<cardWidth && tile(1).z>tile(0).z)
+            compare(tile(59).x,tile(14).x)
         }
         function test_customOpeningCapsSelectionAtTwenty() {
             const dialog=item("practiceOpeningDialog")
@@ -298,7 +309,7 @@ Item {
         function test_editorDenseLayout() {
             const dialog=item("deckEditorDialog")
             client.deckEditor.clear()
-            for(let i=0;i<15;++i)verify(client.deckEditor.add(89631139,2))
+            for(let i=0;i<15;++i)verify(client.deckEditor.add(i===1?14558127:89631139,2))
             for(const count of [40,41,42,43,47,60]) {
                 while(client.deckEditor.data.main.length<count)verify(client.deckEditor.add(89631139,0))
                 dialog.open()
@@ -311,13 +322,36 @@ Item {
                     for(const [zone,total] of [[0,count],[2,15]]) {
                         const grid=item("editorZone-"+zone)
                         const first=item("editorCardMouse-"+zone+"-0"),last=item("editorCardMouse-"+zone+"-"+(total-1))
-                        verify(first.width>=(zone===0?40:34))
-                        verify(grid.cellWidth-first.width>=2 && grid.cellWidth-first.width<=5,"卡图间距应紧凑且无重叠")
+                        verify(first.width>=40)
+                        compare(first.width,item("editorCardMouse-0-0").width)
+                        const columns=zone===0?Math.ceil(total/4):15
+                        compare(grid.columns,columns)
+                        const card=i=>item("editorCardMouse-"+zone+"-"+i).parent
                         const corner=last.mapToItem(grid,last.width,last.height)
-                        verify(corner.x<=grid.width && corner.y<=grid.height && grid.contentHeight<=grid.height+1,"卡组应完整可见")
-                        if(zone===2)compare(grid.width/grid.cellWidth,15)
-                        if(zone===0 && total===40)compare(grid.width/grid.cellWidth,10)
+                        verify(corner.x<=grid.width+0.01 && corner.y<=grid.height+0.01 && grid.contentHeight<=grid.height+1,"卡组应完整可见")
+                        compare(card(total-1).x,card((total-1)%columns).x,"末排与首排对齐")
+                        if(zone===0){
+                            compare(card(columns*3).x,0)
+                            compare(card(total-1).y,card(columns*3).y)
+                        }
+                        if(columns===10)verify(card(1).x-first.width>=3 && card(1).x-first.width<=5)
+                        if(columns===15){
+                            verify(card(1).x<first.width && card(1).x>=first.width*0.65)
+                            mouseMove(first,first.width-3,first.height/2)
+                            tryCompare(item("editorCardMouse-"+zone+"-1"),"containsMouse",true)
+                            mouseMove(first,first.width/2,first.height/2)
+                            tryCompare(first,"containsMouse",true)
+                        }
                     }
+                }
+                if(count===60){
+                    // 只在两张卡重叠的部分右键，随后从露出的区域拖动另一张卡。
+                    const first=item("editorCardMouse-2-0")
+                    mouseClick(first,first.width-3,first.height/2,Qt.RightButton)
+                    tryVerify(()=>client.deckEditor.data.side.length===14)
+                    verify(!client.deckEditor.data.side.includes(14558127))
+                    testDriver.dragCard(item("editorCardMouse-0-0"),item("editorZone-2"))
+                    tryVerify(()=>client.deckEditor.data.main.length===59 && client.deckEditor.data.side.length===15)
                 }
                 dialog.close()
             }

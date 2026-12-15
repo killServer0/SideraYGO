@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
 
 Item {
     id: grid
@@ -9,44 +10,20 @@ Item {
     signal inspect(var card)
 
     readonly property var sections: visible ? editor.sections : []
-    readonly property int gap: width >= 800 ? 4 : 3
+    readonly property int gap: height >= 760 ? 5 : 4
     readonly property int inset: 10
-    readonly property int heading: height >= 700 ? 44 : 36
-    readonly property int zoneGap: 8
-    // 换备过程允许临时移入、移出卡片。按主卡组容量排版，避免跨行时带动额外和副卡组。
-    readonly property int mainCount: editor.siding ? 60 : sections.length ? Math.min(60, sections[0].cards.length) : 0
-    readonly property int available: height - 3 * (heading + inset) - 2 * zoneGap
-    // 以 10 × 4 主卡和两行 15 张为基准，宽屏多出的空间给检索区。
-    readonly property real maximumSpan: 2 * inset + (available + 16) * 177 / 254 / (4 / 10 + 2 / 15)
-
-    // 同时预算行数和列数，较高的窗口允许多排一行，避免末行只放一张。
-    function fit(rows) {
-        const columns = Math.ceil(Math.max(40, mainCount) / rows)
-        const span = width - 2 * inset + gap
-        const small = Math.max(10, Math.floor(Math.min(span, maximumSpan - 2 * inset) / 15) - gap)
-        const smallHeight = Math.round(small * 254 / 177)
-        const rowHeight = (available - 2 * smallHeight + gap) / rows - gap
-        const large = Math.max(10, Math.floor(Math.min(span / columns - gap, rowHeight * 177 / 254)))
-        return {rows, columns, large, small}
-    }
-    readonly property var layout: {
-        let best = fit(4)
-        if (mainCount > 40 || height > width * 1.25) {
-            const five = fit(5)
-            if (five.large > best.large) best = five
-        }
-        if (mainCount >= 55) {
-            const six = fit(6)
-            if (six.large > best.large) best = six
-        }
-        return best
-    }
-    readonly property int smallHeight: Math.round(layout.small * 254 / 177)
-    readonly property int rowGap: Math.max(gap, Math.min(9,
-        Math.floor((available - 2 * smallHeight - layout.rows * Math.round(layout.large * 254 / 177)) / (layout.rows - 1))))
-    readonly property int mainHeight: layout.rows * (Math.round(layout.large * 254 / 177) + rowGap) - rowGap
-    readonly property int spare: Math.max(0, available - mainHeight - 2 * smallHeight)
-    readonly property int shortSection: heading + smallHeight + inset + Math.floor(spare / 4)
+    readonly property int heading: height >= 700 ? 36 : 32
+    readonly property int bottomInset: 6
+    readonly property int zoneGap: 6
+    // 预留主卡四排、额外与副卡各一排。增减卡片只调整横向步长，换备时各区不会跳动。
+    readonly property int available: height - 3 * (heading + bottomInset) - 2 * zoneGap
+    readonly property int maximumCard: Math.floor(Math.floor((available - 3 * gap) / 6) * 177 / 254)
+    readonly property int maximumSpan: 2 * inset + maximumCard * 10 + 9 * gap
+    readonly property int tileWidth: Math.max(10, Math.min(maximumCard, Math.floor((width - 2 * inset - 9 * gap) / 10)))
+    readonly property int tileHeight: Math.round(tileWidth * 254 / 177)
+    readonly property int rowGap: Math.max(gap, Math.min(9, Math.floor((available - 6 * tileHeight) / 3)))
+    readonly property int spare: Math.max(0, available - 6 * tileHeight - 3 * rowGap)
+    readonly property int shortSection: heading + tileHeight + bottomInset + Math.floor(spare / 4)
 
     Repeater {
         model: grid.sections
@@ -55,9 +32,6 @@ Item {
             required property var modelData
             required property int index
             readonly property int zoneIndex: index
-            readonly property int columns: index === 0 ? grid.layout.columns : 15
-            readonly property int tileWidth: index === 0 ? grid.layout.large : grid.layout.small
-            readonly property int tileHeight: Math.round(tileWidth * 254 / 177)
             readonly property color accent: [Theme.own, Theme.gold, Theme.link][index]
             width: grid.width
             height: index === 0 ? grid.height - 2 * (grid.shortSection + grid.zoneGap) : grid.shortSection
@@ -100,80 +74,88 @@ Item {
                     }
                 }
             }
-            GridView {
+            Flickable {
                 id: cards
                 objectName: "editorZone-" + section.index
-                cellWidth: section.tileWidth + grid.gap
-                readonly property int rowGap: section.index === 0 ? grid.rowGap : grid.gap
-                cellHeight: section.tileHeight + rowGap
-                width: cellWidth * section.columns
-                height: cellHeight * (section.index === 0 ? grid.layout.rows : 1)
-                x: Math.round((parent.width - width + grid.gap) / 2)
-                y: grid.heading + Math.max(0, Math.floor((parent.height - grid.heading - grid.inset - height + rowGap) / 2))
+                readonly property int columns: Geometry.deckColumns(section.modelData.cards.length, section.index === 0)
+                readonly property real step: Geometry.deckStep(width, grid.tileWidth, columns)
+                readonly property int cellHeight: grid.tileHeight + grid.rowGap
+                width: grid.tileWidth * 10 + grid.gap * 9
+                height: cellHeight * (section.index === 0 ? 4 : 1) - grid.rowGap
+                x: Math.round((parent.width - width) / 2)
+                y: grid.heading + Math.max(0, Math.floor((parent.height - grid.heading - grid.bottomInset - height) / 2))
                 clip: true
-                model: section.modelData.cards
+                contentWidth: width
+                contentHeight: Math.max(0, Math.ceil(tiles.count / columns) * cellHeight - grid.rowGap)
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
-                delegate: Item {
-                    id: deckCard
-                    required property var modelData
-                    required property int index
-                    width: section.tileWidth
-                    height: section.tileHeight
-                    Item {
-                        id: proxy
-                        width: section.tileWidth
-                        height: section.tileHeight
-                        z: 1000
-                        property int fromZone: section.zoneIndex
-                        property int fromIndex: deckCard.index
-                        property int code: deckCard.modelData.code
-                        Drag.active: mouse.drag.active; Drag.source: proxy; Drag.keys: ["deckCard"]
-                        Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
-                        Drag.hotSpot.x: width/2; Drag.hotSpot.y: height/2
-                        states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: grid.dragLayer } }
-                        CardTile {
+                Repeater {
+                    id: tiles
+                    model: section.modelData.cards
+                    delegate: Item {
+                        id: deckCard
+                        required property var modelData
+                        required property int index
+                        x: Math.round((index % cards.columns) * cards.step)
+                        y: Math.floor(index / cards.columns) * cards.cellHeight
+                        z: index
+                        width: grid.tileWidth
+                        height: grid.tileHeight
+                        Item {
+                            id: proxy
+                            width: grid.tileWidth
+                            height: grid.tileHeight
+                            z: 1000
+                            property int fromZone: section.zoneIndex
+                            property int fromIndex: deckCard.index
+                            property int code: deckCard.modelData.code
+                            Drag.active: mouse.drag.active; Drag.source: proxy; Drag.keys: ["deckCard"]
+                            Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
+                            Drag.hotSpot.x: width/2; Drag.hotSpot.y: height/2
+                            states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: grid.dragLayer } }
+                            CardTile {
+                                anchors.fill: parent
+                                compact: true
+                                cardData: deckCard.modelData
+                                edgeColor: mouse.containsMouse ? section.accent : Theme.input
+                            }
+                            DeckLimitMarker {
+                                objectName: "deckLimit-" + section.index + "-" + deckCard.index
+                                x: 1; y: 1
+                                limit: deckCard.modelData.limit
+                            }
+                        }
+                        MouseArea {
+                            id: mouse
+                            objectName: "editorCardMouse-" + section.index + "-" + deckCard.index
+                            preventStealing: true
                             anchors.fill: parent
-                            compact: true
-                            cardData: deckCard.modelData
-                            edgeColor: mouse.containsMouse ? section.accent : Theme.input
-                        }
-                        DeckLimitMarker {
-                            objectName: "deckLimit-" + section.index + "-" + deckCard.index
-                            x: 1; y: 1
-                            limit: deckCard.modelData.limit
-                        }
-                    }
-                    MouseArea {
-                        id: mouse
-                        objectName: "editorCardMouse-" + section.index + "-" + deckCard.index
-                        preventStealing: true
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
-                        z: 1001
-                        drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
-                        drag.smoothed: false
-                        onEntered: grid.inspect(deckCard.modelData)
-                        onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
-                        onClicked: event => {
-                            grid.inspect(deckCard.modelData)
-                            grid.forceActiveFocus()
-                            const right = event.button === Qt.RightButton
-                            if (event.button === Qt.MiddleButton) {
-                                grid.editor.duplicateCard(section.index, deckCard.index)
-                            } else if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
-                                const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
-                                grid.editor.move(section.index, deckCard.index, target)
-                            } else if (right) {
-                                grid.editor.remove(section.index, deckCard.index)
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
+                            z: 1001
+                            drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
+                            drag.smoothed: false
+                            onEntered: grid.inspect(deckCard.modelData)
+                            onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
+                            onClicked: event => {
+                                grid.inspect(deckCard.modelData)
+                                grid.forceActiveFocus()
+                                const right = event.button === Qt.RightButton
+                                if (event.button === Qt.MiddleButton) {
+                                    grid.editor.duplicateCard(section.index, deckCard.index)
+                                } else if (grid.editor.siding ? right : !right && (event.modifiers & Qt.ShiftModifier)) {
+                                    const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
+                                    grid.editor.move(section.index, deckCard.index, target)
+                                } else if (right) {
+                                    grid.editor.remove(section.index, deckCard.index)
+                                }
                             }
                         }
                     }
                 }
             }
             Label {
-                visible: cards.count === 0
+                visible: tiles.count === 0
                 anchors.centerIn: cards
                 text: "拖入卡片"
                 color: Theme.muted
@@ -199,7 +181,7 @@ Item {
         objectName: "deckShortcutButton"
         x: 102
         y: (grid.heading - 6 - height) / 2
-        width: 30; height: 30
+        width: 30; height: Math.min(30, grid.heading - 6)
         visible: !grid.editor.siding
         onVisibleChanged: if (!visible) shortcuts.close()
         Accessible.name: "组卡快捷键"

@@ -1,5 +1,6 @@
 import QtQuick
 import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
 
 Item {
     id: projection
@@ -43,8 +44,7 @@ Item {
     }
     onSectionsChanged:prepare()
     Component.onCompleted:prepare()
-    property real availableHeight: 240
-    property real maximumHeight: availableHeight
+    property real maximumHeight: 240
     property real maximumWidth: 420
     property real beamLength: 60
     property real sourceX:width/2
@@ -56,17 +56,16 @@ Item {
     MouseArea {id:pointer;objectName:"deckProjectionPointer";anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
     readonly property int mainCount: displayedSections.length ? displayedSections[0].cards.length : 0
     readonly property int sectionCount: displayedSections.filter(section=>section.cards.length>0).length
-    readonly property real rowUnits: Math.max(1,Math.ceil(mainCount/10))
-        +(displayedSections.length>1 && displayedSections[1].cards.length ? Math.ceil(displayedSections[1].cards.length/15)*2/3:0)
-        +(displayedSections.length>2 && displayedSections[2].cards.length ? Math.ceil(displayedSections[2].cards.length/15)*2/3:0)
-    // 按固定容量预算单卡尺寸，实际张数只决定行数，40/60 卡不会各自缩放。
-    function unitForSize(widthLimit,available,maximum){
-        return Math.max(8,Math.min((widthLimit-8)/10,
-            (available-14)/(16/3*254/177),(maximum-14)/(22/3*254/177)))
+    readonly property int rows:displayedSections.reduce((n,s,i)=>n+Geometry.deckRows(s.cards.length,i===0),0)
+    // 三个区均按四加一加一排同尺寸卡图预算，十列时卡间留出约 8% 卡宽。
+    readonly property real gapRatio:0.08
+    function unitForSize(widthLimit,maximum){
+        return Math.max(8,Math.min((widthLimit-8)/(10+9*gapRatio),
+            (maximum-14)/(Math.max(6,rows)*254/177)))
     }
-    property real unit:unitForSize(maximumWidth,availableHeight,maximumHeight)
-    width: unit*10+8
-    height:sectionCount?unit*rowUnits*254/177+3*Math.max(0,sectionCount-1)+8:48
+    property real unit:unitForSize(maximumWidth,maximumHeight)
+    width: unit*(10+9*gapRatio)+8
+    height:sectionCount?unit*rows*254/177+3*Math.max(0,sectionCount-1)+8:48
     Item {
     anchors.fill:parent
     objectName:"projectionFace"
@@ -106,10 +105,10 @@ Item {
                     required property int index
                     property alias tiles:tiles
                     visible:modelData.cards.length>0
-                    width:table.width;height:grid.height
-                    readonly property int columns:index===0?10:15
+                    width:table.width;height:Math.ceil(modelData.cards.length/columns)*projection.unit*254/177
+                    readonly property int columns:Geometry.deckColumns(modelData.cards.length,index===0)
+                    readonly property real step:Geometry.deckStep(width,projection.unit,columns)
                     readonly property color accent:["#e1eaff","#8edff5","#c1a5f0"][index] || Theme.own
-                    readonly property real tileWidth:table.width/columns
                     Rectangle {
                         visible:section.index>0
                         x:0;y:-2;width:table.width;height:1;color:section.accent
@@ -128,30 +127,30 @@ Item {
                             fontSizeMode:Text.Fit;minimumPixelSize:8
                         }
                     }
-                    Grid {
-                        id:grid;columns:section.columns
-                        Repeater {
-                            id:tiles;model:section.modelData.cards
-                            onItemAdded:Qt.callLater(projection.publishIfReady)
-                            delegate:Rectangle {
-                                id:tile
-                                required property var modelData
-                                required property int index
-                                readonly property var cardData:modelData
-                                readonly property bool hovered:false
-                                readonly property bool artworkReady:art.status===Image.Ready
-                                readonly property bool artworkSettled:art.status!==Image.Loading
-                                objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
-                                width:section.tileWidth;height:width*254/177;color:"#283240"
-                                Image {
-                                    id:art;anchors.fill:parent;anchors.margins:0.5
-                                    source:tile.cardData.image || ""
-                                    asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
-                                    fillMode:Image.PreserveAspectFit
-                                    onStatusChanged:Qt.callLater(projection.publishIfReady)
-                                }
-                                Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
+                    Repeater {
+                        id:tiles;model:section.modelData.cards
+                        onItemAdded:Qt.callLater(projection.publishIfReady)
+                        delegate:Rectangle {
+                            id:tile
+                            required property var modelData
+                            required property int index
+                            readonly property var cardData:modelData
+                            readonly property bool hovered:false
+                            readonly property bool artworkReady:art.status===Image.Ready
+                            readonly property bool artworkSettled:art.status!==Image.Loading
+                            objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
+                            x:(index%section.columns)*section.step
+                            y:Math.floor(index/section.columns)*height
+                            z:index
+                            width:projection.unit;height:width*254/177;color:"#283240"
+                            Image {
+                                id:art;anchors.fill:parent;anchors.margins:0.5
+                                source:tile.cardData.image || ""
+                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
+                                fillMode:Image.PreserveAspectFit
+                                onStatusChanged:Qt.callLater(projection.publishIfReady)
                             }
+                            Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                         }
                     }
                 }

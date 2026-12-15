@@ -16,6 +16,7 @@ AbstractButton {
     Behavior on lift {NumberAnimation {duration:95;easing.type:Easing.OutCubic}}
     readonly property color ink:"#34464c"
     objectName:"practiceDeckChoice-"+deckIndex
+    Accessible.name:"使用卡组 "+deckName
     hoverEnabled:true
     padding:0
     topPadding:6-5*lift
@@ -119,25 +120,12 @@ AbstractButton {
                 }
             }
             Rectangle {
-                objectName:"deckPreviewMark-"+control.deckIndex
-                anchors.fill:parent;radius:7.5;antialiasing:true;color:"#11233c";border.color:"#ffe3a1";border.width:0.75
+                anchors.centerIn:parent;width:32;height:15;radius:7.5;antialiasing:true
+                color:"#11233c";border.color:"#ffe3a1";border.width:0.75
                 opacity:control.lift;visible:opacity>0
-                Row {
-                    anchors.centerIn:parent;spacing:3
-                    Item {
-                        width:10;height:8;anchors.verticalCenter:parent.verticalCenter
-                        Canvas {
-                            width:40;height:32;scale:0.25;transformOrigin:Item.TopLeft
-                            onPaint:{
-                                const c=getContext("2d");c.reset();c.scale(4,4)
-                                c.strokeStyle="#ffe3a1";c.lineWidth=1
-                                c.beginPath();c.moveTo(0.6,4);c.quadraticCurveTo(5,-2,9.4,4)
-                                c.quadraticCurveTo(5,10,0.6,4);c.closePath();c.stroke()
-                                c.fillStyle="#ffe3a1";c.beginPath();c.arc(5,4,1.5,0,Math.PI*2);c.fill()
-                            }
-                        }
-                    }
-                    Text {text:"预览";font.pixelSize:8;font.weight:Font.DemiBold;color:"#ffe3a1"}
+                Text {
+                    objectName:"deckUseMark-"+control.deckIndex
+                    anchors.centerIn:parent;text:"使用";font.pixelSize:9;font.weight:Font.DemiBold;color:"#ffe3a1"
                 }
             }
         }

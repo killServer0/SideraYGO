@@ -83,7 +83,7 @@ Item {
         readonly property var grid:picker.sourceBox?.grid
         readonly property int pages:Math.ceil(picker.files.length/5)
         readonly property int page:grid ? 1+Math.round((grid.contentY-grid.originY)/grid.cellHeight) : 1
-        width:76;height:86;radius:12
+        width:Math.max(50,pageNumber.implicitWidth+14);height:62;radius:10
         x:Math.min(parent.width-width-10,parent.width/2+picker.sourceBox.width*picker.openTableScale*0.57+12)
         y:parent.height*0.8-height/2
         color:"#dc101f38";border.color:"#608fbad6"
@@ -97,8 +97,7 @@ Item {
             width:17;height:25;radius:8;color:"transparent";border.width:1.5;border.color:Theme.text
             Rectangle {anchors.horizontalCenter:parent.horizontalCenter;y:4;width:3;height:8;radius:1.5;color:Theme.own}
         }
-        Text {anchors.horizontalCenter:parent.horizontalCenter;y:39;text:"滚轮切换";font.pixelSize:13;color:Theme.text}
-        Text {anchors.horizontalCenter:parent.horizontalCenter;y:59;text:wheelHint.page+" / "+wheelHint.pages;font.pixelSize:13;color:Theme.own;font.weight:Font.DemiBold}
+        Text {id:pageNumber;anchors.horizontalCenter:parent.horizontalCenter;y:37;text:wheelHint.page+" / "+wheelHint.pages;font.pixelSize:13;color:Theme.own;font.weight:Font.DemiBold}
     }
     UiButton {
         objectName:"deckBoxPickerClose";text:"×";Accessible.name:"关闭卡盒"

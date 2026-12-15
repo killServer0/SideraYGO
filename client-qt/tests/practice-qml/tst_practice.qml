@@ -20,7 +20,7 @@ Item {
             const start=point(500,360),corner=point(0,720)
             capture("home")
             const projection=item("homeDeckProjection")
-            fuzzyCompare(projection.width*ui.uiScale,449,1)
+            fuzzyCompare(projection.width*ui.uiScale,512,1)
             fuzzyCompare(box.mapToItem(ui.contentItem,box.projectionSource.x,box.projectionSource.y).y,548,2)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
             mouseClick(item("practiceRandomStart"))
@@ -349,8 +349,8 @@ Item {
                 return f
             }
             const closed=settled(),samples=[]
-            verify(closed.width>370 && closed.width<380,"合盖投影宽约 374，实际 "+closed.width)
-            verify(closed.y>=20)
+            fuzzyCompare(closed.width,426,1,"合盖投影宽度")
+            verify(closed.y>=item("homeHeader").y+item("homeHeader").height+10)
             verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
             function checkMotion(opening){
                 motion.pause()
@@ -486,6 +486,7 @@ Item {
                 for(const [index,name] of ["主卡组  60","额外  15","Side  15"].entries()){
                     const label=item("projectedSection-"+index)
                     compare(label.text,name);verify(label.visible && !label.truncated)
+                    compare(item("projectedDeckCard-"+index+"-0").width,projection.unit)
                     verify(label.mapToItem(projection.parent,0,0).x>=0)
                 }
                 closedUnits[size[0]]=projection.unit
@@ -595,6 +596,7 @@ Item {
                 ui.width=size[0];ui.height=size[1];wait(500)
                 verify(wheelHint.visible)
                 compare(wheelHint.pages,6)
+                verify(wheelHint.width<=52 && wheelHint.height<=64)
                 compare(Math.round(grid.width/grid.cellWidth),5)
                 verify(grid.height>=grid.cellHeight-1,"完整显示一排竖式卡盒")
                 verify(item("tabletopCameraRig").scale>1,"整张桌子一起推进")
@@ -627,8 +629,10 @@ Item {
                 const before=JSON.stringify(client.deckEditor.data)
                 mouseMove(first,first.width/2,first.height/2);wait(250)
                 compare(first.lift,1,"悬停卡盒抬起")
-                verify(findChild(first,"deckPreviewMark-0").visible)
-                verify(!findChild(picker.contentItem,"deckPreviewMark-1").visible)
+                const mark=findChild(first,"deckUseMark-0")
+                verify(mark.visible)
+                compare(mark.text,"使用")
+                verify(!findChild(picker.contentItem,"deckUseMark-1").visible)
                 compare(wheelHint.page,1)
                 verify(wheelHint.x+wheelHint.width<=stage.width && wheelHint.y+wheelHint.height<=stage.height)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-hover-"+size[0]+".png")
