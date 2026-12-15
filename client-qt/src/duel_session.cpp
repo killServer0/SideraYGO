@@ -950,7 +950,11 @@ bool DuelSession::prompt(const QByteArray& body) {
         }
         if(r.u8()) {auto item=option(msg==11?QStringLiteral("进入战斗阶段"):QStringLiteral("进入主要阶段 2"),wire::integer(msg==11?6:2));item.insert("phase",msg==11?8:256);options.append(item);}
         if(r.u8()) {auto item=option(QStringLiteral("结束回合"),wire::integer(msg==11?7:3));item.insert("phase",512);options.append(item);}
-        if(msg==11&&r.u8()) options.append(option(QStringLiteral("整理手牌"),wire::integer(8)));
+        if(msg==11&&r.u8()) {
+            auto item=option(QStringLiteral("整理手牌"),wire::integer(8));
+            item.insert("shuffleHand",true);
+            options.append(item);
+        }
         eventText_.clear();
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {

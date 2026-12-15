@@ -29,6 +29,13 @@ Canvas {
             ctx.beginPath();ctx.moveTo(6,21);ctx.lineTo(6,3);ctx.stroke()
             ctx.beginPath();ctx.moveTo(6,4);ctx.bezierCurveTo(11,1,14,7,20,4)
             ctx.lineTo(20,14);ctx.bezierCurveTo(14,17,11,11,6,14);ctx.closePath();ctx.fill()
+        } else if(kind==="shuffle") {
+            ctx.beginPath()
+            ctx.moveTo(3,18);ctx.lineTo(6,18);ctx.bezierCurveTo(11,18,13,6,18,6);ctx.lineTo(21,6)
+            ctx.moveTo(17.5,2.5);ctx.lineTo(21,6);ctx.lineTo(17.5,9.5)
+            ctx.moveTo(3,6);ctx.lineTo(6,6);ctx.quadraticCurveTo(8,6,10,9)
+            ctx.moveTo(14,15);ctx.quadraticCurveTo(16,18,18,18);ctx.lineTo(21,18)
+            ctx.moveTo(17.5,14.5);ctx.lineTo(21,18);ctx.lineTo(17.5,21.5);ctx.stroke()
         } else if(kind==="available") {
             ctx.beginPath();ctx.moveTo(14,3);ctx.lineTo(5,14);ctx.lineTo(11,14)
             ctx.lineTo(10,21);ctx.lineTo(19,10);ctx.lineTo(13,10);ctx.closePath();ctx.fill()

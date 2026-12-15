@@ -510,6 +510,8 @@ ApplicationWindow {
                             showSurrender: !window.session.practiceMode
                             surrenderEnabled: window.session.inDuel && !window.session.observer && !window.session.info.finished
                             onSurrenderRequested: surrenderDialog.open()
+                            shuffleOption: duelInteraction.shuffleOption
+                            onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
                             anchors.right: parent.right; anchors.rightMargin: 10
                             anchors.bottom: parent.bottom; anchors.bottomMargin: 8
@@ -678,6 +680,7 @@ ApplicationWindow {
                 }
                 ColumnLayout {
                     objectName: "duelInformationPanel"
+                    visible: !client.liveMode || window.replayLayout
                     Layout.fillWidth: true
                     Layout.fillHeight: false
                     Layout.maximumHeight: implicitHeight
@@ -743,23 +746,24 @@ ApplicationWindow {
                             ReplayButton {objectName:"replayExit";text:"退出录像";onClicked:window.session.leave()}
                         }
                     }
-                    // 同一场景始终占用一行。操作、等待、错误只更新行内内容，不参与聊天区的高度分配。
+                    // 录像保留步数行。实战临时操作放在两张玩家面板之间，不占聊天区。
+                    Item {
+                        id: replayStatusSlot
+                        visible: window.replayLayout
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 22
+                        Layout.maximumHeight: 22
+                    }
                     RowLayout {
                         objectName: "duelActionRow"
-                        visible: client.liveMode || window.replayLayout
-                        Layout.fillWidth: true
-                        Layout.minimumHeight: window.replayLayout ? 22 : 32
-                        Layout.maximumHeight: Layout.minimumHeight
+                        parent: window.replayLayout ? replayStatusSlot : duelStage
+                        visible: !window.preparingPractice && (client.liveMode || window.replayLayout)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: window.replayLayout ? 0 : 8
+                        height: window.replayLayout ? 22 : 32
+                        width: window.replayLayout ? parent.width : Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
+                        z: 6
                         spacing: 4
-                        Repeater {
-                            model: duelInteraction.utilityOptions
-                            delegate: OperationButton {
-                                required property var modelData
-                                objectName: "utilityAction-" + modelData.index
-                                text: modelData.label
-                                onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
-                            }
-                        }
                         OperationButton {
                             objectName: "resumeResponse"
                             visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest
@@ -768,6 +772,7 @@ ApplicationWindow {
                         }
                         Label {
                             objectName: "duelStatusText"
+                            visible: text.length > 0
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                             readonly property string failure: client.error || client.engine.error || window.session.error
                             text: failure || (client.engine.busy ? client.engine.status : window.replayLayout

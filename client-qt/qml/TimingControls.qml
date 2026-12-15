@@ -10,21 +10,26 @@ Grid {
     property bool squareButtons: false
     property bool showSurrender: false
     property bool surrenderEnabled: false
-    readonly property int buttonCount: showSurrender ? 4 : 3
+    property var shuffleOption
+    readonly property int buttonCount: (showSurrender ? 4 : 3) + (squareButtons ? 1 : 0)
     signal surrenderRequested()
+    signal shuffleRequested(int index, int serial)
     property real buttonHeight: 30
     property real textSize: compact ? 11 : 13
     columns: vertical ? 1 : buttonCount
     spacing: 5
     Repeater {
-        model: (controls.showSurrender ? [{mode: 0, label: "投降", icon: "surrender", surrender: true}] : []).concat([
+        model: (controls.showSurrender ? [{mode: 0, label: "投降", icon: "surrender", surrender: true}] : [])
+            .concat(controls.squareButtons ? [{mode: "shuffle", label: "整理手牌", icon: "shuffle"}] : [], [
             {mode: 1, label: "忽略时点", icon: "ignore"},
             {mode: 2, label: "全部时点", icon: "all"},
             {mode: 3, label: "可用时点", icon: "available"}])
         delegate: UiButton {
             id: button
             required property var modelData
-            objectName: modelData.surrender ? "surrenderButton" : "timingMode-" + modelData.mode
+            readonly property bool shuffle: modelData.mode === "shuffle"
+            property int pressedSerial: -1
+            objectName: shuffle ? "shuffleHandButton" : modelData.surrender ? "surrenderButton" : "timingMode-" + modelData.mode
             text: controls.squareButtons ? "" : modelData.label
             Accessible.name: modelData.label
             dangerous: modelData.surrender === true
@@ -36,7 +41,7 @@ Grid {
             font.pixelSize: controls.textSize
             font.weight: controls.squareButtons ? Font.DemiBold : Font.Normal
             highlighted: !modelData.surrender && controls.session.chainMode === modelData.mode
-            enabled: !modelData.surrender || controls.surrenderEnabled
+            enabled: shuffle ? !!controls.shuffleOption : !modelData.surrender || controls.surrenderEnabled
             contentItem: Item {
                 implicitWidth: caption.implicitWidth; implicitHeight: caption.implicitHeight
                 Text {
@@ -55,8 +60,12 @@ Grid {
                     opacity: button.enabled ? 1 : 0.45
                 }
             }
+            onPressed: if(shuffle) pressedSerial = controls.session.request.serial
             onClicked: {
-                if(modelData.surrender) controls.surrenderRequested()
+                if(shuffle) {
+                    if(controls.shuffleOption && pressedSerial === controls.session.request.serial)
+                        controls.shuffleRequested(controls.shuffleOption.index, pressedSerial)
+                } else if(modelData.surrender) controls.surrenderRequested()
                 else controls.session.chainMode = controls.session.chainMode === modelData.mode ? 0 : modelData.mode
             }
             ToolTip.visible: hovered; ToolTip.text: modelData.label

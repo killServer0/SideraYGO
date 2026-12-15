@@ -39,7 +39,7 @@ Item {
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
-    readonly property var utilityOptions: commandRequest ? options.filter(o => !o.location && o.phase === undefined) : []
+    readonly property var shuffleOption: request.message === 11 ? options.find(o => o.shuffleHand) : undefined
     readonly property var operationOptions: (commandRequest || chainRequest) ? options.filter(o=>o.operationEffect) : []
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
