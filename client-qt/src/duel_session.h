@@ -120,7 +120,7 @@ public:
     std::function<QString(quint32)> description;
     std::function<quint32(quint32)> cardType;
     std::function<QVariantMap(quint32)> materialInfo;
-    void setProbeDataRoot(const QString& root){probeRoot_=root;}
+    void setProbeDataRoot(const QString& root,const QString& superPre={}){probeRoot_=root;probeSuperPre_=superPre;}
     std::function<QString(int,quint32)> hintDescription;
     std::function<QString(quint32)> victoryReason;
     std::function<QString(quint32)> counterName;
@@ -142,7 +142,7 @@ private:
     bool practiceMode_=false;
     QList<QByteArray> practiceSums_;
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
-    QString probeRoot_;
+    QString probeRoot_,probeSuperPre_;
     QProcess* liveProbe_=nullptr;
     void cancelLiveProbe();
     bool startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details);

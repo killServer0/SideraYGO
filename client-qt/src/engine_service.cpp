@@ -37,7 +37,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
             const auto cache=file.readAll();
             const auto question=PracticeProbe::question(cache);
             if(!question.isEmpty()) {
-                probe_=new PracticeProbe(process_.program(),root_,this);
+                probe_=new PracticeProbe(process_.program(),root_,this,superPre_);
                 if(probe_->start(question,work_.filePath("practice.json"),[this,cache](const QList<QByteArray>& sums){
                     probe_->deleteLater();probe_=nullptr;
                     presentPractice(cache,sums);
@@ -64,6 +64,11 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         delete probe_;probe_=nullptr;
         deadline_.stop();busy_=false;
         if(cancelled_){hosting_=ready_=false;error_.clear();emit changed();return;}
+        // 另起引擎从头还原，避免复用上一次的卡库、Lua 状态和部分输出。
+        if(replayJob_ && code==2 && exit==QProcess::NormalExit && error_.isEmpty() && !replayAttempts_.isEmpty()) {
+            tryReplay();
+            return;
+        }
         if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
             QFile file(work_.filePath("playback.bin"));
             if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024 || !session_.loadReplay(file.readAll()))error_=session_.error().isEmpty()?QStringLiteral("录像缓存读取失败"):session_.error();
@@ -104,16 +109,25 @@ EngineService::~EngineService(){delete probe_;QObject::disconnect(&process_,null
 void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
     process_.setProgram(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"));
-    process_.setArguments(QStringList{"--data",root_}+arguments);
+    process_.setArguments(QStringList{"--data",root_,"--super-pre",superPre_}+arguments);
     process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_?60000:15000);emit changed();
 }
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
     replaySource_=file;
-    practiceJob_=false;replayJob_=true;status_=QStringLiteral("正在还原录像…");launch({"--replay",file.toLocalFile(),"--output",work_.filePath("playback.bin"),
-        "--player-root",playerRoot_.isEmpty()?root_:playerRoot_});
+    practiceJob_=false;replayJob_=true;
+    replayAttempts_={QStringList{}};
+    if(!superPre_.isEmpty())replayAttempts_.append(QStringList{"--formal"});
+    if(!replayScripts_.isEmpty())replayAttempts_.append(QStringList{"--replay-scripts",replayScripts_});
+    tryReplay();
     return true;
+}
+void EngineService::tryReplay() {
+    const auto attempt=replayAttempts_.takeFirst();
+    status_=attempt.isEmpty()?QStringLiteral("正在还原录像…"):QStringLiteral("正在匹配录像脚本…");
+    launch(QStringList{"--replay",replaySource_.toLocalFile(),"--output",work_.filePath("playback.bin"),
+        "--player-root",playerRoot_.isEmpty()?root_:playerRoot_}+attempt);
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;

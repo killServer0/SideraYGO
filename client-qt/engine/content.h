@@ -1,7 +1,7 @@
 #pragma once
 #include <QString>
 namespace sidera::engine {
-void loadContent(const QString& root);
+void loadContent(const QString& root,const QString& superPre,const QString& legacy,bool formal);
 QString contentError();
 void probeSynchro();
 void replay(const QString& file, const QString& output, const QString& playerRoot);

@@ -10,7 +10,7 @@
 #include <stdexcept>
 namespace {
 QString contentRoot, failure;
-bool preferExpansion=false;
+QStringList scriptRoots;
 QHash<QString,QByteArray> scripts;
 }
 namespace ygo {
@@ -44,12 +44,11 @@ unsigned char* DataManager::ScriptReaderEx(const char* name,int* size) {
     *size=0;QString relative=QDir::cleanPath(QString::fromUtf8(name));
     if(QDir::isAbsolutePath(relative) || relative.startsWith("../")){failure=QStringLiteral("脚本路径无效");return nullptr;}
     if(!scripts.contains(relative)) {
-        const QStringList candidates=preferExpansion ? QStringList{"expansions/"+relative,relative} : QStringList{relative,"expansions/"+relative};
         QByteArray bytes;bool found=false;
-        for(const auto& candidate:candidates) {
-            QFile f(QDir(contentRoot).filePath(candidate));if(!f.exists())continue;
+        for(const auto& root:scriptRoots) {
+            QFile f(QDir(root).filePath(relative));if(!f.exists())continue;
             const auto canonical=QFileInfo(f).canonicalFilePath();
-            if(!canonical.startsWith(contentRoot+"/",Qt::CaseInsensitive) || !f.open(QIODevice::ReadOnly) || f.size()>0x100000) {failure=QStringLiteral("无法读取脚本 %1").arg(relative);return nullptr;}
+            if(!canonical.startsWith(root+"/",Qt::CaseInsensitive) || !f.open(QIODevice::ReadOnly) || f.size()>0x100000) {failure=QStringLiteral("无法读取脚本 %1").arg(relative);return nullptr;}
             bytes=f.readAll();found=true;break;
         }
         if(!found) {
@@ -66,14 +65,23 @@ unsigned char* DataManager::ScriptReaderEx(const char* name,int* size) {
 }
 namespace sidera::engine {
 QString contentError(){return failure;}
-void loadContent(const QString& root) {
+void loadContent(const QString& root,const QString& superPre,const QString& legacy,bool formal) {
     contentRoot=QFileInfo(root).canonicalFilePath();
     if(contentRoot.isEmpty())throw std::runtime_error("资源目录不存在");
-    QDir dir(contentRoot), expansions(dir.filePath("expansions"));
+    QDir dir(contentRoot);
+    QDir expansions(QDir(superPre.isEmpty()?contentRoot:superPre).filePath("expansions"));
+    if(!superPre.isEmpty() && !expansions.exists())throw std::runtime_error("超先行资源不存在");
     if(!expansions.entryList({"*.zip","*.ypk"},QDir::Files).isEmpty())throw std::runtime_error("请先解压扩展资源包，再使用本机引擎");
     QStringList paths{dir.filePath("cards.cdb")};
-    for(const auto& file:expansions.entryList({"*.cdb"},QDir::Files,QDir::Name))paths.append(expansions.filePath(file));
+    if(!formal)for(const auto& file:expansions.entryList({"*.cdb"},QDir::Files,QDir::Name))paths.append(expansions.filePath(file));
     for(const auto& file:paths)if(!ygo::dataManager.LoadDB(file.toStdWString().c_str()))throw std::runtime_error("卡库读取失败");
+    bool preferExpansion=false;
     QFile config(dir.filePath("system.conf"));if(config.open(QIODevice::ReadOnly))preferExpansion=QRegularExpression("(?m)^prefer_expansion_script\\s*=\\s*1\\s*$").match(QString::fromUtf8(config.readAll())).hasMatch();
+    scriptRoots={contentRoot};
+    if(!formal && expansions.exists()) {
+        if(!superPre.isEmpty() || preferExpansion)scriptRoots.prepend(expansions.absolutePath());
+        else scriptRoots.append(expansions.absolutePath());
+    }
+    if(!legacy.isEmpty())scriptRoots.prepend(QDir(legacy).filePath("expansions"));
 }
 }

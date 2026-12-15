@@ -43,6 +43,11 @@ ApplicationWindow {
     }
     readonly property var scene: homeTransition.displayedScene
     readonly property var session: client.session
+    property string resourcePhase: ""
+    property string resourceStatus: ""
+    property real resourceProgress: -1
+    property var resourceItems: []
+    signal installResources()
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
     readonly property bool preparingPractice: !homeTransition.departing
@@ -179,6 +184,12 @@ ApplicationWindow {
     scale: window.uiScale
     width: window.width / scale
     height: window.height / scale
+
+    ResourceNotice {
+        host: window
+        visible: window.resourcePhase !== "" && client.homeMode && !session.active
+            && !deckEditorDialog.visible && !practiceDeckPicker.visible && !client.engine.busy && !client.mycard.busy
+    }
 
     // Qt 将弹窗、菜单和悬浮提示移到独立的 Overlay，窗口变化时还会重设它的尺寸。
     // 两层始终使用相同的坐标和边界，避免弹窗避让、遮罩及点击位置偏移。

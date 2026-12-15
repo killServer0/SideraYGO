@@ -24,7 +24,7 @@ struct CardRecord {
 
 class CardCatalog {
 public:
-    bool load(const QString& root, QString* error);
+    bool load(const QString& root, QString* error, const QString& superPre = {});
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
@@ -48,7 +48,7 @@ private:
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;
     QString imagePath(quint32 code) const;
-    QString root_;
+    QString root_, expansionRoot_;
     QHash<quint32, CardRecord> cards_;
     QHash<QString, quint32> cardCodesByName_;
     QVector<quint32> order_;

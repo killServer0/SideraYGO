@@ -15,7 +15,7 @@
 
 namespace sidera {
 
-bool CardCatalog::load(const QString& root, QString* error) {
+bool CardCatalog::load(const QString& root, QString* error, const QString& superPre) {
     root_ = QDir(root).absolutePath();
     cards_.clear();
     cardCodesByName_.clear();
@@ -31,7 +31,8 @@ bool CardCatalog::load(const QString& root, QString* error) {
         cards_.clear();
         return false;
     }
-    const QDir expansions(QDir(root_).filePath("expansions"));
+    expansionRoot_=QDir(superPre.isEmpty()?root_:superPre).filePath("expansions");
+    const QDir expansions(expansionRoot_);
     for(const auto& name : expansions.entryList({"*.cdb"}, QDir::Files, QDir::Name)) {
         if(!readDatabase(expansions.filePath(name), error)) {
             cards_.clear();
@@ -194,9 +195,9 @@ void CardCatalog::addDetailLinks(QVariantMap& data) const {
 }
 
 QString CardCatalog::imagePath(quint32 code) const {
-    for(const auto& folder : {"pics", "expansions/pics"}) {
+    for(const auto& folder : {root_, expansionRoot_}) {
         for(const auto& extension : {"jpg", "png"}) {
-            const auto path = QDir(root_).filePath(QString("%1/%2.%3").arg(folder).arg(code).arg(extension));
+            const auto path = QDir(folder).filePath(QString("pics/%1.%2").arg(code).arg(extension));
             if(QFileInfo::exists(path)) return QUrl::fromLocalFile(path).toString();
         }
     }

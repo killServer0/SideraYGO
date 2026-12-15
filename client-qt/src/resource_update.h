@@ -20,6 +20,8 @@ QMap<QString, QByteArray> parseResourceChecksums(const QByteArray& data);
 QList<ResourcePackage> parseResourcePackages(const QByteArray& data);
 QString resourceVersion(const QByteArray& catalog);
 QString activeResourceRoot(const QString& home);
+QString activeSuperPreRoot(const QString& home);
+QString replayScriptRoot(const QString& home);
 void validateResourceLocation(const QString& home);
 QString resourceHomeForRuntime(const QString& applicationDirectory);
 
@@ -30,6 +32,14 @@ public:
     QString home() const { return home_; }
     QString resultRoot, error;
     bool succeeded = false;
+    bool checkOnly = false;
+    QStringList changes;
+public slots:
+    void installPending() {
+        if(isRunning())return;
+        checkOnly=false;
+        start(QThread::LowPriority);
+    }
 signals:
     void progress(const QString& message, double fraction);
 protected:
@@ -38,6 +48,9 @@ protected:
                              QIODevice* output = nullptr, const QByteArray& body = {},
                              std::function<void(qint64)> onBytes = {});
 private:
+    void install(QNetworkAccessManager& network, const QString& module, const QString& version,
+                 const QByteArray& checksums, const QString& previous, const QString& destination,
+                 const QString& label, bool scriptsOnly = false);
     QString home_;
     bool verifyInstalled_;
 };

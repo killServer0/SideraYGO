@@ -10,7 +10,7 @@ namespace sidera {
 class PracticeProbe final : public QObject {
 public:
     using Result = std::function<void(const QList<QByteArray>&)>;
-    PracticeProbe(const QString& engine,const QString& root,QObject* parent);
+    PracticeProbe(const QString& engine,const QString& root,QObject* parent,const QString& superPre={});
     ~PracticeProbe() override;
     static QByteArray question(const QByteArray& cache);
     bool start(const QByteArray& question,const QString& input,Result done);

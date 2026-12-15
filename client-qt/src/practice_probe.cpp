@@ -44,10 +44,10 @@ QByteArray lastSelection(const QByteArray& cache,const QByteArray& expected={}) 
 }
 }
 
-PracticeProbe::PracticeProbe(const QString& engine,const QString& root,QObject* parent):QObject(parent) {
+PracticeProbe::PracticeProbe(const QString& engine,const QString& root,QObject* parent,const QString& superPre):QObject(parent) {
     process_.setProgram(engine);
     process_.setWorkingDirectory(dir_.path());
-    process_.setArguments({"--data",root,"--practice",dir_.filePath("trial.json"),"--output",dir_.filePath("trial.bin")});
+    process_.setArguments({"--data",root,"--super-pre",superPre,"--practice",dir_.filePath("trial.json"),"--output",dir_.filePath("trial.bin")});
 #ifdef Q_OS_WIN
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
 #endif

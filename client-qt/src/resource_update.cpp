@@ -77,8 +77,11 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
         auto reply = body.isEmpty() ? network.get(req) : network.post(req,body);
         QEventLoop loop; QTimer cancel,deadline; cancel.setInterval(100);deadline.setSingleShot(true);
         QByteArray result; qint64 received=0; QString problem;
+        // MyCard 增量接口创建新包时返回 201，普通 GET 仍只接受完整的 200 响应。
+        const auto accepted=[&](int code){return code==200 || (code==201 && !body.isEmpty() && !output);};
         const auto drain=[&] {
-            if(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=200){reply->readAll();return;}
+            if(!reply->isOpen())return;
+            if(!accepted(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt())){reply->readAll();return;}
             const auto bytes=reply->readAll(); received+=bytes.size();
             if(received>limit){problem=QStringLiteral("下载超过清单声明的大小。");reply->abort();return;}
             if(output){if(output->write(bytes)!=bytes.size()){problem=QStringLiteral("磁盘写入失败。");reply->abort();return;}}
@@ -97,7 +100,7 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
         checkCancelled();
         if(!problem.isEmpty())fail(problem);
         if(status>=300 && status<400 && !next.isEmpty()){url=url.resolved(next);continue;}
-        if(netError!=QNetworkReply::NoError || status!=200)fail(QStringLiteral("连接资源源失败（HTTP %1）：%2").arg(status).arg(errorText));
+        if(netError!=QNetworkReply::NoError || !accepted(status))fail(QStringLiteral("连接资源服务器失败（HTTP %1）：%2").arg(status).arg(errorText));
         return result;
     }
     fail(QStringLiteral("下载重定向次数过多。"));return {};
@@ -144,8 +147,8 @@ void extractPackage(const QString& archivePath,const QString& destination,const 
         if(!file.commit())fail(QStringLiteral("无法保存资源文件。"));
     }
 }
-QString api(const QString& kind,const QString& version) {
-    return "https://sapi.moecube.com:444/release/update/"+kind+"/ygopro/"+version+"?platform=win32&locale=zh-CN&arch=x64";
+QString api(const QString& kind,const QString& module,const QString& version) {
+    return "https://sapi.moecube.com:444/release/update/"+kind+"/"+module+"/"+version+"?platform=win32&locale=zh-CN&arch=x64";
 }
 void validateDatabase(const QString& file) {
     const auto name="resource-verify-"+QUuid::createUuid().toString(QUuid::WithoutBraces);bool ok=false;
@@ -178,7 +181,7 @@ bool managedResourcePath(const QString& path) {
     if(prefix=="fonts")return QStringList{"ttf","otf"}.contains(suffix);
     return (prefix=="pack" && suffix=="ydk") || (prefix=="single" && suffix=="lua");
 }
-QMap<QString,QByteArray> parseResourceChecksums(const QByteArray& data) {
+static QMap<QString,QByteArray> resourceFiles(const QByteArray& data,bool expansion,bool scriptsOnly=false) {
     QMap<QString,QByteArray> result;QSet<QString> names;
     static const QRegularExpression hash("^[0-9a-f]{64}$");
     for(const auto& raw:data.split('\n')) {
@@ -188,11 +191,30 @@ QMap<QString,QByteArray> parseResourceChecksums(const QByteArray& data) {
         if(sum.isEmpty())continue;
         if(!safeResourcePath(path) || !hash.match(QString::fromLatin1(sum)).hasMatch())fail(QStringLiteral("资源清单含有无效路径或校验值。"));
         if(names.contains(path.toCaseFolded()))fail(QStringLiteral("资源清单含有重复路径。"));names.insert(path.toCaseFolded());
-        if(managedResourcePath(path))result.insert(path,sum);
+        if(!expansion) {
+            if(managedResourcePath(path))result.insert(path,sum);
+        } else if(path.startsWith("expansions/")) {
+            const auto relative=path.mid(11);
+            if(relative.startsWith("script/") && managedResourcePath(relative))result.insert(path,sum);
+            else if(!scriptsOnly && (relative=="test-release.cdb" || relative=="test-update.cdb" ||
+                    relative=="test-strings.conf" || ((relative.startsWith("pics/") || relative.startsWith("pack/"))
+                    && managedResourcePath(relative))))result.insert(path,sum);
+        }
+    }
+    if(expansion) {
+        const auto script=result.lowerBound("expansions/script/");
+        if(result.size()>100000 || script==result.end() || !script.key().startsWith("expansions/script/")
+            || (!scriptsOnly && (!result.contains("expansions/test-release.cdb")
+                || !result.contains("expansions/test-update.cdb") || !result.contains("expansions/test-strings.conf"))))
+            fail(QStringLiteral("超先行资源清单不完整。"));
+        return result;
     }
     if(!result.contains("cards.cdb") || !result.contains("strings.conf") || !result.contains("lflist.conf") || !result.contains("script/utility.lua") || result.size()>100000)
         fail(QStringLiteral("资源清单缺少卡库或配套脚本。"));
     return result;
+}
+QMap<QString,QByteArray> parseResourceChecksums(const QByteArray& data) {
+    return resourceFiles(data,false);
 }
 QList<ResourcePackage> parseResourcePackages(const QByteArray& data) {
     QXmlStreamReader xml(data);QList<ResourcePackage> result;QSet<QString> names;
@@ -213,25 +235,45 @@ QList<ResourcePackage> parseResourcePackages(const QByteArray& data) {
     }
     if(xml.hasError() || result.isEmpty() || result.size()>100)fail(QStringLiteral("下载清单不完整。"));return result;
 }
-QString resourceVersion(const QByteArray& data) {
+static QString moduleVersion(const QByteArray& data,const QString& module) {
     const auto doc=QJsonDocument::fromJson(data);QJsonObject game;
-    if(doc.isArray())for(auto value:doc.array()){const auto item=value.toObject();if(item.value("id")=="ygopro"){game=item;break;}}
-    else if(doc.isObject())game=doc.object().value("ygopro").toObject();
-    const auto version=game.value("version").toObject().value("win32").toString();
+    if(doc.isArray())for(auto value:doc.array()){const auto item=value.toObject();if(item.value("id")==module){game=item;break;}}
+    else if(doc.isObject())game=doc.object().value(module).toObject();
+    return game.value("version").toObject().value("win32").toString();
+}
+QString resourceVersion(const QByteArray& data) {
+    const auto version=moduleVersion(data,"ygopro");
     if(!QRegularExpression("^1\\.036\\.2-[0-9]+$").match(version).hasMatch())fail(QStringLiteral("官方资源需要另一版本决斗核心，请先更新 Sidera；现有资源保持不变。"));
     return version;
 }
-QString activeResourceRoot(const QString& home) {
+static QString snapshotRoot(const QString& home,const QString& key,const QString& folder,const QStringList& requiredFiles) {
     rejectLinks(QDir(home).filePath("active.json"));
     QFile file(QDir(home).filePath("active.json"));if(!file.open(QIODevice::ReadOnly) || file.size()>16384)return {};
-    const auto id=QJsonDocument::fromJson(file.readAll()).object().value("snapshot").toString();
+    const auto id=QJsonDocument::fromJson(file.readAll()).object().value(key).toString();
     if(!QRegularExpression("^[0-9a-f]{64}$").match(id).hasMatch())return {};
-    const auto path=QDir(home).filePath("versions/"+id);rejectLinks(path);
-    for(const auto& required:{"cards.cdb","script/utility.lua","strings.conf","lflist.conf"}) {
+    const auto path=QDir(home).filePath(folder+"/"+id);rejectLinks(path);
+    for(const auto& required:requiredFiles) {
         const auto file=path+"/"+required;rejectLinks(file);
         if(!QFileInfo(file).isFile())return {};
     }
     return path;
+}
+QString activeResourceRoot(const QString& home) {
+    return snapshotRoot(home,"snapshot","versions",{"cards.cdb","script/utility.lua","strings.conf","lflist.conf"});
+}
+QString activeSuperPreRoot(const QString& home) {
+    const auto root=snapshotRoot(home,"superPreSnapshot","super-pre",{"expansions/test-release.cdb",
+        "expansions/test-update.cdb","expansions/test-strings.conf","manifest.sha256"});
+    if(root.isEmpty())return {};
+    const auto scripts=root+"/expansions/script";
+    rejectLinks(scripts);
+    // 超先行脚本随卡包更换，没有固定的入口文件。只检查第一份，避免启动时遍历。
+    QDirIterator files(scripts,{"*.lua"},QDir::Files|QDir::NoSymLinks);
+    return files.hasNext()?root:QString();
+}
+QString replayScriptRoot(const QString& home) {
+    return snapshotRoot(home,"replaySnapshot","replay-scripts",{"expansions/script/procedure.lua",
+        "expansions/script/c572850.lua","expansions/script/c94977269.lua"});
 }
 void validateResourceLocation(const QString& home) { rejectLinks(home); }
 QString resourceHomeForRuntime(const QString& applicationDirectory) {
@@ -247,8 +289,74 @@ ResourceUpdate::ResourceUpdate(QString home,bool verifyInstalled,QObject* parent
 QByteArray ResourceUpdate::fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)> onBytes) {
     return request(network,url,limit,output,body,onBytes);
 }
+void ResourceUpdate::install(QNetworkAccessManager& network,const QString& module,const QString& version,
+                             const QByteArray& checksumBytes,const QString& previous,const QString& destination,
+                             const QString& label,bool scriptsOnly) {
+    if(previous==destination && !verifyInstalled_)return;
+    emit progress(QStringLiteral("正在准备%1…").arg(label),-1);
+    rejectLinks(destination);
+    if(!QDir().mkpath(QFileInfo(destination).path()))fail(QStringLiteral("无法创建资源目录。"));
+    const auto manifest=resourceFiles(checksumBytes,module!="ygopro",scriptsOnly);
+    if(scriptsOnly && (!manifest.contains("expansions/script/procedure.lua") ||
+        !manifest.contains("expansions/script/c572850.lua") || !manifest.contains("expansions/script/c94977269.lua")))
+        fail(QStringLiteral("录像兼容脚本清单不完整。"));
+    // 仅新清单、缺少关键文件或主动修复时核对本地摘要。
+    QJsonArray changed;QSet<QString> changedNames;int checked=0;
+    for(auto it=manifest.cbegin();it!=manifest.cend();++it){
+        checkCancelled();const auto file=previous+"/"+it.key();if(!previous.isEmpty())rejectLinks(file);
+        if(previous.isEmpty() || !QFileInfo::exists(file) || digest(file)!=it.value()){changed.append(it.key());changedNames.insert(it.key());}
+        if(++checked%100==0)emit progress(QStringLiteral("正在核对资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());
+    }
+    if(previous==destination && changed.isEmpty()){return;}
+    // 完整初始化与增量修复都使用官方返回的同一份包清单及摘要。
+    const bool full=previous.isEmpty() && !scriptsOnly;
+    QList<ResourcePackage> packages;
+    if(!changed.isEmpty())packages=parseResourcePackages(fetch(network,QUrl(api(full?"metalinks":"update",module,version)),8*1024*1024,nullptr,full?QByteArray():QJsonDocument(changed).toJson(QJsonDocument::Compact)));
+    QTemporaryDir stage(home_+"/.staging-XXXXXX");if(!stage.isValid())fail(QStringLiteral("无法创建资源暂存目录。"));
+    for(auto it=manifest.cbegin();it!=manifest.cend();++it){
+        if(changedNames.contains(it.key()))continue;checkCancelled();const auto target=stage.path()+"/"+it.key();
+        if(!QDir().mkpath(QFileInfo(target).path()) || !QFile::copy(previous+"/"+it.key(),target))fail(QStringLiteral("无法准备未变更资源。"));
+    }
+    qint64 total=0,completed=0;for(const auto& p:packages)total+=p.size;
+    for(const auto& package:packages){
+        checkCancelled();const auto archive=home_+"/downloads/"+package.name;rejectLinks(archive);
+        bool valid=QFileInfo(archive).size()==package.size && QFileInfo::exists(archive) && digest(archive)==package.sha256;
+        if(!valid){
+            QString lastError;
+            for(const auto& url:package.urls){
+                try {
+                    QSaveFile output(archive);if(!output.open(QIODevice::WriteOnly))fail(QStringLiteral("无法写入下载缓存。"));
+                    fetch(network,url,package.size,&output,{},[&](qint64 n){emit progress(QStringLiteral("正在下载%1  %2 / %3 MB").arg(label).arg((completed+n)/1048576.0,0,'f',1).arg(total/1048576.0,0,'f',1),double(completed+n)/qMax<qint64>(1,total));});
+                    if(output.size()!=package.size)fail(QStringLiteral("资源包下载不完整。"));
+                    if(!output.commit())fail(QStringLiteral("无法保存下载包。"));
+                    if(digest(archive)!=package.sha256)fail(QStringLiteral("资源包 SHA-256 校验失败。"));
+                    valid=true;break;
+                }catch(const std::exception& e){lastError=QString::fromUtf8(e.what());checkCancelled();}
+            }
+            if(!valid)fail(lastError);
+        }
+        completed+=package.size;emit progress(QStringLiteral("正在验证并解包资源…"),-1);
+        extractPackage(archive,stage.path(),manifest,changedNames);
+    }
+    emit progress(QStringLiteral("正在校验资源完整性…"),-1);checked=0;
+    for(auto it=manifest.cbegin();it!=manifest.cend();++it){checkCancelled();const auto file=stage.path()+"/"+it.key();rejectLinks(file);if(digest(file)!=it.value())fail(QStringLiteral("资源文件校验失败：")+it.key());if(++checked%100==0)emit progress(QStringLiteral("正在校验资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());}
+    if(module=="ygopro")validateDatabase(stage.path()+"/cards.cdb");
+    else if(!scriptsOnly) {
+        validateDatabase(stage.path()+"/expansions/test-release.cdb");
+        validateDatabase(stage.path()+"/expansions/test-update.cdb");
+    }
+    checkCancelled();
+    writeAtomic(stage.path()+"/manifest.sha256",checksumBytes);
+    // 同版本修复保留损坏快照作排障证据。切换仅写一个原子指针，不移动正在使用的资源。
+    if(QFileInfo::exists(destination)){
+        const auto preserved=destination+".before-repair-"+QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if(!QDir().rename(destination,preserved))fail(QStringLiteral("无法保留旧资源快照。"));
+        if(!QDir().rename(stage.path(),destination)){QDir().rename(preserved,destination);fail(QStringLiteral("无法安装资源快照。"));}
+    }else if(!QDir().rename(stage.path(),destination))fail(QStringLiteral("无法安装资源快照。"));
+    stage.setAutoRemove(false);
+}
 void ResourceUpdate::run() {
-    succeeded=false;resultRoot.clear();error.clear();
+    changes.clear();succeeded=false;resultRoot.clear();error.clear();
     try {
         rejectLinks(home_);
         for(const auto& relative:{"downloads","versions","user/deck","user/replay","update.lock","active.json"})rejectLinks(home_+"/"+relative);
@@ -256,62 +364,63 @@ void ResourceUpdate::run() {
         QLockFile lock(home_+"/update.lock");lock.setStaleLockTime(0);if(!lock.tryLock())fail(QStringLiteral("另一个 Sidera 正在更新资源，请稍后重试。"));
         QNetworkAccessManager network;
         emit progress(QStringLiteral("正在检查官方资源版本…"),-1);
-        const auto version=resourceVersion(fetch(network,QUrl("https://cdntx.moecube.com/apps.json"),16*1024*1024));
-        const auto checksumBytes=fetch(network,QUrl(api("checksums",version)),32*1024*1024);
-        const auto id=QString::fromLatin1(QCryptographicHash::hash(checksumBytes,QCryptographicHash::Sha256).toHex());
-        const auto previous=activeResourceRoot(home_),destination=home_+"/versions/"+id;
-        // 指针仅在完整校验成功后写入；清单未变时复用快照，不遍历或读取所有资源。
-        if(previous==destination && !verifyInstalled_){resultRoot=previous;succeeded=true;emit progress(QStringLiteral("资源已是最新版本"),1);return;}
-        const auto manifest=parseResourceChecksums(checksumBytes);
-        // 仅新清单、缺少关键文件或主动修复时核对本地摘要。
-        QJsonArray changed;QSet<QString> changedNames;int checked=0;
-        for(auto it=manifest.cbegin();it!=manifest.cend();++it){
-            checkCancelled();const auto file=previous+"/"+it.key();rejectLinks(file);
-            if(previous.isEmpty() || !QFileInfo::exists(file) || digest(file)!=it.value()){changed.append(it.key());changedNames.insert(it.key());}
-            if(++checked%100==0)emit progress(QStringLiteral("正在核对资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());
+        const auto catalog=fetch(network,QUrl("https://cdntx.moecube.com/apps.json"),16*1024*1024);
+        const auto version=resourceVersion(catalog);
+        const auto superVersion=moduleVersion(catalog,"ygopro-super-pre");
+        if(!QRegularExpression(R"(^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$)").match(superVersion).hasMatch())
+            fail(QStringLiteral("未能获取超先行资源版本。"));
+        const auto checksums=[&](const QString& module,const QString& tag) {
+            return fetch(network,QUrl(api("checksums",module,tag)),32*1024*1024);
+        };
+        const auto id=[](const QByteArray& bytes) {
+            return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
+        };
+        const auto previous=activeResourceRoot(home_),previousExtra=activeSuperPreRoot(home_);
+        const auto extra=checksums("ygopro-super-pre",superVersion);
+        const auto extraRoot=home_+"/super-pre/"+id(extra);
+        auto compat=replayScriptRoot(home_);
+        // 超先行可独立更新。大清单超时时，仅复用本机同版本、清单摘要正确的正式版。
+        QByteArray base;
+        try {
+            base=checksums("ygopro",version);
+        } catch(const std::exception& e) {
+            checkCancelled();
+            if(verifyInstalled_ || previous.isEmpty() || (previousExtra==extraRoot && !compat.isEmpty()))throw;
+            QFile state(home_+"/active.json"),manifest(previous+"/manifest.sha256");
+            rejectLinks(manifest.fileName());
+            if(!state.open(QIODevice::ReadOnly) || QJsonDocument::fromJson(state.read(16384)).object()["version"]!=version
+                || !manifest.open(QIODevice::ReadOnly) || manifest.size()>32*1024*1024)throw;
+            base=manifest.readAll();
+            if(id(base)!=QFileInfo(previous).fileName())throw;
+            qWarning("正式版清单检查失败，复用同版资源: %s",e.what());
         }
-        if(previous==destination && changed.isEmpty()){resultRoot=previous;succeeded=true;emit progress(QStringLiteral("资源已是最新版本"),1);return;}
-        // 完整初始化与增量修复都使用官方返回的同一份包清单及摘要。
-        QList<ResourcePackage> packages;
-        if(!changed.isEmpty())packages=parseResourcePackages(fetch(network,QUrl(api(previous.isEmpty()?"metalinks":"update",version)),8*1024*1024,nullptr,previous.isEmpty()?QByteArray():QJsonDocument(changed).toJson(QJsonDocument::Compact)));
-        QTemporaryDir stage(home_+"/.staging-XXXXXX");if(!stage.isValid())fail(QStringLiteral("无法创建资源暂存目录。"));
-        for(auto it=manifest.cbegin();it!=manifest.cend();++it){
-            if(changedNames.contains(it.key()))continue;checkCancelled();const auto target=stage.path()+"/"+it.key();
-            if(!QDir().mkpath(QFileInfo(target).path()) || !QFile::copy(previous+"/"+it.key(),target))fail(QStringLiteral("无法准备未变更资源。"));
+        const auto destination=home_+"/versions/"+id(base);
+        if(previous!=destination)changes.append(QStringLiteral("正式版资源  %1").arg(version));
+        if(previousExtra!=extraRoot)changes.append(QStringLiteral("超先行卡包  %1").arg(superVersion));
+        if(compat.isEmpty())changes.append(QStringLiteral("录像兼容脚本"));
+        if(checkOnly || (changes.isEmpty() && !verifyInstalled_)) {
+            resultRoot=previous;succeeded=true;return;
         }
-        qint64 total=0,completed=0;for(const auto& p:packages)total+=p.size;
-        for(const auto& package:packages){
-            checkCancelled();const auto archive=home_+"/downloads/"+package.name;rejectLinks(archive);
-            bool valid=QFileInfo(archive).size()==package.size && QFileInfo::exists(archive) && digest(archive)==package.sha256;
-            if(!valid){
-                QString lastError;
-                for(const auto& url:package.urls){
-                    try {
-                        QSaveFile output(archive);if(!output.open(QIODevice::WriteOnly))fail(QStringLiteral("无法写入下载缓存。"));
-                        fetch(network,url,package.size,&output,{},[&](qint64 n){emit progress(QStringLiteral("正在下载资源 %1 / %2 MB").arg((completed+n)/1048576).arg(total/1048576),double(completed+n)/qMax<qint64>(1,total));});
-                        if(output.size()!=package.size)fail(QStringLiteral("资源包下载不完整。"));
-                        if(!output.commit())fail(QStringLiteral("无法保存下载包。"));
-                        if(digest(archive)!=package.sha256)fail(QStringLiteral("资源包 SHA-256 校验失败。"));
-                        valid=true;break;
-                    }catch(const std::exception& e){lastError=QString::fromUtf8(e.what());checkCancelled();}
-                }
-                if(!valid)fail(lastError);
+        install(network,"ygopro",version,base,previous,destination,QStringLiteral("正式版资源"));
+        install(network,"ygopro-super-pre",superVersion,extra,previousExtra,extraRoot,QStringLiteral("超先行卡包"));
+        // 30.10 起官方包移除了旧融合流程。仅保留已验证的 30.9 脚本供录像失败时重试。
+        if(compat.isEmpty() || verifyInstalled_) {
+            try {
+                const auto legacy=checksums("ygopro-super-pre","30.9");
+                const auto target=home_+"/replay-scripts/"+id(legacy);
+                install(network,"ygopro-super-pre","30.9",legacy,compat,target,QStringLiteral("录像兼容脚本"),true);
+                compat=target;
+            } catch(const std::exception& e) {
+                checkCancelled();
+                if(verifyInstalled_ || !previousExtra.isEmpty())throw;
+                qWarning("录像兼容脚本下载失败: %s",e.what());
             }
-            completed+=package.size;emit progress(QStringLiteral("正在验证并解包资源…"),-1);
-            extractPackage(archive,stage.path(),manifest,changedNames);
         }
-        emit progress(QStringLiteral("正在校验资源完整性…"),-1);checked=0;
-        for(auto it=manifest.cbegin();it!=manifest.cend();++it){checkCancelled();const auto file=stage.path()+"/"+it.key();rejectLinks(file);if(digest(file)!=it.value())fail(QStringLiteral("资源文件校验失败：")+it.key());if(++checked%100==0)emit progress(QStringLiteral("正在校验资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());}
-        validateDatabase(stage.path()+"/cards.cdb");checkCancelled();
-        writeAtomic(stage.path()+"/manifest.sha256",checksumBytes);
-        // 同版本修复保留损坏快照作排障证据。切换仅写一个原子指针，不移动正在使用的资源。
-        if(QFileInfo::exists(destination)){
-            const auto preserved=destination+".before-repair-"+QUuid::createUuid().toString(QUuid::WithoutBraces);
-            if(!QDir().rename(destination,preserved))fail(QStringLiteral("无法保留旧资源快照。"));
-            if(!QDir().rename(stage.path(),destination)){QDir().rename(preserved,destination);fail(QStringLiteral("无法安装资源快照。"));}
-        }else if(!QDir().rename(stage.path(),destination))fail(QStringLiteral("无法安装资源快照。"));
-        stage.setAutoRemove(false);
-        writeAtomic(home_+"/active.json",QJsonDocument(QJsonObject{{"snapshot",id},{"version",version},{"source","MyCard/ygopro/win32/zh-CN/x64"}}).toJson());
+        checkCancelled();
+        QJsonObject state{{"snapshot",id(base)},{"version",version},{"source","MyCard/ygopro/win32/zh-CN/x64"},
+                          {"superPreSnapshot",id(extra)},{"superPreVersion",superVersion}};
+        if(!compat.isEmpty())state.insert("replaySnapshot",QFileInfo(compat).fileName());
+        writeAtomic(home_+"/active.json",QJsonDocument(state).toJson());
         resultRoot=destination;succeeded=true;emit progress(QStringLiteral("资源更新完成"),1);
     }catch(const std::exception& e){error=QString::fromUtf8(e.what());emit progress(error,-1);}
 }

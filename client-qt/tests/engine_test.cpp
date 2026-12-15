@@ -505,10 +505,35 @@ private slots:
         }
         a.leave();
     }
+    void replayRetriesWithIsolatedScripts() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(55144522);
+        QVERIFY(service->startPractice(deck.data()));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+        QTemporaryDir temp;const auto replay=QUrl::fromLocalFile(temp.filePath("practice.yrp"));
+        QVERIFY(service->savePracticeReplay(replay));service->stopPractice();
+        QFile source(replay.toLocalFile());QVERIFY(source.open(QIODevice::ReadOnly));const auto original=source.readAll();source.close();
+        const auto extra=temp.filePath("super-pre");
+        QVERIFY(QDir().mkpath(extra+"/expansions/script"));
+        QFile incompatible(extra+"/expansions/script/c55144522.lua");
+        QVERIFY(incompatible.open(QIODevice::WriteOnly));incompatible.write("error('incompatible fixture')");incompatible.close();
+        service->setDataRoot(root,extra);
+        QSignalSpy failed(service,&EngineService::replayFailed),loaded(service,&EngineService::replayAvailable);
+        bool retried=false;
+        connect(service,&EngineService::changed,this,[&]{if(service->busy() && service->status().contains(QStringLiteral("匹配")))retried=true;});
+        QVERIFY(service->openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY(retried);QCOMPARE(failed.size(),0);QCOMPARE(loaded.size(),1);
+        QVERIFY(session.replayMode());session.leave();
+        QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),original);
+    }
     void realReplayReconstruction() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
         if(root.isEmpty() || file.isEmpty())QSKIP("显式指定原版录像后运行兼容性测试");
-        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));auto* service=qobject_cast<EngineService*>(client.engine());
+        ClientController client;
+        QVERIFY(client.loadResources(QUrl::fromLocalFile(root),qEnvironmentVariable("YGO_TEST_SUPER_PRE"),qEnvironmentVariable("YGO_TEST_REPLAY_SCRIPTS")));
+        auto* service=qobject_cast<EngineService*>(client.engine());
         QVERIFY(service->openReplay(QUrl::fromLocalFile(file)));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),65000);
         auto& session=client.duelSession();QVERIFY2(session.replayMode(),qPrintable(service->error()+session.error()));
         session.seekReplay(session.replayLength());QVERIFY(session.replayLength()>10);QVERIFY(session.request().isEmpty());

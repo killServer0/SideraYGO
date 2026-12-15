@@ -14,8 +14,8 @@
 namespace sidera {
 QString ClientController::fieldTexture(quint32 code) const {
     if(!code)return {};
-    for(const auto& folder:{"expansions/pics/field/","pics/field/"})for(const auto& suffix:{".png",".jpg"}) {
-        const auto path=QDir(root_).filePath(QString(folder)+QString::number(code)+suffix);
+    for(const auto& folder:{(superPreRoot_.isEmpty()?root_:superPreRoot_)+"/expansions",root_})for(const auto& suffix:{".png",".jpg"}) {
+        const auto path=QDir(folder).filePath("pics/field/"+QString::number(code)+suffix);
         if(QFileInfo(path).isFile())return QUrl::fromLocalFile(path).toString();
     }
     return {};
@@ -274,9 +274,13 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
 }
 
 bool ClientController::loadData(const QUrl& directory) {
+    return loadResources(directory,{},{});
+}
+bool ClientController::loadResources(const QUrl& directory,const QString& superPre,const QString& replayScripts) {
+    superPreRoot_=superPre;
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
-    engine_.setDataRoot(root_);
-    session_.setProbeDataRoot(root_);
+    engine_.setDataRoot(root_,superPre,replayScripts);
+    session_.setProbeDataRoot(root_,superPre);
     session_.quickAnimation=true;session_.drawSingleChain=false;drawFieldSpell_=true;preferExpansionScript_=false;
     QFile config(QDir(root_).filePath("system.conf"));
     if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
@@ -290,7 +294,7 @@ bool ClientController::loadData(const QUrl& directory) {
             else if(key=="prefer_expansion_script")preferExpansionScript_=value==1;
         }
     }
-    const bool loaded = catalog_.load(root_, &error_);
+    const bool loaded = catalog_.load(root_, &error_, superPre);
     deckEditor_.setBanlists(banlists());
     selection_.clear();
     zones_.clear();
@@ -395,11 +399,12 @@ QVariantMap ClientController::effectContext(quint32 code, quint32 description) c
     const auto alias = info.value("alias").toUInt();
     if(code != 5405695 && alias && qAbs(qint64(code) - alias) < 20) code = alias;
     if(description && (description >> 4) != code) return {};
-    const auto root = QDir(root_).canonicalPath();
-    if(root.isEmpty()) return {};
+
     QStringList folders{"script", "expansions/script"};
-    if(preferExpansionScript_) folders.swapItemsAt(0, 1);
+    if(!superPreRoot_.isEmpty() || preferExpansionScript_) folders.swapItemsAt(0, 1);
     for(const auto& folder : folders) {
+        const auto root=QDir(folder=="script" || superPreRoot_.isEmpty()?root_:superPreRoot_).canonicalPath();
+        if(root.isEmpty())continue;
         const QFileInfo file(QDir(root), folder + "/c" + QString::number(code) + ".lua");
         if(!file.exists()) continue;
         const auto path = file.canonicalFilePath();

@@ -109,7 +109,13 @@ int main(int argc, char* argv[]) {
         controller.setManagedUserRoot(user);
     }
     controller.duelSession().setPresentationEnabled(true);
-    controller.loadData(QUrl::fromLocalFile(root));
+    if(managedHome.isEmpty())controller.loadData(QUrl::fromLocalFile(root));
+    else {
+        try {
+            if(!controller.loadResources(QUrl::fromLocalFile(root),sidera::activeSuperPreRoot(managedHome),
+                                         sidera::replayScriptRoot(managedHome)))return 2;
+        } catch(const std::exception& e){qWarning("%s",e.what());return 2;}
+    }
     // 在 QML 窗口创建前准备首页，首帧不再短暂显示示例对局。
     if(!parser.isSet("smoke-test"))controller.enableHome();
     std::unique_ptr<sidera::DuelAudio> audio;
@@ -145,9 +151,22 @@ int main(int argc, char* argv[]) {
             if (backgroundResources) {
                 // 当前会话始终使用已载入的绝对路径，新指针只供下次启动读取。
                 auto* update = backgroundResources.get();
-                QObject::connect(update, &QThread::finished, update, [update, root] {
-                    if (!update->succeeded) qWarning().noquote() << "后台资源更新失败" << update->error;
-                    else if (update->resultRoot != root) qInfo("资源更新已就绪，下次启动生效。");
+                update->checkOnly=true;
+                QObject::connect(window,SIGNAL(installResources()),update,SLOT(installPending()));
+                QObject::connect(update,&sidera::ResourceUpdate::progress,window,[update,window](const QString& text,double fraction) {
+                    if(update->checkOnly)return;
+                    window->setProperty("resourceProgress",fraction);
+                    window->setProperty("resourceStatus",text);
+                });
+                QObject::connect(update,&QThread::finished,window,[update,window] {
+                    if(!update->succeeded)qWarning().noquote()<<"后台资源更新失败"<<update->error;
+                    if(update->checkOnly) {
+                        if(!update->succeeded || update->changes.isEmpty())return;
+                        window->setProperty("resourceItems",update->changes);
+                        window->setProperty("resourcePhase","available");
+                    } else {
+                        window->setProperty("resourcePhase",update->succeeded?"ready":"failed");
+                    }
                 });
                 update->start(QThread::LowPriority);
             }

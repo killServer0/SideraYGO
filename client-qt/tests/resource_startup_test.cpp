@@ -48,8 +48,14 @@ class ResourceStartupTest : public QObject {
         for(const auto& name:{"cards.cdb","strings.conf","lflist.conf","script/utility.lua"}){
             QFile file(root+"/"+name);if(!file.open(QIODevice::WriteOnly))return {};file.write("fixture");
         }
+        const auto extra=home+"/super-pre/"+id;
+        QDir().mkpath(extra+"/expansions/script");
+        for(const auto& name:{"expansions/test-release.cdb","expansions/test-update.cdb","expansions/test-strings.conf",
+                              "expansions/script/c1.lua","manifest.sha256"}) {
+            QFile file(extra+"/"+name);if(!file.open(QIODevice::WriteOnly))return {};file.write("fixture");
+        }
         QFile pointer(home+"/active.json");if(!pointer.open(QIODevice::WriteOnly))return {};
-        pointer.write(QJsonDocument(QJsonObject{{"snapshot",id}}).toJson());return root;
+        pointer.write(QJsonDocument(QJsonObject{{"snapshot",id},{"superPreSnapshot",id}}).toJson());return root;
     }
     static QQuickWindow* startupWindow() {
         for(auto* window:QGuiApplication::topLevelWindows())if(window->metaObject()->indexOfSignal("quitRequested()")>=0)return qobject_cast<QQuickWindow*>(window);
@@ -118,6 +124,14 @@ private slots:
         QCOMPARE(startup.root, expected);
         QVERIFY(!startup.checkAfterFirstFrame);
     }
+    void formalOnlyCacheNeedsSuperPreBeforePlaying() {
+        QTemporaryDir temp;makeCachedResources(temp.path());
+        QVERIFY(QFile::remove(sidera::activeSuperPreRoot(temp.path())+"/expansions/test-release.cdb"));
+        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,true).root.isEmpty());
+        UnavailableUpdate update(temp.path());update.complete=true;update.installedRoot=temp.filePath("installed");
+        const auto startup=sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update);
+        QCOMPARE(startup.root,update.installedRoot);QVERIFY(!startup.checkAfterFirstFrame);
+    }
     void explicitCancelStopsFirstInstall() {
         QTemporaryDir temp;
         UnavailableUpdate update(temp.path());
@@ -154,7 +168,7 @@ private slots:
         if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("仅显式启用时检查真实资源服务器，不下载资源包");
         QFile manifest(qEnvironmentVariable("SIDERA_TEST_RESOURCE_MANIFEST"));QVERIFY(manifest.open(QIODevice::ReadOnly));
         const auto id=QString::fromLatin1(QCryptographicHash::hash(manifest.readAll(),QCryptographicHash::Sha256).toHex());
-        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path(),id);LiveCheckUpdate update(temp.path());QElapsedTimer elapsed;elapsed.start();
+        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path(),id);LiveCheckUpdate update(temp.path());update.checkOnly=true;QElapsedTimer elapsed;elapsed.start();
         QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root,expected);
         QVERIFY(elapsed.elapsed() < 500);
         update.start();

@@ -17,7 +17,7 @@ void afterFirstFrame(QQuickWindow& window, std::function<void()> action) {
 
 ResourceStartup prepareResources(QGuiApplication& app,const QString& home,bool headless,bool offline,bool repair,ResourceUpdate* updater) {
     QString existing;
-    try { existing=activeResourceRoot(home); }
+    try { if(!activeSuperPreRoot(home).isEmpty())existing=activeResourceRoot(home); }
     catch(const std::exception& e){qWarning("%s",e.what());return {};}
     if(offline){if(existing.isEmpty())qWarning("尚未下载资源，无法离线启动。");return {existing};}
     if (!headless && !existing.isEmpty()) return {existing, true};
@@ -51,7 +51,7 @@ int resourceStartupSmoke(QGuiApplication& app,const QString& capture) {
     QQmlApplicationEngine engine;engine.loadFromModule("Sidera.Client","ResourceStartup");
     if(engine.rootObjects().isEmpty())return 2;
     auto window=qobject_cast<QQuickWindow*>(engine.rootObjects().first());if(!window)return 2;
-    window->setProperty("statusText",QStringLiteral("正在下载资源 480 / 1057 MB"));window->setProperty("fraction",0.454);
+    window->setProperty("statusText",QStringLiteral("正在下载超先行卡包  8.7 / 19.1 MB"));window->setProperty("fraction",0.454);
     QTimer::singleShot(500,&app,[&]{const auto image=window->grabWindow();app.exit(!image.isNull() && (capture.isEmpty() || image.save(capture))?0:2);});
     return app.exec();
 }

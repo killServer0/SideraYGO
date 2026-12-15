@@ -86,7 +86,7 @@ bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tu
     });
     QTimer::singleShot(800,job,[finish]{finish(false);});
     job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
-        {"--data",probeRoot_,"--synchro-probe"});
+        {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--synchro-probe"});
     job->write(QJsonDocument(scene).toJson(QJsonDocument::Compact)+'\n');
     job->closeWriteChannel();
     return true;

@@ -6,9 +6,9 @@
 
 Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `build/sideraygo-portable/current.txt`，打开 `versions/<程序版本>/SideraYGO.exe`，不经过 CMD，不附加测试资源路径。运行包内的 EXE 与 DLL、插件、引擎一起保存于该版本目录。启动器启动客户端后退出，不驻留。
 
-未指定 `--data-root` 时，各程序版本共用安装目录下的 `resources/`，不会每次更换程序版本都重新下载。普通启动只读取本地快照指针，检查卡库、脚本入口、规则文字和禁限表四个关键文件。有可用快照就直接进入首页，不创建更新窗口，也不等待网络。主窗口交付首帧后，低优先级线程检查官方清单，摘要相同就结束，不遍历卡图和脚本。更新通过校验后切换 `active.json`，当前窗口和后续启动的引擎仍使用本次载入的快照绝对路径。正常退出会取消未完成的资源更新，下次启动重试。默认不搜索、复制或修改本机 MyCard 的资源、卡组或账号文件。
+未指定 `--data-root` 时，各程序版本共用安装目录下的 `resources/`，不会每次更换程序版本都重新下载。正式版和超先行卡包都是必需资源。普通启动读取本地快照指针，检查两套资源的关键文件。两套快照可用时直接进入首页，不等待网络。主窗口交付首帧后，低优先级线程分别核对官方清单，摘要相同就结束，不遍历卡图和脚本。发现变更时在首页列出待更新项。选择「稍后再说」时本次不下载，下次启动重新检查。选择「下载并安装」后可以收起提示继续游戏。更新通过校验后切换 `active.json`，当前窗口和后续启动的引擎仍使用本次载入的快照绝对路径。正常退出会取消未完成的资源更新，下次启动重试。默认不搜索、复制或修改本机 MyCard 的资源、卡组或账号文件。
 
-首次安装或缺少关键文件时，仍会先显示下载窗口，完成后再进入首页，本次不重复检查资源。失败可重试，取消则退出。`--update-resources` / `--repair-resources` 是严格的后台维护命令，失败返回错误。单次元数据请求（含其重定向）有 8 秒总期限，包下载保留独立的无数据超时与取消处理，不绕过 HTTPS 证书校验。
+首次安装、从仅有正式版资源的旧版升级或缺少关键文件时，先显示下载窗口，复用已有的可用资源，完成后再进入首页，本次不重复检查资源。失败可重试，取消则退出。`--update-resources` / `--repair-resources` 是严格的后台维护命令，失败返回错误。单次元数据请求（含其重定向）有 8 秒总期限，包下载保留独立的无数据超时与取消处理，不绕过 HTTPS 证书校验。
 
 程序打包先在新的暂存目录部署、验证，再安装到独立的 `versions/<程序版本>/`，原子切换 `current.txt`。旧版程序及其 DLL 不覆盖，当前窗口继续运行旧版；正常退出后从主目录启动器打开新版。每次发布成功后清理多余程序版本，保留当前版和上一已通过打包启动验证的版本；仍运行或被占用的更老版本额外保留。同一资源目录仍只允许一个客户端会话。没有指针的旧运行包仍可由启动器兼容打开；迁移后安装目录顶层旧 EXE 属于旧版，请使用项目主目录启动器。
 
@@ -43,7 +43,9 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 | --- | --- |
 | `current.txt`、`versions/<程序版本>/` | 当前程序版本与完整运行文件；不包含共享资源 |
 | `resources/active.json` | 当前启用的资源快照指针，原子写入 |
-| `resources/versions/<清单摘要>/` | 完整、校验后的资源版本 |
+| `resources/versions/<清单摘要>/` | 正式版资源快照 |
+| `resources/super-pre/<清单摘要>/` | 超先行卡库、脚本、文字、卡图和卡包 |
+| `resources/replay-scripts/<清单摘要>/` | 仅供录像重试的旧融合脚本及其配套脚本 |
 | `resources/downloads/` | 已下载的官方资源包，可复用以减少失败重试流量 |
 | `resources/user/deck/` | 本地 YDK 卡组库，保存、导入和启动恢复共用 |
 | `resources/user/replay/` | 本地 YRP 录像库，保存和播放列表共用 |
@@ -61,12 +63,16 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 ## 与 MyCard 相同的官方源
 
-- 应用目录：<https://cdntx.moecube.com/apps.json>，选择 `id=ygopro` 的 Windows 版本。
+- 应用目录：<https://cdntx.moecube.com/apps.json>，分别选择 `ygopro` 和 `ygopro-super-pre` 的 Windows 版本。以下路径中的 `ygopro` 可替换成对应的模块 ID。
 - 清单：`https://sapi.moecube.com:444/release/update/checksums/ygopro/<版本>?platform=win32&locale=zh-CN&arch=x64`。
 - 首次下载：同一接口下的 `metalinks/ygopro/<版本>`；增量下载：向 `update/ygopro/<版本>` 提交变化文件数组。
 - 实际下载地址与包大小、SHA-256 来自官方 Metalink。本次核验返回 `cdncf.moecube.com`，不将具体包 URL 写死。只接受 HTTPS 的 `moecube.com` 及其子域，重定向也检查。
 
 2026-12-12 核对本机 MyCard 3.0.87 的更新实现及实际服务，Windows 中文资源版本为 `1.036.2-20`，初次完整包约 1.1 GB。版本与 CDN 地址是当时的观测值，后续以官方返回为准。当前只接受 `1.036.2-*` 核心系列；官方跨系列更新时保留旧资源并提示更新 Sidera。系列匹配不保证所有未来卡片脚本都兼容，需要继续进行引擎回归。
+
+超先行包只接收 `expansions/` 下的两份卡库、规则文字、脚本、卡图和卡包，不导入上游设置。两套资源按各自的清单摘要存放，共用一次 `active.json` 指针切换。旧版正式资源仍可直接复用。显式外部资源模式保留原先的扩展目录和优先级设置。
+
+超先行 30.10 移除了 30.9 中的部分融合脚本。为兼容对应的 YRP，首次安装时另从官方 30.9 的增量接口仅请求 Lua 文件，沿用包和逐文件摘要校验。旧脚本暂不可用时仍允许进入已装好正式版和最新超先行包的客户端。回放先使用当前超先行资源，失败后分别以纯正式版、旧融合脚本重建。每次独立启动引擎，不跳过响应，不改写录像。YRP 未记录脚本版本，因此不能保证所有历史对局完全一致。旧脚本不参与组卡、练习或联机。
 
 ## 安装与恢复边界
 
@@ -100,4 +106,4 @@ $program = Join-Path $install "versions/$version/SideraYGO.exe"
 
 `client-qt/tests/resource_test.cpp` 覆盖清单、包摘要、中文路径、快速检查、主动修复、增量更新、缓存修复、失败保持旧版、玩家目录隔离和恶意路径/链接。`tests/runtime_publish_test.ps1` 验证发布/回退指针、仅保留两版、文件占用及真实后台进程保留、退出后重试、目录链接与玩家数据保护、维护锁及异常指针时停止清理。修改程序包维护脚本时可单独运行此测试，无需重复无关游戏回归。首次同源下载、第二次更新检查及新资源的引擎/卡图验证需要单独记录实际结果。依赖源码版本和下载摘要位于 `tools/windows/prepare-dependencies.ps1`；许可证见 [第三方声明](../THIRD_PARTY_NOTICES.md)。
 
-`client-qt/tests/resource_startup_test.cpp` 直接运行离屏启动流程，覆盖有缓存时不进入等待、首帧后单次检查、后台失败与退出取消、离线模式、首次安装失败或取消、首次安装后不重复检查和维护命令失败。可选真实元数据检查须显式设置 `SIDERA_TEST_LIVE_RESOURCE_STARTUP=1` 与 `SIDERA_TEST_RESOURCE_MANIFEST`（指向已安装快照的 `manifest.sha256`），在独立临时目录运行且不下载资源包；不能用随机清单标识测试“无更新”，否则会实际触发资源更新扫描。
+`client-qt/tests/resource_startup_test.cpp` 直接运行离屏启动流程，覆盖有缓存时不进入等待、首帧后单次检查、后台失败与退出取消、离线模式、首次安装失败或取消、首次安装后不重复检查和维护命令失败。可选真实元数据检查须显式设置 `SIDERA_TEST_LIVE_RESOURCE_STARTUP=1` 与 `SIDERA_TEST_RESOURCE_MANIFEST`（指向已安装快照的 `manifest.sha256`），在独立临时目录运行且不下载资源包；该用例只探测清单，不触发安装。首页提示交互和离屏截图见 `client-qt/tests/practice-qml/tst_resource_update.qml`。使用 `YGO_TEST_SUPER_PRE` 和 `YGO_TEST_REPLAY_SCRIPTS` 可为 `realReplayReconstruction` 单独指定两个快照根目录。

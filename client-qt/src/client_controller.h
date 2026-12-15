@@ -82,6 +82,7 @@ public:
     Q_INVOKABLE QVariantMap cardDetails(quint32 code) const { return catalog_.cardDetails(code); }
     Q_INVOKABLE QVariantMap effectContext(quint32 code, quint32 description) const;
     Q_INVOKABLE bool loadData(const QUrl& directory);
+    bool loadResources(const QUrl& directory,const QString& superPre,const QString& replayScripts);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
     Q_INVOKABLE QVariantList declarationSearch(const QString& text) const {
         const auto request=session_.request();
@@ -125,6 +126,7 @@ private:
     void setFeedback(const QString& value);
     CardCatalog catalog_;
     ReplayIndex replayIndex_{this};
+    QString superPreRoot_;
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";
     bool hasVoice_=false,hasStar_=false;

@@ -22,8 +22,12 @@ class TrickleReply : public QNetworkReply {
     QByteArray pending_;
     QTimer pulse_;
 public:
-    explicit TrickleReply(const QNetworkRequest& request,QObject* parent):QNetworkReply(parent) {
-        setRequest(request);setUrl(request.url());setAttribute(QNetworkRequest::HttpStatusCodeAttribute,200);open(QIODevice::ReadOnly);
+    explicit TrickleReply(const QNetworkRequest& request,QObject* parent,int status=200):QNetworkReply(parent) {
+        setRequest(request);setUrl(request.url());setAttribute(QNetworkRequest::HttpStatusCodeAttribute,status);open(QIODevice::ReadOnly);
+        if(status==201) {
+            QTimer::singleShot(0,this,[this]{pending_="metalink";emit readyRead();setFinished(true);emit finished();});
+            return;
+        }
         connect(&pulse_,&QTimer::timeout,this,[this]{pending_+="x";emit readyRead();});pulse_.start(10);
     }
     void abort() override {if(isFinished())return;pulse_.stop();setError(OperationCanceledError,"fixture aborted");setFinished(true);emit finished();}
@@ -35,9 +39,11 @@ protected:
     }
 };
 class TrickleNetwork : public QNetworkAccessManager {
+public:
+    int status=200;
 protected:
     QNetworkReply* createRequest(Operation,const QNetworkRequest& request,QIODevice*) override {
-        auto* reply=new TrickleReply(request,this);
+        auto* reply=new TrickleReply(request,this,status);
         QTimer::singleShot(10000,reply,&QNetworkReply::abort);return reply;
     }
 };
@@ -50,16 +56,19 @@ public:
 class FixtureUpdate:public sidera::ResourceUpdate {
 public:
     using ResourceUpdate::ResourceUpdate;
-    QByteArray checksums,archive,metalink,lastChanges;
+    QByteArray checksums,extraChecksums,archive,metalink,lastChanges;
+    bool baseUnavailable=false;
     bool offline=false,corrupt=false,cancelOnDownload=false;
-    int downloads=0;
+    int downloads=0,extraRequests=0;
     ~FixtureUpdate(){requestInterruption();wait();}
 protected:
     QByteArray fetch(QNetworkAccessManager&,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)>) override {
+        if(baseUnavailable && url.path().contains("checksums/ygopro/"))throw std::runtime_error("base timeout");
         if(offline)throw std::runtime_error("fixture offline");
         QByteArray bytes;
-        if(url.path().endsWith("apps.json"))bytes=R"([{"id":"ygopro","version":{"win32":"1.036.2-20"}}])";
-        else if(url.path().contains("checksums"))bytes=checksums;
+        if(url.path().endsWith("apps.json"))bytes=R"([{"id":"ygopro","version":{"win32":"1.036.2-20"}},{"id":"ygopro-super-pre","version":{"win32":"30.10"}}])";
+        else if(url.path().contains("checksums"))bytes=url.path().contains("ygopro-super-pre")?extraChecksums:checksums;
+        else if(url.path().contains("ygopro-super-pre")){bytes=metalink;++extraRequests;}
         else if(url.path().contains("metalinks") || url.path().contains("/update/update/")){bytes=metalink;lastChanges=body;}
         else {bytes=archive;++downloads;if(corrupt)bytes[0]=char(bytes[0]^1);if(cancelOnDownload)requestInterruption();}
         if(bytes.size()>limit)throw std::runtime_error("fixture response exceeds limit");
@@ -89,6 +98,17 @@ class ResourceTest:public QObject {
         }
         update.checksums.clear();QStringList files{"cards.cdb","strings.conf","lflist.conf","script/utility.lua","pics/123.jpg","pack/中文卡包.ydk"};
         for(const auto& name:files){QFile file(source+"/"+name);QVERIFY(file.open(QIODevice::ReadOnly));update.checksums+=QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex()+"  "+name.toUtf8()+"\n";}
+        update.extraChecksums.clear();
+        for(const QString& path:QStringList{"test-release.cdb","test-update.cdb","test-strings.conf","script/c572850.lua",
+                                           "script/c94977269.lua","script/procedure.lua","pics/234.jpg","loader.exe"}) {
+            const auto name="expansions/"+path;
+            QDir().mkpath(QFileInfo(source+"/"+name).path());
+            QFile::remove(source+"/"+name);
+            QVERIFY(QFile::copy(path.endsWith(".cdb")?database:source+"/strings.conf",source+"/"+name));
+            QFile file(source+"/"+name);QVERIFY(file.open(QIODevice::ReadOnly));
+            update.extraChecksums+=QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256).toHex()+"  "+name.toUtf8()+"\n";
+            files.append(name);
+        }
         const auto archivePath=base+"/fixture.tar.zst";
         auto writer=archive_write_new();QCOMPARE(archive_write_set_format_pax_restricted(writer),ARCHIVE_OK);QCOMPARE(archive_write_add_filter_zstd(writer),ARCHIVE_OK);
         QCOMPARE(archive_write_open_filename_w(writer,archivePath.toStdWString().c_str()),ARCHIVE_OK);
@@ -108,6 +128,12 @@ class ResourceTest:public QObject {
     }
     void execute(FixtureUpdate& update) {QSignalSpy finished(&update,&QThread::finished);update.start();QVERIFY(finished.wait(30000));update.wait();}
 private slots:
+    void incrementalPostAcceptsCreatedWithoutRelaxingGet() {
+        QTemporaryDir temp;RequestProbe update(temp.path());TrickleNetwork network;network.status=201;
+        const QUrl url("https://sapi.moecube.com:444/release/update/update/ygopro-super-pre/30.9");
+        QCOMPARE(update.fetch(network,url,1024,nullptr,"[]"),QByteArray("metalink"));
+        QVERIFY_EXCEPTION_THROWN(update.fetch(network,url,1024),std::runtime_error);
+    }
     void metadataHasTotalDeadlineEvenWithContinuousTraffic() {
         QTemporaryDir temp;RequestProbe update(temp.path());TrickleNetwork network;QElapsedTimer elapsed;elapsed.start();QString error;
         try{update.fetch(network,QUrl("https://cdntx.moecube.com/apps.json"),1024*1024);}catch(const std::exception& e){error=QString::fromUtf8(e.what());}
@@ -165,6 +191,28 @@ private slots:
         prepareFixture(update,temp.path(),2);execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));QCOMPARE(update.downloads,2);
         QVERIFY(!update.lastChanges.isEmpty());QVERIFY(update.resultRoot!=first);QVERIFY(QFileInfo::exists(first+"/cards.cdb"));
         QVERIFY(deck.open(QIODevice::ReadOnly));QCOMPARE(deck.readAll(),QByteArray("player data"));
+    }
+    void superPreCheckDefersDownloadAndSwitchesOnlyAfterVerification() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        const auto original=sidera::activeSuperPreRoot(update.home()),base=update.resultRoot;
+        QVERIFY(!original.isEmpty());QVERIFY(QFileInfo::exists(original+"/expansions/pics/234.jpg"));
+        QVERIFY(!QFileInfo::exists(original+"/expansions/loader.exe"));
+        const auto compat=sidera::replayScriptRoot(update.home());QVERIFY(!compat.isEmpty());
+        QVERIFY(!QFileInfo::exists(compat+"/expansions/test-release.cdb"));
+        update.baseUnavailable=true;execute(update);QVERIFY(!update.succeeded);
+        const auto formal=update.checksums;
+        prepareFixture(update,temp.path(),2);update.checksums=formal;
+        update.checkOnly=true;
+        const int requests=update.extraRequests;
+        execute(update);QVERIFY(update.succeeded);QCOMPARE(update.changes,QStringList{QStringLiteral("超先行卡包  30.10")});
+        QCOMPARE(update.extraRequests,requests);QCOMPARE(sidera::activeSuperPreRoot(update.home()),original);
+        update.checkOnly=false;update.corrupt=true;execute(update);QVERIFY(!update.succeeded);
+        QCOMPARE(sidera::activeSuperPreRoot(update.home()),original);
+        update.corrupt=false;execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QVERIFY(sidera::activeSuperPreRoot(update.home())!=original);QCOMPARE(update.resultRoot,base);
+        QCOMPARE(sidera::replayScriptRoot(update.home()),compat);
+        update.baseUnavailable=false;update.checkOnly=true;execute(update);QVERIFY(update.succeeded);QVERIFY(update.changes.isEmpty());
     }
     void failedDownloadDoesNotActivateOrDamageOldResources() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);

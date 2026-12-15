@@ -20,7 +20,9 @@ public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
     void setPlayerRoot(const QString& root){playerRoot_=root;}
-    void setDataRoot(const QString& root){root_=root;}
+    void setDataRoot(const QString& root,const QString& superPre={},const QString& replayScripts={}) {
+        root_=root;superPre_=superPre;replayScripts_=replayScripts;
+    }
     bool busy() const{return busy_;}
     bool hosting() const{return hosting_;}
     QString error() const{return error_;}
@@ -48,6 +50,9 @@ private:
     bool beginPractice(const QVariantMap& deck,const QVariantList* opening);
     QByteArray practiceReplay_;
     QUrl replaySource_;
+    QString superPre_,replayScripts_;
+    QList<QStringList> replayAttempts_;
+    void tryReplay();
     QVariantMap practiceDeck_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;
