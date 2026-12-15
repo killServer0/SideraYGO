@@ -71,14 +71,30 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     });
     connect(&socket_,&QTcpSocket::readyRead,this,&DuelSession::receive);
     connect(&socket_,&QTcpSocket::errorOccurred,this,[this](QAbstractSocket::SocketError){
+        // Qt 在 disconnected 前报告远端关闭。结算包可能还在最后一次读入或等待播放。
+        if(active_ && socket_.bytesAvailable())receive();
+        if(active_ && (resultPending_ || duelEnded_ || hasQueuedResult()))return;
         if(active_) fail(QStringLiteral("连接失败：%1").arg(socket_.errorString()));
     });
     connect(&socket_,&QTcpSocket::disconnected,this,[this]{
-        presentationTimer_.stop();pendingPresentation_.clear();
-        timeout_.stop(); active_=joined_=inDuel_=ready_=siding_=sideSubmitted_=false;createPacket_.clear(); password_.clear(); clearRequest();
-        if(error_.isEmpty()) status_=QStringLiteral("连接已断开");
-        emit changed();
+        if(active_ && hasQueuedResult()) {
+            drainingDisconnect_=true;
+            drainPresentation();
+        } else finishDisconnect();
     });
+}
+bool DuelSession::hasQueuedResult() const {
+    return std::any_of(pendingPresentation_.cbegin(),pendingPresentation_.cend(),[](const auto& packet){
+        return packet.first==0x16 || (packet.first==1 && packet.second.startsWith(char(5)));
+    });
+}
+void DuelSession::finishDisconnect() {
+    drainingDisconnect_=false;
+    presentationTimer_.stop();pendingPresentation_.clear();
+    clockTimer_.stop();timePlayer_=-1;
+    timeout_.stop(); active_=joined_=inDuel_=ready_=siding_=sideSubmitted_=false;createPacket_.clear(); password_.clear(); clearRequest();
+    if(error_.isEmpty()) status_=resultPending_?QStringLiteral("对局已结束"):QStringLiteral("连接已断开");
+    emit changed();
 }
 DuelSession::~DuelSession() {
     cancelLiveProbe();
@@ -92,7 +108,7 @@ void DuelSession::setChainMode(int mode) {
     chainMode_=mode;emit changed();
 }
 bool DuelSession::join(const QString& address,int port,const QString& nickname,const QString& password,bool spectate,int version) {
-    if(active_) return false;
+    if(active_ || resultPending_) return false;
     try {
         if(address.trimmed().isEmpty() || address.size()>255 || address.contains(QChar(0)) || port<1 || port>65535 || version<1 || version>65535)
             throw Error("服务器地址、端口或协议版本无效");
@@ -103,6 +119,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
     gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
+    resultPending_=duelEnded_=drainingDisconnect_=false;
     siding_=sideSubmitted_=false;deck_={};matchDeck_={};pendingDeck_={};createPacket_.clear();
     waiting_=false;
     eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;
@@ -155,7 +172,18 @@ bool DuelSession::declareCard(int serial,quint32 code) {
        || !declarable || !declarable(code,request_["opcodes"].toList())) return false;
     send(responseOpcode_,wire::integer(qint32(code)));timePlayer_=-1;clearRequest();emit changed();return true;
 }
+void DuelSession::confirmResult() {
+    if(!resultPending_)return;
+    resultPending_=false;
+    // 比赛的小局胜负先于换备或整场结束通知到达，不能凭比分提前离房。
+    if(active_ && (duelEnded_ || (roomMode_==0 && inDuel_)))leave();
+    else {
+        if(siding_)emit sideStarted();
+        emit changed();
+    }
+}
 void DuelSession::leave() {
+    resultPending_=duelEnded_=drainingDisconnect_=false;
     practiceMode_=false;practiceFrames_=0;
     replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayTurnStarts_.clear();replayPosition_=0;emit replayReset();
     presentationTimer_.stop();pendingPresentation_.clear();
@@ -169,6 +197,7 @@ bool DuelSession::sendChat(const QString& message) {
     return active_;
 }
 void DuelSession::fail(const QString& message) {
+    drainingDisconnect_=false;
     presentationTimer_.stop();pendingPresentation_.clear();
     error_=message; status_=QStringLiteral("连接已停止"); active_=joined_=inDuel_=ready_=siding_=sideSubmitted_=false;createPacket_.clear();
     password_.clear(); timeout_.stop(); clearRequest(); socket_.abort(); emit changed();
@@ -209,10 +238,11 @@ void DuelSession::receive() {
 }
 void DuelSession::drainPresentation() {
     try {
-        while(active_ && !presentationTimer_.isActive() && !request_.value("localOnly").toBool() && !pendingPresentation_.isEmpty()) {
+        while(active_ && !presentationTimer_.isActive() && (drainingDisconnect_ || !request_.value("localOnly").toBool()) && !pendingPresentation_.isEmpty()) {
             if(presentationEnabled_ && presentMoveBatch())break;
             const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second);
         }
+        if(drainingDisconnect_ && pendingPresentation_.isEmpty())finishDisconnect();
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 // 连续同原因、同方向的堆墓、除外、弃牌等按一批播放。只合并视觉表现，
@@ -402,8 +432,13 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         break;
     }
     case 0x22: watchers_=r.u16(); r.end(); break;
-    case 0x15: r.end(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
-    case 0x16: r.end(); inDuel_=false;timePlayer_=-1;clockTimer_.stop();status_=QStringLiteral("对局已结束");clearRequest();break;
+    case 0x15: r.end(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; resultPending_=duelEnded_=false; status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
+    case 0x16:
+        r.end();
+        if(inDuel_ && state_.winner<0)resultPending_=true;
+        duelEnded_=true;inDuel_=false;timePlayer_=-1;clockTimer_.stop();status_=QStringLiteral("对局已结束");clearRequest();
+        if(state_.winner>=0 && !resultPending_){leave();return;}
+        break;
     case 0x18: {int player=r.u8();r.u8();const int remaining=r.u16();r.end();
         if(player>1)throw Error("计时玩家编号无效");timePlayer_=player;timeLeft_[player]=remaining;clockTimer_.start();
         if(!observer()&&player==state_.perspectivePlayer)send(0x15);break;}
@@ -459,10 +494,16 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             if(msg==4) {
                 ++gameNumber_;
+                resultPending_=duelEnded_=false;
                 state_.rememberOpponentHand=!observer() && !practiceMode_;
             }
             if(msg==3)waiting_=true;else if(msg==4 || msg==5)waiting_=false;
-            if(msg==5 && before.winner<0) {timePlayer_=-1;const int winner=state_.info().value("winner").toInt();if(winner<2 && winner>=0)++matchWins_[winner];else ++matchDraws_;}
+            if(msg==5 && before.winner<0) {
+                timePlayer_=-1;clockTimer_.stop();
+                const int winner=state_.info().value("winner").toInt();
+                if(winner<2 && winner>=0)++matchWins_[winner];else ++matchDraws_;
+                if(!practiceMode_) {resultPending_=true;clearRequest();}
+            }
             updateEvent(body);
             playMessageSound(body);
             emit stateChanged();
@@ -494,7 +535,8 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
     case 7:
         r.end();inDuel_=ready_=false;timePlayer_=-1;clockTimer_.stop();clearRequest();lastPrompt_.clear();
         siding_=true;sideSubmitted_=false;error_.clear();status_=QStringLiteral("请进行换备");
-        emit stateChanged();emit sideStarted();break;
+        // 先保留结算时的牌桌，确认之后再打开换备界面。
+        emit stateChanged();if(!resultPending_)emit sideStarted();break;
     case 8:
         r.end();inDuel_=false;timePlayer_=-1;clockTimer_.stop();clearRequest();lastPrompt_.clear();
         status_=QStringLiteral("等待双方换备");emit stateChanged();break;

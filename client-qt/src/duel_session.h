@@ -17,6 +17,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool joined READ joined NOTIFY changed)
     Q_PROPERTY(bool inLobby READ inLobby NOTIFY changed)
     Q_PROPERTY(bool inDuel READ inDuel NOTIFY changed)
+    Q_PROPERTY(bool resultPending READ resultPending NOTIFY changed)
     Q_PROPERTY(bool observer READ observer NOTIFY changed)
     Q_PROPERTY(bool host READ host NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
@@ -51,6 +52,7 @@ public:
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
+    Q_INVOKABLE void confirmResult();
     Q_INVOKABLE bool surrender();
     Q_INVOKABLE bool answerCounters(int serial, const QVariantList& amounts);
     Q_INVOKABLE bool declareCard(int serial, quint32 code);
@@ -94,8 +96,9 @@ public:
     QString eventText() const { return eventText_; }
     int replyWaitSeconds() const {return replyWaitSeconds_;}
     bool active() const { return active_; }
+    bool resultPending() const { return resultPending_; }
     bool joined() const { return joined_; }
-    bool inLobby() const { return joined_ && !inDuel_ && !siding_ && !practiceMode_ && gameNumber_==0; }
+    bool inLobby() const { return joined_ && !inDuel_ && !duelEnded_ && !siding_ && !practiceMode_ && gameNumber_==0; }
     bool inDuel() const { return inDuel_; }
     bool observer() const { return seat_>=2; }
     bool host() const { return host_; }
@@ -153,6 +156,8 @@ private:
     int replayPosition_=0,replayPerspective_=0;
     double replaySpeed_=1;
     void receive();
+    bool hasQueuedResult() const;
+    void finishDisconnect();
     void drainPresentation();
     bool presentMoveBatch();
     void handle(quint8 opcode, const QByteArray& body);
@@ -192,6 +197,8 @@ private:
     bool waiting_=false;
     QList<QPair<quint8,QByteArray>> pendingPresentation_;
     bool presentationEnabled_ = false;
+    bool drainingDisconnect_=false;
+    bool resultPending_=false,duelEnded_=false;
     QByteArray incoming_;
     QString address_, nickname_, password_;
     QString status_=QStringLiteral("未连接"), error_;

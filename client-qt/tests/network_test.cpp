@@ -517,6 +517,35 @@ private slots:
         QVERIFY(!history.join('\n').contains(QStringLiteral("隐藏手牌")));
         QVERIFY(!history.join('\n').contains("999"));
     }
+    void disconnectedResultWaitsForConfirmation_data() {
+        QTest::addColumn<bool>("queued");
+        QTest::addColumn<bool>("hasWinner");
+        QTest::newRow("immediate")<<false<<true;
+        QTest::newRow("during-entry")<<true<<true;
+        QTest::newRow("end-only")<<false<<false;
+    }
+    void disconnectedResultWaitsForConfirmation() {
+        QFETCH(bool,queued);QFETCH(bool,hasWinner);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        ClientController client;
+        client.enableHome();
+        auto& s=client.duelSession();s.setPresentationEnabled(queued);
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(1)+wire::packet(0x15)+wire::packet(1,start(1)));
+        QTRY_VERIFY(s.inDuel() && s.state().started);
+        QByteArray last=wire::packet(1,draw(1,10));
+        if(hasWinner)last+=wire::packet(1,QByteArray::fromHex("050101"));
+        peer->write(last+wire::packet(0x16));
+        peer->disconnectFromHost();
+        QTRY_VERIFY_WITH_TIMEOUT(!s.active(),5000);
+        QVERIFY(s.resultPending());QVERIFY(!client.homeMode());QVERIFY(s.error().isEmpty());
+        QCOMPARE(s.info()["finished"].toBool(),hasWinner);
+        if(hasWinner){QCOMPARE(s.info()["winner"].toInt(),0);QCOMPARE(s.info()["ownWins"].toInt(),1);}
+        QCOMPARE(client.scene()["ownHand"].toList().size(),1);
+        s.confirmResult();
+        QVERIFY(!s.resultPending());QVERIFY(client.homeMode());
+    }
     void matchSideDeckingKeepsConnectionAndValidatesEntireDeck() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
@@ -526,6 +555,7 @@ private slots:
         peer->write(wire::packet(0x15)+wire::packet(1,start()));QTRY_COMPARE(s.info()["gameNumber"].toInt(),1);
         peer->write(wire::packet(1,draw(0,10))+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
         const auto completed=s.state().scene();
+        QVERIFY(s.resultPending());s.confirmResult();QVERIFY(!s.resultPending());QVERIFY(s.active());
         peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QCOMPARE(side.size(),1);QVERIFY(s.active());QVERIFY(!s.inDuel());QCOMPARE(s.state().scene(),completed);
         auto invalid=deck;invalid.zones[0][0]=99;QVERIFY(!s.submitDeckData(invalid.data()));QCOMPARE(sent.size(),0);
         auto swapped=deck;std::swap(swapped.zones[0][0],swapped.zones[2][0]);
@@ -536,9 +566,14 @@ private slots:
         peer->write(wire::packet(0x15)+wire::packet(1,start(1)));QTRY_COMPARE(s.info()["gameNumber"].toInt(),2);
         QVERIFY(!s.siding());QCOMPARE(s.deck().data(),swapped.data());QCOMPARE(s.state().scene()["ownHand"].toList().size(),0);
         peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["opponentWins"].toInt(),1);
-        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QVERIFY(s.submitDeckData(deck.data()));
+        peer->write(wire::packet(7));QTRY_VERIFY(s.siding());
+        QVERIFY(s.resultPending());QCOMPARE(side.size(),1);
+        s.confirmResult();QVERIFY(s.active());QVERIFY(s.siding());QCOMPARE(side.size(),2);
+        QVERIFY(s.submitDeckData(deck.data()));
         peer->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),2);
         QCOMPARE(s.info()["gameNumber"].toInt(),3);QVERIFY(s.active());
+        QVERIFY(s.resultPending());s.confirmResult();QVERIFY(s.active());
+        peer->write(wire::packet(0x16));QTRY_VERIFY(!s.active());QVERIFY(!s.resultPending());
     }
     void createRoomUsesOriginalHostPacketAndHostOnlyKick() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;QSignalSpy sent(&s,&DuelSession::packetSent);

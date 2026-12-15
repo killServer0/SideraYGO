@@ -36,7 +36,8 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     });
     // 聊天、提示和引擎忙碌状态不需要重建整张场地；场面本身由 stateChanged 通知。
     connect(&session_,&DuelSession::changed,this,[this,lastActive=false,lastPractice=false,lastLobby=false]() mutable {
-        const bool active=session_.active(),practice=session_.practiceMode(),lobby=session_.inLobby();
+        // 联机结束后，即便连接已断开，也要等玩家确认才把场景换成首页。
+        const bool active=session_.active() || session_.resultPending(),practice=session_.practiceMode(),lobby=session_.inLobby();
         if(active!=lastActive || practice!=lastPractice || lobby!=lastLobby){
             lastActive=active;lastPractice=practice;lastLobby=lobby;emit sceneChanged();
         }

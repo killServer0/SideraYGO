@@ -1172,29 +1172,9 @@ ApplicationWindow {
             }
         }
     }
-    AnimatedDialog {
-        id: duelResult
-        objectName: "duelResultDialog"
-        closePolicy: Popup.CloseOnPressOutside
+    DuelResultDialog {
+        session: window.session
         presentationCenter: workspace.fieldCenter
-        title: window.session.info.winner === 2 ? "平局" : window.session.observer
-            ? ((window.session.info.winner === 0 ? window.session.info.ownName : window.session.info.opponentName) || "获胜方") + " 获胜"
-            : window.session.info.winner === 0 ? "我方胜利" : "对方胜利"
-        width: 360
-        Label { text: window.session.info.match ? "本局决斗已结束。比分 "+window.session.info.ownWins+" : "+window.session.info.opponentWins : "本局决斗已结束。" }
-        footer: DialogButtonBox {
-            ActionButton { text: "确定"; DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
-            onAccepted: duelResult.close()
-        }
-        Connections {
-            target: window.session
-            function onChanged() {
-                // 离开录像后仍保留最后一帧的胜负信息，此时不能再弹一次对局结算。
-                if(window.session.active && window.session.info.finished && !window.session.replayMode && !duelResult.shown) { duelResult.shown = true; duelResult.open() }
-                else if(!window.session.info.finished) { duelResult.shown = false; duelResult.close() }
-            }
-        }
-        property bool shown: false
     }
     }
 }

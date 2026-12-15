@@ -44,7 +44,7 @@ Item {
     onRetractingChanged: if (!retracting && !departing) displayedScene = nextScene
     onNextSceneChanged: {
         const session = client.session
-        if (session.active) {
+        if (session.active || session.resultPending) {
             // 新对局可以直接替换未播完的首页过渡。跳步、切换视角仍在原会话里。
             if (departing) staged = false
             if (returning) {

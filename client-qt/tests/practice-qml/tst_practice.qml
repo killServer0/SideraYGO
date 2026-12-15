@@ -189,6 +189,43 @@ Item {
             session.leave()
             tryCompare(transition,"progress",1)
         }
+        function test_confirmResultWhileRoomStillConnected_data(){
+            return [
+                {tag:"draw",match:false,message:"050201",title:"平局"},
+                {tag:"match",match:true,message:"050101",title:"对方胜利"},
+                {tag:"end",match:false,message:"",title:"对局结束"}
+            ]
+        }
+        function test_confirmResultWhileRoomStillConnected(data){
+            client.enableHome()
+            const session=client.session,transition=item("homeTransition"),result=item("duelResultDialog")
+            try {
+                testDriver.startSideLobby();tryCompare(session,"joined",true)
+                if(data.match)testDriver.roomPacket(0x12,"0000000000010000000000000000000000000000")
+                testDriver.showRoomSeats()
+                testDriver.sideTransition(true)
+                testDriver.sendFixtureMessage("040005401f0000401f000028000f0028000f00")
+                tryVerify(()=>session.inDuel && session.info.started && !transition.entering)
+                if(data.message)testDriver.sendFixtureMessage(data.message)
+                testDriver.roomPacket(0x16,"")
+                tryCompare(result,"opened",true)
+                tryCompare(session,"inDuel",false)
+                compare(result.title,data.title)
+                const score=findChild(result.contentItem,"duelResultScore")
+                compare(score.visible,data.match)
+                if(data.match)compare(score.text,"0  :  1")
+                verify(session.active && result.opened && !transition.returning)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-result-"+data.tag+".png")
+                mouseClick(findChild(result.footer,"confirmDuelResult"))
+                tryVerify(()=>!session.active && !session.resultPending && transition.returning)
+                tryCompare(result,"visible",false)
+                tryCompare(transition,"progress",1)
+                verify(ui.preparingPractice)
+            } finally {
+                if(session.active || session.resultPending)session.leave()
+                tryCompare(transition,"progress",1)
+            }
+        }
         function test_returnFromDuel(){
             client.enableHome()
             const transition=item("homeTransition")
@@ -200,9 +237,18 @@ Item {
             const result=item("duelResultDialog")
             tryCompare(result,"opened",true)
             compare(transition.progress,1)
-            result.close();tryCompare(result,"visible",false)
             testDriver.disconnectFixture()
             tryCompare(client.session,"active",false)
+            verify(result.opened && result.modal && client.session.resultPending)
+            compare(result.title,"我方胜利")
+            mouseClick(ui.contentItem,10,10)
+            wait(900)
+            verify(result.opened && !ui.preparingPractice && !transition.returning)
+            compare(ui.scene.ownGrave.length,6)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-result-disconnected.png")
+            mouseClick(findChild(result.footer,"confirmDuelResult"))
+            tryCompare(result,"visible",false)
+            verify(!client.session.resultPending)
             verify(transition.departing)
             compare(ui.scene.ownGrave.length,6)
             const timeline=item("homeReturnTimeline")
