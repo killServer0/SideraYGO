@@ -184,6 +184,7 @@ public slots:
             for(quint32 id : {89631139u, 10045474u, 14558127u, 46986414u, 23434538u, 83764718u, 53129443u, 44508094u, 23995346u}) {
                 q.prepare("INSERT INTO datas VALUES(?,?,3000,2500,8,8192,16,0,?)");
                 q.addBindValue(id);
+                q.addBindValue(id==44508094u ? 0x2021 : id==23995346u ? 0x41 : 17);
                 q.addBindValue(id == 53129443u ? 0x20001 : id == 23434538u ? 0x30002 : 0);
                 if(!q.exec()) qFatal("Cannot insert test card");
                 q.prepare("INSERT INTO texts VALUES(?,?,?)");
@@ -192,7 +193,6 @@ public slots:
                 q.addBindValue(id==46986414u
                     ? QStringLiteral("这个卡名的①②的效果1回合各能使用1次。\r\n"
                                      "①：这张卡召唤成功的场合才能发动。从自己卡组把1只怪兽特殊召唤。\r\n"
-                q.addBindValue(id==44508094u ? 0x2021 : id==23995346u ? 0x41 : 17);
                                      "②：以场上1张卡为对象才能发动。那张卡破坏。")
                     : id == 53129443u ? QStringLiteral("①：从卡组把1张「神艺」卡加入手卡。\r\n②：以「无垢者」怪兽为对象。\r\n③：把「测试卡 23434538」加入手卡。")
                     : id == 23434538u ? QStringLiteral("①：特殊召唤「测试卡 89631139」。")
