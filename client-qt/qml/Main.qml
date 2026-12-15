@@ -161,7 +161,7 @@ ApplicationWindow {
         spacing: 10
 
         Rectangle {
-            visible: client.error.length > 0
+            visible: window.preparingPractice && client.error.length > 0
             Layout.fillWidth: true
             implicitHeight: errorLabel.implicitHeight + 24
             radius: 8; color: "#49332c"
@@ -721,21 +721,14 @@ ApplicationWindow {
                             ReplayButton {objectName:"replayExit";text:"退出录像";onClicked:window.session.leave()}
                         }
                     }
-                    Label {visible:client.engine.busy || !!client.engine.error;Layout.fillWidth:true;wrapMode:Text.Wrap;text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own}
-                    UiButton {visible:client.engine.busy;text:"取消加载";onClicked:client.engine.cancel()}
-                    Label { visible: !client.liveMode && !client.homeMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
-                    Label {
+                    // 同一场景始终占用一行。操作、等待、错误只更新行内内容，不参与聊天区的高度分配。
+                    RowLayout {
+                        objectName: "duelActionRow"
+                        visible: client.liveMode || window.replayLayout
                         Layout.fillWidth: true
-                        visible: window.session.replayMode || !!window.session.error || (!client.liveMode && !client.homeMode)
-                        text: window.session.replayMode ? (window.session.error || "第 "+Math.round(replaySlider.value)+" / "+window.session.replayLength+" 步") : client.liveMode ? window.session.error : client.feedback
-                        maximumLineCount: 1; elide: Text.ElideRight
-                        wrapMode: Text.Wrap
-                        color: Theme.secondary
-                        font.pixelSize: 12
-                    }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 4
-                        visible: duelInteraction.utilityOptions.length > 0
+                        Layout.minimumHeight: window.replayLayout ? 22 : 32
+                        Layout.maximumHeight: Layout.minimumHeight
+                        spacing: 4
                         Repeater {
                             model: duelInteraction.utilityOptions
                             delegate: OperationButton {
@@ -745,8 +738,42 @@ ApplicationWindow {
                                 onClicked: duelInteraction.send(modelData.index, window.session.request.serial)
                             }
                         }
+                        OperationButton {
+                            objectName: "resumeResponse"
+                            visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest
+                            text: "处理当前操作"; primary: true
+                            onClicked: responseDialog.open()
+                        }
+                        Label {
+                            objectName: "duelStatusText"
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            readonly property string failure: client.error || client.engine.error || window.session.error
+                            text: failure || (client.engine.busy ? client.engine.status : window.replayLayout
+                                ? "第 "+Math.round(replaySlider.value)+" / "+window.session.replayLength+" 步" : "")
+                            color: failure ? Theme.error : Theme.secondary
+                            textFormat: Text.PlainText; font.pixelSize: 12
+                            elide: Text.ElideRight; maximumLineCount: 1
+                            HoverHandler { id: statusHover }
+                            ToolTip.visible: truncated && statusHover.hovered
+                            ToolTip.text: text
+                        }
+                        OperationButton {
+                            visible: client.engine.busy
+                            Layout.preferredHeight: window.replayLayout ? 22 : 32
+                            text: "取消加载"
+                            onClicked: client.engine.cancel()
+                        }
                     }
-                    OperationButton { visible: client.liveMode && window.session.request.serial !== undefined && !duelInteraction.handlesRequest; text: "处理当前操作"; primary: true; onClicked: responseDialog.open() }
+                    Label { visible: !client.liveMode && !client.homeMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !client.liveMode && !client.homeMode
+                        text: client.error || client.engine.error || client.feedback
+                        maximumLineCount: 1; elide: Text.ElideRight
+                        wrapMode: Text.Wrap
+                        color: Theme.secondary
+                        font.pixelSize: 12
+                    }
                     Flow {
                         Layout.fillWidth: true; spacing: 4
                         visible: !client.liveMode && !client.homeMode
@@ -1016,8 +1043,18 @@ ApplicationWindow {
                     onClicked:{replayDialog.selectedReplayId=modelData.id;replaySaveFile.open()}
                 }
             }
-            Label {text:window.session.error;visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:Theme.error}
-            UiButton {text:"关闭";onClicked:replayDialog.close()}
+            RowLayout {
+                Layout.fillWidth: true
+                UiButton {text:"关闭";onClicked:replayDialog.close()}
+                Label {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    text: window.session.error; color: Theme.error
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    HoverHandler { id: replayErrorHover }
+                    ToolTip.visible: truncated && replayErrorHover.hovered
+                    ToolTip.text: text
+                }
+            }
         }
     }
     FileDialog {

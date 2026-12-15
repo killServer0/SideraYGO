@@ -85,7 +85,15 @@ AnimatedDialog {
                 objectName:"leaveRoomButton";text:dialog.session.joined?"离开房间":"取消连接";visible:dialog.session.active
                 onClicked:{if(dialog.needsLeaveConfirmation)leaveConfirm.open();else dialog.session.leave()}
             }
-            Label {text:dialog.session.status;color:Theme.own;Layout.fillWidth:true;wrapMode:Text.Wrap}
+            Label {
+                text: dialog.session.status; color: Theme.own
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
+                elide: dialog.playing ? Text.ElideRight : Text.ElideNone
+                HoverHandler { id: roomStatusHover }
+                ToolTip.visible: truncated && roomStatusHover.hovered
+                ToolTip.text: text
+            }
             Label {visible:dialog.session.joined;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
         }
         RowLayout {
@@ -119,8 +127,20 @@ AnimatedDialog {
             UiButton {text:dialog.session.ready?"取消准备":"准备";enabled:!dialog.session.observer;onClicked:dialog.session.setReady(!dialog.session.ready)}
             UiButton {text:"开始对战";visible:dialog.session.host;enabled:dialog.session.players.length>=2 && dialog.session.players.every(p=>p.ready);onClicked:dialog.session.startDuel()}
         }
-        Label {visible:!!dialog.session.error;text:dialog.session.error;color:Theme.error;wrapMode:Text.Wrap;Layout.fillWidth:true}
-        Label {visible:client.engine.busy || client.engine.hosting || !!client.engine.error;text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own;wrapMode:Text.Wrap;Layout.fillWidth:true}
+        Label {
+            visible: dialog.playing || !!dialog.session.error
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            Layout.preferredHeight: dialog.playing ? 24 : implicitHeight
+            readonly property string hostMessage: client.engine.error || (client.engine.busy || client.engine.hosting ? client.engine.status : "")
+            text: dialog.session.error || (dialog.playing ? hostMessage : "")
+            color: dialog.session.error || client.engine.error ? Theme.error : Theme.own
+            wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
+            elide: dialog.playing ? Text.ElideRight : Text.ElideNone
+            HoverHandler { id: roomMessageHover }
+            ToolTip.visible: truncated && roomMessageHover.hovered
+            ToolTip.text: text
+        }
+        Label {visible:!dialog.playing && (client.engine.busy || client.engine.hosting || !!client.engine.error);text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own;wrapMode:Text.Wrap;Layout.fillWidth:true}
         ScrollView {
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:Theme.secondary;font.pixelSize:12;background:null}

@@ -59,11 +59,10 @@ AnimatedDialog {
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
     width: maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
-        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? (showArt ? 456 : 370) : 590
+        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 456 : 590
     height: maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
             + (maskChoice ? maskGrid.implicitHeight : horizontalChoices ? 46 : Math.min(348,Math.max(50,choices.contentHeight)))
-            + (errorLabel.visible ? errorLabel.implicitHeight+10 : 0)
-        : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 38 + Math.max(showArt ? 158 : 0, effectBody.implicitHeight)
+        : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 220
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -211,45 +210,62 @@ AnimatedDialog {
                 onHoveredChanged:if(hovered && dialog.showArt)client.inspectCode(dialog.request.effectCode)
             }
             ColumnLayout {
-                id:effectBody
                 Layout.fillWidth:true
                 Layout.fillHeight:true
                 spacing:6
-                RowLayout {
-                    spacing:8
-                    Rectangle {width:7;height:7;rotation:45;radius:1;color:Theme.gold}
-                    Label {
-                        Layout.fillWidth:true;color:Theme.gold;wrapMode:Text.Wrap
-                        font.pixelSize:13;font.weight:Font.DemiBold
-                        text:dialog.standardEffect ? [dialog.request.effectZone,
-                            dialog.triggerEffect ? "诱发效果" : "卡片效果"].filter(t=>t && t!=="描述未收录").join("  ·  ")
-                            : dialog.request.message===12 ? "卡片效果" : "请确认"
+                // 长卡名和多行询问在正文内滚动，回答按钮始终贴底。
+                Flickable {
+                    id: questionScroll
+                    Layout.fillWidth:true; Layout.fillHeight:true
+                    clip:true; contentWidth:width; contentHeight:questionBody.implicitHeight
+                    boundsBehavior:Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    Connections {
+                        target:dialog
+                        function onRequestSerialChanged(){questionScroll.contentY=0}
+                    }
+                    ColumnLayout {
+                        id:questionBody
+                        width:questionScroll.width-8; spacing:6
+                        RowLayout {
+                            spacing:8
+                            Rectangle {width:7;height:7;rotation:45;radius:1;color:Theme.gold}
+                            Label {
+                                Layout.fillWidth:true;color:Theme.gold;wrapMode:Text.Wrap
+                                font.pixelSize:13;font.weight:Font.DemiBold
+                                text:dialog.standardEffect ? [dialog.request.effectZone,
+                                    dialog.triggerEffect ? "诱发效果" : "卡片效果"].filter(t=>t && t!=="描述未收录").join("  ·  ")
+                                    : dialog.request.message===12 ? "卡片效果" : "请确认"
+                            }
+                        }
+                        Label {
+                            objectName:"effectQuestionText"
+                            Layout.fillWidth:true
+                            text:dialog.standardEffect ? dialog.request.effectName : dialog.request.title || ""
+                            wrapMode:Text.Wrap; color:Theme.text
+                            font.weight:Font.DemiBold;font.pixelSize:dialog.standardEffect ? 19 : 16
+                            textFormat:Text.PlainText
+                        }
+                        Label {
+                            visible:dialog.standardEffect
+                            Layout.fillWidth:true
+                            text:dialog.triggerEffect ? "是否发动诱发效果？" : "是否发动这张卡的效果？"
+                            font.pixelSize:15;color:Theme.secondary
+                        }
+                        Label {
+                            visible:dialog.triggerEffect
+                            Layout.fillWidth:true
+                            text:"稍后仍会询问其他可发动的效果。"
+                            font.pixelSize:12;color:Theme.muted;wrapMode:Text.Wrap
+                        }
                     }
                 }
-                Label {
-                    objectName:"effectQuestionText"
-                    Layout.fillWidth:true
-                    text:dialog.standardEffect ? dialog.request.effectName : dialog.request.title || ""
-                    wrapMode:Text.Wrap; color:Theme.text
-                    font.weight:Font.DemiBold;font.pixelSize:dialog.standardEffect ? 19 : 16
-                    textFormat:Text.PlainText
-                }
-                Label {
-                    visible:dialog.standardEffect
-                    Layout.fillWidth:true
-                    text:dialog.triggerEffect ? "是否发动诱发效果？" : "是否发动这张卡的效果？"
-                    font.pixelSize:15;color:Theme.secondary
-                }
-                Label {
-                    visible:dialog.triggerEffect
-                    Layout.fillWidth:true
-                    text:"稍后仍会询问其他可发动的效果。"
-                    font.pixelSize:12;color:Theme.muted;wrapMode:Text.Wrap
-                }
-                Item {Layout.fillHeight:true;Layout.minimumHeight:4}
                 RowLayout {
                     spacing:10
                     Layout.fillWidth:true
+                    // 无卡图的询问也让两个按钮落在同一位置。
+                    Layout.alignment: Qt.AlignRight
+                    Layout.maximumWidth: dialog.availableWidth - 110 - 18
                     Repeater {
                         model:dialog.effectQuestion ? (dialog.request.options || []) : []
                         delegate:UiButton {
@@ -416,13 +432,14 @@ AnimatedDialog {
             placeholderText: "输入卡名或完整卡号"
             onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
         }
-        Label {
-            visible: dialog.declarationChoice && dialog.declarationMatches.length === 0; Layout.fillWidth: true; color: Theme.muted
-            text: "没有符合条件的卡片"
-        }
         ListView {
             visible: dialog.declarationChoice; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
             model: dialog.declarationMatches
+            Label {
+                anchors.centerIn: parent
+                visible: !parent.count; color: Theme.muted
+                text: "没有符合条件的卡片"
+            }
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 required property var modelData
@@ -432,7 +449,6 @@ AnimatedDialog {
                 onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
             }
         }
-        Label { id:errorLabel; text: dialog.session.error; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap; Layout.fillWidth: true }
         RowLayout {
             visible: !dialog.effectQuestion && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice && (!dialog.immediateChoice || dialog.request.cancelable === true)
             UiButton {
@@ -445,6 +461,17 @@ AnimatedDialog {
             UiButton { text: dialog.request.cancelLabel || "取消选择"; visible: dialog.request.cancelable || false; onClicked: dialog.session.cancelRequest(dialog.requestSerial) }
             Item { Layout.fillWidth: true }
         }
+    }
+    Label {
+        parent: dialog.background
+        anchors.top: parent.bottom; anchors.topMargin: 5; width: parent.width
+        visible: !!text; text: dialog.session.error
+        color: Theme.error; padding: 6; textFormat: Text.PlainText
+        wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+        background: Rectangle { color: Theme.panelRaised; radius: 6 }
+        HoverHandler { id: errorHover }
+        ToolTip.visible: truncated && errorHover.hovered
+        ToolTip.text: text
     }
     function adjustCounter(index, delta) {
         if(requestSerial !== incomingRequest.serial) return

@@ -1483,6 +1483,10 @@ Item {
                 animation.clear();compare(animation.activeCount,0)
             }
         }
+        function boundsOf(target, root) {
+            const p = target.mapToItem(root, 0, 0)
+            return [p.x, p.y, target.width, target.height]
+        }
         function test_galleryRestoresChoicesAndKeepsOriginalIndex(){
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const control=board.control
@@ -1509,6 +1513,14 @@ Item {
             tryCompare(control.gallery,"visible",false)
             testSession.request={serial:412,message:15,min:2,max:2,title:"选择两张卡",options:choices.slice(1)}
             tryCompare(control.gallery,"opened",true)
+            const gallery=control.gallery.contentItem
+            const grid=findChild(gallery,"galleryGrid")
+            const before=boundsOf(grid,gallery)
+            try {
+                testSession.error="请重新选择。".repeat(20)
+                waitForRendering(ui.contentItem)
+                compare(boundsOf(grid,gallery),before)
+            } finally { testSession.error="" }
             mouseClick(findChild(control.gallery.contentItem,"galleryCard-6"))
             compare(control.selected,[6])
             mouseClick(findChild(control.gallery.contentItem,"collapseGallery"))
@@ -2893,7 +2905,8 @@ Item {
                 waitForRendering(ui.contentItem)
                 fuzzyCompare(ui.uiScale,ratio,0.00001)
                 fuzzyCompare(hud.targetPlayerHeight,hand.heightFor(hand.cards.length)*1.03,0.001)
-                fuzzyCompare(item("handTimingControls").buttonHeight,34*stage.handControlScale*1.20,0.001)
+                fuzzyCompare(item("handTimingControls").buttonHeight,34*stage.handControlScale*1.05,0.001)
+                fuzzyCompare(item("handTimingControls").spacing,6*stage.handControlScale*1.05,0.001)
                 fuzzyCompare(item("timingCue").scale,1.20,0.001)
                 fuzzyCompare(item("timingClock").scale,0.90,0.001)
                 const a=input.mapToItem(ui.contentItem,0,0),b=input.mapToItem(ui.contentItem,0,input.height)
@@ -3390,9 +3403,24 @@ Item {
             testSession.request={serial:1081,message:12,title:"是否发动这张卡的效果？",min:1,max:1,options:[{label:"是"},{label:"否"}]}
             tryCompare(dialog,"opened",true)
             const oldHeight=dialog.height
+            const yes=findChild(dialog.contentItem,"effectAnswer-0")
+            const position=boundsOf(yes,dialog.contentItem)
+            try {
+                testSession.error="操作未成功，请重试。".repeat(12)
+                waitForRendering(ui.contentItem)
+                compare(dialog.height,oldHeight)
+                compare(boundsOf(yes,dialog.contentItem),position)
+            } finally { testSession.error="" }
             testSession.answer(1081,[1])
             compare(dialog.title,"效果确认")
             compare(dialog.height,oldHeight,"关闭时不能突然变成默认窗口尺寸")
+            tryCompare(dialog,"visible",false)
+            testSession.request={serial:1082,message:12,effectCode:89631139,title:"很长的询问".repeat(60),
+                min:1,max:1,options:[{label:"是"},{label:"否"}]}
+            tryCompare(dialog,"opened",true)
+            compare(dialog.height,oldHeight)
+            compare(boundsOf(findChild(dialog.contentItem,"effectAnswer-0"),dialog.contentItem),position)
+            testSession.answer(1082,[1])
             tryCompare(dialog,"visible",false)
         }
         function test_chainQuestionReturnsToBoard() {
@@ -3924,6 +3952,31 @@ Item {
             compare(testSession.answeredChoices, [1])
             tryCompare(dialog, "opened", false)
         }
+        function test_duelDetailsKeepPositions() {
+            const info=item("cardInformationPanel")
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:info,property:"card",value:client.cardInfo(89631139)
+            })
+            const fields=["detailArtwork","detailName","detailEffectScroll","opponentGravePanel"]
+            const positions=()=>fields.map(name=>boundsOf(item(name),ui.contentItem))
+            try {
+                for(const [w,h] of [[1100,760],[1920,800],[2560,1377]]) {
+                    ui.width=w;ui.height=h
+                    fixture.value=client.cardInfo(89631139)
+                    waitForRendering(ui.contentItem)
+                    const expected=positions()
+                    for(const card of [{type:2,name:"死者苏生"},{kind:"hidden",name:"未公开卡片"},
+                        {type:4,name:"较长的卡片名称".repeat(5),text:"效果正文".repeat(60)}]) {
+                        fixture.value=card
+                        waitForRendering(ui.contentItem)
+                        const actual=positions()
+                        // 长标题允许两行，但左上角及正文的位置不变。
+                        compare(actual[1].slice(0,2),expected[1].slice(0,2))
+                        for(const i of [0,2,3]) compare(actual[i],expected[i],fields[i]+" "+w)
+                    }
+                }
+            } finally { fixture.when=false }
+        }
         function test_hiddenCardDetails() {
             mouseClick(item("card-105"))
             compare(client.detail.code, 0)
@@ -4203,10 +4256,17 @@ Item {
             verify(ui.unfinishedDuel,"换备期间仍属于未完成的比赛")
             verify(client.deckEditor.siding)
             const submit=findChild(dialog.contentItem,"submitSideButton")
+            waitForRendering(ui.contentItem)
+            const positions=()=>[0,1,2].map(i=>boundsOf(item("editorZone-"+i),dialog))
+            const original=positions()
             verify(client.deckEditor.move(0,0,2));verify(!submit.enabled)
+            waitForRendering(ui.contentItem)
+            compare(positions(),original,"换备数量提示不能挤动三个区域")
             verify(client.deckEditor.move(2,0,0));verify(submit.enabled)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-deck.png")
             mouseClick(submit);tryCompare(client.session,"sideSubmitted",true);verify(!submit.enabled)
+            waitForRendering(ui.contentItem)
+            compare(positions(),original,"等待确认时仍保留换备布局")
             testDriver.sideTransition(true);tryCompare(client.session,"inDuel",true);tryCompare(dialog,"visible",false)
             compare(client.deckEditor.data,draft);verify(client.deckEditor.dirty)
             const closingRequest=JSON.stringify(client.session.request)
@@ -4357,11 +4417,15 @@ Item {
             waitForRendering(stage)
             mouseClick(decline)
             tryVerify(()=>client.session.request.serial===undefined)
+            waitForRendering(ui.contentItem)
+            const chatLayout=boundsOf(item("chatPanel"),ui.contentItem)
             testDriver.sendFixtureMessage("290400")
             testDriver.sendFixtureMessage("3f")
             testDriver.sendFixtureMessage("0c00a3a9570500040100dd000000")
             const popup=item("responseDialog")
             tryCompare(popup,"opened",true)
+            verify(item("resumeResponse").visible)
+            compare(boundsOf(item("chatPanel"),ui.contentItem),chatLayout)
             verifyFieldCenter(popup.background)
             verify(findChild(popup.contentItem,"effectSourceCard").visible)
             compare(findChild(popup.contentItem,"effectAnswer-0").text,"发动效果")
@@ -4543,9 +4607,14 @@ Item {
             tryCompare(gallery,"opened",true)
             mouseClick(findChild(gallery.contentItem,"galleryCard-0"))
             tryVerify(()=>client.session.request.serial===undefined)
+            const layout=()=>["chatPanel","chatMessages","chatInput","ownGravePanel","duelStage","bottomReserve"]
+                .map(name=>boundsOf(item(name),ui.contentItem))
+            waitForRendering(ui.contentItem)
+            const resting=layout()
             testDriver.showIdleCommand()
             tryVerify(() => client.session.request.message===11)
             waitForRendering(ui.contentItem)
+            compare(layout(),resting,"整理手牌不能挤动对局布局")
             const liveRequest=JSON.stringify(client.session.request)
             const room=item("connectionDialog")
             room.open();tryCompare(room,"opened",true)

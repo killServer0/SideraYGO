@@ -223,10 +223,14 @@ FocusScope {
         }
         Label {
             Layout.fillWidth: true
-            visible: dialog.editor.siding && (dialog.session.sideSubmitted || !!dialog.editor.sideHint)
-            text: dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint
-            color: dialog.editor.sideValid ? Theme.selected : Theme.error
-            wrapMode: Text.Wrap
+            visible: dialog.editor.siding
+            Layout.minimumHeight: 22; Layout.maximumHeight: 22
+            text: dialog.editor.error || dialog.session.error || (dialog.session.sideSubmitted ? dialog.session.status : dialog.editor.sideHint)
+            color: dialog.editor.sideValid && !dialog.editor.error && !dialog.session.error ? Theme.selected : Theme.error
+            textFormat: Text.PlainText; elide: Text.ElideRight
+            HoverHandler { id: sideHintHover }
+            ToolTip.visible: truncated && sideHintHover.hovered
+            ToolTip.text: text
         }
         Item {
             id: editorBody
@@ -360,7 +364,7 @@ FocusScope {
             }
         }
         Label {
-            visible: !!dialog.editor.error || !!dialog.session.error
+            visible: !dialog.editor.siding && (!!dialog.editor.error || !!dialog.session.error)
             text: dialog.editor.error || dialog.session.error
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -375,6 +379,7 @@ FocusScope {
             UiButton {
                 primary: true
                 objectName: "submitSideButton"
+                Layout.preferredWidth: 108
                 text: dialog.session.sideSubmitted ? "等待确认…" : "换备完成"
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted
                 onClicked: dialog.session.submitDeckData(dialog.editor.data)

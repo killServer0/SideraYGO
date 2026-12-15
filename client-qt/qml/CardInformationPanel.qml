@@ -48,6 +48,8 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: panel.inSidebar ? 8 : 12
         spacing: panel.inSidebar ? 6 : 10
+        // 详情区的分隔线只跟随窗口。小窗优先留出正文，信息过多时在卡图右侧滚动。
+        readonly property int sidebarHeaderHeight: Math.round(Math.max(120, Math.min(174, height - 338)))
         GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -56,9 +58,9 @@ Rectangle {
             rowSpacing: stack.spacing
             CardTile {
                 objectName: panel.inSidebar ? "detailArtwork" : "editorArtwork"
-                Layout.alignment: Qt.AlignHCenter | Qt.AlignVCenter
+                Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                 Layout.preferredWidth: panel.inSidebar
-                    ? Math.floor(Math.min(stack.width * 0.34, stack.height * (panel.card.stats ? 0.17 : 0.15), 112))
+                    ? Math.floor(Math.min(stack.width * 0.34, stack.height * 0.17, stack.sidebarHeaderHeight * 177 / 254, 112))
                     : Math.max(30, Math.floor(Math.min(stack.width * 0.8, stack.height * 0.32)))
                 Layout.preferredHeight: Math.round(Layout.preferredWidth * 254 / 177)
                 Layout.minimumWidth: 0; Layout.minimumHeight: 0
@@ -66,13 +68,25 @@ Rectangle {
                 knownBackAmount: 0
                 cardData: panel.card.name ? panel.card : ({kind: "hidden"})
             }
-            CardFacts {
+            Flickable {
+                id: factsView
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.alignment: Qt.AlignVCenter
-                card: panel.card.known === false || panel.card.kind === "hidden"
-                    ? {name: "未公开卡片"} : panel.card
-                inSidebar: panel.inSidebar
+                implicitHeight: panel.inSidebar ? stack.sidebarHeaderHeight : facts.implicitHeight
+                contentWidth: width; contentHeight: facts.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                interactive: panel.inSidebar && contentHeight > height
+                ScrollBar.vertical: ScrollBar { policy: factsView.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                readonly property string identity: [panel.card.instance, panel.card.code, panel.card.name].join("/")
+                onIdentityChanged: contentY = 0
+                CardFacts {
+                    id: facts
+                    width: factsView.width
+                    card: panel.card.known === false || panel.card.kind === "hidden"
+                        ? {name: "未公开卡片"} : panel.card
+                    inSidebar: panel.inSidebar
+                }
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }

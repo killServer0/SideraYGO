@@ -445,15 +445,26 @@ Item {
         closePolicy: Popup.NoAutoClose
         ColumnLayout {
             anchors.fill: parent
-            Label { visible: !interaction.actionRequest; text: "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0); color: Theme.own }
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-                visible: (interaction.request.requiredCards || []).length > 0
-                text: "必选：" + (interaction.request.requiredCards || []).map(c => c.label).join("、")
-                color: Theme.secondary
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.minimumHeight: 24; Layout.maximumHeight: 24
+                Label {
+                    text: interaction.actionRequest ? "可选操作" : "已选 " + interaction.selected.length + " / " + (interaction.request.max || 0)
+                    color: Theme.own
+                }
+                Label {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    readonly property var requiredCards: interaction.request.requiredCards || []
+                    text: requiredCards.length ? "必选：" + requiredCards.map(c => c.label).join("、") : ""
+                    color: Theme.secondary; elide: Text.ElideRight; textFormat: Text.PlainText
+                    HoverHandler { id: requiredHover }
+                    ToolTip.visible: truncated && requiredHover.hovered
+                    ToolTip.text: text
+                }
             }
             GridView {
                 id: galleryGrid
+                objectName: "galleryGrid"
                 Layout.fillWidth: true; Layout.fillHeight: true
                 clip: true; cellWidth: 136; cellHeight: 206
                 model: interaction.galleryOptions
@@ -491,11 +502,18 @@ Item {
                     }
                 }
             }
-            Label { Layout.fillWidth: true; text: interaction.session.error || ""; visible: text.length > 0; color: Theme.error; wrapMode: Text.Wrap }
             RowLayout {
+                Layout.fillWidth: true
                 UiButton { primary: true; text: "确认选择"; visible: !interaction.actionRequest; enabled: interaction.canConfirm; onClicked: interaction.confirm() }
                 UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.cancelSelection() }
-                Item { Layout.fillWidth: true }
+                Label {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    text: interaction.session.error || ""; color: Theme.error
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    HoverHandler { id: galleryErrorHover }
+                    ToolTip.visible: truncated && galleryErrorHover.hovered
+                    ToolTip.text: text
+                }
                 UiButton {text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
                 UiButton {objectName:"collapseGallery";text:interaction.actionRequest ? "关闭" : "收起看场地";onClicked:cardGallery.close()}
             }

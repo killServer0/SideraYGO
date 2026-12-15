@@ -13,7 +13,8 @@ Item {
     readonly property int inset: 10
     readonly property int heading: height >= 700 ? 44 : 36
     readonly property int zoneGap: 8
-    readonly property int mainCount: sections.length ? Math.min(60, sections[0].cards.length) : 0
+    // 换备过程允许临时移入、移出卡片。按主卡组容量排版，避免跨行时带动额外和副卡组。
+    readonly property int mainCount: editor.siding ? 60 : sections.length ? Math.min(60, sections[0].cards.length) : 0
     readonly property int available: height - 3 * (heading + inset) - 2 * zoneGap
     // 以 10 × 4 主卡和两行 15 张为基准，宽屏多出的空间给检索区。
     readonly property real maximumSpan: 2 * inset + (available + 16) * 177 / 254 / (4 / 10 + 2 / 15)
