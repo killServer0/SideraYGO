@@ -133,7 +133,8 @@ ColumnLayout {
                     return [facts.singleAttribute ? "" : facts.card.attribute,
                             race && !race.endsWith("族") ? race + "族" : race].filter(Boolean).join(" · ")
                 }
-                color: Theme.secondary
+                color: Theme.text
+                font.bold: true
                 font.pixelSize: facts.narrow && facts.link ? 12 : facts.narrow ? 13 : 14
                 wrapMode: Text.Wrap
             }

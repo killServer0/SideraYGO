@@ -73,6 +73,42 @@ TestCase {
         tryVerify(() => !view.interactive && view.contentY === 0)
     }
 
+    Component {
+        id: badgeSample
+        Item {
+            // 高分屏下也要截到完整徽记。
+            width: Math.ceil(48 * Screen.devicePixelRatio)
+            height: width
+            property alias bit: badge.attribute
+            App.AttributeBadge {
+                id: badge
+                width: 48; height: 48
+                attribute: 1; label: "地水炎风光暗神"[Math.log2(attribute)]
+                selected: false; hovered: false
+            }
+        }
+    }
+
+    function test_attributeBadgeRepaints() {
+        const sample = createTemporaryObject(badgeSample,this)
+        const bases = ["#352020","#091e3c","#3c1321","#062b25","#39300c","#27143c","#412310"]
+        for (let i = 0; i < bases.length; ++i) {
+            sample.bit = 1 << i
+            tryVerify(() => {
+                const image = grabImage(sample)
+                const d = image.width
+                const mid = Math.floor(d/2)
+                if (String(image.pixel(mid,Math.floor(d*0.18))) !== bases[i]) return false
+                // 七个字的中段均应有亮色笔画，不能只剩圆底。
+                for (let x = Math.floor(d*0.3); x < d*0.7; ++x) {
+                    const p = image.pixel(x,mid)
+                    if (Math.max(p.r,p.g,p.b) > 0.7) return true
+                }
+                return false
+            }, 2000, "属性位 " + sample.bit)
+        }
+    }
+
     function test_linkMarkersFollowCardFrame() {
         const card = {name:"连接", type:0x4000021, link:4, linkMarkers:0xaa}
         const panel = createTemporaryObject(detail,this,{card,width:196})
@@ -114,6 +150,7 @@ TestCase {
         tryCompare(item("Type"),"text","同调 · 调整 · 效果")
         compare(item("Attribute").attribute,4)
         compare(item("Race").text,"不死族")
+        verify(item("Race").font.bold)
         compare(item("Level").text,"★ 3")
         compare(item("ATK").text,"0")
         compare(item("DEF").text,"?")
