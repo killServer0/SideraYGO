@@ -70,6 +70,9 @@ ApplicationWindow {
     }
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
     property Item readingCard: null
+    function showCardReference(source, code) {
+        cardReference.showCard(source, code)
+    }
     function trackReading(item, reading) {
         if (reading) readingCard = item
         else if (readingCard === item) readingCard = null
@@ -843,6 +846,10 @@ ApplicationWindow {
                 resetPresentation()
             }
         }
+    }
+    CardReferenceDialog {
+        id: cardReference
+        presentationCenter: workspace.dialogCenter
     }
     MyCardDialog {id:mycardDialog;presentationCenter:workspace.dialogCenter;avatarLookupEnabled:window.avatarLookupEnabled}
     ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }

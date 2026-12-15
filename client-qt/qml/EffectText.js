@@ -190,10 +190,13 @@ function legacyPart(text, effects) {
 }
 
 // 标记覆盖原符号或首行缩进，文档中保留原字符，复制、选择与定位共用同一套偏移。
-function formatted(text, active, used, pixelSize = 18, series = []) {
+function formatted(text, active, used, pixelSize = 18, series = [], cards = {}) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
-    // 只添加富文本标记，不插入字符。链接用本次卡文的索引，保留原文偏移和效果颜色。
+    // 只添加富文本标记，不插入字符。链接目标只包含数字，保留原文偏移和效果颜色。
     const links = series.map(escape)
+    const targets = Object.create(null)
+    const names = Object.keys(cards)
+    for (const name of names) targets[escape(name)] = cards[name]
     let start = 0
     return text.split("\n").map((line, index, lines) => {
         const current = active && active.start <= start && start < active.end
@@ -213,11 +216,16 @@ function formatted(text, active, used, pixelSize = 18, series = []) {
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
         const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6" : "color:#edf4ff"
         let body = escape(line.slice(replace ? 1 : 0))
-        if (links.length) body = body.replace(/「([^「」]+)」/g, (quote, name) => {
+        if (links.length || names.length) body = body.replace(/「([^「」]+)」/g, (quote, name, offset) => {
             const id = links.indexOf(name)
-            if (id < 0) return quote
-            const color = current ? "#ffda78" : span ? "#95a9c6" : "#9deafa"
-            return '「<a href="series:' + id + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
+            const code = targets[name]
+            if (id < 0 && !code) return quote
+            // 「融合」指单卡，「融合」魔法卡指系列。同一行里也能分别出现。
+            const suffix = body.slice(offset + quote.length)
+            const group = id >= 0 && (!code || /^(?:卡|魔法|陷阱|系列|(?:通常|效果|融合|同调|超量|连接|仪式|灵摆)?怪兽)/.test(suffix))
+            const href = group ? "series:" + id : "card:" + code
+            const color = current ? "#ffda78" : span ? "#95a9c6" : group ? "#9deafa" : "#ffbf9f"
+            return '「<a href="' + href + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
         })
         content += '<span style="' + style + '">' + body + '</span>'
         start += line.length + 1

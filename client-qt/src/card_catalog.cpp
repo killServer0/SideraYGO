@@ -18,6 +18,7 @@ namespace sidera {
 bool CardCatalog::load(const QString& root, QString* error) {
     root_ = QDir(root).absolutePath();
     cards_.clear();
+    cardCodesByName_.clear();
     order_.clear();
     strings_.clear();
     setNames_.clear();
@@ -75,6 +76,14 @@ bool CardCatalog::load(const QString& root, QString* error) {
         if(it.key() && !it.value().isEmpty()) seriesCodes_.insert(it.value(), it.key());
     order_ = cards_.keys().toVector();
     std::sort(order_.begin(), order_.end());
+    // 扩展卡库覆盖完成后再索引。同名异画优先选原版，其余按卡号稳定取第一张。
+    for(const auto code : order_) {
+        const auto& card = cards_.constFind(code).value();
+        if(card.name.isEmpty()) continue;
+        const auto previous = cardCodesByName_.value(card.name);
+        if(!previous || (!card.alias && cards_.constFind(previous)->alias))
+            cardCodesByName_.insert(card.name,code);
+    }
     return true;
 }
 
@@ -157,20 +166,31 @@ QStringList CardCatalog::seriesNames(quint32 code) const {
     return names;
 }
 
-void CardCatalog::addSeriesInfo(QVariantMap& data) const {
+QVariantMap CardCatalog::cardDetails(quint32 code) const {
+    auto data = card(code);
+    addDetailLinks(data);
+    return data;
+}
+
+void CardCatalog::addDetailLinks(QVariantMap& data) const {
     const auto code = data.value("code").toUInt();
     if(!code || !data.value("known",true).toBool() || data.value("kind") == "hidden") return;
     data.insert("series", seriesNames(code));
-    // 卡文还会引用本卡不属于的系列。只认完整的引号内容，不匹配卡名中的一部分。
+    // 只匹配完整引文。卡名和系列名可能相同，保留两种候选供卡文按上下文选择。
     static const QRegularExpression quoted(QStringLiteral(R"(「([^「」\r\n]+)」)"));
     const auto text = data.value("text").toString();
+    const auto ownName = data.value("name").toString();
     QStringList references;
+    QVariantMap cards;
     auto matches = quoted.globalMatch(text);
     while(matches.hasNext()) {
         const auto name = matches.next().captured(1);
         if(seriesCodes_.contains(name) && !references.contains(name)) references.append(name);
+        if(const auto target = cardCodesByName_.value(name); target && name != ownName)
+            cards.insert(name, target);
     }
     data.insert("textSeries", references);
+    data.insert("textCards", cards);
 }
 
 QString CardCatalog::imagePath(quint32 code) const {
@@ -324,9 +344,7 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
         if(!needle.isEmpty() && QString::number(id)!=needle && !c.name.contains(needle,Qt::CaseInsensitive)
            && !(filters.value("effects").toBool() && c.text.contains(needle,Qt::CaseInsensitive)))continue;
-        auto entry = card(id);
-        if(!sets.isEmpty()) addSeriesInfo(entry);
-        result.append(entry);
+        result.append(sets.isEmpty() ? card(id) : cardDetails(id));
         if(sets.isEmpty() && result.size()==200)break;
     }
     return result;
@@ -337,12 +355,12 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
     if(limit <= 0) return result;
     bool isCode = false;
     const auto code = needle.toUInt(&isCode);
-    if(isCode && cards_.contains(code)) result.append(card(code));
+    if(isCode && cards_.contains(code)) result.append(cardDetails(code));
     for(auto id : order_) {
         if(result.size() >= limit) break;
         if(isCode && id == code) continue;
         const auto& c = cards_[id];
-        if(needle.isEmpty() || c.name.contains(needle, Qt::CaseInsensitive)) result.append(card(id));
+        if(needle.isEmpty() || c.name.contains(needle, Qt::CaseInsensitive)) result.append(cardDetails(id));
     }
     return result;
 }

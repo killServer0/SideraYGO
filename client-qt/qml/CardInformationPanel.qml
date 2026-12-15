@@ -9,6 +9,9 @@ Rectangle {
     required property var card
     signal seriesRequested(string name)
     property bool inSidebar: false
+    property bool standalone: false
+    readonly property real detailHeight: artwork.Layout.preferredHeight + body.contentHeight
+                                         + 2 * (stack.anchors.margins + stack.spacing) + 1
     property int effectPixelSize: 18
     property var effectLink: null
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
@@ -50,8 +53,8 @@ Rectangle {
         anchors.margins: panel.inSidebar ? 8 : 12
         spacing: panel.inSidebar ? 6 : 8
         // 分隔线紧跟等比卡图。切卡不改变图高，右侧多出的资料仍可滚动。
-        readonly property int sidebarImageWidth: Math.floor(Math.min(Math.max(81, width * 0.38),
-            Math.max(120, height - 338) * 177 / 254, 126))
+        readonly property int sidebarImageWidth: panel.standalone ? 156
+            : Math.floor(Math.min(Math.max(81, width * 0.38), Math.max(120, height - 338) * 177 / 254, 126))
         GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -115,10 +118,14 @@ Rectangle {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
                 readonly property var series: facts.card.textSeries || []
-                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize, series)
+                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans,
+                                           font.pixelSize, series, facts.card.textCards || {})
                 onLinkActivated: link => {
-                    const match = /^series:(\d+)$/.exec(link)
-                    if (match && series[match[1]]) panel.seriesRequested(series[match[1]])
+                    const match = /^(card|series):(\d+)$/.exec(link)
+                    if (!match) return
+                    const id = Number(match[2])
+                    if (match[1] === "card") panel.Window.window?.showCardReference?.(panel,id)
+                    else if (series[id]) panel.seriesRequested(series[id])
                 }
                 HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""

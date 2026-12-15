@@ -71,6 +71,7 @@ public:
     Q_INVOKABLE QString fieldTexture(quint32 code) const;
     QVariantMap hoveredPosition() const {return session_.state().locationOf(hoveredInstance_);}
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
+    Q_INVOKABLE QVariantMap cardDetails(quint32 code) const { return catalog_.cardDetails(code); }
     Q_INVOKABLE QVariantMap effectContext(quint32 code, quint32 description) const;
     Q_INVOKABLE bool loadData(const QUrl& directory);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }

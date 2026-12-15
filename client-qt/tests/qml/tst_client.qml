@@ -4036,6 +4036,45 @@ Item {
                 }
             } finally { fixture.when=false }
         }
+        function test_cardReferenceNavigation() {
+            const dialog = item("cardReferenceDialog")
+            const clickName = (panel, name, editor=false) => {
+                const body = findChild(panel,editor ? "editorEffectText" : "cardEffectText")
+                const index = body.getText(0,body.length).indexOf(name)
+                verify(index >= 0,name)
+                const pos = body.positionToRectangle(index)
+                mouseClick(body,pos.x+4,pos.y+pos.height/2)
+            }
+            client.inspectCode(53129443)
+            waitForRendering(ui.contentItem)
+            clickName(item("cardInformationPanel"),"测试卡 23434538")
+            tryCompare(dialog,"opened",true)
+            const preview = findChild(dialog.contentItem,"referencePreview")
+            compare(preview.card.code,23434538)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/card-reference.png")
+            clickName(preview,"测试卡 89631139")
+            tryVerify(()=>preview.card.code===89631139)
+            waitForRendering(ui.contentItem)
+            mouseClick(findChild(dialog.contentItem,"referenceBack"))
+            tryVerify(()=>preview.card.code===23434538)
+            mouseClick(dialog.contentItem,10,10,Qt.RightButton)
+            tryCompare(dialog,"visible",false)
+            compare(client.detail.code,53129443)
+            const editor = item("deckEditorDialog")
+            editor.open()
+            client.inspectCode(53129443)
+            waitForRendering(ui.contentItem)
+            const before = editor.matches.length
+            clickName(editor,"测试卡 23434538",true)
+            tryCompare(dialog,"opened",true)
+            compare(findChild(dialog.contentItem,"referencePreview").card.code,23434538)
+            compare(dialog.trail.length,1)
+            dialog.close()
+            tryCompare(dialog,"visible",false)
+            compare(editor.matches.length,before)
+            compare(client.detail.code,53129443)
+            editor.close()
+        }
         function test_hiddenCardDetails() {
             mouseClick(item("card-105"))
             compare(client.detail.code, 0)

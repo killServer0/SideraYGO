@@ -206,6 +206,17 @@ TestCase {
         tryVerify(()=>gap("①")===(data.sidebar ? 8 : 7))
     }
 
+    function test_cardAndSeriesLinksShareName() {
+        const line = "①：把「融合」和「融合」魔法卡、「A&B」加入手卡。「融合龙」"
+        const html = Effects.formatted(line,null,[],18,["融合"],{"融合":24094653,"A&B":123})
+        compare(html.split("<a ").length,4)
+        verify(html.includes('href="card:24094653"'))
+        verify(html.includes('href="series:0"'))
+        verify(html.includes('href="card:123"'))
+        verify(html.includes("A&amp;B</a>"))
+        verify(html.includes("「融合龙」"))
+    }
+
     function test_seriesLinksKeepTextAndEffectColors() {
         const line = "①：把「A&B」和「A&B 龙」加入手卡。"
         const span = {start:0,end:line.length}

@@ -498,6 +498,31 @@ private slots:
         c.inspectCode(1);
         QVERIFY(c.detail()["series"].toStringList().isEmpty());
     }
+    void detailResolvesOtherCardNames() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("cards.cdb");
+        makeDatabase(path,QStringLiteral("原卡"));
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE","card-references");
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("INSERT INTO datas(id,type,alias) VALUES(1,2,2),(2,2,0),(3,2,0)"));
+            QVERIFY(q.exec("INSERT INTO texts(id,name,desc) VALUES(1,'融合',''),(2,'融合','「原卡」'),(3,'融合龙','')"));
+            QVERIFY(q.exec("UPDATE texts SET desc='「融合」「原卡」「融合」「未收录」「融」' WHERE id=89631139"));
+        }
+        QSqlDatabase::removeDatabase("card-references");
+        ClientController c;
+        QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
+        c.inspectCode(89631139);
+        const QVariantMap links{{"融合",2u}};
+        QCOMPARE(c.detail().value("textCards").toMap(),links);
+        QCOMPARE(c.search("原卡").first().toMap().value("textCards").toMap(),links);
+        QCOMPARE(c.cardDetails(2).value("textCards").toMap().value("原卡").toUInt(),89631139u);
+        QCOMPARE(c.detail().value("code").toUInt(),89631139u);
+    }
     void expansionStringFilesMatchOriginalLoadingRules() {
         QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
         QVERIFY(QDir(dir.path()).mkpath("expansions"));

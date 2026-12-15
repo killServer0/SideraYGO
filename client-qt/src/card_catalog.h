@@ -36,7 +36,8 @@ public:
     QString raceName(quint64 value) const { return flags(value, 1020); }
     QString attributeName(quint64 value) const { return flags(value, 1010); }
     QStringList seriesNames(quint32 code) const;
-    void addSeriesInfo(QVariantMap& data) const;
+    void addDetailLinks(QVariantMap& data) const;
+    QVariantMap cardDetails(quint32 code) const;
     QString counterName(quint32 type) const;
     QString victoryReason(quint32 value) const {return victoryReasons_.value(value);}
 private:
@@ -45,6 +46,7 @@ private:
     QString imagePath(quint32 code) const;
     QString root_;
     QHash<quint32, CardRecord> cards_;
+    QHash<QString, quint32> cardCodesByName_;
     QVector<quint32> order_;
     QHash<int, QString> strings_;
     QHash<quint16, QString> setNames_;

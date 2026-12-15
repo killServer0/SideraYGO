@@ -96,7 +96,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 对局和组卡详情的 `CardFacts.qml` 与检索共用 `CardTypes.js` 中的分类和配色。用 `test_cardFacts` 检查窄栏、属性变化、连接方向、左右刻度和切卡后字段显隐。对照 `facts-*-fusion.png` 和 `facts-*-pendulum.png`，确认「灵摆」在融合和超量卡上保持同色，各标签完整换行。用 `test_sidebarKeepsRoomForText` 检查长卡名、卡图和正文空间。`test_linkMarkersFollowCardFrame` 检查连接标记的四角、四边和切卡后的颜色。
 
-系列名取自卡库的 `setcode` 和已加载的 `!setname`。卡文仅为「」内完整匹配的系列名生成链接，成员按 `check_setcode` 匹配，包含下属系列。`detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖、去重和系列筛选。用 `test_seriesLookup` 点击系列按钮和卡文链接，对照 `series-lookup.png` 和 `series-editor.png`，检查独立预览、原卡保留和组卡筛选移除。
+系列名取自卡库的 `setcode` 和已加载的 `!setname`。成员按 `check_setcode` 匹配，包含下属系列。`detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖、去重和系列筛选。用 `test_seriesLookup` 点击系列按钮和卡文链接，对照 `series-lookup.png` 和 `series-editor.png`，检查独立预览、原卡保留和组卡筛选移除。
+
+卡文链接匹配「」内完整的其他卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。用 `detailResolvesOtherCardNames` 核对同名异画与自身引用，用 `test_cardAndSeriesLinksShareName` 检查混合链接，用 `test_cardReferenceNavigation` 检查连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。
 
 用 `test_duelDetailsKeepPositions` 核对卡图底边到正文视口的 13 个设计像素（上下各 6，分隔线 1）。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。长资料仍可在右侧单独滚动。
 

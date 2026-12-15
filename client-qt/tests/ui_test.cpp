@@ -175,7 +175,8 @@ public slots:
                     ? QStringLiteral("这个卡名的①②的效果1回合各能使用1次。\r\n"
                                      "①：这张卡召唤成功的场合才能发动。从自己卡组把1只怪兽特殊召唤。\r\n"
                                      "②：以场上1张卡为对象才能发动。那张卡破坏。")
-                    : id == 53129443u ? QStringLiteral("①：从卡组把1张「神艺」卡加入手卡。\r\n②：以「无垢者」怪兽为对象。")
+                    : id == 53129443u ? QStringLiteral("①：从卡组把1张「神艺」卡加入手卡。\r\n②：以「无垢者」怪兽为对象。\r\n③：把「测试卡 23434538」加入手卡。")
+                    : id == 23434538u ? QStringLiteral("①：特殊召唤「测试卡 89631139」。")
                     : QStringLiteral("只用于界面测试的卡片文本。"));
                 if(!q.exec()) qFatal("Cannot insert test text");
             }
