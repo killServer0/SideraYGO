@@ -84,7 +84,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。
 
-首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。对比 `home-1100.png`、`home-profile-2560.png` 和 `home-60-1100.png`，检查游客、已登录和满卡组布局。合盖时卡盒在牌桌平面的纵坐标为 500。桌面向上补偿出光点从 480 移到 500 的透视位移，底部入口距场景下沿 26。以 1440 × 940 内容区及 40 + 15 + 15 张卡为例，投影约为 449 × 353，主卡宽约 44 像素。开合卡盒共用 600 毫秒的时间线。投影绕盒背出光点等比收束，镜头和盒盖移动时暂时消失，随后重新展开。用 `test_projectionRetractsAndReopens` 核对 40 和 60 张主卡在大小窗口的投影朝向、出光点、两端尺寸和中途反向。
+首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeShortcutsAndSettings` 检查首页四个快捷入口、卡片查询和设置分页，用 `test_homeSearchOpensSeriesWithoutLosingSelection` 检查从卡片详情查看系列后保留查询与选中项，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。对比 `home-1100.png`、`home-profile-2560.png` 和 `home-60-1100.png`，检查游客、已登录和满卡组布局。合盖时卡盒在牌桌平面的纵坐标为 500。桌面向上补偿出光点从 480 移到 500 的透视位移，底部入口距场景下沿 26。以 1440 × 940 内容区及 40 + 15 + 15 张卡为例，投影约为 449 × 353，主卡宽约 44 像素。开合卡盒共用 600 毫秒的时间线。投影绕盒背出光点等比收束，镜头和盒盖移动时暂时消失，随后重新展开。用 `test_projectionRetractsAndReopens` 核对 40 和 60 张主卡在大小窗口的投影朝向、出光点、两端尺寸和中途反向。
 
 悬停另一卡盒时先等 16 毫秒，后台卡图就绪后用 32 毫秒收束、48 毫秒展开。用 `test_projectionReplacesWholeDeckAfterImagesLoad` 检查慢卡图、过时结果和收束时的整组切换。查看 `deck-hover-1100.png` 和 `deck-hover-1920.png`，检查盒面抬起、预览标记与滚轮提示。只有一排时隐藏提示，多排时可在卡盒或提示上滚动换页。
 

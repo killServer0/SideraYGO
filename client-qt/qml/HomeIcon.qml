@@ -44,8 +44,16 @@ Item {
                 c.lineWidth=3;card(19,24,-.22,23,32);card(29,23,.13,23,32);star(29,23,8)
             }else if(glyph===5){
                 c.lineWidth=3;dot(24,24,18,.08);c.stroke();path([19,15,33,24,19,33]);c.closePath();fill(1)
-            }else{
-                c.lineWidth=3.4;line(7,12,41,12);line(7,24,41,24);line(7,36,41,36)
+            }else if(glyph===6){
+                c.translate(24,24);c.beginPath()
+                for(let i=0;i<8;++i){
+                    if(i===0)c.moveTo(-6,-14)
+                    c.lineTo(-4,-14);c.lineTo(-3,-20);c.lineTo(3,-20);c.lineTo(4,-14)
+                    c.lineTo(6,-14);c.rotate(Math.PI/4)
+                }
+                c.closePath();fill(.1);c.stroke();dot(0,0,6.5,.08);c.stroke()
+            }else if(glyph===7){
+                c.lineWidth=3.5;dot(20,20,14,.08);c.stroke();line(30,30,42,42)
             }
         }
     }

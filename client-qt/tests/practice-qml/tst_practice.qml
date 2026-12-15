@@ -184,30 +184,69 @@ Item {
             }
             client.engine.stopPractice()
         }
-        function test_homeAppearanceAndMenu(){
+        function test_homeShortcutsAndSettings(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
             tryVerify(()=>item("homeHeader").visible)
             compare(findChild(item("homeHeader"),"homeAppearance"),null)
-            mouseClick(item("homeMenu"))
-            const menu=item("mainMenu")
-            tryCompare(menu,"opened",true)
-            const appearance=item("appearanceMenuItem")
-            compare(appearance.text,"外观设置")
-            mouseClick(appearance)
+            compare(findChild(item("homeHeader"),"homeMenu"),null)
+            const entries=["homeEdit","homeSearch","homeReplay","homeSettings"].map(item)
+            compare(entries.map(button=>button.text),["卡组编辑","卡片查询","录像库","设置"])
+            for(const size of [[1100,760],[1440,940],[2560,1377]]){
+                ui.width=size[0];ui.height=size[1]
+                waitForRendering(ui.contentItem);wait(100)
+                for(let i=0;i<entries.length;++i) {
+                    verify(entries[i].visible && entries[i].enabled)
+                    if(i)verify(entries[i].x>=entries[i-1].x+entries[i-1].width)
+                }
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/shortcuts-"+size[0]+".png")
+            }
+            ui.width=1100;ui.height=760;waitForRendering(ui.contentItem)
+            mouseClick(item("homeEdit"))
+            const editor=item("deckEditorDialog")
+            tryCompare(editor,"opened",true);editor.close();tryCompare(editor,"visible",false)
+            mouseClick(item("homeSearch"))
+            const lookup=item("homeCardSearch")
+            tryCompare(lookup,"opened",true)
+            const input=findChild(lookup.contentItem,"homeSearchInput"), results=findChild(lookup.contentItem,"homeSearchResults")
+            input.text="89631139"
+            tryVerify(()=>findChild(lookup.contentItem,"homeSearchPreview")?.card.code===89631139)
+            input.text=client.cardInfo(89631139).name
+            verify(results.count>0)
+            compare(results.model[0].name,input.text)
+            const preview=findChild(lookup.contentItem,"homeSearchPreview")
+            tryVerify(()=>preview.card.name===input.text)
+            if(captureDirectory){wait(200);grabImage(ui.contentItem).save(captureDirectory+"/home-search.png")}
+            input.text="__no_such_card__";compare(results.count,0)
+            lookup.close();tryCompare(lookup,"visible",false)
+            mouseClick(item("homeReplay"))
+            const library=item("replayLibrary")
+            tryCompare(library,"opened",true)
+            compare(library.title,"录像库")
+            verify(!findChild(library.contentItem,"savePendingReplays").visible)
+            library.close();tryCompare(library,"visible",false)
+            mouseClick(item("homeSettings"))
             const settings=item("appearanceDialog")
             tryCompare(settings,"opened",true)
+            compare(settings.title,"设置")
+            verify(settings.y>=0 && settings.y+settings.height<=settings.parent.height)
             for(const i of [1,2,3,0]){
                 mouseClick(findChild(settings.contentItem,"themeChoice-"+i))
                 compare(ui.appearance.variant,i)
             }
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/appearance.png")
+            const bounds=[settings.x,settings.y,settings.width,settings.height]
+            for(const i of [1,2,0]) {
+                mouseClick(findChild(settings.contentItem,"settingsTab-"+i))
+                waitForRendering(ui.contentItem)
+                compare(findChild(settings.contentItem,"settingsData").visible,i===1)
+                compare(findChild(settings.contentItem,"settingsAbout").visible,i===2)
+                compare(bounds,[settings.x,settings.y,settings.width,settings.height])
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/settings-"+i+".png")}
+            }
             settings.close();tryCompare(settings,"visible",false)
-            mouseClick(item("homeMenu"))
-            tryCompare(menu,"opened",true)
-            for(let i=0;i<menu.count;++i)verify(menu.itemAt(i).text!=="音效方案")
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/home-menu.png")
-            menu.close()
-            tryCompare(menu,"visible",false)
+            ui.width=1440;ui.height=940
             const sound=item("soundSettings")
             // 暂无玩家入口，直接打开对话框，继续验证试听和关闭行为。
             sound.open()
@@ -218,6 +257,25 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/sound-settings.png")
             mouseClick(findChild(sound.contentItem,"soundDone"))
             tryCompare(sound,"visible",false)
+        }
+        function test_zzzHomeReplayLibraryPendingSave(){
+            client.enableHome()
+            testDriver.startSideLobby()
+            tryCompare(client.session,"joined",true)
+            testDriver.receiveUnsavedReplay()
+            tryCompare(client.session,"unsavedReplayCount",1)
+            client.session.leave()
+            tryVerify(()=>item("homeReplay").enabled && item("homeReplay").visible)
+            mouseClick(item("homeReplay"))
+            const library=item("replayLibrary"),save=item("saveReplayDialog")
+            tryCompare(library,"opened",true)
+            const pending=findChild(library.contentItem,"savePendingReplays")
+            verify(pending.visible)
+            mouseClick(pending)
+            tryCompare(save,"opened",true)
+            save.close();tryCompare(save,"visible",false)
+            verify(library.opened)
+            library.close();tryCompare(library,"visible",false)
         }
         function test_homeActionsFadeWithoutDisabledStyle(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}

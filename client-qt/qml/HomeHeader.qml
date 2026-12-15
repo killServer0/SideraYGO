@@ -4,9 +4,11 @@ import "Theme.js" as Theme
 Item {
     id: header
     required property bool replayEnabled
+    required property bool searchEnabled
     signal editRequested()
+    signal searchRequested()
     signal replayRequested()
-    signal menuRequested(Item button)
+    signal settingsRequested()
 
     FontLoader { id: brandFont; source: "art/Oxanium.ttf" }
     Image {
@@ -35,7 +37,7 @@ Item {
     component ShortcutButton: UiButton {
         id: button
         required property int glyph
-        width: glyph === 6 ? 78 : 106; height: 40
+        width: glyph === 6 ? 78 : glyph === 5 ? 92 : 106; height: 40
         leftPadding: 0; rightPadding: 0
         background: Rectangle {
             radius: 11
@@ -53,7 +55,7 @@ Item {
             Row {
                 anchors.centerIn: parent; spacing: 7
                 HomeIcon {
-                    glyph: button.glyph; width: 18; ink: "#9be8ff"
+                    glyph: button.glyph; width: 18; ink: Theme.accent(header.Window.window)
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
@@ -72,8 +74,9 @@ Item {
             id: nav
             anchors.centerIn: parent
             ShortcutButton { objectName: "homeEdit"; glyph: 4; text: "卡组编辑"; onClicked: header.editRequested() }
-            ShortcutButton { objectName: "homeReplay"; glyph: 5; text: "播放录像"; enabled: header.replayEnabled; onClicked: header.replayRequested() }
-            ShortcutButton { objectName: "homeMenu"; glyph: 6; text: "菜单"; onClicked: header.menuRequested(this) }
+            ShortcutButton { objectName: "homeSearch"; glyph: 7; text: "卡片查询"; enabled: header.searchEnabled; onClicked: header.searchRequested() }
+            ShortcutButton { objectName: "homeReplay"; glyph: 5; text: "录像库"; enabled: header.replayEnabled; onClicked: header.replayRequested() }
+            ShortcutButton { objectName: "homeSettings"; glyph: 6; text: "设置"; onClicked: header.settingsRequested() }
         }
     }
 }

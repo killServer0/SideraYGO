@@ -22,7 +22,8 @@ Item {
     readonly property color surface: Qt.alpha(current.panel,glass ? 0.88 : 1)
     readonly property color accent: current.accent
     readonly property alias cardBacks: backs
-    function configure() { settings.open() }
+    signal resourceFolderRequested()
+    function configure() { pages.currentIndex=0; settings.open() }
 
     // 只在常规启动时读写外观偏好，界面测试和运行包自检不接触玩家设置。
     Loader {
@@ -70,7 +71,9 @@ Item {
     AnimatedDialog {
         id: settings
         objectName:"appearanceDialog"
-        title:"外观设置"
+        title: sky.home ? "设置" : "外观设置"
+        rightClickEnabled: true
+        onRightClicked: close()
         parent:Overlay.overlay;modal:true;width:660
         function save() {
             if(!storage.item)return
@@ -82,35 +85,105 @@ Item {
         onClosed:save()
         ColumnLayout {
             width:parent.width;spacing:12
-            Label {text:"界面主题";font.bold:true}
             RowLayout {
-                Layout.fillWidth:true;spacing:10
+                visible: sky.home
+                Layout.fillWidth: true
                 Repeater {
-                    model:sky.styles
-                    delegate:AbstractButton {
-                        id:choice
-                        required property var modelData
+                    model: ["外观", "数据与资源", "关于"]
+                    UiButton {
+                        required property string modelData
                         required property int index
-                        objectName:"themeChoice-"+index
-                        Layout.fillWidth:true;implicitHeight:104;hoverEnabled:true
-                        Accessible.name:modelData.name
-                        onClicked:sky.variant=index
-                        background:Rectangle {
-                            radius:12;color:choice.modelData.panel
-                            border.color:choice.hovered || choice.index===sky.variant?choice.modelData.accent:Theme.border
-                            Text {anchors.horizontalCenter:parent.horizontalCenter;y:4;font.pixelSize:46;color:choice.modelData.accent;text:"✧"}
-                            Text {anchors.horizontalCenter:parent.horizontalCenter;y:72;color:Theme.text;text:choice.modelData.name+"  "+choice.modelData.title;font.pixelSize:12}
-                        }
+                        objectName: "settingsTab-" + index
+                        Layout.fillWidth: true; Layout.preferredWidth: 1
+                        text: modelData; highlighted: pages.currentIndex === index
+                        onClicked: pages.currentIndex = index
                     }
                 }
             }
-            CardBackPicker { id: backs; Layout.fillWidth: true }
-            OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
-            OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
-            OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
+            StackLayout {
+                id: pages
+                Layout.fillWidth: true
+                ColumnLayout {
+                    spacing: 12
+                    Label {text:"界面主题";font.bold:true}
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:10
+                        Repeater {
+                            model:sky.styles
+                            delegate:AbstractButton {
+                                id:choice
+                                required property var modelData
+                                required property int index
+                                objectName:"themeChoice-"+index
+                                Layout.fillWidth:true;implicitHeight:104;hoverEnabled:true
+                                Accessible.name:modelData.name
+                                onClicked:sky.variant=index
+                                background:Rectangle {
+                                    radius:12;color:choice.modelData.panel
+                                    border.color:choice.hovered || choice.index===sky.variant?choice.modelData.accent:Theme.border
+                                    Text {anchors.horizontalCenter:parent.horizontalCenter;y:4;font.pixelSize:46;color:choice.modelData.accent;text:"✧"}
+                                    Text {anchors.horizontalCenter:parent.horizontalCenter;y:72;color:Theme.text;text:choice.modelData.name+"  "+choice.modelData.title;font.pixelSize:12}
+                                }
+                            }
+                        }
+                    }
+                    CardBackPicker { id: backs; Layout.fillWidth: true }
+                    OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
+                    OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
+                    OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
+                }
+                ColumnLayout {
+                    objectName: "settingsData"
+                    spacing: 14
+                    Label { text: "本地数据"; font.pixelSize: 16; font.bold: true }
+                    Label { text: "管理保存在本机的卡组和录像。"; color: Theme.secondary }
+                    RowLayout {
+                        UiButton { text: "卡组目录"; onClicked: Qt.openUrlExternally(client.deckDirectory) }
+                        UiButton { text: "录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
+                        UiButton { text: "本地数据目录"; onClicked: Qt.openUrlExternally(client.playerDirectory) }
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+                    Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }
+                    Label { text: "当前卡库  ·  " + client.cardCount + " 张卡片"; color: Theme.own }
+                    Label {
+                        Layout.fillWidth: true
+                        text: client.dataRoot; textFormat: Text.PlainText; elide: Text.ElideMiddle
+                        color: Theme.secondary
+                    }
+                    Label {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted
+                        text: "默认使用客户端管理的资源。仅在需要手动加载本地卡库和脚本时更换资源目录。"
+                    }
+                    UiButton {
+                        objectName: "chooseResourceFolder"
+                        text: "选择资源目录…"
+                        enabled: !client.session.active && !client.engine.busy && !client.mycard.busy
+                        onClicked: sky.resourceFolderRequested()
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+                Column {
+                    objectName: "settingsAbout"
+                    spacing: 14
+                    topPadding: 54
+                    Image { anchors.horizontalCenter: parent.horizontalCenter; source: "art/sidera.ico"; width: 80; height: 80; mipmap: true }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Sidera YGO"; font.pixelSize: 25; font.bold: true
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "SRDS Labs  ·  GNU GPL v2"; color: Theme.secondary
+                    }
+                    UiButton {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "项目主页"; onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO")
+                    }
+                }
+            }
             RowLayout {
                 Layout.fillWidth:true
-                UiButton {objectName:"appearanceReset";text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
+                UiButton {objectName:"appearanceReset";visible:pages.currentIndex===0;text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
                 Item {Layout.fillWidth:true}
                 UiButton {text:"完成";primary:true;onClicked:settings.close()}
             }

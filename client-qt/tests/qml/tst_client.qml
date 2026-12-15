@@ -4114,6 +4114,31 @@ Item {
             compare(list.count,2);compare(search.text,"")
             library.close();tryCompare(library,"visible",false)
         }
+        function test_homeSearchOpensSeriesWithoutLosingSelection() {
+            const lookup=item("homeCardSearch"), series=item("seriesDialog")
+            try {
+                const oldCode=client.detail.code
+                lookup.open();tryCompare(lookup,"opened",true)
+                const input=findChild(lookup.contentItem,"homeSearchInput")
+                input.text="53129443"
+                const preview=findChild(lookup.contentItem,"homeSearchPreview")
+                compare(preview.card.code,53129443)
+                waitForRendering(ui.contentItem)
+                const tag=findChild(preview,"detailSeries-1")
+                verify(!!tag,"搜索详情应保留卡片所属系列")
+                mouseClick(tag)
+                tryCompare(series,"opened",true)
+                compare(findChild(series.contentItem,"seriesPreview").card.code,53129443)
+                series.close();tryCompare(series,"visible",false)
+                verify(lookup.opened)
+                compare(input.text,"53129443")
+                compare(preview.card.code,53129443)
+                compare(client.detail.code,oldCode)
+            } finally {
+                if(series.visible) series.close()
+                lookup.close();tryCompare(lookup,"visible",false)
+            }
+        }
         function test_seriesLookup() {
             const panel = item("cardInformationPanel")
             const dialog = item("seriesDialog")

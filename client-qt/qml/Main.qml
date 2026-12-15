@@ -19,6 +19,7 @@ ApplicationWindow {
         id: sky
         home: window.preparingPractice
         editing: deckEditorDialog.visible
+        onResourceFolderRequested: folderDialog.open()
     }
     font.family: "Microsoft YaHei UI"
     font.pixelSize: 13
@@ -268,9 +269,11 @@ ApplicationWindow {
                         anchors.leftMargin: 24; anchors.rightMargin: 24; anchors.topMargin: 19
                         height: 42; z: 8
                         replayEnabled: !client.engine.busy && !client.mycard.busy
+                        searchEnabled: client.cardCount > 0
                         onEditRequested: window.editHomeDeck()
+                        onSearchRequested: homeCardSearch.open()
                         onReplayRequested: replayLibrary.open()
-                        onMenuRequested: button => mainMenu.popup(button, button.width - mainMenu.width, button.height + 5)
+                        onSettingsRequested: sky.configure()
                     }
                     Label {
                         anchors.horizontalCenter:parent.horizontalCenter
@@ -928,7 +931,11 @@ ApplicationWindow {
         }
         onOpened: duelLogList.positionViewAtEnd()
     }
-    ReplayLibrary { id: replayLibrary; presentationCenter: workspace.dialogCenter }
+    ReplayLibrary {
+        id: replayLibrary
+        presentationCenter: workspace.dialogCenter
+        onSaveRequested: replayDialog.open()
+    }
     Connections {
         target: client
         function onLibraryWarning(message) { libraryWarningText.text=message; libraryWarning.open() }
@@ -999,7 +1006,7 @@ ApplicationWindow {
         onAccepted: client.deckEditor.saveDraft(selectedFile)
     }
     AnimatedDialog {
-        id:replayDialog;presentationCenter:workspace.dialogCenter;title:"保存录像";width:570;height:400;modal:true
+        id:replayDialog;objectName:"saveReplayDialog";presentationCenter:workspace.dialogCenter;title:"保存录像";width:570;height:400;modal:true
         property var selectedReplayId:0
         ColumnLayout {
             anchors.fill:parent
@@ -1078,8 +1085,16 @@ ApplicationWindow {
         onAccepted: client.loadData(selectedFolder)
     }
     SeriesDialog {
+        id: homeCardSearch
+        objectName: "homeCardSearch"
+        searchable: true
+        title: "卡片查询"
+        presentationCenter: workspace.dialogCenter
+        onSeriesRequested: (name, code) => seriesDialog.lookup(name, code)
+    }
+    SeriesDialog {
         id: seriesDialog
-        presentationCenter: workspace.fieldCenter
+        presentationCenter: window.preparingPractice ? workspace.dialogCenter : workspace.fieldCenter
     }
     AnimatedDialog {
         id: searchDialog

@@ -80,6 +80,11 @@ public slots:
         controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","");
     }
     void sideTransition(bool start) {fixturePeer_->write(sidera::wire::packet(start?0x15:7));}
+    void receiveUnsavedReplay() {
+        QByteArray replay("yrp1");
+        replay.append(28,'\0');
+        fixturePeer_->write(sidera::wire::packet(0x17,replay));
+    }
     bool liveAvatarProbeEnabled() const { return qEnvironmentVariableIsSet("YGO_TEST_LIVE_AVATAR"); }
     void resetAvatarRequests() { avatarRequests_.clear(); }
     int avatarRequestCount(const QString& name) const { return avatarRequests_.value(name); }

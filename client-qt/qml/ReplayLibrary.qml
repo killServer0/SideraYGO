@@ -9,7 +9,8 @@ AnimatedDialog {
     objectName: "replayLibrary"
     width: Math.min(670, parent.width - 48)
     height: Math.min(570, parent.height - 64)
-    title: "本地录像"
+    title: "录像库"
+    signal saveRequested()
     modal: true
     rightClickEnabled: true
     onRightClicked: close()
@@ -21,6 +22,12 @@ AnimatedDialog {
         list.positionViewAtBeginning()
     }
     onClosed: files = []
+    Connections {
+        target: client.session
+        function onReplaySaved(file) {
+            if (library.visible) library.files = client.replayFiles()
+        }
+    }
     function play(file) {
         if (client.session.practiceMode) client.engine.stopPractice()
         if (client.engine.openReplay(file)) close()
@@ -43,6 +50,12 @@ AnimatedDialog {
                 Layout.fillWidth: true
                 placeholderText: "搜索录像名、文件夹或日期"
                 onAccepted: if (list.count === 1) library.play(list.model[0].file)
+            }
+            UiButton {
+                objectName: "savePendingReplays"
+                visible: client.session.unsavedReplayCount > 0
+                text: "待保存录像（" + client.session.unsavedReplayCount + "）"
+                onClicked: library.saveRequested()
             }
             UiButton { text: "打开外部录像…"; onClicked: external.open() }
         }
