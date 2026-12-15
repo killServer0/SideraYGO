@@ -150,7 +150,7 @@ Item {
             compare(transition.entryProgress,1)
             verify(!ui.preparingPractice)
             fuzzyCompare(ui.uiScale,Math.max(0.85,Math.min(ui.width/1280,ui.height/940)*0.80),0.0001)
-            compare(item("cardEffectText").font.pixelSize,20)
+            compare(item("cardEffectText").font.pixelSize,16)
             compare(ui.sizes.hud,103)
             compare(ui.scene.ownHand.length,5)
             waitForRendering(ui.contentItem)

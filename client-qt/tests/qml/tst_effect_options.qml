@@ -20,7 +20,7 @@ TestCase {
         const artwork=findChild(panel,"detailArtwork")
         tryVerify(()=>viewport.height>=325)
         verify(!findChild(panel,"cardPasscode").visible)
-        compare(findChild(panel,"cardEffectText").font.pixelSize,18)
+        compare(findChild(panel,"cardEffectText").font.pixelSize,16)
         panel.width=221
         tryVerify(()=>title.width<=135 && title.lineCount===1 && !title.truncated)
         panel.card=Object.assign({},card,{name:"超长卡名用于验证第二行不会遮住下方的效果正文"})
@@ -245,15 +245,15 @@ TestCase {
 
     function test_paragraphSpacingAndChoiceAlignment_data() {
         return [
-            {tag:"duel",sidebar:true,size:20,note:4,effect:10,choice:7},
-            {tag:"editor",sidebar:false,size:14,note:3,effect:7,choice:5}
+            {tag:"duel",sidebar:true,size:20,note:4,effect:16,choice:7},
+            {tag:"editor",sidebar:false,size:14,note:3,effect:11,choice:5}
         ]
     }
 
     function test_paragraphSpacingAndChoiceAlignment(data) {
         // 14 像素正文在离屏替代字体下也要覆盖选项折行。
         const text="素材 & <说明>\n次数限制\n①：选择1个发动。\n●"+"特殊召唤".repeat(12)+"。\n●抽卡。\n\n②：效果。"
-        const panel=createTemporaryObject(detail,this,{card:{name:"测试",text},width:280,inSidebar:data.sidebar,effectPixelSize:20})
+        const panel=createTemporaryObject(detail,this,{card:{name:"测试",text},width:280,inSidebar:data.sidebar,effectPercent:110})
         const body=findChild(panel,data.sidebar ? "cardEffectText" : "editorEffectText")
         const pos=i=>body.positionToRectangle(i)
         const start=s=>text.indexOf(s)
@@ -271,14 +271,14 @@ TestCase {
         verify(next<start("●抽卡"))
         fuzzyCompare(pos(next).x-pos(first).x,data.size,1)
         compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),text)
-        panel.effectPixelSize=16
+        panel.effectPercent=90
         tryCompare(body.font,"pixelSize",data.sidebar ? 16 : 14)
-        tryVerify(()=>gap("①")===(data.sidebar ? 8 : 7))
+        tryVerify(()=>gap("①")===(data.sidebar ? 13 : 11))
     }
 
     function test_cardAndSeriesLinksShareName() {
         const line = "①：把「融合」和「融合」魔法卡、「A&B」加入手卡。「融合龙」"
-        const html = Effects.formatted(line,null,[],18,["融合"],{"融合":24094653,"A&B":123})
+        const html = Effects.layout(line,null,[],18,["融合"],{"融合":24094653,"A&B":123}).html
         compare(html.split("<a ").length,4)
         verify(html.includes('href="card:24094653"'))
         verify(html.includes('href="series:0"'))
@@ -287,11 +287,66 @@ TestCase {
         verify(html.includes("「融合龙」"))
     }
 
+    function test_pendulumSectionsAndMarkers() {
+        const code = 46986414
+        const scale = "←0 【灵摆】 12→"
+        const intro = "这个卡名的①的效果1回合只能使用1次。"
+        const pendulum = "①：这张卡召唤成功的场合才能发动。特殊召唤。"
+        const monster = "①：以1张卡为对象才能发动。那张卡破坏。"
+        const tail = "②：「融合」的效果。"
+        const raw = [scale,intro,pendulum,"【怪兽效果】",monster,tail].join("\n")
+        const visible = [intro,pendulum,monster,tail].join("\n")
+        const card = {code, name:"测试", type:0x1000021, leftScale:0, rightScale:12,
+                      text:raw.replace(/\n/g,"\r\n"), textCards:{"融合":24094653}}
+        const panel = createTemporaryObject(detail,this,{card,width:238,height:290})
+        const body = findChild(panel,"cardEffectText")
+        const content = () => body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n")
+        tryCompare(panel,"plainText",raw)
+        tryVerify(() => content() === visible)
+        compare(body.documentLayout.dividers.length,2)
+        verify(body.text.includes('href="card:24094653"'))
+        const pos = i => body.positionToRectangle(i)
+        const dividerFits = (name,line) => {
+            const divider = findChild(panel,name)
+            const previous = pos(line-1)
+            return divider && divider.y > previous.y+previous.height && divider.y < pos(line).y
+        }
+        for (const w of [238,410,238]) {
+            panel.width = w
+            tryVerify(() => dividerFits("effectDivider",visible.indexOf(pendulum))
+                          && dividerFits("pendulumDivider",visible.indexOf(monster)))
+        }
+        panel.effectLink = {code,description:code*16}
+        tryVerify(() => panel.highlight?.start === raw.indexOf(monster))
+        const mark = findChild(panel,"effectHighlight")
+        const markerFits = item => item && item.visible && item.y === pos(visible.indexOf(monster)).y
+        tryVerify(() => markerFits(mark) && mark.mapToItem(panel,0,mark.height).y <= panel.height)
+        panel.effectLink = null
+        panel.card = Object.assign({},card,{effectUses:[{description:code*16,sameInstance:true}]})
+        tryVerify(() => markerFits(findChild(panel,"usedEffect-"+raw.indexOf(monster))))
+        compare(content(),visible)
+    }
+
+    function test_sectionsKeepUnnumberedAndEmptyText() {
+        const scale = "←5 【灵摆】 5→\n"
+        const monster = "【怪兽效果】\n①：抽1张。"
+        const empty = Effects.layout(scale+monster,null,[],16,[],{},true)
+        compare(empty.dividers.length,0)
+        compare(empty.positions[scale.length+"【怪兽效果】\n".length],0)
+        const flavor = "①：抽1张。\n【怪兽描述】\n描述中保留【怪兽效果】。"
+        const normal = Effects.layout(scale+flavor,null,[],14,[],{},true)
+        compare(normal.dividers.length,1)
+        verify(normal.dividers[0].split && normal.html.includes("描述中保留【怪兽效果】。"))
+        const legacy = "调整＋调整以外的怪兽1只\n1回合1次，可以发动。抽1张。"
+        verify(Effects.paragraphs(legacy,false).every(row => !row.intro))
+        verify(Effects.layout(scale+monster,null,[]).html.includes("【灵摆】"))
+    }
+
     function test_seriesLinksKeepTextAndEffectColors() {
         const line = "①：把「A&B」和「A&B 龙」加入手卡。"
         const span = {start:0,end:line.length}
         for (const [current,used,ink] of [[span,[],"#ffda78"],[null,[span],"#95a9c6"],[null,[],"#9deafa"]]) {
-            const html = Effects.formatted(line,current,used,18,["A&B"])
+            const html = Effects.layout(line,current,used,18,["A&B"]).html
             compare(html.split("<a ").length,2)
             verify(html.includes('href="series:0"'))
             verify(html.includes('color:'+ink+'">A&amp;B</a>'))
@@ -389,7 +444,7 @@ TestCase {
             compare(used?.text,parent)
             compare(used.start,body.indexOf("②："))
             compare(used.end,body.length)
-            const html=Effects.formatted(body,null,[used])
+            const html=Effects.layout(body,null,[used]).html
             compare(html.split("#95a9c6").length-1,3)
             compare(html.split("color:transparent").length-1,1)
         }

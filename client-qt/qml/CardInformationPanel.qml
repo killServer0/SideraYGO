@@ -12,7 +12,7 @@ Rectangle {
     property bool standalone: false
     readonly property real detailHeight: artwork.Layout.preferredHeight + body.contentHeight
                                          + 2 * (stack.anchors.margins + stack.spacing) + 1
-    property int effectPixelSize: 18
+    property real effectPercent: Theme.duelSizes.effect
     property var effectLink: null
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
@@ -122,8 +122,9 @@ Rectangle {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
                 readonly property var series: facts.card.textSeries || []
-                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans,
-                                           font.pixelSize, series, facts.card.textCards || {})
+                readonly property var documentLayout: EffectText.layout(panel.plainText, panel.highlight,
+                    panel.visibleUsedSpans, font.pixelSize, series, facts.card.textCards || {}, facts.pendulum)
+                text: documentLayout.html
                 onLinkActivated: link => {
                     const match = /^(card|series):(\d+)$/.exec(link)
                     if (!match) return
@@ -141,30 +142,49 @@ Rectangle {
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 color: Theme.secondary
-                font.pixelSize: panel.inSidebar ? panel.effectPixelSize : 14
+                font.pixelSize: panel.inSidebar ? Math.round(18 * panel.effectPercent / 100) : 14
                 padding: 0
                 rightPadding: panel.inSidebar ? 5 : 6
                 background: null
+                function sourceLine(start) {
+                    // 换行、字号或高亮变化都会更新富文本布局。
+                    const layout = [text, width, contentHeight]
+                    return positionToRectangle(Math.min(length, documentLayout.positions[start] ?? 0))
+                }
+                Repeater {
+                    model: body.documentLayout.dividers
+                    delegate: Rectangle {
+                        required property var modelData
+                        objectName: modelData.split ? "pendulumDivider" : "effectDivider"
+                        y: Math.round(body.sourceLine(modelData.start).y - modelData.gap / 2)
+                        width: body.width - body.rightPadding
+                        height: 1
+                        color: modelData.split ? "#6395ae" : "#3a506b"
+                        Rectangle {
+                            visible: parent.modelData.split
+                            anchors.centerIn: parent
+                            width: 7; height: 7; rotation: 45
+                            color: "#79daca"; border.color: Theme.panel
+                        }
+                    }
+                }
                 component EffectMark: Item {
                     required property var span
                     property bool active: false
                     visible: !!span
-                    width: 18
+                    width: body.font.pixelSize
                     height: line.height
                     y: line.y
-                    readonly property rect line: {
-                        const layout = [body.text,body.width,body.contentHeight]
-                        return body.positionToRectangle(Math.min(body.length,span?.start || 0))
-                    }
+                    readonly property rect line: body.sourceLine(span?.start || 0)
                     Rectangle {
-                        width:16; height:16; radius:8
+                        width:16; height:16; radius:8; scale: parent.width / 20
                         anchors.centerIn: parent
                         visible: !parent.active
                         color: "#70e6bd"
                     }
                     Canvas {
                         anchors.centerIn: parent
-                        width:16; height:16
+                        width:16; height:16; scale: parent.width / 20
                         onPaint: {
                             const c=getContext("2d")
                             c.reset()
@@ -191,7 +211,7 @@ Rectangle {
                 function revealEffect() {
                     const span = panel.highlight
                     if (!span) return
-                    const first = positionToRectangle(span.start)
+                    const first = sourceLine(span.start)
                     const view = scroll.contentItem
                     view.contentY = Math.max(0, Math.min(first.y, view.contentHeight - view.height))
                 }

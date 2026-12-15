@@ -194,7 +194,7 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
                     inSidebar: true
-                    effectPixelSize: Math.round(18 * window.sizes.effect / 100)
+                    effectPercent: window.sizes.effect
                     effectLink: chainStrip.previewLink
                     onSeriesRequested: name => seriesDialog.lookup(name, card.code)
                     card: window.preparingPractice && !client.detail.name

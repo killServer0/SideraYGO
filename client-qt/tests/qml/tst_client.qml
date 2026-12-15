@@ -4382,7 +4382,7 @@ Item {
             const strip=item("chainStrip")
             verify(strip.x+strip.width<=reserve.width && strip.y+strip.height<=reserve.height)
             compare(duelInfo.parent.scale,1)
-            compare(item("cardEffectText").font.pixelSize,20)
+            compare(item("cardEffectText").font.pixelSize,16)
             for(let player=0;player<2;++player) {
                 const row=item(player===0?"ownHandRow":"opponentHandRow")
                 const pose=field.pointFor({player:player,location:4,sequence:2,position:1},workspace)

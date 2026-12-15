@@ -42,6 +42,8 @@ function registrations(source, code, summon = false) {
     return result
 }
 
+const effectNumber = /^\s*[①-⑳]\s*[：:]/
+
 // 偏移使用 Qt 文本编辑器的 UTF-16 坐标，换行统一为 LF。
 function segments(text) {
     const parts = []
@@ -54,7 +56,7 @@ function segments(text) {
         } else if (/^【怪兽(?:效果|描述)】/.test(line)) {
             zone = "monster"
             parent = null
-        } else if (/^\s*[①-⑳]\s*[：:]/.test(line)) {
+        } else if (effectNumber.test(line)) {
             parent = {start, end, zone, text:line, grants:/(得到|获得).*以下效果/.test(line)}
             parts.push(parent)
         } else if (parent && parent.grants && /^\s*●/.test(line)) {
@@ -189,32 +191,70 @@ function legacyPart(text, effects) {
     return {start:text.length-line.length, end:text.length, text:line}
 }
 
-// 标记覆盖原符号或首行缩进，文档中保留原字符，复制、选择与定位共用同一套偏移。
-function formatted(text, active, used, pixelSize = 18, series = [], cards = {}) {
+// 脚本匹配保留原始行首位置，排版只隐藏完整的灵摆分区标题。
+function paragraphs(text, pendulum) {
+    const rows = []
+    let source = 0, section = 0, sawNumber = false, split = false
+    for (const line of text.split("\n")) {
+        const start = source
+        source += line.length + 1
+        if (pendulum && /^\s*(?:←\d+\s*)?【灵摆(?:效果)?】(?:\s*\d+→)?\s*$/.test(line)) {
+            section = rows.length
+            sawNumber = false
+            continue
+        }
+        if (pendulum && /^\s*【怪兽(?:效果|描述)】\s*$/.test(line)) {
+            split = rows.slice(section).some(row => row.line.trim())
+            section = rows.length
+            sawNumber = false
+            continue
+        }
+        const numbered = effectNumber.test(line)
+        if (numbered && !sawNumber) {
+            // 只在同一区段确有编号时区分前置说明，旧版无编号效果照常显示。
+            for (let i = section; i < rows.length; ++i) rows[i].intro = true
+            sawNumber = true
+        }
+        rows.push({line, start, numbered, split:split && !!line.trim()})
+        if (line.trim()) split = false
+    }
+    return rows
+}
+
+// positions 把原文行首映射到可见文档，分隔线、发动标记和自动滚动共用。
+function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pendulum = false) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
-    // 只添加富文本标记，不插入字符。链接目标只包含数字，保留原文偏移和效果颜色。
+    // 链接只包含数字，保留原文字符和效果颜色。
     const links = series.map(escape)
     const targets = Object.create(null)
     const names = Object.keys(cards)
     for (const name of names) targets[escape(name)] = cards[name]
-    let start = 0
-    return text.split("\n").map((line, index, lines) => {
+    const positions = {}, dividers = []
+    let position = 0
+    const html = paragraphs(text, pendulum).map((row, index, rows) => {
+        const {line, start, numbered, split, intro} = row
+        positions[start] = position
+        position += line.length + 1
         const current = active && active.start <= start && start < active.end
         const span = current ? active : used.find(s => s.start <= start && start < s.end)
         const first = span && span.start === start
         const bullet = line.startsWith("●")
         const replace = first && (bullet || (!current && /^[①-⑳]/.test(line)))
         if (!line) {
-            ++start
             return '<p style="margin:0;-qt-paragraph-type:empty"><br/></p>'
         }
         // 段距只加在原文换行处。选项续行与 ● 后的文字对齐，不插入空格或空行。
-        const gap = !index || !lines[index-1].trim() ? 0
-            : Math.round(pixelSize * (bullet ? 0.35 : /^(?:[①-⑳]|【)/.test(line) ? 0.5 : 0.2))
+        const previous = rows[index-1]
+        const rule = split || (numbered && previous?.intro && !!previous.line.trim())
+        const gap = rule ? Math.round(pixelSize * (split ? 1.1 : 0.8))
+            : !previous?.line.trim() ? 0
+            : Math.round(pixelSize * (bullet ? 0.35 : numbered || line.startsWith("【") ? 0.5 : 0.2))
+        if (rule) dividers.push({start, split, gap})
         const hanging = bullet ? pixelSize : 0
-        const indent = first && !replace ? 20 : -hanging
+        const indent = first && !replace ? pixelSize : -hanging
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
-        const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6" : "color:#edf4ff"
+        const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6"
+            : intro ? "color:#c4d5ea" : "color:#edf4ff"
         let body = escape(line.slice(replace ? 1 : 0))
         if (links.length || names.length) body = body.replace(/「([^「」]+)」/g, (quote, name, offset) => {
             const id = links.indexOf(name)
@@ -227,11 +267,13 @@ function formatted(text, active, used, pixelSize = 18, series = [], cards = {}) 
             const color = current ? "#ffda78" : span ? "#95a9c6" : group ? "#9deafa" : "#ffbf9f"
             return '「<a href="' + href + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
         })
+        if (numbered && !span)
+            body = body.replace(effectNumber, '<span style="color:#94dcff;font-weight:bold">$&</span>')
         content += '<span style="' + style + '">' + body + '</span>'
-        start += line.length + 1
         return '<p style="margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
             + 'px;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
     }).join("")
+    return {html, positions, dividers}
 }
 
 // 只用连锁记录的发动地点。支付代价后卡可能已经离场，不能按当前位置判断。
