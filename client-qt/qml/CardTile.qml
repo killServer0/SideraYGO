@@ -12,8 +12,6 @@ AbstractButton {
     property bool selectable: false
     property bool activatable: false
     property bool muted: false
-    // 场上由卡位分配空隙，连锁缩略图则在卡图内显示。
-    property var negationOffset: null
     property bool counterHovered: false
     property bool grayscale: false
     property real grayscaleOpacity: 1
@@ -143,7 +141,30 @@ AbstractButton {
             sourceSize: artwork.sourceSize
             asynchronous: true; mipmap: true
         }
-        // 仅中央大卡在放电前预载灰阶终帧，场上和连锁栏始终使用原图。
+        // 只处理卡图，外层选框、发动流光和取对象角光保持原色。
+        Loader {
+            objectName: "negationFilter"
+            anchors.fill: artwork
+            active: tile.muted && tile.visible && !tile.concealed && !tile.emptySlot
+            enabled: false
+            sourceComponent: Image {
+                Accessible.name: "已无效"
+                source: tile.cardData.image ? "image://cardtone/negated/" + encodeURIComponent(tile.cardData.image) : ""
+                sourceSize: artwork.sourceSize
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                mipmap: true
+                // 缺图或仍在异步加载时也要能分辨无效状态。
+                Rectangle {
+                    anchors.fill: parent
+                    visible: parent.status !== Image.Ready
+                    color: "transparent"
+                    border.color: "#bb4658"
+                    border.width: Math.max(1, 3 * tile.markerScale)
+                }
+            }
+        }
+        // 中央大卡单独预载放电后的灰阶终帧。
         Loader {
             anchors.fill: artwork
             opacity: tile.grayscaleOpacity
@@ -189,63 +210,6 @@ AbstractButton {
             text: "+"
             color: "#334252"
             font.pixelSize: 18
-        }
-    }
-    // 抵消守备和对方卡的旋转，让无效标记始终正向。
-    Loader {
-        objectName: "negationBadge"
-        active: tile.muted && tile.visible && !tile.concealed && !tile.emptySlot
-        z: 3
-        enabled: false
-        anchors.centerIn: parent
-        readonly property bool sideways: Math.abs(tile.rotation % 180) === 90
-        width: Math.max(0, (sideways ? tile.height : tile.width) - 2)
-        height: Math.max(0, (sideways ? tile.width : tile.height) - 2)
-        rotation: -tile.rotation
-        sourceComponent: Item {
-            Item {
-                id: mark
-                objectName: "negationSign"
-                readonly property real unit: Math.min(parent.width, parent.height) / 80
-                x: tile.negationOffset ? (parent.width - width) / 2 + tile.negationOffset.x : parent.width - width - 5 * unit
-                y: tile.negationOffset ? (parent.height - height) / 2 + tile.negationOffset.y : 6 * unit
-                width: (tile.negationOffset ? 23 : 30) * unit
-                height: width
-                Accessible.name: "已无效"
-                Canvas {
-                    objectName: "negationIcon"
-                    anchors.centerIn: parent
-                    width: 96; height: 96
-                    scale: mark.width / width
-                    antialiasing: true
-                    onPaint: {
-                        const c = getContext("2d")
-                        c.reset()
-                        c.translate(48, 48)
-                        c.scale(4, 4)
-                        c.fillStyle = "#42132a"
-                        c.strokeStyle = "#ff8692"
-                        c.lineWidth = 1
-                        c.beginPath(); c.arc(0, 0, 11.4, 0, 2 * Math.PI); c.fill(); c.stroke()
-                        // 两截断开的链环，断口留空，缩到连锁栏时仍能分清两端。
-                        c.rotate(-Math.PI / 4)
-                        c.lineCap = "round"
-                        for (let i = 0; i < 2; ++i) {
-                            c.strokeStyle = "#fff1eb"
-                            c.lineWidth = 2.2
-                            c.beginPath()
-                            c.moveTo(-2.1, -3.1)
-                            c.arc(-5.1, 0, 3.1, -Math.PI / 2, Math.PI / 2, true)
-                            c.lineTo(-2.1, 3.1)
-                            c.stroke()
-                            c.strokeStyle = "#ff7a87"
-                            c.lineWidth = 2
-                            c.beginPath(); c.moveTo(0, -5.4); c.lineTo(0, -8.1); c.stroke()
-                            c.rotate(Math.PI)
-                        }
-                    }
-                }
-            }
         }
     }
     Rectangle {

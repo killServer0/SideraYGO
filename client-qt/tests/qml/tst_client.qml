@@ -2168,15 +2168,15 @@ Item {
             field.scene=data.opponent?{opponentMonsters:[card]}:{ownMonsters:[card]}
             const tile=findChild(field,"card-990")
             tryVerify(()=>tile.artworkReady)
-            const badge=findChild(tile,"negationBadge").item
-            verify(!!badge)
+            const tone=findChild(tile,"negationFilter").item
+            tryCompare(tone,"status",Image.Ready)
             waitForRendering(tile,100)
             const before=grabImage(ui.contentItem)
             const pos={location:4,player:data.opponent?1:0,sequence:0,position:1}
             animation.play({kind:data.kind,from:pos,to:pos,card:card,fromCard:card,duration:1000})
             tryVerify(()=>animation.flights[0].departed)
             waitForRendering(animation,100)
-            compare(findChild(tile,"negationBadge").item,badge)
+            compare(findChild(tile,"negationFilter").item,tone)
             const during=grabImage(ui.contentItem)
             for (const id of ["fieldAttack-990","fieldDefense-990","card-990"]) {
                 const part=findChild(field,id),p=part.mapToItem(ui.contentItem,part.width/2,part.height/2)
@@ -2194,13 +2194,13 @@ Item {
             const card=Object.assign({},client.cardInfo(89631139),{instance:990,location:4,known:true,status:1,type:1})
             board.field.scene={ownMonsters:[card]}
             const tile=findChild(board.field,"card-990")
-            const badge=findChild(tile,"negationBadge").item
-            verify(!!badge)
+            const tone=findChild(tile,"negationFilter").item
+            tryCompare(tone,"status",Image.Ready)
             tryVerify(()=>tile.artworkReady)
             for (let i=1;i<=12;i++) {
                 board.field.scene={ownMonsters:[Object.assign({},card,{attack:2000+i})]}
                 compare(findChild(board.field,"card-990"),tile,"只刷新数值时应复用卡面")
-                compare(findChild(tile,"negationBadge").item,badge,"刷新数值不重建无效标志")
+                compare(findChild(tile,"negationFilter").item,tone,"刷新数值不重建无效卡面")
                 compare(findChild(board.field,"fieldAttack-990").text,String(2000+i))
                 verify(tile.artworkReady)
             }
@@ -2213,32 +2213,33 @@ Item {
             const tile=findChild(board.field,"card-990")
             verify(tile.muted)
             tryVerify(()=>tile.artworkReady)
-            const badge=findChild(tile,"negationBadge")
-            verify(badge.item && badge.visible)
-            // 在无效标记可见时取样卡面中心，测试卡原色为 #ad956c。
-            tryVerify(()=>{
-                const frame=grabImage(ui.contentItem),point=tile.mapToItem(ui.contentItem,40,58)
-                const scale=ui.screen.devicePixelRatio
-                const x=Math.round(point.x*scale),y=Math.round(point.y*scale)
-                return Math.abs(frame.red(x,y)-173)<=1 && Math.abs(frame.green(x,y)-149)<=1 && Math.abs(frame.blue(x,y)-108)<=1
-            },3000,"无效标志不改变卡图原色")
-            const sign=findChild(badge,"negationSign")
-            verify(sign && sign.visible)
-            tryVerify(()=>{
+            const filter=findChild(tile,"negationFilter")
+            verify(filter.item && filter.visible && !filter.enabled)
+            tryCompare(filter.item,"status",Image.Ready)
+            compare(filter.item.Accessible.name,"已无效")
+            compare(findChild(tile,"negationIcon"),null)
+            compare(findChild(tile,"negationLabel"),null)
+            // 夹具原色为 #ad956c。银灰中心和红边应同时出现，边缘以卡宽归一化。
+            function sample(xRatio) {
                 const frame=grabImage(ui.contentItem),scale=ui.screen.devicePixelRatio
-                const p=sign.mapToItem(ui.contentItem,sign.width/2,sign.height/2)
+                const p=tile.mapToItem(ui.contentItem,tile.width*xRatio,tile.height/2)
                 const x=Math.round(p.x*scale),y=Math.round(p.y*scale)
-                return frame.red(x,y)>frame.green(x,y)+20 && frame.red(x,y)>frame.blue(x,y)+12
-            },3000,"无效标记应保持红色调")
-            compare(findChild(sign,"negationLabel"),null)
-            compare(sign.Accessible.name,"已无效")
-            const icon=findChild(sign,"negationIcon")
-            verify(icon && icon.visible)
-            compare(sign.width,sign.height)
-            compare(findChild(badge,"negationTimeline"),null)
+                return [frame.red(x,y),frame.green(x,y),frame.blue(x,y)]
+            }
+            tryVerify(()=>{
+                const [r,g,b]=sample(0.5)
+                return Math.abs(r-133)<=2 && Math.abs(g-139)<=2 && Math.abs(b-148)<=2
+            },3000,"卡面中心应呈银灰色")
+            for (const edge of [0.055,0.945]) {
+                const [r,g,b]=sample(edge)
+                verify(r>g+45 && r>b+30,"无效卡左右应有窄红边")
+            }
             testSession.request={serial:980,message:10,options:[{instance:990,location:4,index:0,action:"攻击"}]}
             const hint=findChild(board.field,"attackAvailable-990")
             tryVerify(()=>hint.item && hint.item.progress>0)
+            compare(hint.x,tile.x-4)
+            compare(hint.width,tile.width+8)
+            compare(hint.height,tile.height)
             testSession.request={}
             tryCompare(hint,"item",null)
             for(const change of [{status:0},{faceDown:true},{known:false},{status:0x4000000}]) {
@@ -2246,23 +2247,27 @@ Item {
                 const expected=change.status===0x4000000
                 const current=findChild(board.field,"card-990")
                 compare(current.muted,expected)
-                compare(!!findChild(current,"negationBadge").item,expected)
+                compare(!!findChild(current,"negationFilter").item,expected)
+                if(change.status===0) tryVerify(()=>{
+                    const [r,g,b]=sample(0.5)
+                    return Math.abs(r-173)<=1 && Math.abs(g-149)<=1 && Math.abs(b-108)<=1
+                },3000,"无效解除后恢复原图")
             }
         }
-        function test_negationBadgeStaysTopRight() {
+        function test_negationFilterFollowsArtwork() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
-            const card={instance:990,code:89631139,known:true,status:1,type:1,location:4,targetSources:[999]}
+            const card={instance:990,code:89631139,known:true,status:1,type:1,location:4,targetSources:[999],
+                image:client.cardInfo(89631139).image}
             for (const opponent of [false,true]) for (const defensePosition of [false,true]) {
                 const cards=[Object.assign({},card,{defensePosition})]
-                board.field.scene=opponent ? {opponentMonsters:cards} : {ownMonsters:cards}
-                const tile=findChild(board.field,"card-990"),badge=findChild(tile,"negationBadge")
-                verify(badge.item && !badge.enabled && findChild(tile,"cardRelationOutline").visible)
-                compare(badge.width,(defensePosition?tile.height:tile.width)-2)
-                compare(badge.height,(defensePosition?tile.width:tile.height)-2)
-                const sign=findChild(badge,"negationSign")
-                const center=tile.mapToItem(ui.contentItem,tile.width/2,tile.height/2)
-                const p=sign.mapToItem(ui.contentItem,sign.width/2,sign.height/2)
-                verify(p.x>center.x && p.y<center.y,"攻守表示和控制方不改变标志位置")
+                board.field.scene=opponent ? {opponentMonsters:cards}:{ownMonsters:cards}
+                const tile=findChild(board.field,"card-990"),filter=findChild(tile,"negationFilter")
+                verify(filter.item && !filter.enabled && findChild(tile,"cardRelationOutline").visible)
+                tryCompare(filter.item,"status",Image.Ready)
+                compare(filter.width,tile.width-2)
+                compare(filter.height,tile.height-2)
+                compare(filter.mapToItem(tile,0,0),Qt.point(1,1))
+                compare(filter.mapToItem(tile,filter.width,filter.height),Qt.point(tile.width-1,tile.height-1))
             }
         }
         function test_negatedSpellTrapAndFieldSpell() {
@@ -2275,7 +2280,7 @@ Item {
             const tile=id=>findChild(board.field,"card-"+id)
             for(const id of [991,992,993]) {
                 verify(tile(id).muted)
-                verify(!!findChild(tile(id),"negationBadge").item)
+                tryCompare(findChild(tile(id),"negationFilter").item,"status",Image.Ready)
                 tryVerify(()=>tile(id).artworkReady)
             }
             board.field.scene={ownSpells:[Object.assign({},spell,{status:0})],
@@ -3403,7 +3408,9 @@ Item {
                 const chip = findChild(board, "fieldCounters-94")
                 const status = chip.parent
                 const stats = findChild(status, "fieldStats-94")
-                const sign = findChild(board, "negationSign")
+                const filter = findChild(findChild(board,"card-94"),"negationFilter")
+                verify(filter.active && filter.item.status===Image.Null,"缺图时保留无效红边")
+                verify(filter.item.children[0].visible)
                 const race = findChild(status, "fieldChangesBadge-94")
                 const seal = findChild(status, "fieldAttribute-94")
                 const name = findChild(status, "fieldChangedName-94")
@@ -3418,7 +3425,7 @@ Item {
                 const center = seal.mapToItem(status, seal.width/2, seal.height/2)
                 verify(opponent ? center.x < 45 && center.y > 100 : center.x > 83 && center.y < 28)
                 verify(opponent ? race.y > stats.height : race.y + race.height < stats.y)
-                const items = [chip, materials, name, race, seal, sign, findChild(status, "fieldLevel-94")]
+                const items = [chip, materials, name, race, seal, findChild(status, "fieldLevel-94")]
                 for (let i=0; i<items.length; ++i) for (let j=0; j<i; ++j) {
                     const a=items[i], b=items[j]
                     const p=a.mapToItem(status,0,0), q=b.mapToItem(status,0,0)
@@ -4945,7 +4952,10 @@ Item {
             testDriver.sendFixtureMessage("4c01")
             tryVerify(()=>strip.links[0].negated===true)
             const source=()=>findChild(item("duelField"),"card-"+spell.instance)
-            verify(source().muted && findChild(item("chainEntry-1"),"card-0").muted)
+            const thumbnail=findChild(item("chainEntry-1"),"card-0")
+            verify(source().muted && thumbnail.muted)
+            for(const tile of [source(),thumbnail])
+                tryCompare(findChild(tile,"negationFilter").item,"status",Image.Ready)
             const show=animation.flights.find(f=>f.negated && f.card.code===spell.code)
             verify(!!show && show.motion==="localCue" && show.instance===spell.instance)
             compare(findChild(show,"presentedCard"),null)

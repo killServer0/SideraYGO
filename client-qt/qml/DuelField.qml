@@ -311,7 +311,6 @@ Item {
                                     cardData: modelData
                                     fieldHint: field.hintFor(cardData.instance)
                                     muted: field.isNegated(cardData)
-                                    negationOffset: fieldStatus.negationOffset
                                     counterHovered: fieldStatus.counterHovered
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
@@ -325,6 +324,8 @@ Item {
                                 Loader {
                                     objectName: "attackAvailable-" + (modelData.instance || 0)
                                     anchors.fill: fieldCard
+                                    anchors.leftMargin: -4
+                                    anchors.rightMargin: -4
                                     rotation: fieldCard.rotation
                                     active: fieldCard.visible && !!field.interaction && field.interaction.attackable(modelData.instance)
                                     sourceComponent: AttackGlow {}
@@ -538,7 +539,6 @@ Item {
                             cardData: parent.slotCard
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
-                            negationOffset: spellStatus.negationOffset
                             counterHovered: spellStatus.counterHovered
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true

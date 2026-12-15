@@ -5,10 +5,11 @@
 #include <QQuickImageProvider>
 #include <QUrl>
 #include <algorithm>
+#include <cmath>
 
 namespace sidera {
 
-// 按固定尺寸生成可由 Qt Quick 缓存的卡背、卡背叠层和断电灰阶终帧。
+// 按固定尺寸生成可由 Qt Quick 缓存的卡背、无效卡面和断电灰阶终帧。
 class CardToneProvider final : public QQuickImageProvider {
 public:
     CardToneProvider() : QQuickImageProvider(QQuickImageProvider::Image) {}
@@ -24,7 +25,7 @@ public:
             if (!image.isNull() && mode == "cover") applyCoverMask(image);
             return image;
         }
-        if (mode != "power") return {};
+        if (mode != "power" && mode != "negated") return {};
         if (!source.isLocalFile()) return {};
         QImageReader reader(source.toLocalFile());
         const auto original = reader.size();
@@ -32,6 +33,10 @@ public:
         if (original.isValid() && requestedSize.isValid())
             reader.setScaledSize(original.scaled(requestedSize, Qt::KeepAspectRatio));
         auto image = reader.read().convertToFormat(QImage::Format_ARGB32);
+        if (mode == "negated") {
+            applyNegation(image);
+            return image;
+        }
         for (int y = 0; y < image.height(); ++y) {
             auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
             for (int x = 0; x < image.width(); ++x) {
@@ -45,6 +50,29 @@ public:
     }
 
 private:
+    static void applyNegation(QImage& image) {
+        // 以卡宽为单位，四边等宽。冷灰中心保留明暗，暗色卡框的窄边稍亮。
+        const int w = image.width(), h = image.height();
+        for (int y = 0; y < h; ++y) {
+            auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
+            const int vertical = std::min(y, h - 1 - y);
+            for (int x = 0; x < w; ++x) {
+                const QRgb p = row[x];
+                const double luma = (0.27*qRed(p) + 0.61*qGreen(p) + 0.12*qBlue(p)) / 255;
+                const double t = std::clamp(1.08*luma - 0.04, 0.0, 1.0);
+                const double d = (std::min({x, w - 1 - x, vertical}) + 0.5) / w;
+                const double red = d < 0.17 ? std::min(1.0, 1.48*std::pow(1 - d/0.17, 2.1)) : 0;
+                const double rim = (1.06 - 0.46*t) * std::max(0.0, 1 - std::abs(d - 0.025)/0.012);
+                const auto channel = [red, rim](double center, double edge, double highlight) {
+                    return std::clamp(qRound(center + red*(edge - center) + rim*highlight), 0, 255);
+                };
+                row[x] = qRgba(channel(13 + 200*t, 124 + 90*t, 61),
+                               channel(20 + 199*t, 24 + 60*t, 68),
+                               channel(31 + 196*t, 42 + 53*t, 62), qAlpha(p));
+            }
+        }
+    }
+
     static QImage readBack(const QUrl& source) {
         QString path;
         if (source.scheme() == "qrc") path = ":" + source.path();

@@ -22,10 +22,9 @@ Item {
     readonly property bool singleAttribute: changedAttribute && attribute <= 64 && !(attribute & (attribute - 1))
     readonly property bool changedRace: !!cardData.currentRace && cardData.currentRace !== cardData.baseRace && !!cardData.race
     readonly property bool counterHovered: counters.visible && countHover.hovered
-    // 标记位置按持牌方向转半圈，文字始终正向。无效标记单独占卡图侧边。
+    // 标记位置按持牌方向转半圈，文字始终正向。
     function along(x, w) { return opponent ? width - x - w : x }
     function fromTitle(y, h) { return opponent ? height - y - h : y }
-    readonly property point negationOffset: Qt.point(cardData.defensePosition ? 33 : 42, -5)
     function number(v) {
         return v === undefined || v < 0 ? "?" : String(v);
     }
