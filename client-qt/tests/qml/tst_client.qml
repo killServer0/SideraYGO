@@ -180,6 +180,7 @@ Item {
             const dialog=item("practiceOpeningDialog")
             try {
                 dialog.open();tryCompare(dialog,"opened",true)
+                compare(findChild(dialog.contentItem,"practiceOpeningCount"),null)
                 dialog.cards=Array.from({length:40},(_,i)=>({code:89631139,practiceId:"main-"+i}))
                 dialog.sideCards=[{code:55144522,practiceId:"side-0"}];dialog.selected=[]
                 for(let i=0;i<20;++i)dialog.toggle(0,i)
@@ -4845,6 +4846,26 @@ Item {
                 waitForRendering(ui.contentItem)
             }
             const original=positions()
+            const reset=item("resetSideButton")
+            compare(reset.text,"重置")
+            function rightClick(zone,index) {
+                mouseClick(card(zone,index),5,5,Qt.RightButton)
+                waitForRendering(ui.contentItem)
+            }
+            rightClick(2,1)
+            compare(client.deckEditor.data.extra[15],23995346);verify(!submit.enabled)
+            rightClick(1,0)
+            compare(client.deckEditor.data.extra.length,15);verify(submit.enabled)
+            rightClick(0,0)
+            compare(client.deckEditor.data.side.length,16);verify(!submit.enabled)
+            rightClick(2,0)
+            compare(client.deckEditor.data.main[39],14558127);verify(submit.enabled)
+            compare(positions(),original)
+            mouseClick(item("sortSideButton"))
+            const sorted=client.deckEditor.data
+            mouseClick(item("viewSideFieldButton"));tryCompare(dialog,"opened",false)
+            dialog.open();tryCompare(dialog,"opened",true);compare(client.deckEditor.data,sorted)
+            mouseClick(reset);compare(client.deckEditor.data,deck);waitForRendering(ui.contentItem)
             testDriver.dragCard(card(0,0),item("editorZone-2"));tryCompare(submit,"enabled",false)
             compare(item("editorZone-2").columns,16)
             waitForRendering(ui.contentItem)
@@ -4853,6 +4874,7 @@ Item {
             wait(150)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-deck.png")
             mouseClick(submit);tryCompare(client.session,"sideSubmitted",true);verify(!submit.enabled)
+            compare(submit.symbol,"waiting")
             waitForRendering(ui.contentItem)
             verify(!item("resetSideButton").enabled)
             const submitted=client.deckEditor.data

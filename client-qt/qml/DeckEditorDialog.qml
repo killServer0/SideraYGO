@@ -71,6 +71,33 @@ FocusScope {
         function onSideStarted() {dialog.open()}
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
+    component SideButton: UiButton {
+        id: action
+        required property string symbol
+        Layout.preferredHeight: 36
+        Layout.preferredWidth: primary ? 122 : Math.max(86, implicitWidth)
+        contentItem: Item {
+            implicitWidth: caption.implicitWidth
+            implicitHeight: caption.implicitHeight
+            Row {
+                id: caption
+                anchors.centerIn: parent
+                spacing: 7
+                ControlIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 19; height: 19
+                    kind: action.symbol
+                    ink: !action.enabled ? Theme.disabledText : action.primary ? Theme.primaryInk : Theme.own
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: action.text
+                    font: action.font
+                    color: !action.enabled ? Theme.disabledText : action.primary ? Theme.primaryInk : Theme.text
+                }
+            }
+        }
+    }
     component Choice: ComboBox {
         id: choice
         Layout.fillWidth: true
@@ -241,7 +268,7 @@ FocusScope {
                 Layout.fillWidth: true
                 readonly property string warning: dialog.editor.error || (dialog.session.siding ? dialog.session.error : "")
                 text: warning || (dialog.session.sideSubmitted ? dialog.session.status
-                      : dialog.editor.sideValid ? "Shift + 左键或右键换备，也可拖动卡片" : "请将各区张数调整至原数量")
+                      : dialog.editor.sideValid ? "右键或 Shift + 左键换备，也可拖动卡片" : "请将各区张数调整至原数量")
                 color: warning || !dialog.editor.sideValid ? Theme.error : Theme.secondary
                 textFormat: Text.PlainText; elide: Text.ElideRight
                 HoverHandler { id: sideHintHover }
@@ -397,14 +424,14 @@ FocusScope {
         RowLayout {
             visible: dialog.editor.siding
             spacing: 8
-            UiButton { text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
-            UiButton { objectName: "resetSideButton"; text: "恢复换备前"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.resetSide() }
+            SideButton { objectName: "sortSideButton"; symbol: "sort"; text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
+            SideButton { objectName: "resetSideButton"; symbol: "reset"; text: "重置"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.resetSide() }
             Item { Layout.fillWidth: true }
-            UiButton { text: "查看场地"; onClicked: dialog.close() }
-            UiButton {
+            SideButton { objectName: "viewSideFieldButton"; symbol: "view"; text: "查看场地"; onClicked: dialog.close() }
+            SideButton {
                 primary: true
                 objectName: "submitSideButton"
-                Layout.preferredWidth: 108
+                symbol: dialog.session.sideSubmitted ? "waiting" : "confirm"
                 text: dialog.session.sideSubmitted ? "等待确认…" : "换备完成"
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted
                 onClicked: dialog.session.submitDeckData(dialog.editor.data)

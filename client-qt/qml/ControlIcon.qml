@@ -18,6 +18,23 @@ Canvas {
         if(kind==="undo") {
             ctx.beginPath();ctx.moveTo(9,4);ctx.lineTo(4,9);ctx.lineTo(9,14)
             ctx.moveTo(4,9);ctx.lineTo(14,9);ctx.bezierCurveTo(22,9,22,20,14,20);ctx.lineTo(10,20);ctx.stroke()
+        } else if(kind==="sort") {
+            ctx.beginPath()
+            for(let i=0;i<3;++i){ctx.moveTo(3,5+i*6);ctx.lineTo(14-3*i,5+i*6)}
+            ctx.moveTo(18,4);ctx.lineTo(18,20)
+            ctx.moveTo(14,16);ctx.lineTo(18,20);ctx.lineTo(22,16);ctx.stroke()
+        } else if(kind==="reset") {
+            ctx.beginPath();ctx.arc(12,12,8.5,-Math.PI*0.85,Math.PI*0.87);ctx.stroke()
+            ctx.beginPath();ctx.moveTo(3.5,3);ctx.lineTo(3.5,9);ctx.lineTo(9.5,9);ctx.stroke()
+        } else if(kind==="view") {
+            ctx.beginPath();ctx.moveTo(1.5,12);ctx.bezierCurveTo(7,2.5,17,2.5,22.5,12)
+            ctx.bezierCurveTo(17,21.5,7,21.5,1.5,12);ctx.closePath();ctx.stroke()
+            ctx.beginPath();ctx.arc(12,12,3.2,0,2*Math.PI);ctx.stroke()
+        } else if(kind==="confirm") {
+            ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(4,12);ctx.lineTo(9.5,17.5);ctx.lineTo(20,6.5);ctx.stroke()
+        } else if(kind==="waiting") {
+            ctx.beginPath();ctx.arc(12,12,9,0,2*Math.PI);ctx.stroke()
+            ctx.beginPath();ctx.moveTo(12,6.5);ctx.lineTo(12,12);ctx.lineTo(16,14.5);ctx.stroke()
         } else if(kind==="pause") {
             ctx.fillRect(5,4,5,16);ctx.fillRect(14,4,5,16)
         } else if(kind==="play" || kind==="previous" || kind==="next") {

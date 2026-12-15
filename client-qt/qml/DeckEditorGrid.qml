@@ -189,7 +189,10 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.exchanging ? 0 : Qt.MiddleButton)
                             drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                             drag.smoothed: false
-                            onEntered: Window.window.previewOnHover(mouse, () => grid.inspect(deckCard.modelData))
+                            onEntered: Window.window.previewOnHover(mouse, () => {
+                                // 换备和重置会在悬停计时结束前替换卡片。
+                                if (grid && deckCard && deckCard.visible) grid.inspect(deckCard.modelData)
+                            })
                             onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
                             onClicked: event => {
                                 grid.inspect(deckCard.modelData)

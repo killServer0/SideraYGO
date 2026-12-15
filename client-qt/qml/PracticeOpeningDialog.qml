@@ -10,7 +10,6 @@ AnimatedDialog {
     modal: true
     inlineHeading: true
     topPadding: 2
-    height: Math.min(1080, parent.height - 32)
     width: Math.min(parent.width - 32, Math.round(height * 1.16))
 
     property var cards: []
@@ -116,11 +115,6 @@ AnimatedDialog {
             Label { text: dialog.title; color: Theme.text; font.pixelSize: 18; font.bold: true }
             Label { text: "左键选择起手    Shift + 左键或右键换备"; color: Theme.secondary; font.pixelSize: 13 }
             Item { Layout.fillWidth: true }
-            Label {
-                objectName: "practiceOpeningCount"
-                text: "已选  " + dialog.selected.length + " / " + dialog.maxOpening
-                color: Theme.own; font.pixelSize: 15; font.bold: true
-            }
         }
         DeckEditorGrid {
             id: grid
@@ -138,8 +132,8 @@ AnimatedDialog {
             UiButton { text: "清空起手"; enabled: dialog.selected.length>0; onClicked: dialog.selected=[] }
             Label {
                 Layout.fillWidth: true
-                text: dialog.actionError || dialog.validationError || "额外卡不能选作起手，换备仅本次练习生效"
-                color: dialog.actionError || dialog.validationError ? Theme.error : Theme.muted
+                text: dialog.actionError || dialog.validationError
+                color: Theme.error
                 textFormat: Text.PlainText; elide: Text.ElideRight
                 HoverHandler { id: hintHover }
                 ToolTip.visible: truncated && hintHover.hovered

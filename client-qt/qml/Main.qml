@@ -79,9 +79,10 @@ ApplicationWindow {
     // 首页和对局各自取值，录像沿用对局。组卡有独立的布局空间。
     property var sizes: preparingPractice ? Theme.homeSizes : Theme.duelSizes
     readonly property real uiScale: Theme.windowScale(width, height, sizes)
-    readonly property int reserveHeight: {
-        const base = 184 + Math.round(Math.min(24, Math.max(0, (workspace.height - 760) * 0.04)))
-        return Math.round(base * sizes.bottom / 100)
+    readonly property int reserveHeight: reserveHeightFor(workspace.height, sizes)
+    function reserveHeightFor(h, profile) {
+        const base = 184 + Math.round(Math.min(24, Math.max(0, (h - 760) * 0.04)))
+        return Math.round(base * profile.bottom / 100)
     }
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
     property Item readingCard: null
@@ -1044,7 +1045,14 @@ ApplicationWindow {
         parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110
     }
-    PracticeOpeningDialog {id:practiceOpening;anchors.centerIn:parent}
+    PracticeOpeningDialog {
+        id: practiceOpening
+        anchors.centerIn: parent
+        // 换备占满对局中栏。扣除上下边距、底栏和间距，再换算到首页的坐标。
+        readonly property real duelScale: Theme.windowScale(window.width, window.height, Theme.duelSizes)
+        readonly property real duelHeight: window.height / duelScale
+        height: Math.round((duelHeight - 24 - 10 - window.reserveHeightFor(duelHeight, Theme.duelSizes)) * duelScale / window.uiScale)
+    }
     DeckBoxPicker {
         id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage;projectionItem:homeProjection
         currentSections:client.deckEditor.sections
