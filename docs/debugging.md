@@ -90,7 +90,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 详情、检索和对局宣言共用 `AttributeBadge.qml`。用 `test_monsterMultiSelection` 检查类型、特性和属性能连续点选及独立取消，用 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查对局勾选和提交数量。设置截图目录后可查看 `deck-shortcuts.png` 和 `duel-attributes.png`。若升级后仍是单选，先对照运行进程所在版本目录和启动器的 `current.txt`，已打开的窗口会继续运行原版本。
 
-对局和组卡详情的 `CardFacts.qml` 与检索共用 `CardTypes.js` 中的分类和配色。用 `test_cardFacts` 检查窄栏、属性变化、连接方向、左右刻度和切卡后字段显隐，截图为 `facts-*.png`。用 `test_sidebarKeepsRoomForText` 检查长卡名、卡图和正文空间。系列名取自卡库的 `setcode` 和已加载的 `!setname`，由 `detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖和去重。
+对局和组卡详情的 `CardFacts.qml` 与检索共用 `CardTypes.js` 中的分类和配色。用 `test_cardFacts` 检查窄栏、属性变化、连接方向、左右刻度和切卡后字段显隐。对照 `facts-*-fusion.png` 和 `facts-*-pendulum.png`，确认「灵摆」在融合和超量卡上保持同色，各标签完整换行。用 `test_sidebarKeepsRoomForText` 检查长卡名、卡图和正文空间。系列名取自卡库的 `setcode` 和已加载的 `!setname`，由 `detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖和去重。
 
 用 `test_duelDetailsKeepPositions` 核对卡图底边到正文视口的 13 个设计像素（上下各 6，分隔线 1）。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。长资料仍可在右侧单独滚动。
 

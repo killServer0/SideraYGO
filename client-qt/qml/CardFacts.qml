@@ -57,36 +57,45 @@ ColumnLayout {
         Layout.fillWidth: true; Layout.minimumWidth: 0
         columns: !facts.inSidebar && width >= classification.implicitWidth + identity.implicitWidth + columnSpacing ? 2 : 1
         columnSpacing: 10; rowSpacing: 2
-        RowLayout {
+        Flow {
             id: classification
-            Layout.fillWidth: false
+            objectName: "detailType"
+            readonly property string text: facts.category.label
+            Accessible.name: text
+            visible: facts.category.tags.length > 0 || (facts.monster && !facts.link)
+            readonly property int lineHeight: facts.narrow ? 19 : 22
+            Layout.fillWidth: true
             Layout.minimumWidth: 0
-            Layout.maximumWidth: facts.width
-            spacing: facts.narrow ? 4 : 7
+            spacing: facts.narrow ? 3 : 4
             Label {
                 objectName: "detailLevel"
                 visible: facts.monster && !facts.link
+                height: classification.lineHeight
+                verticalAlignment: Text.AlignVCenter
                 text: facts.xyz ? (facts.card.rank ?? facts.card.level ?? "?") + " 阶"
                     : "★ " + (facts.card.level ?? "?")
                 color: Theme.gold
                 font.pixelSize: facts.narrow ? 14 : 16
                 font.bold: true
             }
-            Label {
-                objectName: "detailType"
-                visible: text.length > 0
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: facts.category.label
-                color: facts.category.accent
-                font.pixelSize: facts.narrow ? 12 : 13
-                font.bold: true
-                leftPadding: facts.narrow ? 3 : 6; rightPadding: leftPadding
-                topPadding: 1; bottomPadding: 1
-                wrapMode: Text.Wrap
-                background: Rectangle {
-                    radius: 4
-                    color: Qt.alpha(facts.category.accent, 0.12)
+            Repeater {
+                model: facts.category.tags
+                delegate: Label {
+                    id: chip
+                    required property var modelData
+                    required property int index
+                    objectName: "detailTag-" + index
+                    height: classification.lineHeight
+                    verticalAlignment: Text.AlignVCenter
+                    text: modelData.label
+                    color: modelData.accent
+                    font.pixelSize: facts.narrow ? 12 : 13
+                    font.bold: true
+                    leftPadding: facts.narrow ? 3 : 5; rightPadding: leftPadding
+                    background: Rectangle {
+                        radius: 4
+                        color: Qt.alpha(chip.color, 0.13)
+                    }
                 }
             }
         }

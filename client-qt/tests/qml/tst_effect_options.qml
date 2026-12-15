@@ -64,6 +64,27 @@ TestCase {
         compare(item("ATK").text,"0")
         compare(item("DEF").text,"?")
         compare(item("Series").text,"系列  系列甲 / 系列乙")
+        const checkTags = labels => {
+            const flow = item("Type")
+            const colors = []
+            let previous = item("Level").visible ? item("Level") : null
+            for (let i = 0; i < labels.length; ++i) {
+                const chip = item("Tag-"+i)
+                verify(chip.visible)
+                compare(chip.text,labels[i])
+                compare(chip.lineCount,1)
+                verify(chip.x >= 0 && chip.x+chip.width <= flow.width+1,chip.text)
+                verify(chip.y+chip.height <= flow.height+1,chip.text)
+                if (previous) {
+                    verify(chip.x >= previous.x+previous.width || chip.y >= previous.y+previous.height)
+                    if (i === 0) compare(chip.y,previous.y)
+                }
+                verify(!colors.includes(String(chip.color)),chip.text)
+                colors.push(String(chip.color))
+                previous = chip
+            }
+            verify(!item("Tag-"+labels.length))
+        }
         const checkLayout = tag => {
             waitForRendering(panel)
             const top = facts.mapToItem(panel,0,0).y
@@ -88,6 +109,7 @@ TestCase {
             if (captureDirectory) grabImage(panel).save(captureDirectory+"/facts-"+data.tag+"-"+tag+".png")
         }
         checkLayout("tuner")
+        checkTags(["同调","调整","效果"])
         panel.card = Object.assign({},card,{currentAttribute:12,attribute:"炎 / 风"})
         verify(!item("Attribute").visible)
         compare(item("Race").text,"炎 / 风 · 不死族")
@@ -97,6 +119,12 @@ TestCase {
         compare(item("LeftScale").text,"◀ 0")
         compare(item("RightScale").text,"1 ▶")
         checkLayout("pendulum")
+        checkTags(["超量","灵摆","效果"])
+        const pendulumColor = String(item("Tag-1").color)
+        panel.card = Object.assign({},card,{type:0x1000061,level:10})
+        checkLayout("fusion")
+        checkTags(["融合","灵摆","效果"])
+        compare(String(item("Tag-1").color),pendulumColor)
         panel.card = Object.assign({},card,{type:0x4000021,link:2,printedDefense:5,defense:0,race:"电子界族"})
         compare(item("Race").text,"电子界族")
         compare(item("LINK").text,"2")
@@ -106,12 +134,15 @@ TestCase {
         panel.card = Object.assign({},panel.card,{linkMarkers:0x82})
         compare(item("LinkMarkers").markers,0x82)
         checkLayout("link")
+        checkTags(["连接","效果"])
         for (const [type,label] of [[0x11,"通常"],[0x21,"效果"],[0x1021,"调整 · 效果"],[0x41,"融合"],
                                     [0x2001,"同调"],[0x800001,"超量"],[0x4000001,"连接"],
                                     [0x2,"通常魔法"],[0x82,"仪式魔法"],
                                     [0x10002,"速攻魔法"],[0x20004,"永续陷阱"],[0x100004,"反击陷阱"]]) {
             panel.card = {name:"测试",type}
             compare(item("Type").text,label)
+            waitForRendering(panel)
+            checkTags(type & 1 ? label.split(" · ") : [label.slice(-2),label.slice(0,-2)])
         }
         for (const key of ["Series","Level","ATK","DEF","LinkMarkers","LeftScale"])
             verify(!item(key).visible,key)

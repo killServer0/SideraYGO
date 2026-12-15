@@ -20,23 +20,41 @@ var traits = [
     ["同盟", 0x400], ["二重", 0x800], ["卡通", 0x400000]
 ]
 
+// 卡框沿用检索配色，其他特性和魔陷子类按各自含义取色。
+const accents = {
+    "调整": "#76e5ff", "特殊召唤": "#a7baff", "反转": "#ffbd93",
+    "灵魂": "#a2ddff", "同盟": "#95d0ed", "二重": "#e5b7ff", "卡通": "#f6add5",
+    "衍生物": Theme.secondary, "陷阱": types[3].accent,
+    "速攻": Theme.gold, "永续": "#bebaff",
+    "装备": "#ffb788", "场地": "#96caff", "反击": "#ffad98"
+}
+
+function tag(label, accent) {
+    const color = accent || accents[label] || types[1].options.find(option => option[0] === label)?.[2]
+    return {label, accent: color || Theme.secondary}
+}
+
 function describe(card) {
     const type = Number(card.type)
     if (!(type & 1)) {
         const group = types.find(t => t.value & type)
-        if (!group) return {label: (card.typeLabel || "").replace(/怪兽$/, ""), accent: Theme.own}
+        if (!group) {
+            const label = (card.typeLabel || "").replace(/怪兽$/, "")
+            return {label, tags: label ? [tag(label, Theme.own)] : []}
+        }
         const subtype = group.options.find(option => option[1] & type)
-        return {label: (subtype ? subtype[0] : "通常") + group.name, accent: group.accent}
+        const kind = subtype ? subtype[0] : "通常"
+        return {label: kind + group.name, tags: [tag(group.name, group.accent), tag(kind)]}
     }
     // 同时保留多种卡框与特性。非效果的额外怪兽不能当成通常怪兽。
     const frames = types[1].options.filter(option => option[1] & type)
     const tags = frames.filter(option => option[1] > 0x20).reverse()
-    const names = tags.map(option => option[0])
-    if (type & 0x100) names.push("陷阱")
-    if (type & 0x4000) names.push("衍生物")
+        .map(option => tag(option[0], option[2]))
+    if (type & 0x100) tags.push(tag("陷阱"))
+    if (type & 0x4000) tags.push(tag("衍生物"))
     for (const [name, bit] of traits)
-        if (type & bit) names.push(bit === 0x2000000 ? "特殊召唤" : name)
-    for (const [name, bit] of frames)
-        if (bit <= 0x20) names.push(name)
-    return {label: names.join(" · "), accent: (tags[0] || frames[0])?.[2] || types[1].accent}
+        if (type & bit) tags.push(tag(bit === 0x2000000 ? "特殊召唤" : name))
+    for (const [name, bit, color] of frames)
+        if (bit <= 0x20) tags.push(tag(name, color))
+    return {label: tags.map(t => t.label).join(" · "), tags}
 }
