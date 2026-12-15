@@ -22,6 +22,14 @@ signals:
     void sentChatsChanged();
 public slots:
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
+    bool queueResourceFixture() {
+        auto next=std::make_unique<sidera::LoadedResources>();
+        next->root=controller_.dataRoot();
+        QString error;
+        if(!next->catalog.load(next->root,&error))return false;
+        controller_.queueResourceUpdate(std::move(next));
+        return true;
+    }
     void enablePracticeAnimations() {controller_.duelSession().setPresentationEnabled(true);}
     bool startFastReplayFixture(bool targetMonster = false, int draws = 3, bool withTurns = false, bool effects = false, bool finished = false) {
         using namespace sidera;

@@ -7,6 +7,7 @@
 #include "engine_service.h"
 #include "mycard_service.h"
 #include <QObject>
+#include <memory>
 #include <QUrl>
 #include <QDir>
 
@@ -81,6 +82,8 @@ public:
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE QVariantMap cardDetails(quint32 code) const { return catalog_.cardDetails(code); }
     Q_INVOKABLE QVariantMap effectContext(quint32 code, quint32 description) const;
+    void queueResourceUpdate(std::unique_ptr<LoadedResources> resources) { pendingResources_=std::move(resources); }
+    Q_INVOKABLE bool applyResourceUpdate();
     Q_INVOKABLE bool loadData(const QUrl& directory);
     bool loadResources(const QUrl& directory,const QString& superPre,const QString& replayScripts);
     Q_INVOKABLE QVariantList search(const QString& text) const { return catalog_.search(text); }
@@ -124,6 +127,7 @@ private:
     QVariantMap present(const Instance& card) const;
     QVariantMap enrich(QVariantMap raw) const;
     void setFeedback(const QString& value);
+    std::unique_ptr<LoadedResources> pendingResources_;
     CardCatalog catalog_;
     ReplayIndex replayIndex_{this};
     QString superPreRoot_;

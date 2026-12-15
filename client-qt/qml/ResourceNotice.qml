@@ -56,13 +56,13 @@ AnimatedDialog {
             ColumnLayout {
                 spacing: 3
                 Text {
-                    text: notice.failed ? "更新未完成" : notice.ready ? "更新已就绪"
+                    text: notice.failed ? "更新未完成" : notice.ready ? "资源已更新"
                         : notice.running ? "正在更新资源" : "发现资源更新"
                     color: Theme.text; font.pixelSize: 20; font.bold: true
                 }
                 Text {
-                    text: notice.failed ? "当前资源仍可使用，请稍后重试。" : notice.ready ? "下次启动时将自动使用新资源。"
-                        : notice.running ? "下载期间可以继续游戏。" : "安装完成后，下次启动时生效。"
+                    text: notice.failed ? "当前资源仍可使用，请稍后重试。" : notice.ready ? "新资源已生效，可以继续游戏。"
+                        : notice.running ? "下载期间可以继续游戏。" : "安装后自动生效，进行中的对局不受影响。"
                     color: "#b4c8e5"; font.pixelSize: 14
                 }
             }

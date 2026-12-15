@@ -185,10 +185,21 @@ ApplicationWindow {
     width: window.width / scale
     height: window.height / scale
 
+    readonly property bool resourceHomeIdle: client.homeMode && !session.active && !homeTransition.moving
+        && !client.engine.busy && !client.engine.hosting && !client.mycard.busy && !client.mycard.matching
+        && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
+        && !replayLibrary.visible && !replayDialog.visible && !connectionDialog.visible
+        && !homeCardSearch.visible && !seriesDialog.visible && !cardReference.visible && !folderDialog.visible
+        && !exitDialog.visible && !mycardDialog.visible
+    readonly property bool canApplyResources: resourceHomeIdle && window.resourcePhase === "pending"
+    onCanApplyResourcesChanged: if (canApplyResources) Qt.callLater(applyResources)
+    function applyResources() {
+        // 退出房间或关闭编辑器的信号处理结束后，再次确认没有开始新对局。
+        if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "ready" : "failed"
+    }
     ResourceNotice {
         host: window
-        visible: window.resourcePhase !== "" && client.homeMode && !session.active
-            && !deckEditorDialog.visible && !practiceDeckPicker.visible && !client.engine.busy && !client.mycard.busy
+        visible: workspace.resourceHomeIdle && window.resourcePhase !== "" && window.resourcePhase !== "pending"
     }
 
     // Qt 将弹窗、菜单和悬浮提示移到独立的 Overlay，窗口变化时还会重设它的尺寸。

@@ -60,4 +60,10 @@ private:
     QHash<quint32, QStringList> effects_;
 };
 
+// 后台构造，完成后交给界面线程一次性替换。只传递已读出的数据，不跨线程共享 SQLite 连接。
+struct LoadedResources {
+    CardCatalog catalog;
+    QString root, superPre, replayScripts;
+};
+
 }

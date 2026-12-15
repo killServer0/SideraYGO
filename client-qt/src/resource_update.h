@@ -1,4 +1,6 @@
 #pragma once
+#include "card_catalog.h"
+#include <memory>
 #include <QMap>
 #include <QThread>
 #include <QUrl>
@@ -34,10 +36,12 @@ public:
     bool succeeded = false;
     bool checkOnly = false;
     QStringList changes;
+    std::unique_ptr<LoadedResources> prepared;
 public slots:
     void installPending() {
         if(isRunning())return;
         checkOnly=false;
+        prepareForUse_=true;
         start(QThread::LowPriority);
     }
 signals:
@@ -53,5 +57,6 @@ private:
                  const QString& label, bool scriptsOnly = false);
     QString home_;
     bool verifyInstalled_;
+    bool prepareForUse_=false;
 };
 }

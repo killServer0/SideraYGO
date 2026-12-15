@@ -89,8 +89,11 @@ class ResourceTest:public QObject {
         const auto database=source+"/cards.cdb";QFile::remove(database);
         {
             auto db=QSqlDatabase::addDatabase("QSQLITE","fixture");db.setDatabaseName(database);QVERIFY(db.open());QSqlQuery query(db);
-            QVERIFY(query.exec("CREATE TABLE datas(id INTEGER PRIMARY KEY)"));QVERIFY(query.exec("CREATE TABLE texts(id INTEGER PRIMARY KEY)"));
-            QVERIFY(query.exec("INSERT INTO datas VALUES(1)"));QVERIFY(query.exec("INSERT INTO texts VALUES(1)"));db.close();
+            QVERIFY(query.exec("CREATE TABLE datas(id INTEGER PRIMARY KEY,type INTEGER,atk INTEGER,def INTEGER,level INTEGER,race INTEGER,attribute INTEGER)"));
+            QVERIFY(query.exec("CREATE TABLE texts(id INTEGER PRIMARY KEY,name TEXT,desc TEXT)"));
+            QVERIFY(query.exec("INSERT INTO datas VALUES(1,17,500,300,4,1,1)"));
+            QVERIFY(query.exec(QString("INSERT INTO texts VALUES(1,'card-%1','text')").arg(revision)));
+            db.close();
         }
         QSqlDatabase::removeDatabase("fixture");
         for(const auto& name:{"strings.conf","lflist.conf","script/utility.lua","pics/123.jpg","pack/中文卡包.ydk"}){
@@ -213,6 +216,31 @@ private slots:
         QVERIFY(sidera::activeSuperPreRoot(update.home())!=original);QCOMPARE(update.resultRoot,base);
         QCOMPARE(sidera::replayScriptRoot(update.home()),compat);
         update.baseUnavailable=false;update.checkOnly=true;execute(update);QVERIFY(update.succeeded);QVERIFY(update.changes.isEmpty());
+    }
+    void liveInstallationSwapsCatalogAndScriptsWithoutOpeningDeckAgain() {
+        QTemporaryDir temp;
+        FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        sidera::ClientController client;client.setManagedUserRoot(temp.filePath("resources/user"));
+        const auto base=update.resultRoot;
+        QVERIFY(client.loadResources(QUrl::fromLocalFile(base),sidera::activeSuperPreRoot(update.home()),{}));
+        client.enableHome();
+        auto* deck=qobject_cast<sidera::DeckDocument*>(client.deckEditor());
+        QVERIFY(deck->add(1));QVERIFY(deck->canUndo());QVERIFY(deck->dirty());
+        const auto draft=deck->data();
+        const auto formal=update.checksums;
+        prepareFixture(update,temp.path(),2);update.checksums=formal;
+        update.installPending();QVERIFY(update.wait(30000));QVERIFY2(update.succeeded,qPrintable(update.error));
+        QVERIFY(update.prepared);QCOMPARE(update.prepared->root,base);
+        QCOMPARE(update.prepared->superPre,sidera::activeSuperPreRoot(update.home()));
+        QCOMPARE(update.prepared->replayScripts,sidera::replayScriptRoot(update.home()));
+        client.queueResourceUpdate(std::move(update.prepared));
+        QCOMPARE(client.cardInfo(1)["name"].toString(),QString("card-1"));
+        QSignalSpy published(&client,&sidera::ClientController::catalogChanged);
+        QVERIFY(client.applyResourceUpdate());QVERIFY(!client.applyResourceUpdate());
+        QCOMPARE(published.size(),1);QCOMPARE(client.cardInfo(1)["name"].toString(),QString("card-2"));
+        QCOMPARE(deck->data(),draft);QVERIFY(deck->dirty());QVERIFY(deck->canUndo());QVERIFY(deck->undo());
+        QVERIFY(!deck->dirty());
     }
     void failedDownloadDoesNotActivateOrDamageOldResources() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);

@@ -149,7 +149,7 @@ int main(int argc, char* argv[]) {
     if (!managedHome.isEmpty() && !parser.isSet("offline")) {
         sidera::afterFirstFrame(*window, [&] {
             if (backgroundResources) {
-                // 当前会话始终使用已载入的绝对路径，新指针只供下次启动读取。
+                // 安装线程先备好卡库，回到空闲首页后再连同引擎路径一起切换。
                 auto* update = backgroundResources.get();
                 update->checkOnly=true;
                 QObject::connect(window,SIGNAL(installResources()),update,SLOT(installPending()));
@@ -158,14 +158,17 @@ int main(int argc, char* argv[]) {
                     window->setProperty("resourceProgress",fraction);
                     window->setProperty("resourceStatus",text);
                 });
-                QObject::connect(update,&QThread::finished,window,[update,window] {
+                QObject::connect(update,&QThread::finished,window,[update,window,&controller] {
                     if(!update->succeeded)qWarning().noquote()<<"后台资源更新失败"<<update->error;
                     if(update->checkOnly) {
                         if(!update->succeeded || update->changes.isEmpty())return;
                         window->setProperty("resourceItems",update->changes);
                         window->setProperty("resourcePhase","available");
+                    } else if(update->succeeded && update->prepared) {
+                        controller.queueResourceUpdate(std::move(update->prepared));
+                        window->setProperty("resourcePhase","pending");
                     } else {
-                        window->setProperty("resourcePhase",update->succeeded?"ready":"failed");
+                        window->setProperty("resourcePhase","failed");
                     }
                 });
                 update->start(QThread::LowPriority);

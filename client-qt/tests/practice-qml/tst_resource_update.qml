@@ -5,9 +5,35 @@ import "../../qml" as App
 Item {
     App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false }
     SignalSpy { id: installs; target: ui; signalName: "installResources" }
+    SignalSpy { id: switches; target: client; signalName: "catalogChanged" }
     TestCase {
         name: "ResourcePrompt"
         when: windowShown
+        function test_waitForEditorAndReplay() {
+            client.enableHome()
+            const editor = findChild(ui,"deckEditorDialog")
+            editor.open()
+            verify(testDriver.queueResourceFixture())
+            switches.clear()
+            ui.resourcePhase = "pending"
+            wait(100)
+            compare(switches.count,0)
+            editor.close()
+            tryCompare(ui,"resourcePhase","ready")
+            compare(switches.count,1)
+            ui.resourcePhase = ""
+            tryCompare(findChild(ui,"resourceNotice"),"visible",false)
+            verify(testDriver.startFastReplayFixture())
+            verify(testDriver.queueResourceFixture())
+            ui.resourcePhase = "pending"
+            wait(100)
+            compare(switches.count,1)
+            verify(!client.applyResourceUpdate())
+            client.session.leave()
+            tryCompare(ui,"resourcePhase","ready")
+            compare(switches.count,2)
+            ui.resourcePhase = ""
+        }
         function test_promptAndProgress() {
             client.enableHome()
             const dialog = findChild(ui,"resourceNotice")
@@ -36,8 +62,14 @@ Item {
             tryCompare(dialog,"opened",true)
             mouseClick(install)
             compare(installs.count,2)
-            ui.resourcePhase = "ready"
+            verify(testDriver.queueResourceFixture())
+            switches.clear()
+            ui.resourcePhase = "pending"
+            tryCompare(ui,"resourcePhase","ready")
+            tryCompare(dialog,"opened",true)
+            compare(switches.count,1)
             tryCompare(later,"text","知道了")
+            if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/resource-ready.png")
             mouseClick(later)
             tryCompare(dialog,"visible",false)
         }

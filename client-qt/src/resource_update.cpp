@@ -356,7 +356,7 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     stage.setAutoRemove(false);
 }
 void ResourceUpdate::run() {
-    changes.clear();succeeded=false;resultRoot.clear();error.clear();
+    prepared.reset();changes.clear();succeeded=false;resultRoot.clear();error.clear();
     try {
         rejectLinks(home_);
         for(const auto& relative:{"downloads","versions","user/deck","user/replay","update.lock","active.json"})rejectLinks(home_+"/"+relative);
@@ -398,7 +398,7 @@ void ResourceUpdate::run() {
         if(previous!=destination)changes.append(QStringLiteral("正式版资源  %1").arg(version));
         if(previousExtra!=extraRoot)changes.append(QStringLiteral("超先行卡包  %1").arg(superVersion));
         if(compat.isEmpty())changes.append(QStringLiteral("录像兼容脚本"));
-        if(checkOnly || (changes.isEmpty() && !verifyInstalled_)) {
+        if(checkOnly || (changes.isEmpty() && !verifyInstalled_ && !prepareForUse_)) {
             resultRoot=previous;succeeded=true;return;
         }
         install(network,"ygopro",version,base,previous,destination,QStringLiteral("正式版资源"));
@@ -417,11 +417,22 @@ void ResourceUpdate::run() {
             }
         }
         checkCancelled();
+        if(prepareForUse_) {
+            emit progress(QStringLiteral("正在载入新卡库…"),-1);
+            auto next=std::make_unique<LoadedResources>();
+            next->root=destination;
+            next->superPre=extraRoot;
+            next->replayScripts=compat;
+            QString problem;
+            if(!next->catalog.load(destination,&problem,extraRoot))fail(problem);
+            prepared=std::move(next);
+            checkCancelled();
+        }
         QJsonObject state{{"snapshot",id(base)},{"version",version},{"source","MyCard/ygopro/win32/zh-CN/x64"},
                           {"superPreSnapshot",id(extra)},{"superPreVersion",superVersion}};
         if(!compat.isEmpty())state.insert("replaySnapshot",QFileInfo(compat).fileName());
         writeAtomic(home_+"/active.json",QJsonDocument(state).toJson());
         resultRoot=destination;succeeded=true;emit progress(QStringLiteral("资源更新完成"),1);
-    }catch(const std::exception& e){error=QString::fromUtf8(e.what());emit progress(error,-1);}
+    }catch(const std::exception& e){prepared.reset();error=QString::fromUtf8(e.what());emit progress(error,-1);}
 }
 }

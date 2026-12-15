@@ -286,6 +286,36 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
     return result;
 }
 
+bool ClientController::applyResourceUpdate() {
+    if(!pendingResources_ || !homeMode() || session_.active() || engine_.busy() || engine_.hosting()
+       || mycard_.matching() || mycard_.busy() || deckEditor_.siding())return false;
+
+    // 不重新打开首页卡组，保留编辑中的草稿、撤销记录和玩家选择的禁限表。
+    auto next=std::move(pendingResources_);
+    root_=next->root;
+    superPreRoot_=next->superPre;
+    catalog_=std::move(next->catalog);
+    engine_.setDataRoot(root_,superPreRoot_,next->replayScripts);
+    session_.setProbeDataRoot(root_,superPreRoot_);
+    preferExpansionScript_=true;
+    session_.quickAnimation=true;
+    session_.drawSingleChain=false;
+    drawFieldSpell_=true;
+    error_.clear();
+    replayIndex_.clear();
+    detail_.clear();
+    const auto previous=deckEditor_.banlists().value(deckEditor_.banlistIndex()).toMap().value("name");
+    const auto lists=banlists();
+    deckEditor_.setBanlists(lists);
+    for(int i=0;i<lists.size();++i) {
+        if(lists.at(i).toMap().value("name")==previous){deckEditor_.setBanlistIndex(i);break;}
+    }
+    emit catalogChanged();
+    emit detailChanged();
+    emit hoveredChanged();
+    return true;
+}
+
 bool ClientController::loadData(const QUrl& directory) {
     return loadResources(directory,{},{});
 }
