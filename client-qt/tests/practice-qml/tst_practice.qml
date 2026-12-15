@@ -107,6 +107,7 @@ Item {
             verify(point(500,360).y<midway.y && midway.y<start.y)
             compare(item("tabletopCameraRig").scale,1)
             compare(item("bottomReserve").opacity,1)
+            verify(item("duelStage").clip && item("pileCounterLayer").clip,"进入牌局后恢复中栏裁剪")
             capture("duel")
             const duelCenter=point(500,360)
             mouseClick(item("homeRestart"))
@@ -401,6 +402,11 @@ Item {
                 compare(f.opacity,1)
                 return f
             }
+            function checkFullBleed(){
+                verify(!item("duelStage").clip,"首页牌桌应铺到窗口边缘")
+                verify(!item("pileCounterLayer").clip,"首页牌堆数字不能在布局留白处被截断")
+            }
+            checkFullBleed()
             const closed=settled(),samples=[]
             fuzzyCompare(closed.width,426,1,"合盖投影宽度")
             verify(closed.y>=item("homeHeader").y+item("homeHeader").height+10)
@@ -431,6 +437,7 @@ Item {
             checkMotion(true)
             tryCompare(picker,"opened",true)
             const opened=settled()
+            checkFullBleed()
             picker.close()
             checkMotion(false)
             tryCompare(picker,"visible",false)

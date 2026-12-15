@@ -258,8 +258,8 @@ ApplicationWindow {
                             GradientStop { position: 1; color: Theme.stageBottom }
                         }
                     }
-                    // 进场前半段的牌桌宽于最终中栏，不可被两侧裁掉。
-                    clip: !homeTransition.moving
+                    // 首页开盒和进退场时，放大的牌桌要延伸到窗口边缘，不能被布局留白截断。
+                    clip: !window.preparingPractice && !homeTransition.moving
                     HomeHeader {
                         id: homeHeader
                         objectName: "homeHeader"
@@ -801,7 +801,7 @@ ApplicationWindow {
             ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
             : duelField.pointFor(location, duelAnimations)
         Item {
-            id:pileCounterLayer;objectName:"pileCounterLayer";clip:true
+            id:pileCounterLayer;objectName:"pileCounterLayer";clip:duelStage.clip
             z:duelAnimations.exitingPractice ? 20 : -2
             readonly property point stageOrigin:{
                 // 计数层和牌桌共用 workspace 的缩放。直接用各级布局的位移计算裁切原点，
@@ -814,7 +814,7 @@ ApplicationWindow {
                 return Qt.point(left,top)
             }
             x:stageOrigin.x;y:stageOrigin.y;width:duelStage.width;height:duelStage.height
-            // 裁切固定在场地区域，计数平面跟随相机居中、开盒平移和缩放。
+            // 计数层与牌桌同步裁切，计数平面跟随相机居中、开盒平移和缩放。
             Item {
                 x:tabletopRig.x; y:tabletopRig.y
                 width:tabletopRig.width; height:tabletopRig.height
