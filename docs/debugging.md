@@ -96,7 +96,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 练习、对局菜单、待保存列表和退出提醒共用 `ReplaySaveDialog`。保存到玩家目录的 `replay/`，留空使用保存时间，重名追加序号。对局按收到时分配的 ID 保存原始数据，练习保存当前分支。只有完整写入并改名成功后才标记已保存。用 `saveNamedReplaysToLibrary` 检查名称、重名和内容，用 `practiceReplayKeepsOnlyCurrentBranch` 核对练习分支。离屏用例 `test_preparationAndCustomOpening` 和 `test_zzzHomeReplayLibraryPendingSave` 使用临时玩家目录，检查取消、切换时保留输入、连续保存和返回退出提醒。
 
-重命名只改本地录像的文件名，保留原目录和扩展名。删除经确认后移至玩家目录的 `replay-trash/`，保留相对路径，可在「已删除」中还原。移动遇到同名文件会追加序号，重命名遇到重名则提示换名。用 `replayRenameTrashAndRestore` 核对文件、搜索索引和同名保护，用 `test_localReplayFileActions` 验证输入、确认、取消和还原，离屏截图为 `replay-rename.png`、`replay-note.png`、`replay-delete.png` 和 `replay-trash.png`。
+重命名只改本地录像的文件名，保留原目录和扩展名，遇到同名文件提示换名。删除时核对录像路径、大小和修改时间，调用 `QFile::moveToTrash`。仅在系统接收后移除列表项，失败时保留文件，不尝试永久删除。旧版 `replay-trash/` 中的文件原位保留，不再扫描。用 `replayRenameAndSystemRecycle` 和 `test_localReplayFileActions` 在临时目录模拟回收，核对筛选、重命名、单击删除、失败保护和外部恢复后刷新。离屏截图为 `replay-rename.png`、`replay-note.png` 和 `replay-delete.png`。
 
 用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
 

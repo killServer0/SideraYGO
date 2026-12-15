@@ -91,8 +91,6 @@ AnimatedDialog {
             spacing: 10
             ControlIcon { kind: "film"; ink: dialog.accent; width: 26; height: 26 }
             Label { text: dialog.title; color: Theme.text; font.pixelSize: 19; font.bold: true }
-            Item { Layout.fillWidth: true }
-            Label { text: "保存到录像库"; color: dialog.accent; font.pixelSize: 13 }
         }
         Label {
             visible: dialog.practice || dialog.games.length === 1
@@ -167,9 +165,10 @@ AnimatedDialog {
             Label {
                 objectName: "replaySaveHint"
                 Layout.fillWidth: true; Layout.minimumWidth: 0
-                text: dialog.problem || (dialog.savedName ? "已保存「" + dialog.savedName + "」" : "自动添加 .yrp 后缀，同名录像会加上序号。")
+                visible: text.length > 0
+                text: dialog.problem || (dialog.savedName ? "已保存「" + dialog.savedName + "」" : "")
                 textFormat: Text.PlainText; elide: Text.ElideMiddle
-                color: dialog.problem ? Theme.error : dialog.savedName ? Theme.increased : Theme.muted
+                color: dialog.problem ? Theme.error : Theme.increased
             }
         }
         RowLayout {

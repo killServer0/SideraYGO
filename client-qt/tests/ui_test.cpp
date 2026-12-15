@@ -98,6 +98,9 @@ public slots:
     void roomPacket(int opcode,const QString& hex) {
         fixturePeer_->write(sidera::wire::packet(opcode,QByteArray::fromHex(hex.toLatin1())));
     }
+    bool resetRecycledFixture() {
+        return QFile::rename(directory_.filePath("recycled.yrp"),directory_.filePath("replay/match.yrp"));
+    }
     void useTemporaryReplayLibrary(bool enabled) {
         controller_.setManagedUserRoot(enabled?directory_.filePath("saved-games"):QString());
     }
@@ -231,6 +234,10 @@ public slots:
         banlist.write("!Test limits\n10045474 0\n89631139 1\n14558127 2\n");banlist.close();
         QDir(directory_.path()).mkpath("deck");
         QDir(directory_.path()).mkpath("replay/2026");
+        // 只在临时目录模拟系统回收，避免向玩家回收站写入测试文件。
+        static_cast<sidera::ReplayIndex*>(controller_.replayIndex())->setRecycler([this](const QString& path){
+            return QFile::rename(path,directory_.filePath("recycled.yrp"));
+        });
         QFile names(directory_.filePath("mycard-deck-rules.json"));
         if(!names.open(QIODevice::WriteOnly))qFatal("Cannot create deck naming fixture");
         names.write(R"({"version":1,"rules":[

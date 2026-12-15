@@ -21,16 +21,15 @@ AnimatedDialog {
     readonly property int timeWidth: 148
     readonly property int playerWidth: Math.floor((list.width - timeWidth - 204) / 2)
     readonly property int handWidth: Math.floor(playerWidth * 0.54)
-    property bool deleted: false
+    property string deleteError: ""
     property bool loading: false
     property string playbackName: ""
-    function showFiles(inTrash) {
-        deleted = inTrash
+    onAboutToShow: {
+        deleteError = ""
         search.clear()
-        client.refreshReplays(inTrash)
+        client.refreshReplays()
         list.positionViewAtBeginning()
     }
-    onAboutToShow: showFiles(false)
     onAboutToHide: {
         if (loading) {
             loading = false
@@ -45,7 +44,7 @@ AnimatedDialog {
     Connections {
         target: client.session
         function onReplaySaved(file) {
-            if (library.visible && !library.deleted) client.refreshReplays(false)
+            if (library.visible) client.refreshReplays()
         }
     }
     function tip(value) {
@@ -179,31 +178,25 @@ AnimatedDialog {
         rightClickEnabled: true
         onRightClicked: close()
         property var targetRecord: ({})
-        property string action: ""
-        readonly property bool renaming: action === "rename"
-        readonly property bool removing: action === "delete"
-        title: renaming ? "重命名录像" : removing ? "删除录像？" : "还原录像？"
+        title: "重命名录像"
 
-        function show(record, operation) {
+        function show(record) {
             targetRecord = record
-            action = operation
+            library.deleteError = ""
             errorLabel.text = ""
             titleInput.text = record.name.slice(record.name.lastIndexOf("/") + 1)
             open()
         }
         onOpened: {
-            if (renaming) {
-                titleInput.forceActiveFocus()
-                titleInput.selectAll()
-            } else cancel.forceActiveFocus()
+            titleInput.forceActiveFocus()
+            titleInput.selectAll()
         }
         function applyChange() {
             if (!opened || !confirm.enabled) return
-            const problem = renaming ? library.catalog.renameReplay(targetRecord.file, titleInput.text)
-                                     : library.catalog.moveReplay(targetRecord.file, removing)
+            const problem = library.catalog.renameReplay(targetRecord.file, titleInput.text)
             if (problem) {
                 errorLabel.text = problem
-                if (renaming) titleInput.forceActiveFocus()
+                titleInput.forceActiveFocus()
             } else close()
         }
         ColumnLayout {
@@ -214,12 +207,6 @@ AnimatedDialog {
                 spacing: 4
                 Line {
                     Layout.fillWidth: true
-                    text: (edit.targetRecord.name || "") + ".yrp"
-                    font.pixelSize: 16; font.bold: true; color: Theme.text
-                    elide: Text.ElideMiddle
-                }
-                Line {
-                    Layout.fillWidth: true
                     text: (edit.targetRecord.started || edit.targetRecord.modified || "")
                         + (edit.targetRecord.first ? "    " + edit.targetRecord.first.name + "  VS  " + edit.targetRecord.second.name : "")
                 }
@@ -227,7 +214,6 @@ AnimatedDialog {
             TextField {
                 id: titleInput
                 objectName: "replayNameInput"
-                visible: edit.renaming
                 Layout.fillWidth: true
                 Layout.preferredHeight: 40
                 font.pixelSize: 15
@@ -235,14 +221,6 @@ AnimatedDialog {
                 selectByMouse: true
                 onTextEdited: errorLabel.text = ""
                 onAccepted: edit.applyChange()
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                color: Theme.secondary
-                text: edit.renaming ? "用录像名作备注，保存后可搜索。无需填写 .yrp 后缀。"
-                    : edit.removing ? "这份录像会移到「已删除」，之后可以还原。"
-                    : "录像会还原到原目录。如果已有同名录像，将自动加上序号。"
             }
             Label {
                 id: errorLabel
@@ -258,17 +236,15 @@ AnimatedDialog {
                 Layout.topMargin: 4
                 Item { Layout.fillWidth: true }
                 UiButton {
-                    id: cancel
                     objectName: "replayEditCancel"
                     text: "取消"; onClicked: edit.close()
                 }
                 UiButton {
                     id: confirm
                     objectName: "replayEditConfirm"
-                    text: edit.renaming ? "保存" : edit.removing ? "删除" : "还原"
-                    enabled: !edit.renaming || !!titleInput.text.trim()
-                    primary: !edit.removing
-                    dangerous: edit.removing
+                    text: "保存"
+                    enabled: !!titleInput.text.trim()
+                    primary: true
                     onClicked: edit.applyChange()
                 }
             }
@@ -396,7 +372,7 @@ AnimatedDialog {
             spacing: 10
             enabled: !library.loading
             ControlIcon { kind: "film"; width: 29; height: 29; ink: library.accent }
-            Label { text: library.deleted ? "已删除" : library.title; color: Theme.text; font.pixelSize: 22; font.bold: true }
+            Label { text: library.title; color: Theme.text; font.pixelSize: 22; font.bold: true }
             TextField {
                 id: search
                 objectName: "replayFilter"
@@ -418,10 +394,11 @@ AnimatedDialog {
                     onClicked: { search.clear(); search.forceActiveFocus() }
                 }
                 onTextChanged: {
+                    library.deleteError = ""
                     library.catalog.filter(text)
                     list.positionViewAtBeginning()
                 }
-                onAccepted: if (!library.deleted && !library.catalog.busy && list.count === 1) library.play(list.model.get(0).file)
+                onAccepted: if (!library.catalog.busy && list.count === 1) library.play(list.model.get(0).file)
             }
             UiButton {
                 objectName: "savePendingReplays"
@@ -480,7 +457,7 @@ AnimatedDialog {
                 height: (list.height + list.spacing) / list.rows - list.spacing
                 padding: 0
                 hoverEnabled: true
-                Accessible.name: (library.deleted ? "还原 " : "播放 ") + record.name
+                Accessible.name: "播放 " + record.name
                 background: Rectangle {
                     color: row.down ? Theme.buttonDown : row.hovered ? Theme.buttonHover : Theme.input
                     border.color: row.hovered || row.visualFocus ? library.accent : Theme.borderSoft
@@ -529,7 +506,6 @@ AnimatedDialog {
                         Line { text: "无法预览  ·  " + (row.record.problem || ""); color: Theme.muted }
                     }
                     HomeIcon {
-                        visible: !library.deleted
                         anchors.right: actions.left; anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: 5; width: 31; ink: row.hovered ? Theme.text : library.accent
@@ -541,25 +517,17 @@ AnimatedDialog {
                         spacing: 2
                         RowAction {
                             objectName: "replayRename"
-                            visible: !library.deleted
                             text: "重命名"
-                            onClicked: edit.show(row.record, "rename")
+                            onClicked: edit.show(row.record)
                         }
                         RowAction {
                             objectName: "replayDelete"
-                            visible: !library.deleted
                             text: "删除"; dangerous: true
-                            onClicked: edit.show(row.record, "delete")
-                        }
-                        UiButton {
-                            objectName: "replayRestore"
-                            visible: library.deleted
-                            text: "还原"
-                            onClicked: edit.show(row.record, "restore")
+                            onClicked: library.deleteError = library.catalog.deleteReplay(row.record.file)
                         }
                     }
                 }
-                onClicked: library.deleted ? edit.show(record, "restore") : library.play(record.file)
+                onClicked: library.play(record.file)
             }
             Column {
                 anchors.centerIn: parent
@@ -569,7 +537,7 @@ AnimatedDialog {
                 Label {
                     color: Theme.secondary; font.pixelSize: 16
                     text: library.catalog.busy ? "正在读取录像…" : search.text.trim() ? "没有匹配的录像"
-                        : library.deleted ? "没有已删除的录像" : "保存或成功打开的录像会显示在这里"
+                        : "暂无录像"
                 }
             }
         }
@@ -581,18 +549,12 @@ AnimatedDialog {
                 color: library.accent; font.bold: true; font.pixelSize: 14
             }
             Label {
-                text: library.loading ? "正在还原录像…" : library.catalog.busy ? "正在读取…" : "最近修改优先"
-                color: Theme.muted
+                text: library.loading ? "正在还原录像…" : library.deleteError
+                visible: text.length > 0
+                color: library.loading ? Theme.muted : Theme.error
             }
             Item { Layout.fillWidth: true }
-            UiButton {
-                objectName: "replayTrashToggle"
-                enabled: !library.loading
-                text: library.deleted ? "返回录像库" : "已删除"
-                primary: library.deleted
-                onClicked: library.showFiles(!library.deleted)
-            }
-            UiButton { visible: !library.deleted; text: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
+            UiButton { text: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
             UiButton {
                 text: library.loading ? "取消加载" : "关闭"
                 onClicked: {

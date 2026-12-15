@@ -321,9 +321,9 @@ private slots:
         QCOMPARE(index.get(0)["first"].toMap()["opening"].toList().first().toUInt(),89631139u);
         QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
     }
-    void replayRenameTrashAndRestore() {
+    void replayRenameAndSystemRecycle() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
-        const auto root=dir.filePath("replay"),trash=dir.filePath("replay-trash");
+        const auto root=dir.filePath("replay"),recycled=dir.filePath("recycled.yrp");
         QVERIFY(QDir().mkpath(root+"/2026"));
         const auto create=[](const QString& path,const QByteArray& content){
             QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::NewOnly));
@@ -337,9 +337,13 @@ private slots:
         const auto outside=QUrl::fromLocalFile(dir.filePath("one.yrp"));
         create(source.toLocalFile(),"original");create(other.toLocalFile(),"other");create(outside.toLocalFile(),"outside");
         ReplayIndex index(nullptr);CardCatalog catalog;
+        int calls=0;bool available=false;
+        index.setRecycler([&](const QString& path){
+            ++calls;
+            return available && QFile::rename(path,recycled);
+        });
         index.scan(root,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),2);
-        QVERIFY(!index.moveReplay(outside,true).isEmpty());
-        QVERIFY(!index.moveReplay(source,false).isEmpty());
+        QVERIFY(!index.deleteReplay(outside).isEmpty());QCOMPARE(calls,0);
         for(const auto& bad:QStringList{"", "  ", "../escape", "a/b", "x\\y", "x:stream", "NUL", "com1.test", "two.yrp", "end."})
             QVERIFY2(!index.renameReplay(source,bad).isEmpty(),qPrintable(bad));
         QCOMPARE(read(source.toLocalFile()),"original");
@@ -356,23 +360,25 @@ private slots:
         const auto renamed=QUrl::fromLocalFile(root+QStringLiteral("/2026/决赛 #2.yrp"));
         QCOMPARE(index.get(0)["file"].toUrl(),renamed);
         QCOMPARE(read(renamed.toLocalFile()),"original");
-        QVERIFY(!index.moveReplay(source,true).isEmpty());
-        QVERIFY(index.moveReplay(renamed,true).isEmpty());
+        QVERIFY(!index.deleteReplay(source).isEmpty());QCOMPARE(calls,0);
+        QVERIFY(!index.deleteReplay(renamed).isEmpty());QCOMPARE(calls,1);
+        QCOMPARE(read(renamed.toLocalFile()),"original");
+        QCOMPARE(index.rowCount(),1);QCOMPARE(index.scanned(),2);
+        available=true;
+        QVERIFY(index.deleteReplay(renamed).isEmpty());QCOMPARE(calls,2);
         QCOMPARE(index.rowCount(),0);QCOMPARE(index.scanned(),1);
         index.filter("");QCOMPARE(index.get(0)["file"].toUrl(),other);
         QVERIFY(!QFile::exists(renamed.toLocalFile()));
+        QVERIFY(!QFileInfo::exists(dir.filePath("replay-trash")));
+        QCOMPARE(read(recycled),"original");
+        QCOMPARE(QFileInfo(recycled).lastModified().toMSecsSinceEpoch(),modified.toLongLong());
+        QVERIFY(!index.deleteReplay(renamed).isEmpty());QCOMPARE(calls,2);
         create(renamed.toLocalFile(),"new");
-        index.scan(trash,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),1);
-        QCOMPARE(index.get(0)["mtime"],modified);
-        const auto deleted=index.get(0)["file"].toUrl();
-        QVERIFY(!index.moveReplay(deleted,true).isEmpty());
-        QVERIFY(index.moveReplay(deleted,false).isEmpty());QCOMPARE(index.scanned(),0);
-        QCOMPARE(read(root+QStringLiteral("/2026/决赛 #2 (2).yrp")),"original");
         QCOMPARE(read(renamed.toLocalFile()),"new");
         QCOMPARE(read(outside.toLocalFile()),"outside");
-        index.scan(root,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),3);
+        index.scan(root,catalog);QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),2);
         QFile replaced(other.toLocalFile());QVERIFY(replaced.open(QIODevice::Append));replaced.write("!");replaced.close();
-        QVERIFY(!index.moveReplay(other,true).isEmpty());
+        QVERIFY(!index.deleteReplay(other).isEmpty());QCOMPARE(calls,2);
         QCOMPARE(read(other.toLocalFile()),"other!");
     }
     void replayIndexFiltersDuringScanAndCancelsOldResults() {

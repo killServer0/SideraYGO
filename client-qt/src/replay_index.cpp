@@ -195,15 +195,15 @@ QString ReplayIndex::renameReplay(const QUrl& file,const QString& name) {
     return changeFile(file,Action::Rename,name.trimmed());
 }
 
-QString ReplayIndex::moveReplay(const QUrl& file,bool toTrash) {
-    return changeFile(file,toTrash?Action::Trash:Action::Restore,{});
+QString ReplayIndex::deleteReplay(const QUrl& file) {
+    return changeFile(file,Action::Delete,{});
 }
 
 QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
     // 对话框打开后列表可能重排，按原 URL 找回当前可见项，不能沿用行号。
     const auto stale=QStringLiteral("录像已变动，请重新打开录像库后再试。");
     const QDir root(directory_);
-    if(directory_.isEmpty() || root.dirName()!=(action==Action::Restore?"replay-trash":"replay"))return stale;
+    if(directory_.isEmpty() || root.dirName()!="replay")return stale;
     const auto it=std::find_if(visible_.cbegin(),visible_.cend(),[&](int i){
         return entries_.at(i).record.value("file").toUrl()==file;
     });
@@ -215,34 +215,24 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
         || src.size()!=record.value("size").toLongLong()
         || src.lastModified().toMSecsSinceEpoch()!=record.value("mtime").toLongLong())return stale;
 
-    QDir folder=src.dir();
-    if(action==Action::Rename) {
-        name=replayBaseName(name);
-        if(name.isEmpty())return QStringLiteral("请输入有效的录像名，不能使用路径或文件名保留字符。");
-        if(name==src.completeBaseName())return {};
-    } else {
-        // 两个目录互为同级，保留原来的子目录。还原时也不覆盖后来保存的同名录像。
-        const auto other=action==Action::Trash?"../replay-trash":"../replay";
-        const auto relative=root.relativeFilePath(src.absolutePath());
-        folder=QDir(QDir::cleanPath(root.filePath(other)+"/"+relative));
-        name=src.completeBaseName();
-    }
+    const auto path=src.absoluteFilePath();
     try {
-        validateResourceLocation(src.absoluteFilePath());
-        validateResourceLocation(folder.absolutePath());
+        validateResourceLocation(path);
     } catch(const std::exception&) {
         return QStringLiteral("不能操作链接目录中的录像。");
     }
-    const auto ext="."+src.suffix();
-    QString target=folder.filePath(name+ext);
-    for(int n=2;QFileInfo::exists(target) || QFileInfo(target).isSymLink();++n) {
-        if(action==Action::Rename)return QStringLiteral("同一目录已有这个名字的录像，请换一个名字。");
-        target=folder.filePath(name+QString(" (%1)").arg(n)+ext);
-    }
-    if(!folder.mkpath(".") || !QFile::rename(src.absoluteFilePath(),target))
-        return QStringLiteral("操作失败，请检查录像是否被占用、名称是否过长或目录是否可写。");
-
-    if(action==Action::Rename) {
+    if(action==Action::Delete) {
+        // 回收失败时保留原文件和索引，不降级为永久删除。
+        if(!(recycler_?recycler_(path):QFile::moveToTrash(path)))
+            return QStringLiteral("删除失败，请检查录像是否被占用。");
+    } else {
+        name=replayBaseName(name);
+        if(name.isEmpty())return QStringLiteral("请输入有效的录像名，不能使用路径或文件名保留字符。");
+        if(name==src.completeBaseName())return {};
+        const auto target=src.dir().filePath(name+"."+src.suffix());
+        if(QFileInfo::exists(target) || QFileInfo(target).isSymLink())
+            return QStringLiteral("同一目录已有这个名字的录像，请换一个名字。");
+        if(!QFile::rename(path,target))return QStringLiteral("重命名失败，请检查文件名或录像是否被占用。");
         auto& entry=entries_[id];
         entry.record["name"]=root.relativeFilePath(target).chopped(4);
         entry.record["file"]=QUrl::fromLocalFile(target);
@@ -253,7 +243,7 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
     }
     beginRemoveRows({},row,row);
     visible_.removeAt(row);
-    if(action!=Action::Rename) {
+    if(action==Action::Delete) {
         entries_.removeAt(id);
         for(auto& i:visible_)if(i>id)--i;
     }

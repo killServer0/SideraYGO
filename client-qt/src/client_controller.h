@@ -65,9 +65,7 @@ public:
     Q_INVOKABLE QVariantMap saveLocalReplay(quint64 replayId,const QString& name);
     Q_INVOKABLE QVariantList replayFiles() const {return listReplayFiles(replayDirectory().toLocalFile());}
     QAbstractItemModel* replayIndex() {return &replayIndex_;}
-    Q_INVOKABLE void refreshReplays(bool deleted=false) {
-        replayIndex_.scan(QDir(playerDirectory().toLocalFile()).filePath(deleted?"replay-trash":"replay"),catalog_);
-    }
+    Q_INVOKABLE void refreshReplays() {replayIndex_.scan(replayDirectory().toLocalFile(),catalog_);}
     Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
