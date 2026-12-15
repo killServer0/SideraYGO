@@ -2161,21 +2161,21 @@ Item {
             tryVerify(()=>tile.artworkReady)
             const badge=findChild(tile,"negationBadge")
             verify(badge.item && badge.visible)
-            // 在红叉可见时取样卡面中心，测试卡原色为 #ad956c。
+            // 在无效标记可见时取样卡面中心，测试卡原色为 #ad956c。
             tryVerify(()=>{
                 const frame=grabImage(ui.contentItem),point=tile.mapToItem(ui.contentItem,40,58)
                 const scale=ui.screen.devicePixelRatio
                 const x=Math.round(point.x*scale),y=Math.round(point.y*scale)
                 return Math.abs(frame.red(x,y)-173)<=1 && Math.abs(frame.green(x,y)-149)<=1 && Math.abs(frame.blue(x,y)-108)<=1
             },3000,"无效标志不改变卡图原色")
-            const cross=findChild(badge,"negationCross")
-            verify(cross && cross.visible)
+            const sign=findChild(badge,"negationSign")
+            verify(sign && sign.visible)
             tryVerify(()=>{
                 const frame=grabImage(ui.contentItem),scale=ui.screen.devicePixelRatio
-                const p=cross.mapToItem(ui.contentItem,cross.width/2,cross.height/2)
+                const p=sign.mapToItem(ui.contentItem,sign.width/2,sign.height/2)
                 const x=Math.round(p.x*scale),y=Math.round(p.y*scale)
                 return frame.red(x,y)>220 && frame.green(x,y)<170
-            },3000,"标志中心应显示红叉")
+            },3000,"无效标记中心应显示红色斜线")
             compare(findChild(badge,"negationTimeline"),null)
             testSession.request={serial:980,message:10,options:[{instance:990,location:4,index:0,action:"攻击"}]}
             const hint=findChild(board.field,"attackAvailable-990")
@@ -2200,9 +2200,9 @@ Item {
                 verify(badge.item && !badge.enabled && findChild(tile,"cardRelationOutline").visible)
                 compare(badge.width,(defensePosition?tile.height:tile.width)-2)
                 compare(badge.height,(defensePosition?tile.width:tile.height)-2)
-                const cross=findChild(badge,"negationCross")
+                const sign=findChild(badge,"negationSign")
                 const center=tile.mapToItem(ui.contentItem,tile.width/2,tile.height/2)
-                const p=cross.mapToItem(ui.contentItem,cross.width/2,cross.height/2)
+                const p=sign.mapToItem(ui.contentItem,sign.width/2,sign.height/2)
                 verify(p.x>center.x && p.y<center.y,"攻守表示和控制方不改变标志位置")
             }
         }
@@ -3296,13 +3296,101 @@ Item {
             status.cardData = {code: 0, instance: 91, known: false, type: 17, attack: 3000}
             verify(!findChild(status, "fieldAttack-91").visible)
         }
+        function test_fieldCounterBadges() {
+            const card = {code: 31425736, instance: 91, type: 0x1021, level: 1,
+                          attack: 0, defense: 1600, counterText: "捕食指示物：1"}
+            const status = createTemporaryObject(statusComponent, ui.contentItem, {cardData: card})
+            const stack = findChild(status, "fieldCounters-91")
+            const level = findChild(status, "fieldLevel-91").parent
+            const chip = i => findChild(stack, "fieldCounter-91-" + i)
+            stack.forceLayout()
+            compare(chip(0).label, "捕食")
+            compare(chip(0).amount, "1")
+            verify(level.x + level.width < stack.x)
+            compare(stack.y, 0)
+
+            status.cardData = Object.assign({}, card, {level: 12, changesText: "魔法师族 · 暗",
+                counterText: "指示物（古代的机械城）：12\n魔力指示物：3"})
+            stack.forceLayout()
+            compare(chip(0).label, "古代的机械城")
+            compare(chip(0).amount, "12")
+            compare(chip(1).label, "魔力")
+            verify(level.x + level.width < stack.x)
+            verify(chip(0).y + chip(0).height < chip(1).y)
+            const changes = findChild(status, "fieldChangesBadge-91")
+            tryVerify(() => stack.y + stack.height < changes.y)
+            status.opponent = true
+            compare(stack.y + stack.height, status.height)
+            verify(changes.y + changes.height < stack.y)
+
+            status.cardData = Object.assign({}, card, {type: 0x800001, rank: 4, overlayCount: 2,
+                counterText: "魔力指示物：3\n捕食指示物：1\n毒指示物：2"})
+            stack.forceLayout()
+            compare(chip(1).label, "另 2 种")
+            const materials = findChild(status, "fieldMaterials-91")
+            compare(materials.text, "2")
+            verify(materials.visible)
+            compare(materials.mapToItem(status, 0, 0).y, findChild(status, "fieldLevel-91").mapToItem(status, 0, 0).y)
+            verify(stack.y + stack.height < materials.mapToItem(status, 0, 0).y)
+            verify(stack.y > findChild(status, "fieldAttack-91").parent.height)
+            status.opponent = false
+            verify(materials.mapToItem(status, 0, materials.height).y < stack.y)
+            status.cardData = Object.assign({}, status.cardData, {overlayCount: 1, counterText: ""})
+            compare(materials.text, "1")
+            verify(materials.visible)
+            verify(!stack.visible)
+            status.cardData = Object.assign({}, card, {counterText: ""})
+            verify(!materials.visible)
+            verify(!stack.visible)
+
+            const board = createTemporaryObject(boardFixture, ui.contentItem).field
+            board.scene = {ownSpecialSpells: [{code: 1, instance: 92, type: 0x80002, counterText: "魔力指示物：12"}],
+                           opponentMonsters: [{code: 42741437, instance: 93, type: 0x800021, rank: 4, overlayCount: 2}]}
+            verify(findChild(board, "card-93").hoverTip.text.includes("超量素材：2"))
+            const spell = findChild(board, "fieldCounter-92-0")
+            verify(spell.visible)
+            compare(spell.amount, "12")
+            verify(findChild(board, "card-92").hoverTip.text.includes("魔力指示物：12"))
+            board.movingInstances = [92]
+            verify(!spell.visible)
+        }
+        function test_crowdedFieldStatus() {
+            const board = createTemporaryObject(boardFixture, ui.contentItem).field
+            const card = {code: 42741437, instance: 94, type: 0x800021, rank: 12, status: 1,
+                          attack: 10500, defense: 10000, overlayCount: 2, counterText: "魔力指示物：12\n捕食指示物：1",
+                          changesText: "魔法师族 · 暗", race: "魔法师族", attribute: "暗", currentAttribute: 32, baseAttribute: 16}
+            for (const opponent of [false, true]) {
+                board.scene = opponent ? {opponentMonsters: [card]} : {ownMonsters: [card]}
+                const stack = findChild(board, "fieldCounters-94")
+                const status = stack.parent
+                const stats = findChild(status, "fieldStats-94")
+                const sign = findChild(board, "negationSign")
+                const changes = findChild(status, "fieldChangesBadge-94")
+                stack.forceLayout()
+                compare(findChild(status, "fieldChanges-94").text, "魔法师族")
+                compare(findChild(status, "fieldAttribute-94").attribute, 32)
+                verify(stats.width * stats.scale <= status.width - 5)
+                tryVerify(() => changes.width > 60)
+                const pos = sign.mapToItem(status, 0, 0)
+                verify(changes.width * changes.scale < pos.x)
+                if (opponent) {
+                    verify(pos.y > stats.height)
+                    verify(pos.y + sign.height < stack.y)
+                } else {
+                    verify(pos.y > stack.y + stack.height)
+                    verify(pos.y + sign.height < stats.y)
+                }
+            }
+        }
         function test_pendulumScaleUsesItsZone() {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
                 {monsterZone: false, pendulumSide: 0, cardData: {code: 1, instance: 92, type: 0x1000001, lscale: 2, rscale: 8}})
             const scale = findChild(status, "fieldScale-92")
             verify(scale.visible);compare(scale.text, "2")
+            compare(scale.color, Theme.link)
             status.pendulumSide = 1
             compare(scale.text, "8")
+            compare(scale.color, Theme.opponent)
             status.pendulumSide = -1
             verify(!scale.visible)
             status.pendulumSide = 0

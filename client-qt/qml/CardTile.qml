@@ -12,6 +12,8 @@ AbstractButton {
     property bool selectable: false
     property bool activatable: false
     property bool muted: false
+    // 场上由卡位分配空隙，连锁缩略图则在卡图内显示。
+    property var negationOffset: null
     property bool grayscale: false
     property real grayscaleOpacity: 1
     // 翻转和移动只调整卡背覆盖程度，卡面始终不透明。
@@ -83,6 +85,8 @@ AbstractButton {
     ToolTip.text: (cardData.name || "")
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
         + (!concealed && cardData.race ? "\n" + cardData.race + " / " + (cardData.attribute || "") : "")
+        + (muted && !concealed ? "\n已无效" : "")
+        + (!concealed && cardData.overlayCount ? "\n超量素材：" + cardData.overlayCount : "")
         + (!concealed && cardData.counterText ? "\n" + cardData.counterText : "")
     ToolTip {
         id: cardTip
@@ -189,6 +193,7 @@ AbstractButton {
     Loader {
         objectName: "negationBadge"
         active: tile.muted && tile.visible && !tile.concealed && !tile.emptySlot
+        z: 3
         enabled: false
         anchors.centerIn: parent
         readonly property bool sideways: Math.abs(tile.rotation % 180) === 90
@@ -196,22 +201,26 @@ AbstractButton {
         height: Math.max(0, (sideways ? tile.width : tile.height) - 2)
         rotation: -tile.rotation
         sourceComponent: Item {
-            Rectangle {
+            Item {
                 id: mark
-                objectName: "negationCross"
+                objectName: "negationSign"
                 readonly property real unit: Math.min(parent.width, parent.height) / 80
-                anchors.right: parent.right; anchors.rightMargin: 6 * unit
-                y: 18 * unit
-                width: 26 * unit; height: width; radius: 6 * unit
-                color: Theme.hud; border.color: Theme.opponent
-                border.width: Math.max(1, 1.2 * unit); antialiasing: true
-                Repeater {
-                    model: 2
-                    Rectangle {
-                        required property int index
-                        anchors.centerIn: parent
-                        width: 18 * mark.unit; height: 3.8 * mark.unit; radius: height / 2
-                        color: "#ff8686"; rotation: index ? 45 : -45; antialiasing: true
+                x: tile.negationOffset ? (parent.width - width) / 2 + tile.negationOffset.x : parent.width - width - 5 * unit
+                y: tile.negationOffset ? (parent.height - height) / 2 + tile.negationOffset.y : 6 * unit
+                width: (tile.negationOffset ? 23 : 29) * unit; height: width
+                Accessible.name: "已无效"
+                Canvas {
+                    anchors.centerIn: parent
+                    width: 72; height: 72; scale: mark.width / width
+                    antialiasing: true
+                    onPaint: {
+                        const c = getContext("2d")
+                        c.reset()
+                        c.fillStyle = "#260f22"
+                        c.beginPath(); c.arc(36, 36, 36, 0, Math.PI * 2); c.fill()
+                        c.strokeStyle = "#ff666c"; c.lineWidth = 9
+                        c.beginPath(); c.arc(36, 36, 27, 0, Math.PI * 2); c.stroke()
+                        c.beginPath(); c.moveTo(17, 17); c.lineTo(55, 55); c.stroke()
                     }
                 }
             }

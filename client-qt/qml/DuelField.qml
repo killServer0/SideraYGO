@@ -311,6 +311,7 @@ Item {
                                     cardData: modelData
                                     fieldHint: field.hintFor(cardData.instance)
                                     muted: field.isNegated(cardData)
+                                    negationOffset: fieldStatus.negationOffset
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
                                     compact: true
@@ -333,6 +334,7 @@ Item {
                                     onClicked: field.interaction.activatePlace(parent.placePlayer, zoneRow.modelData.location, parent.placeSequence)
                                 }
                                 CardStatus {
+                                    id: fieldStatus
                                     visible: field.movingInstances.indexOf(modelData.instance) < 0
                                     anchors.fill: parent; cardData: modelData; monsterZone: zoneRow.modelData.location === 4
                                     opponent: zoneRow.modelData.opponent === true || (zoneRow.modelData.extra === true && modelData.relativePlayer === 1)
@@ -535,6 +537,7 @@ Item {
                             cardData: parent.slotCard
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
+                            negationOffset: spellStatus.negationOffset
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true
                             rotation: modelData.opponent ? 180 : 0
@@ -542,6 +545,14 @@ Item {
                             selectable: !!field.interaction && field.interaction.selectable(cardData.instance)
                             activatable: !!field.interaction && field.interaction.activatable(cardData.instance)
                             onClicked: field.cardActivated(cardData.instance, this)
+                        }
+                        CardStatus {
+                            id: spellStatus
+                            anchors.fill: parent
+                            cardData: parent.slotCard
+                            monsterZone: false
+                            opponent: modelData.opponent
+                            visible: field.movingInstances.indexOf(cardData.instance) < 0
                         }
                         MouseArea { anchors.fill: parent; z: 3; enabled: parent.pick >= 0; onClicked: field.interaction.activatePlace(parent.player, 8, 5) }
                     }
