@@ -7,7 +7,6 @@ import "CardGeometry.js" as Geometry
 AbstractButton {
     id: box
     property string deckName: ""
-    property bool opened: false
     property bool selectionEnabled:false
     property bool interactionReady:false
     property var files:[]
@@ -24,8 +23,7 @@ AbstractButton {
     readonly property real lift: 0
     readonly property real lidHeight: bodyHeight + lidThickness + lift
     readonly property var projectionSource:pointAt(width/2,-5,bodyHeight-6)
-    property real opening: opened ? 1 : 0
-    Behavior on opening { NumberAnimation { duration:520;easing.type:Easing.InOutCubic } }
+    property real opening: 0
     readonly property real lidAngle:Math.max(0,(opening-0.18)/0.82)*Math.PI*98/180
     readonly property bool innerLid: {
         const a=tiltDegrees*Math.PI/180

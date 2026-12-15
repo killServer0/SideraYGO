@@ -26,14 +26,31 @@ Item {
     property string previewFile:""
     property string loadedPreviewFile:""
     property bool targetOpen:false
-    property real zoom:targetOpen?1:0
-    readonly property bool opened:targetOpen && zoom>=0.999 && sourceBox && sourceBox.opening>=0.999
+    // 同一条时间线控制投影、镜头和盒盖。中途反向时从当前位置按原速返回。
+    property real travel:0
+    function ease(start,end){
+        const t=Math.max(0,Math.min(1,(travel-start)/(end-start)))
+        return t*t*(3-2*t)
+    }
+    readonly property real zoom:ease(0.14,0.81)
+    readonly property real lid:ease(0.16,0.82)
+    readonly property real projectionAmount:1-ease(0,0.29)+ease(0.64,1)
+    readonly property bool opened:targetOpen && travel===1
     readonly property var contentItem:sourceBox?sourceBox.contentItem:null
     signal deckChosen(var file)
     objectName:"practiceDeckPicker"
     anchors.fill:parent;z:8
-    visible:targetOpen || zoom>0
-    Behavior on zoom {NumberAnimation {duration:480;easing.type:Easing.InOutCubic}}
+    visible:targetOpen || travel>0
+    NumberAnimation {
+        id:motion;objectName:"deckBoxMotion"
+        target:picker;property:"travel"
+    }
+    onTargetOpenChanged:{
+        motion.stop()
+        motion.to=targetOpen?1:0
+        motion.duration=Math.round(600*Math.abs(motion.to-travel))
+        motion.start()
+    }
     function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile="";targetOpen=true}
     function close(){targetOpen=false;previewDelay.stop()}
     function preview(file){if(opened && String(file)!==previewFile){previewFile=String(file);previewDelay.restart()}}
@@ -45,16 +62,10 @@ Item {
         projectionItem.refreshBeam()
     }
     Component.onCompleted:Qt.callLater(updateProjection)
-    onOpenedChanged:Qt.callLater(updateProjection)
+    onTravelChanged:Qt.callLater(updateProjection)
     onWidthChanged:Qt.callLater(updateProjection)
     onHeightChanged:Qt.callLater(updateProjection)
     Timer {id:previewDelay;interval:200;onTriggered:if(picker.opened){picker.previewSections=client.previewDeck(picker.previewFile);picker.loadedPreviewFile=picker.previewFile}}
-    Timer {
-        // 相机停止后不再每帧重画光束，避免静态投影持续占用动画的绘制时间。
-        interval:16;repeat:true;running:picker.visible && !picker.opened
-        // 场地矩阵、相机缩放及布局会在同一帧更新；完成后再读取光源的最终坐标。
-        onTriggered:picker.updateProjection()
-    }
     Shortcut {sequence:"Escape";enabled:picker.targetOpen;onActivated:picker.close()}
     UiButton {
         objectName:"deckBoxPickerClose";text:"×";Accessible.name:"关闭卡盒"

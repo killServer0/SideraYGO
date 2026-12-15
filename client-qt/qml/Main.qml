@@ -309,13 +309,12 @@ ApplicationWindow {
                         visible:window.preparingPractice && opacity>0
                         property real editorOpacity:deckEditorDialog.visible?0:1
                         Behavior on editorOpacity {NumberAnimation {duration:180}}
-                        opacity:editorOpacity * (homeTransition.moving ? 1-homeTransition.pack : 1)
-                        cameraTravel:4*progress*(1-progress)
+                        opacity:editorOpacity * (homeTransition.moving ? 1-homeTransition.pack : practiceDeckPicker.projectionAmount)
                         // 投影从盒背的实际出光点展开，光束与卡表始终相连。
                         transform: Scale {
                             origin.x: homeProjection.sourceX
                             origin.y: homeProjection.height + homeProjection.beamLength
-                            xScale: homeTransition.moving ? 1 - 0.68 * homeTransition.pack : 1
+                            xScale: homeTransition.moving ? 1 - 0.68 * homeTransition.pack : practiceDeckPicker.projectionAmount
                             yScale: xScale
                         }
                         enabled:!window.session.active && !client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !loading
@@ -459,7 +458,7 @@ ApplicationWindow {
                             opacity: homeTransition.moving ? 1 - homeTransition.ease(0.24, 0.48) : 1
                             transform: Translate { y: homeTransition.moving ? 260 * homeTransition.tuck * homeTransition.tuck : 0 }
                             deckName:client.deckEditor.title
-                            opened:practiceDeckPicker.targetOpen
+                            opening:practiceDeckPicker.lid
                             selectionEnabled:practiceDeckPicker.visible;files:practiceDeckPicker.files
                             interactionReady:practiceDeckPicker.opened
                             onPreviewRequested:file=>practiceDeckPicker.preview(file)

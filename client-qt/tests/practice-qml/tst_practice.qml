@@ -253,11 +253,11 @@ Item {
             compare(decodeURI(String(client.deckEditor.file)),decodeURI(file));tryCompare(picker,"visible",false)
             editor.close();tryCompare(editor,"visible",false)
         }
-        function test_projectionStraightPath_data(){
+        function test_projectionRetractsAndReopens_data(){
             return [{tag:"40-small",count:40,w:1100,h:760},{tag:"60-small",count:60,w:1100,h:760},
                     {tag:"40-large",count:40,w:1920,h:1080},{tag:"60-large",count:60,w:1920,h:1080}]
         }
-        function test_projectionStraightPath(data){
+        function test_projectionRetractsAndReopens(data){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
@@ -270,36 +270,66 @@ Item {
             })}))
             tryVerify(()=>!projection.loading && projection.mainCount===data.count,10000)
             wait(100)
-            const face=item("projectionFace")
+            const face=item("projectionFace"),motion=item("deckBoxMotion"),box=item("practiceChangeDeck")
             function frame(){
-                const left=face.mapToItem(projection,0,0),right=face.mapToItem(projection,face.width,0)
-                const bottom=face.mapToItem(projection,0,face.height)
+                const stage=projection.parent
+                const a=face.mapToItem(stage,0,0),b=face.mapToItem(stage,face.width,0)
+                const c=face.mapToItem(stage,0,face.height),d=face.mapToItem(stage,face.width,face.height)
+                fuzzyCompare(b.y,a.y,0.1)
+                fuzzyCompare(b.x-a.x,d.x-c.x,0.1,"整张投影始终正对玩家")
+                fuzzyCompare((b.x-a.x)/face.width,(c.y-a.y)/face.height,0.001,"等比收放")
+                verify(a.y>8,"满卡组也要留出上边距")
                 return {p:picker.zoom,x:projection.x,y:projection.y,width:projection.width,height:projection.height,
-                    topWidth:right.x-left.x,follow:bottom.y-face.height,top:projection.y+left.y}
+                        extent:b.x-a.x,opacity:projection.opacity}
             }
-            function straight(f){
-                fuzzyCompare(f.width,f.topWidth,0.1)
-                fuzzyCompare(f.follow,0,0.1)
+            function settled(){
+                const f=frame()
+                fuzzyCompare(f.extent,f.width,0.1)
+                compare(f.opacity,1)
+                return f
             }
-            const closed=frame(),samples=[]
-            straight(closed)
-            verify(closed.width>370 && closed.width<380,"卡盒下移后，合盖投影宽约 374，实际 "+closed.width)
+            const closed=settled(),samples=[]
+            verify(closed.width>370 && closed.width<380,"合盖投影宽约 374，实际 "+closed.width)
             verify(closed.y>=20)
             verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
-            picker.open()
-            for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
-            tryCompare(picker,"opened",true)
-            const opened=frame()
-            straight(opened)
-            const split=samples.length
-            picker.close()
-            for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
-            tryCompare(picker,"visible",false)
-            straight(frame())
-            for(const direction of [samples.slice(0,split),samples.slice(split)]){
-                verify(direction.some(f=>f.topWidth<f.width-5 && f.follow>10),"开合途中投影跟随盒身移动并产生透视")
-                verify(direction.every(f=>f.top>8),"满卡组也要留出上边距")
+            function checkMotion(opening){
+                motion.pause()
+                compare(motion.duration,600)
+                for(const t of [0.14,0.5,0.86]){
+                    picker.travel=opening?t:1-t
+                    wait(40)
+                    const f=frame()
+                    samples.push(f)
+                    verify(!projection.enabled)
+                    if(t===0.5){
+                        compare(f.opacity,0)
+                        verify(!projection.visible && box.opening>0 && box.opening<1)
+                    }else{
+                        verify(f.extent>0 && f.extent<f.width*0.8 && f.opacity>0 && f.opacity<1)
+                        const v=box.projectionSource,source=box.mapToItem(projection.parent,v.x,v.y)
+                        const origin=projection.mapToItem(projection.parent,projection.sourceX,projection.height+projection.beamLength)
+                        fuzzyCompare(origin.x,source.x,1)
+                        fuzzyCompare(origin.y,source.y,1,"收束中心贴合盒背出光点")
+                    }
+                }
+                motion.complete()
             }
+            picker.open()
+            checkMotion(true)
+            tryCompare(picker,"opened",true)
+            const opened=settled()
+            picker.close()
+            checkMotion(false)
+            tryCompare(picker,"visible",false)
+            settled()
+            picker.open()
+            motion.pause()
+            picker.travel=0.23
+            const partial=frame()
+            picker.close()
+            fuzzyCompare(frame().extent,partial.extent,0.1,"中途反向不能跳帧")
+            tryCompare(picker,"visible",false)
+            settled()
             projection.sections=Qt.binding(()=>picker.targetOpen?picker.previewSections:client.deckEditor.sections)
             for(const sample of samples)for(const key of ["x","y","width","height"]){
                 const expected=closed[key]+(opened[key]-closed[key])*sample.p
@@ -476,14 +506,11 @@ Item {
             wait(100);compare(picker.previewFile,"");verify(!openingGrid.enabled)
             const movingProjection=item("homeDeckProjection")
             const startWidth=movingProjection.width
-            for(let frame=0;frame<4;++frame){
-                wait(60)
-                compare(movingProjection.opacity,1,"开盖期间始终使用同一份可见投影")
-                verify(movingProjection.visible)
-            }
+            tryVerify(()=>movingProjection.opacity===0 && !movingProjection.enabled)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-opening.png")
             tryCompare(picker,"opened",true);tryCompare(openingGrid,"enabled",true)
-            verify(movingProjection.width>startWidth,"投影连续放大到开盖尺寸")
+            compare(movingProjection.opacity,1)
+            verify(movingProjection.width>startWidth,"投影重新展开到开盖尺寸")
             const settledY=movingProjection.y,settledWidth=movingProjection.width
             wait(100)
             compare(movingProjection.y,settledY,"盖板到位后不再顶动投影")
