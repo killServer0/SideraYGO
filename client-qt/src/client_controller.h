@@ -1,6 +1,7 @@
 #pragma once
 
 #include "card_catalog.h"
+#include "replay_index.h"
 #include "selection_session.h"
 #include "duel_session.h"
 #include "engine_service.h"
@@ -19,6 +20,7 @@ class ClientController : public QObject {
     Q_PROPERTY(bool hasVoice READ hasVoice NOTIFY soundModeChanged)
     Q_PROPERTY(bool hasStar READ hasStar NOTIFY soundModeChanged)
     Q_PROPERTY(QUrl deckDirectory READ deckDirectory NOTIFY catalogChanged)
+    Q_PROPERTY(QAbstractItemModel* replayIndex READ replayIndex CONSTANT)
     Q_PROPERTY(QUrl replayDirectory READ replayDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QUrl playerDirectory READ playerDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QVariantMap assets READ assets NOTIFY catalogChanged)
@@ -58,7 +60,9 @@ public:
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
-    Q_INVOKABLE QVariantList replayFiles() const;
+    Q_INVOKABLE QVariantList replayFiles() const {return listReplayFiles(replayDirectory().toLocalFile());}
+    QAbstractItemModel* replayIndex() {return &replayIndex_;}
+    Q_INVOKABLE void refreshReplays() {replayIndex_.scan(replayDirectory().toLocalFile(),catalog_);}
     Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
@@ -117,6 +121,7 @@ private:
     QVariantMap enrich(QVariantMap raw) const;
     void setFeedback(const QString& value);
     CardCatalog catalog_;
+    ReplayIndex replayIndex_{this};
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";
     bool hasVoice_=false,hasStar_=false;

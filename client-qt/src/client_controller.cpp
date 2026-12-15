@@ -8,7 +8,6 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QDateTime>
-#include <QTimeZone>
 #include <algorithm>
 
 namespace sidera {
@@ -177,24 +176,6 @@ QVariantList ClientController::deckFiles() const {
         const auto x=a.toMap(),y=b.toMap();const auto xt=x["modifiedAt"].toLongLong(),yt=y["modifiedAt"].toLongLong();
         return xt!=yt?xt>yt:x["name"].toString().localeAwareCompare(y["name"].toString())<0;
     });
-    return result;
-}
-QVariantList ClientController::replayFiles() const {
-    // 仅在打开录像列表时读目录和时间，播放时再交给引擎解析文件。
-    const QDir folder(replayDirectory().toLocalFile());
-    QDirIterator files(folder.path(),{"*.yrp"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
-    QList<QFileInfo> entries;
-    while(files.hasNext())entries.append(files.nextFileInfo());
-    std::sort(entries.begin(),entries.end(),[](const QFileInfo& a,const QFileInfo& b){
-        const auto left=a.lastModified(QTimeZone::UTC),right=b.lastModified(QTimeZone::UTC);
-        return left!=right?left>right:a.filePath()<b.filePath();
-    });
-    QVariantList result;
-    result.reserve(entries.size());
-    for(const auto& info:entries) {
-        result.append(QVariantMap{{"name",folder.relativeFilePath(info.filePath()).chopped(4)},
-            {"file",QUrl::fromLocalFile(info.filePath())},{"modified",info.lastModified().toString("yyyy-MM-dd HH:mm")}});
-    }
     return result;
 }
 QVariantList ClientController::previewDeck(const QUrl& file) const {

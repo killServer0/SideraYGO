@@ -15,6 +15,7 @@ qt_add_library(sidera_client_model STATIC
     src/card_catalog.cpp src/card_catalog.h
     src/deck_document.cpp src/deck_document.h
     src/player_files.cpp src/player_files.h
+    src/replay_setup.cpp src/replay_setup.h src/replay_index.cpp src/replay_index.h
     src/replay_playback.cpp src/engine_service.cpp src/engine_service.h
     src/client_controller.cpp src/client_controller.h
     src/mycard_service.cpp src/mycard_service.h
@@ -22,7 +23,7 @@ qt_add_library(sidera_client_model STATIC
     src/practice_probe.cpp src/practice_probe.h
     src/synchro_preview.cpp
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
-target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE archive_static)
+target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE archive_static sidera_engine_lzma)
 target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)
 if(WIN32)
     target_link_libraries(sidera_client_model PRIVATE Crypt32)

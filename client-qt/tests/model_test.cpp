@@ -257,6 +257,30 @@ private slots:
         QFile obstacle(blocked);QVERIFY(obstacle.open(QIODevice::WriteOnly));obstacle.close();
         QVERIFY(keepPlayerFile(blocked,replay,"yrp",error).isEmpty());QVERIFY(!error.isEmpty());
     }
+    void replayIndexFiltersDuringScanAndCancelsOldResults() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto old=dir.filePath("old"),current=dir.filePath("current");
+        QVERIFY(QDir().mkpath(old));QVERIFY(QDir().mkpath(current));
+        for(int i=0;i<130;++i) {
+            QFile f(QDir(i==0?old:current).filePath(QString("game-%1.yrp").arg(i)));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("yrp2",4);
+        }
+        CardCatalog catalog;ReplayIndex index(nullptr);
+        index.scan(old,catalog);
+        index.clear();
+        index.scan(current,catalog);
+        index.filter("GAME-129");
+        QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.scanned(),129);
+        QCOMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["name"].toString(),QString("game-129"));
+        QVERIFY(!index.get(0)["problem"].toString().isEmpty());
+        index.filter("");
+        QCOMPARE(index.rowCount(),129);
+        index.clear();
+        QCOMPARE(index.rowCount(),0);
+    }
     void legacyProfileMigratesOnceWithoutReplacingNewData() {
         QTemporaryDir dir;QSettings previous(dir.filePath("old.ini"),QSettings::IniFormat),current(dir.filePath("new.ini"),QSettings::IniFormat);
         previous.setValue("home/deck","old.ydk");QDir().mkpath(dir.filePath("old"));

@@ -78,6 +78,10 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和处理当前操作出现前后的布局，并验证整理手牌不会切换时点。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
+录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。主要系列按主卡和额外的实际张数合计，展示投入至少四张的前两个系列。搜索包含完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
+
+用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
+
 用 `test_zzzReplayPanelLayout` 检查录像面板从我方墓地下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
 
 检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。

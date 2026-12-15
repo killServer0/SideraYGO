@@ -2,7 +2,7 @@
 #include "content.h"
 #include "data_manager.h"
 #include "duel_protocol.h"
-#include "lzma/LzmaLib.h"
+#include "replay_setup.h"
 #include <QFile>
 #include <QSaveFile>
 #include <QJsonDocument>
@@ -171,35 +171,21 @@ void practiceStream(const QString& file,const QString& output) {
     } while(true);
 }
 void replay(const QString& file,const QString& output) {
-    QFile f(file);if(!f.open(QIODevice::ReadOnly) || f.size()>2*1024*1024)throw wire::Error("无法读取录像或文件过大");
-    wire::Reader header(f.readAll());const auto magic=header.u32(),version=header.u32(),flags=header.u32(),seed=header.u32(),size=header.u32();header.u32();const auto props=header.take(8);
-    if((magic!=0x31707279 && magic!=0x32707279) || version<0x12d0 || (version>=0x1353 && !(flags&16)) || (flags&~17u))throw wire::Error("不支持此录像格式，目前支持单人对战 YRP1 / YRP2");
-    uint32_t seeds[SEED_COUNT]{};
-    if(magic==0x32707279){for(auto& value:seeds)value=header.u32();const auto v=header.u32();if(v>1 || header.u32() || header.u32() || header.u32())throw wire::Error("录像扩展头不受支持");}
-    QByteArray body=header.take(header.left());
-    if(flags&1) {
-        if(!size || size>0x80000 || quint8(props[0])>=225 || qFromLittleEndian<quint32>(props.constData()+1)>64*1024*1024)throw wire::Error("录像压缩参数无效");
-        QByteArray decoded(size,0);size_t dst=size,src=body.size();
-        if(LzmaUncompress(reinterpret_cast<unsigned char*>(decoded.data()),&dst,reinterpret_cast<const unsigned char*>(body.constData()),&src,reinterpret_cast<const unsigned char*>(props.constData()),5)!=SZ_OK || dst!=size)throw wire::Error("录像解压失败");
-        body=decoded;
-    }
-    if(body.size()>0x80000)throw wire::Error("录像内容过大");
-    wire::Reader r(body);const QString first=wire::text(r.take(40)),second=wire::text(r.take(40));
-    const int lp=r.i32(),hand=r.i32(),draw=r.i32();const auto options=r.u32();
-    if(lp<=0 || hand<0 || hand>100 || draw<0 || draw>100 || (options&0x20))throw wire::Error("录像决斗参数不受支持");
-    QVector<quint32> decks[2][2];
-    for(auto& player:decks)for(auto& deck:player){const auto count=r.u32();if(count>100)throw wire::Error("录像卡组数量无效");for(quint32 i=0;i<count;++i)deck.append(r.u32());}
+    auto setup=readReplaySetup(file);
+    static_assert(std::size(setup.seeds)==SEED_COUNT);
+    const auto& decks=setup.decks;
+    wire::Reader r(setup.actions);
     QVector<QByteArray> responses;while(r.left()){const int n=r.u8();if(!n)throw wire::Error("录像响应长度无效");responses.append(r.take(n));}
     set_card_reader(ygo::DataManager::CardReader);set_script_reader(ygo::DataManager::ScriptReaderEx);set_message_handler(logMessage);
-    std::mt19937 rng(seed);intptr_t duel=magic==0x32707279?create_duel_v2(seeds):create_duel(rng());
+    std::mt19937 rng(setup.seed);intptr_t duel=setup.magic==0x32707279?create_duel_v2(setup.seeds):create_duel(rng());
     if(!duel)throw wire::Error("无法创建录像引擎");
     struct Guard {intptr_t value;~Guard(){end_duel(value);}} guard{duel};
-    for(int p=0;p<2;++p){set_player_info(duel,p,lp,hand,draw);for(int z=0;z<2;++z)for(auto code:decks[p][z])new_card(duel,code,p,p,z?64:1,0,8);}
+    for(int p=0;p<2;++p){set_player_info(duel,p,setup.lp,setup.hand,setup.draw);for(int z=0;z<2;++z)for(auto code:decks[p][z])new_card(duel,code,p,p,z?64:1,0,8);}
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法创建录像缓存");
     auto write=[&](const QByteArray& b){if(out.size()+b.size()>64*1024*1024 || out.write(b)!=b.size())throw wire::Error("录像缓存写入失败或超出限制");};
-    write("YGEC1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{first,second}}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
+    write("YGEC1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{setup.first,setup.second}}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
     auto frame=[&](const QByteArray& b){write(wire::integer(b.size()));write(b);};
-    QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,(options>>16)&255);wire::u32(initial,lp);wire::u32(initial,lp);
+    QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,(setup.options>>16)&255);wire::u32(initial,setup.lp);wire::u32(initial,setup.lp);
     for(const auto& player:decks)for(const auto& deck:player)wire::u16(initial,deck.size());frame(initial);
     QByteArray buffer(2*1024*1024,0);
     auto refresh=[&]{for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64}) {
@@ -207,7 +193,7 @@ void replay(const QString& file,const QString& output) {
         if(length<0 || length>buffer.size())throw wire::Error("录像查询长度无效");
         if(length){QByteArray message;wire::u8(message,6);wire::u8(message,p);wire::u8(message,l);message+=buffer.left(length);frame(message);}
     }};
-    start_duel(duel,options);checkCore();int response=0;bool complete=false;
+    start_duel(duel,setup.options);checkCore();int response=0;bool complete=false;
     // 每批先重现事件，再同步核心快照，避免提前移动卡片或改变实例编号。
     for(int step=0;step<200000;++step) {
         const auto result=uint32_t(process(duel));checkCore();const int length=result&PROCESSOR_BUFFER_LEN;

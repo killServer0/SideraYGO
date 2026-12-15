@@ -453,6 +453,16 @@ private slots:
         QTRY_COMPARE(a.replays().size(),3);QCOMPARE(a.info()["ownWins"].toInt(),1);QCOMPARE(a.info()["opponentWins"].toInt(),2);
         QTemporaryDir temp;const auto file=QUrl::fromLocalFile(temp.filePath("match.yrp"));QVERIFY(a.saveReplay(0,file));
         b.leave();a.leave();QTRY_VERIFY(!service->hosting());QTest::qWait(300);
+        // 用本机房间写出的压缩 YRP2 核对列表，无需播放或猜测对战顺序。
+        ReplayIndex index(nullptr);CardCatalog catalog;
+        index.scan(temp.path(),catalog);
+        QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.rowCount(),1);
+        const auto record=index.get(0);
+        QVERIFY(!record.value("started").toString().isEmpty());
+        const auto opener=record.value("first").toMap();
+        QCOMPARE(opener["opening"].toList().size(),5);
+        QCOMPARE(opener["mainCount"].toInt(),40);
         QVERIFY(service->openReplay(file));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(a.replayMode(),qPrintable(service->error()+a.error()));a.seekReplay(a.replayLength());
         QCOMPARE(a.state().turn,expectedTurn);QCOMPARE(a.state().lp[0],expectedLp[0]);QCOMPARE(a.state().lp[1],expectedLp[1]);

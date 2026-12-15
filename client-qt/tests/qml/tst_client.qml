@@ -4192,17 +4192,34 @@ Item {
             tryCompare(library,"opened",true)
             const search=findChild(library.contentItem,"replayFilter")
             const list=findChild(library.contentItem,"localReplayList")
+            tryCompare(list.model,"busy",false)
             compare(list.count,2)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-files.png")
+            search.text="SIRIUS 辰星"
+            compare(list.count,1)
+            const game=list.model.get(0)
+            compare(game.name,"match")
+            verify(!!game.started)
+            compare(game.first.name,"辰星")
+            compare(game.second.name,"Sirius")
+            compare(game.first.mainCount,6)
+            compare(game.first.extraCount,1)
+            verify(game.first.series.includes("无垢大艺术"))
+            compare(game.first.opening,[89631139,14558127,53129443,53129443,53129443])
+            compare(game.second.opening[0],83764718)
+            search.text="无垢者  测试卡 46986414"
+            compare(list.count,1)
             search.text="PRACTICE"
             compare(list.count,1)
-            compare(list.model[0].name,"2026/practice")
-            search.text=list.model[0].modified.substring(0,10)
+            compare(list.model.get(0).name,"2026/practice")
+            verify(!!list.model.get(0).problem)
+            search.text=list.model.get(0).modified.substring(0,10)
             compare(list.count,2)
             search.text="missing"
             compare(list.count,0)
             library.close();tryCompare(library,"visible",false)
             library.open();tryCompare(library,"opened",true)
-            compare(list.count,2);compare(search.text,"")
+            tryCompare(list,"count",2);compare(search.text,"")
             library.close();tryCompare(library,"visible",false)
         }
         function test_homeSearchOpensSeriesWithoutLosingSelection() {

@@ -35,6 +35,10 @@ public:
     QString description(quint32 id) const;
     QString raceName(quint64 value) const { return flags(value, 1020); }
     QString attributeName(quint64 value) const { return flags(value, 1010); }
+    QString cardName(quint32 code) const {
+        const auto it=cards_.constFind(code);
+        return it==cards_.cend()?QString():it->name;
+    }
     QStringList seriesNames(quint32 code) const;
     void addDetailLinks(QVariantMap& data) const;
     QVariantMap cardDetails(quint32 code) const;

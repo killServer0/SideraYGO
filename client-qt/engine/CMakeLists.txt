@@ -18,7 +18,7 @@ target_link_libraries(sidera_engine_core PUBLIC sidera_engine_lua)
 file(GLOB LZMA_SOURCES ../../gframe/lzma/*.c)
 add_library(sidera_engine_lzma STATIC ${LZMA_SOURCES})
 target_compile_definitions(sidera_engine_lzma PRIVATE _7ZIP_ST)
-qt_add_executable(SideraEngine main.cpp content.cpp replay_runner.cpp synchro_probe.cpp
+qt_add_executable(SideraEngine main.cpp content.cpp replay_runner.cpp ../src/replay_setup.cpp synchro_probe.cpp
     ../../gframe/netserver.cpp ../../gframe/single_duel.cpp ../../gframe/deck_manager.cpp ../../gframe/replay.cpp)
 target_compile_definitions(SideraEngine PRIVATE YGOPRO_HEADLESS NOMINMAX)
 target_include_directories(SideraEngine PRIVATE ../../gframe ../../sqlite3 ../src

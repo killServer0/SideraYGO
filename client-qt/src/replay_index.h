@@ -1,0 +1,38 @@
+#pragma once
+#include <QAbstractListModel>
+#include <QFutureWatcher>
+#include <QVariantMap>
+
+namespace sidera {
+class CardCatalog;
+QVariantList listReplayFiles(const QString& path);
+
+class ReplayIndex : public QAbstractListModel {
+    Q_OBJECT
+    Q_PROPERTY(bool busy READ busy NOTIFY progressChanged)
+    Q_PROPERTY(int scanned READ scanned NOTIFY progressChanged)
+public:
+    explicit ReplayIndex(QObject* parent):QAbstractListModel(parent) {}
+    ~ReplayIndex() override;
+    void scan(const QString& directory,const CardCatalog& catalog);
+    Q_INVOKABLE void clear();
+    Q_INVOKABLE void filter(const QString& text);
+    Q_INVOKABLE QVariantMap get(int row) const;
+    bool busy() const {return watcher_!=nullptr;}
+    int scanned() const {return int(entries_.size());}
+    int rowCount(const QModelIndex& parent={}) const override {return parent.isValid()?0:int(visible_.size());}
+    QVariant data(const QModelIndex& index,int role) const override;
+    QHash<int,QByteArray> roleNames() const override {return {{Qt::UserRole,"record"}};}
+signals:
+    void progressChanged();
+private:
+    struct Entry {QVariantMap record;QString keywords;};
+    using Batch=QList<Entry>;
+    void append(const Batch& batch);
+    bool matches(const Entry& entry) const;
+    Batch entries_;
+    QList<int> visible_;
+    QStringList terms_;
+    QFutureWatcher<Batch>* watcher_=nullptr;
+};
+}
