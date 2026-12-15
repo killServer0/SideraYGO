@@ -7,6 +7,7 @@ import "CardGeometry.js" as Geometry
 AbstractButton {
     id: box
     property string deckName: ""
+    property bool locked: false
     property bool selectionEnabled:false
     property bool interactionReady:false
     readonly property alias grid:deckGrid
@@ -74,7 +75,7 @@ AbstractButton {
     readonly property int slotCount:5
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
-    Accessible.name:"当前卡组："+deckName+"，更换卡组"
+    Accessible.name:"当前卡组："+deckName+"，"+switchLabel.text
     function pointAt(px,py,z) {
         const raised=Geometry.stackLift(z,fieldX+px,fieldY+py,tiltDegrees,cameraDistance)
         return {x:px+raised.x,y:py+raised.y}
@@ -388,8 +389,8 @@ AbstractButton {
                         }
                         Text {
                             anchors.horizontalCenter:parent.horizontalCenter
-                            objectName:"deckBoxSwitchLabel"
-                            y:77;text:"更换卡组"
+                            id:switchLabel;objectName:"deckBoxSwitchLabel"
+                            y:77;text:box.locked?"取消准备后可更换":"更换卡组"
                             color:face.highlighted?"#fff1cc":"#d0bc93"
                             font.family:"Microsoft YaHei UI";font.pixelSize:13;font.letterSpacing:2
                             Behavior on color {ColorAnimation {duration:110}}

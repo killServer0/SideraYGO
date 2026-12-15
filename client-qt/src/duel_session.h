@@ -14,10 +14,12 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool practiceMode READ practiceMode NOTIFY changed)
     Q_PROPERTY(bool joined READ joined NOTIFY changed)
+    Q_PROPERTY(bool inLobby READ inLobby NOTIFY changed)
     Q_PROPERTY(bool inDuel READ inDuel NOTIFY changed)
     Q_PROPERTY(bool observer READ observer NOTIFY changed)
     Q_PROPERTY(bool host READ host NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
+    Q_PROPERTY(bool readyPending READ readyPending NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
@@ -90,10 +92,12 @@ public:
     QString eventText() const { return eventText_; }
     bool active() const { return active_; }
     bool joined() const { return joined_; }
+    bool inLobby() const { return joined_ && !inDuel_ && !siding_ && !practiceMode_ && gameNumber_==0; }
     bool inDuel() const { return inDuel_; }
     bool observer() const { return seat_>=2; }
     bool host() const { return host_; }
     bool ready() const { return ready_; }
+    bool readyPending() const { return inLobby() && readyPending_; }
     QString status() const { return status_; }
     QString error() const { return error_; }
     QVariantList players() const;
@@ -187,6 +191,7 @@ private:
     bool readiness_[4]={false,false,false,false};
     int seat_=7, version_=0x1362, watchers_=0, roomMode_=0;
     bool active_=false,joined_=false,inDuel_=false,host_=false,ready_=false,wantObserver_=true,deckSent_=false;
+    bool readyPending_=false;
     DuelState state_;
     QStringList messages_;
     QStringList chatMessages_;

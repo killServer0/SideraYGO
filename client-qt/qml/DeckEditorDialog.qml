@@ -213,12 +213,6 @@ FocusScope {
                 Layout.preferredWidth: 80
                 onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else saveFile.open()
             }
-            UiButton {
-                text: "使用此卡组"
-                visible: dialog.session.joined && !dialog.session.inDuel && !dialog.session.observer
-                enabled: !dialog.session.ready
-                onClicked: if (dialog.session.submitDeckData(dialog.editor.data)) dialog.close()
-            }
             UiButton { text: "关闭"; onClicked: dialog.close() }
         }
         Label {

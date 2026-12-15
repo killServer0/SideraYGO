@@ -24,6 +24,7 @@ Item {
     readonly property alias cardBacks: backs
     signal resourceFolderRequested()
     function configure() { pages.currentIndex=0; settings.open() }
+    function closeSettings() { settings.close() }
 
     // 只在常规启动时读写外观偏好，界面测试和运行包自检不接触玩家设置。
     Loader {

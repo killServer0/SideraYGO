@@ -56,7 +56,7 @@ public:
     QObject* deckEditor() {return &deckEditor_;}
     QObject* engine() {return &engine_;}
     QObject* mycard() {return &mycard_;}
-    bool homeMode() const {return homeEnabled_ && (!session_.active() || session_.practiceMode()) && !session_.replayMode();}
+    bool homeMode() const {return homeEnabled_ && (!session_.active() || session_.inLobby() || session_.practiceMode()) && !session_.replayMode();}
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
@@ -115,7 +115,6 @@ signals:
     void uiSoundRequested(const QString& sound);
     void soundModeChanged();
     void libraryWarning(const QString& message);
-    void roomDeckStored(const QUrl& file);
 private:
     struct Instance { int id; quint32 code; bool known; bool faceDown; };
     void createPreview();

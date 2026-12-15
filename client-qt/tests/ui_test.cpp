@@ -80,6 +80,16 @@ public slots:
         controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","");
     }
     void sideTransition(bool start) {fixturePeer_->write(sidera::wire::packet(start?0x15:7));}
+    void showRoomSeats() {
+        using namespace sidera;
+        auto own=wire::utf16(QStringLiteral("星海旅人"),20);own.append(char(0));
+        auto opponent=wire::utf16(QStringLiteral("月下观星者"),20);opponent.append(char(1));
+        fixturePeer_->write(wire::packet(0x13,QByteArray(1,0x10))+wire::packet(0x20,own)
+                            +wire::packet(0x20,opponent)+wire::packet(0x21,QByteArray(1,0x19)));
+    }
+    void roomPacket(int opcode,const QString& hex) {
+        fixturePeer_->write(sidera::wire::packet(opcode,QByteArray::fromHex(hex.toLatin1())));
+    }
     void receiveUnsavedReplay() {
         QByteArray replay("yrp1");
         replay.append(28,'\0');

@@ -29,18 +29,16 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     connect(&engine_,&EngineService::replayAvailable,this,keepReplay);
     connect(&session_,&DuelSession::replaySaved,this,keepReplay);
     connect(&session_,&DuelSession::deckSubmitted,this,[this](const QUrl& file){
-        if(userRoot_.isEmpty())return;
-        QString error;
-        const auto folder=deckDirectory().toLocalFile();
-        if(inPlayerDirectory(folder,file))return;
-        const auto local=keepPlayerFile(folder,file,"ydk",error);
-        if(local.isEmpty())emit libraryWarning(error);
-        else emit roomDeckStored(local);
+        // --join --deck 指定的卡组也显示在首页盒子中。手动准备直接使用盒内数据。
+        if(session_.inLobby() && !deckEditor_.hasUnsavedDraft() && !deckEditor_.open(file))
+            emit libraryWarning(deckEditor_.error());
     });
     // 聊天、提示和引擎忙碌状态不需要重建整张场地；场面本身由 stateChanged 通知。
-    connect(&session_,&DuelSession::changed,this,[this,lastActive=false,lastPractice=false]() mutable {
-        const bool active=session_.active(),practice=session_.practiceMode();
-        if(active!=lastActive || practice!=lastPractice){lastActive=active;lastPractice=practice;emit sceneChanged();}
+    connect(&session_,&DuelSession::changed,this,[this,lastActive=false,lastPractice=false,lastLobby=false]() mutable {
+        const bool active=session_.active(),practice=session_.practiceMode(),lobby=session_.inLobby();
+        if(active!=lastActive || practice!=lastPractice || lobby!=lastLobby){
+            lastActive=active;lastPractice=practice;lastLobby=lobby;emit sceneChanged();
+        }
     });
     connect(&deckEditor_,&DeckDocument::changed,this,[this]{
         if(homeEnabled_ && !deckEditor_.hasUnsavedDraft() && !deckEditor_.draftFile().isEmpty())
@@ -337,7 +335,11 @@ QVariantMap ClientController::scene() const {
         const auto deck=deckEditor_.data();QVariantList main,extra;
         for(const auto& code:deck["main"].toList()){Q_UNUSED(code);main.append(present({0,0,false,true}));}
         for(const auto& code:deck["extra"].toList())extra.append(present({0,code.toUInt(),true,true}));
-        return {{"ownDeck",main},{"ownExtra",extra}};
+        // 进房到开局之间也保留联机场景的空区域，只有我方两个牌堆取自首页卡盒。
+        if(session_.inLobby()) result=session_.state().scene();
+        result.insert("ownDeck",main);
+        result.insert("ownExtra",extra);
+        return result;
     }
     if(liveMode_) {
         const auto raw=session_.state().scene();

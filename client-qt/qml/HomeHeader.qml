@@ -4,6 +4,7 @@ import "Theme.js" as Theme
 Item {
     id: header
     required property bool replayEnabled
+    property bool editEnabled: true
     required property bool searchEnabled
     signal editRequested()
     signal searchRequested()
@@ -73,7 +74,7 @@ Item {
         Row {
             id: nav
             anchors.centerIn: parent
-            ShortcutButton { objectName: "homeEdit"; glyph: 4; text: "卡组编辑"; onClicked: header.editRequested() }
+            ShortcutButton { objectName: "homeEdit"; glyph: 4; text: "卡组编辑"; enabled: header.editEnabled; onClicked: header.editRequested() }
             ShortcutButton { objectName: "homeSearch"; glyph: 7; text: "卡片查询"; enabled: header.searchEnabled; onClicked: header.searchRequested() }
             ShortcutButton { objectName: "homeReplay"; glyph: 5; text: "录像库"; enabled: header.replayEnabled; onClicked: header.replayRequested() }
             ShortcutButton { objectName: "homeSettings"; glyph: 6; text: "设置"; onClicked: header.settingsRequested() }

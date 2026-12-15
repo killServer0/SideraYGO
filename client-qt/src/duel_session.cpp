@@ -97,7 +97,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
     address_=address.trimmed(); nickname_=nickname; password_=password; version_=version;
-    active_=true; joined_=inDuel_=host_=ready_=deckSent_=false; seat_=7; watchers_=0; wantObserver_=spectate;
+    active_=true; joined_=inDuel_=host_=ready_=readyPending_=deckSent_=false; seat_=7; watchers_=0; wantObserver_=spectate;
     error_.clear(); status_=QStringLiteral("正在连接");
     timeout_.start(); socket_.connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
@@ -271,13 +271,16 @@ QVariantMap DuelSession::info() const {
     data.insert("waiting",waiting_);
     data.insert("ownTime",timeLeft_[state_.perspectivePlayer]);data.insert("opponentTime",timeLeft_[state_.perspectivePlayer^1]);return data;
 }
-void DuelSession::setObserver(bool value) {if(joined_&&!inDuel_&&!siding_&&gameNumber_==0) send(value?0x21:0x20);}
+void DuelSession::setObserver(bool value) {if(inLobby() && !readyPending_ && value!=observer()) send(value?0x21:0x20);}
 void DuelSession::setReady(bool value) {
-    if(!joined_||inDuel_||siding_||gameNumber_>0||observer()) return;
-    if(value&&!deckSent_) {error_=QStringLiteral("请先选择并提交卡组"); emit changed(); return;}
+    if(!inLobby() || observer() || readyPending_ || value==ready_) return;
+    if(value&&!deckSent_) {error_=QStringLiteral("请在首页卡盒中选择卡组"); emit changed(); return;}
+    // 在服务器回报座位状态前锁定本次提交，避免连续点击或换组造成桌面与房间不一致。
+    readyPending_=true;
     send(value?0x22:0x23);
+    emit changed();
 }
-void DuelSession::startDuel() {if(joined_&&host_&&!inDuel_&&!siding_&&gameNumber_==0&&readiness_[0]&&readiness_[1]) send(0x25);}
+void DuelSession::startDuel() {if(inLobby() && host_ && !readyPending_ && readiness_[0] && readiness_[1]) send(0x25);}
 bool DuelSession::submitDeck(const QUrl& url) {
     DeckList next;
     const auto file=url.isLocalFile()?url:QUrl::fromLocalFile(url.toString());
@@ -287,7 +290,7 @@ bool DuelSession::submitDeck(const QUrl& url) {
     return true;
 }
 bool DuelSession::submitDeckData(const QVariantMap& data) {
-    if(!joined_ || inDuel_ || observer() || ready_ || sideSubmitted_ || (gameNumber_>0 && !siding_))return false;
+    if(!joined_ || inDuel_ || observer() || ready_ || readyPending() || sideSubmitted_ || (gameNumber_>0 && !siding_))return false;
     DeckList next;
     if(!DeckList::fromData(data,next,error_)) {emit changed();return false;}
     error_=next.validate(siding_?&matchDeck_:nullptr);
@@ -318,7 +321,7 @@ bool DuelSession::createRoom(const QString& address,int port,const QString& nick
     } catch(const Error& e) {error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
 void DuelSession::kickPlayer(int seat) {
-    if(joined_ && host_ && !inDuel_ && !siding_ && gameNumber_==0 && seat>=0 && seat<2 && seat!=seat_ && !names_[seat].isEmpty())send(0x24,QByteArray(1,char(seat)));
+    if(inLobby() && host_ && seat>=0 && seat<2 && seat!=seat_ && !names_[seat].isEmpty())send(0x24,QByteArray(1,char(seat)));
 }
 QVariantList DuelSession::replays() const {
     QVariantList result;for(int i=0;i<replays_.size();++i)result.append(QVariantMap{{"index",i},{"id",replays_[i].id},{"title",replays_[i].title},{"saved",replays_[i].saved}});return result;
@@ -350,14 +353,28 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         if(wantObserver_) send(0x21);
         break;
     }
-    case 0x13: {int type=r.u8(); r.end(); seat_=type&15; host_=(type&0xf0)!=0; ready_=false; break;}
+    case 0x13: {
+        int type=r.u8(); r.end();
+        if(seat_!=(type&15)) {
+            seat_=type&15;
+            ready_=readyPending_=deckSent_=false;
+            error_.clear();
+        }
+        host_=(type&0xf0)!=0;
+        break;
+    }
     case 0x20: {auto n=wire::text(r.take(40)); int seat=r.u8(); r.end(); if(seat>=4) throw Error("房间座位无效"); names_[seat]=n;emit soundRequested("playerenter");break;}
     case 0x21: {
         int value=r.u8(); r.end(); int seat=value>>4,change=value&15;
         if(seat>=4) throw Error("房间座位无效");
-        if(change==9||change==10) {readiness_[seat]=change==9; if(seat==seat_) ready_=change==9;}
-        else if(change==8||change==11) {names_[seat].clear(); readiness_[seat]=false;}
-        else if(change<4) {names_[change]=names_[seat]; names_[seat].clear(); readiness_[seat]=false;}
+        if(change==9||change==10) {
+            readiness_[seat]=change==9;
+            if(seat==seat_) {ready_=change==9;readyPending_=false;}
+        } else if(change==8||change==11) {
+            // 单打房间转为观战只广播 PLAYERCHANGE_OBSERVE，下一次人数广播再以服务器为准。
+            if(change==8)++watchers_;
+            names_[seat].clear(); readiness_[seat]=false;
+        } else if(change<4) {names_[change]=names_[seat]; names_[seat].clear(); readiness_[seat]=false;}
         break;
     }
     case 0x22: watchers_=r.u16(); r.end(); break;
@@ -393,7 +410,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         if(kind==4) {fail(QStringLiteral("服务器要求协议版本 0x%1，请核对客户端版本后重新连接").arg(value,4,16,QChar('0')));return;}
         if(kind==1) {fail(QStringLiteral("服务器拒绝入房（错误 %1）").arg(value));return;}
         if(kind==3) {sideSubmitted_=false;error_=QStringLiteral("服务器拒绝换备，请检查卡片与各区域张数后重新提交。");}
-        else error_=QStringLiteral("服务器校验失败：类型 %1，代码 %2").arg(kind).arg(value); ready_=false; break;
+        else error_=QStringLiteral("服务器校验失败：类型 %1，代码 %2").arg(kind).arg(value);
+        ready_=readyPending_=false;
+        if(!observer())readiness_[seat_]=false;
+        break;
     }
     case 3: case 4: {
         r.end(); clearRequest(); responseOpcode_=op; requestMessage_=0;

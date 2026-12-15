@@ -402,11 +402,23 @@ private slots:
         QVERIFY(service->hostRoom(port,"first","test match","",{{"mode",1},{"noShuffle",true},{"time",0}}));
         QTRY_VERIFY_WITH_TIMEOUT(a.joined() || !service->error().isEmpty(),15000);QVERIFY2(a.joined(),qPrintable(service->error()+a.error()));
         QVERIFY(b.join("127.0.0.1",port,"second",""));QTRY_VERIFY(b.joined());
+        QTRY_VERIFY(a.inLobby() && b.inLobby() && !b.observer());
+        b.setObserver(true);
+        QTRY_VERIFY(b.observer() && a.info()["watchers"].toInt()==1);
+        QCOMPARE(b.info()["watchers"].toInt(),1);
+        QVERIFY(b.players()[1].toMap()["name"].toString().isEmpty());
+        b.setObserver(false);
+        QTRY_VERIFY(!b.observer() && b.players()[1].toMap()["self"].toBool());
+        QTRY_COMPARE(a.info()["watchers"].toInt(),0);
         DeckList deck;
         {auto db=QSqlDatabase::addDatabase("QSQLITE","engine-test-deck");db.setDatabaseName(root+"/cards.cdb");db.setConnectOptions("QSQLITE_OPEN_READONLY");QVERIFY(db.open());
             QSqlQuery query(db);QVERIFY(query.exec("SELECT id FROM datas WHERE type=17 AND alias=0 AND (ot&3)=3 AND (level&255)<=4 AND atk>0 AND atk<2000 ORDER BY id LIMIT 14"));
             while(query.next())for(int n=0;n<3 && deck.zones[0].size()<40;++n)deck.zones[0].append(query.value(0).toUInt());}
         QSqlDatabase::removeDatabase("engine-test-deck");QCOMPARE(deck.zones[0].size(),40);deck.zones[2].append(14558127);
+        QVERIFY(b.submitDeckData(deck.data()));b.setReady(true);
+        QVERIFY(b.readyPending());QVERIFY(!b.submitDeckData(deck.data()));
+        QTRY_VERIFY(b.ready() && !b.readyPending());
+        b.setReady(false);QTRY_VERIFY(!b.ready() && !b.readyPending());
         QVERIFY(a.submitDeckData(deck.data()));QVERIFY(b.submitDeckData(deck.data()));a.setReady(true);b.setReady(true);
         QTRY_VERIFY(a.players()[0].toMap()["ready"].toBool() && a.players()[1].toMap()["ready"].toBool());a.startDuel();
         QVariantMap expectedScene;int expectedLp[2]{},expectedTurn=0;

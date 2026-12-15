@@ -215,6 +215,104 @@ Item {
             verify(ui.preparingPractice)
             compare((ui.scene.ownGrave || []).length,0)
         }
+        SignalSpy { id: packets; target: client.session; signalName: "packetSent" }
+        function test_roomUsesHomeDeck(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,box=item("practiceChangeDeck"),picker=item("practiceDeckPicker")
+            const dialog=item("connectionDialog"),bar=item("roomLobbyControls"),ready=item("roomReady")
+            const role=item("roomRole"),leave=item("roomLeave"),start=item("roomStart")
+            const commands=()=>packets.signalArguments.map(args=>args[0])
+            const originalSize=[ui.width,ui.height]
+            try {
+                tryVerify(()=>item("homeConnect").enabled && item("homeConnect").visible)
+                mouseClick(item("homeConnect"));tryCompare(dialog,"opened",true)
+                testDriver.startSideLobby();tryCompare(session,"inLobby",true)
+                testDriver.showRoomSeats();tryCompare(session,"host",true)
+                tryCompare(dialog,"visible",false)
+                verify(client.homeMode && ui.preparingPractice && bar.visible && box.enabled)
+                verify(!item("practicePreparation").visible && !item("homeReplay").enabled)
+                verify(item("homeEdit").enabled && item("homeSettings").enabled)
+                mouseClick(item("homeSearch"));tryCompare(item("homeCardSearch"),"opened",true)
+                item("homeCardSearch").close();tryCompare(item("homeCardSearch"),"visible",false)
+                for(const width of [2560,1100]){
+                    ui.width=width;ui.height=width===1100?760:1377
+                    waitForRendering(ui.contentItem);wait(100)
+                    verify(bar.mapToItem(ui.contentItem,0,0).y>=box.mapToItem(ui.contentItem,0,box.height).y)
+                    verify(leave.mapToItem(ui.contentItem,leave.width,leave.height).x<ui.width)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-home-"+width+".png")
+                }
+                packets.clear()
+                mouseClick(box);tryCompare(picker,"opened",true)
+                verify(!bar.visible && !bar.enabled)
+                const choice=findChild(picker.contentItem,"practiceDeckChoice-0")
+                verify(!!choice)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-box.png")
+                mouseClick(choice);tryCompare(picker,"visible",false)
+                compare(box.deckName,picker.files[0].name)
+                compare(commands(),[])
+                mouseClick(ready)
+                compare(commands(),[2,0x22])
+                compare(session.submittedDeck,client.deckEditor.data)
+                verify(session.readyPending && !ready.enabled && !box.enabled && !item("homeEdit").enabled)
+                testDriver.roomPacket(0x21,"09");tryCompare(session,"ready",true)
+                tryVerify(()=>start.visible && ready.enabled)
+                compare(ready.text,"取消准备")
+                verify(!box.enabled && !item("homeDeckProjection").enabled)
+                waitForRendering(ui.contentItem)
+                verify(start.mapToItem(bar,0,0).x>=ready.mapToItem(bar,ready.width,0).x)
+                verify(leave.mapToItem(bar,leave.width,0).x<=bar.width)
+                if(captureDirectory){wait(140);grabImage(ui.contentItem).save(captureDirectory+"/room-ready.png")}
+                mouseClick(ready);verify(!box.enabled)
+                testDriver.roomPacket(0x21,"0a");tryCompare(box,"enabled",true)
+                verify(client.deckEditor.remove(0,0))
+                mouseClick(ready)
+                compare(commands(),[2,0x22,0x23,2,0x22])
+                compare(session.submittedDeck,client.deckEditor.data)
+                compare(client.scene.ownDeck.length,client.deckEditor.data.main.length)
+                testDriver.roomPacket(0x02,"0200000001000000")
+                tryVerify(()=>box.enabled && item("roomError").visible && ready.enabled)
+                verify(client.deckEditor.undo())
+                mouseClick(role);compare(commands().pop(),0x21)
+                testDriver.roomPacket(0x21,"08");testDriver.roomPacket(0x13,"17")
+                tryVerify(()=>session.observer && !ready.visible && role.enabled)
+                compare(session.info.watchers,1)
+                compare(role.text,"成为决斗者")
+                verify(!item("roomError").visible)
+                if(captureDirectory){wait(140);grabImage(ui.contentItem).save(captureDirectory+"/room-observer.png")}
+                mouseClick(role);compare(commands().pop(),0x20)
+                testDriver.showRoomSeats();tryCompare(session,"observer",false)
+                mouseClick(leave);tryCompare(session,"active",false)
+                verify(!bar.visible && item("practicePreparation").visible && box.enabled)
+                compare(item("homeTransition").progress,1)
+            } finally {
+                if(session.active)session.leave()
+                picker.close();dialog.close()
+                ui.width=originalSize[0];ui.height=originalSize[1]
+            }
+        }
+        function test_roomObserverEntersWithBoxOpen(){
+            client.enableHome()
+            const session=client.session,picker=item("practiceDeckPicker")
+            try {
+                testDriver.startSideLobby();tryCompare(session,"inLobby",true)
+                testDriver.showRoomSeats();tryCompare(session,"host",true)
+                testDriver.roomPacket(0x13,"07")
+                tryVerify(()=>session.observer && !item("roomRole").enabled)
+                compare(item("roomRole").text,"座位已满")
+                verify(!item("roomReady").visible && !item("roomStart").visible)
+                mouseClick(item("practiceChangeDeck"));tryCompare(picker,"opened",true)
+                testDriver.sideTransition(true)
+                tryCompare(session,"inDuel",true)
+                tryCompare(picker,"visible",false)
+                tryVerify(()=>!ui.preparingPractice && !item("roomLobbyControls").visible)
+            } finally {
+                session.leave()
+                picker.close()
+                tryCompare(item("homeTransition"),"progress",1)
+            }
+        }
         function test_returnFromLobby(){
             client.enableHome()
             testDriver.startSideLobby()

@@ -70,6 +70,10 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 星海界面和交互检查
 
+加入或创建房间成功后，联机弹窗收起，首页底部显示双方座位和房间操作。点「准备」依次发送当前卡盒的数据和准备请求，等待回执或已经准备时锁定卡盒和编辑入口。取消准备得到确认后可重新换组。单局与比赛房间由服务器分配空位，观战者在有空位时可转回决斗者。MyCard 竞技匹配保留自动准备，局间换备仍使用已提交的卡组。
+
+用 `test_roomUsesHomeDeck` 在本地模拟房间检查开盒、准备、取消、校验失败、观战与离房，截图为 `room-home-1100.png`、`room-home-2560.png`、`room-box.png`、`room-ready.png` 和 `room-observer.png`。用 `test_roomObserverEntersWithBoxOpen` 检查满座时的观战与开盒中进场，用 `test_zzSideDeckingOpensAndRestoresDraft` 检查换备和草稿恢复。双客户端与本机引擎的观战人数、重新入座和准备回执由 `localMatchAndRecordedReplay` 验证。
+
 客户端和预览工具共用 `Theme.js` 内的尺寸方案。以窗口内容区的 `min(宽 / 1280, 高 / 940)` 为基础倍率，乘以当前界面的全局比例，再应用 0.85 下限，并为布局留出至少 1100 × 760。以 2560 × 1377 为例，对局和录像约 1.17 倍，首页约 1.76 倍。全屏组卡沿用基础倍率，局间换备随牌桌。各组只在所属界面生效，首页的卡盒和玩家面板按首页空间排版。
 
 Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布局尺寸排版，不再单独乘窗口倍率。资源更新窗口按自身默认尺寸 560 × 310 缩放。比较同层间距时统一映射到工作区，检查屏幕占比和越界时将控件两角映射到 `ui.contentItem`，弹窗取实际显示的 `background`。

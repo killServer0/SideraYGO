@@ -46,9 +46,18 @@ ApplicationWindow {
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
     readonly property bool preparingPractice: !homeTransition.departing
-        && (homeTransition.staged || homeTransition.retracting || (client.homeMode && !session.active))
+        && (homeTransition.staged || homeTransition.retracting || session.inLobby || (client.homeMode && !session.active))
     readonly property real homeOpacity: (1 - practiceDeckPicker.zoom) * (homeTransition.moving ? homeTransition.header : 1)
-    readonly property bool homeInput: !practiceDeckPicker.visible && !session.active
+    readonly property bool homeInput: !practiceDeckPicker.visible && (!session.active || session.inLobby)
+    readonly property bool deckLocked: session.inLobby && (session.ready || session.readyPending)
+    readonly property bool deckAvailable: (!session.active || session.inLobby) && !deckLocked && !client.engine.busy && !client.mycard.busy
+    readonly property bool networkDuel: session.inDuel && !session.practiceMode && !session.replayMode
+    onNetworkDuelChanged: if (networkDuel) {
+        practiceDeckPicker.close()
+        homeCardSearch.close()
+        seriesDialog.close()
+        sky.closeSettings()
+    }
     readonly property bool replayLayout: session.replayMode || (homeTransition.departing && homeTransition.wasReplay)
     readonly property bool practiceLayout: session.practiceMode || (homeTransition.departing && homeTransition.collected)
     function editHomeDeck() {
@@ -312,7 +321,8 @@ ApplicationWindow {
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                         anchors.leftMargin: 24; anchors.rightMargin: 24; anchors.topMargin: 19
                         height: 42; z: 8
-                        replayEnabled: !client.engine.busy && !client.mycard.busy
+                        editEnabled: window.deckAvailable
+                        replayEnabled: !window.session.active && !client.engine.busy && !client.mycard.busy
                         searchEnabled: client.cardCount > 0
                         onEditRequested: window.editHomeDeck()
                         onSearchRequested: homeCardSearch.open()
@@ -367,7 +377,7 @@ ApplicationWindow {
                             xScale: homeTransition.moving ? 1 - 0.68 * homeTransition.pack : homeProjection.reveal
                             yScale: xScale
                         }
-                        enabled:!window.session.active && !client.engine.busy && !client.mycard.busy && !deckEditorDialog.visible && !loading
+                        enabled:window.deckAvailable && !deckEditorDialog.visible && !loading
                             && (!practiceDeckPicker.visible || practiceDeckPicker.opened)
                         onEditRequested:{
                             const file=practiceDeckPicker.opened?practiceDeckPicker.loadedPreviewFile:""
@@ -380,10 +390,19 @@ ApplicationWindow {
                             else enter()
                         }
                     }
+                    HomeRoomBar {
+                        session: window.session
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 26
+                        width: Math.min(1000, parent.width - 32); z: 6
+                        visible: window.session.inLobby && opacity > 0
+                        enabled: window.homeInput
+                        opacity: window.homeOpacity
+                    }
                     ColumnLayout {
                         transformOrigin: Item.Bottom
                         scale: window.sizes.home / 100
-                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && opacity>0;z:6
+                        id:practiceActions;objectName:"practicePreparation";visible:window.preparingPractice && !window.session.inLobby && !window.networkDuel && opacity>0;z:6
                         opacity:window.homeOpacity;enabled:window.homeInput
                         transform:Translate {y:14*(1-window.homeOpacity)}
                         anchors.horizontalCenter:parent.horizontalCenter
@@ -511,13 +530,14 @@ ApplicationWindow {
                             opacity: homeTransition.moving ? 1 - homeTransition.ease(0.24, 0.48) : 1
                             transform: Translate { y: homeTransition.moving ? 260 * homeTransition.tuck * homeTransition.tuck : 0 }
                             deckName:client.deckEditor.title
+                            locked:window.deckLocked
                             opening:practiceDeckPicker.lid
                             selectionEnabled:practiceDeckPicker.visible;files:practiceDeckPicker.files
                             interactionReady:practiceDeckPicker.opened
                             onPreviewRequested:file=>practiceDeckPicker.preview(file)
                             onPreviewCancelled:file=>practiceDeckPicker.cancelPreview(file)
                             onDeckChosen:file=>practiceDeckPicker.deckChosen(file)
-                            enabled:!window.session.active && !client.engine.busy && !client.mycard.busy
+                            enabled:window.deckAvailable
                             onClicked:if(!practiceDeckPicker.visible)practiceDeckPicker.open()
                         }
                         FieldRow {
@@ -903,7 +923,7 @@ ApplicationWindow {
         presentationCenter: workspace.dialogCenter
     }
     MyCardDialog {id:mycardDialog;presentationCenter:workspace.dialogCenter;avatarLookupEnabled:window.avatarLookupEnabled}
-    ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter; onEditDeckRequested: {connectionDialog.close();deckEditorDialog.open()} }
+    ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter }
     AnimatedDialog {
         id:soundSettings;objectName:"soundSettings"
         presentationCenter:workspace.dialogCenter;title:"音效方案"

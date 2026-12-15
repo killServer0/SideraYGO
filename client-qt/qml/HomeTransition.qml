@@ -72,7 +72,7 @@ Item {
             hadTable = false
             if (entryProgress < 1) finishEntry()
         }
-        if (!departing && !retracting && !(staged && session.active)) displayedScene = nextScene
+        if (!departing && !retracting && !(staged && session.active && !session.inLobby)) displayedScene = nextScene
     }
     onDepartingChanged: if (!departing) displayedScene = nextScene
     NumberAnimation {

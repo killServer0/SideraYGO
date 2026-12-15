@@ -37,7 +37,10 @@ AnimatedDialog {
             })
         }
     }
-    Connections {target:client.session;function onChanged(){if(client.session.joined && !client.session.practiceMode)dialog.close()}}
+    readonly property bool inRoom: client.session.joined && !client.session.practiceMode
+    onInRoomChanged: if (inRoom) close()
+    readonly property bool playing: client.session.inDuel
+    onPlayingChanged: if (playing) close()
     header: Item {
         implicitHeight:dialog.showingHistory?60:80
         // 官方 MyCard 客户端 images/icon.ico：https://github.com/mycard/moecube

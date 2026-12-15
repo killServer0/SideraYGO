@@ -4624,17 +4624,17 @@ Item {
             const deck={main:[89631139,89631139],extra:[],side:[14558127]}
             verify(client.session.submitDeckData(deck))
             const room=item("connectionDialog")
-            room.open();tryCompare(room,"opened",true)
-            verify(findChild(room.contentItem,"roomDeckControls").visible)
-            verify(findChild(room.contentItem,"roomLobbyControls").visible)
+            verify(!room.visible)
+            compare(findChild(room.contentItem,"roomDeckControls"),null)
+            verify(item("roomLobbyControls").visible)
             client.deckEditor.clear();client.deckEditor.add(46986414)
             const draft=client.deckEditor.data
             testDriver.sideTransition(false)
             tryCompare(client.session,"siding",true)
             const dialog=item("deckEditorDialog");tryCompare(dialog,"opened",true)
             tryCompare(room,"visible",false)
-            verify(!findChild(room.contentItem,"roomDeckControls").visible)
-            verify(!findChild(room.contentItem,"roomLobbyControls").visible)
+            compare(findChild(room.contentItem,"roomDeckControls"),null)
+            verify(!item("roomLobbyControls").visible)
             verify(ui.unfinishedDuel,"换备期间仍属于未完成的比赛")
             verify(client.deckEditor.siding)
             const submit=findChild(dialog.contentItem,"submitSideButton")
@@ -5010,8 +5010,8 @@ Item {
             const liveRequest=JSON.stringify(client.session.request)
             const room=item("connectionDialog")
             room.open();tryCompare(room,"opened",true)
-            verify(!findChild(room.contentItem,"roomDeckControls").visible)
-            verify(!findChild(room.contentItem,"roomLobbyControls").visible)
+            compare(findChild(room.contentItem,"roomDeckControls"),null)
+            verify(!item("roomLobbyControls").visible)
             const mode=client.session.chainMode
             client.session.chainMode=mode===3?2:3
             wait(120);verify(room.opened,"房间窗口不能因普通状态刷新自动关闭")
