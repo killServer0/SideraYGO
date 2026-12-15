@@ -9,6 +9,7 @@ AbstractButton {
     property string deckName: ""
     property bool selectionEnabled:false
     property bool interactionReady:false
+    readonly property alias grid:deckGrid
     property var files:[]
     signal previewRequested(var file)
     signal previewCancelled(var file)
@@ -211,6 +212,11 @@ AbstractButton {
                     pendingScrollY=next
                     if(!changingPage)startPageTransition()
                 }
+                function scrollWheel(event){
+                    const delta=event.pixelDelta.y || event.angleDelta.y/120*cellHeight
+                    scrollBy(delta)
+                    event.accepted=true
+                }
                 onEnabledChanged:if(!enabled)resetPageTransition()
                 onModelChanged:resetPageTransition()
                 onHeightChanged:resetPageTransition()
@@ -226,11 +232,7 @@ AbstractButton {
                 ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded;width:3}
                 WheelHandler {
                     target:null
-                    onWheel:event=>{
-                        const delta=event.pixelDelta.y || event.angleDelta.y/120*deckGrid.cellHeight
-                        deckGrid.scrollBy(delta)
-                        event.accepted=true
-                    }
+                    onWheel:event=>deckGrid.scrollWheel(event)
                 }
                 delegate:Item {
                     required property var modelData

@@ -51,9 +51,14 @@ Item {
         motion.duration=Math.round(600*Math.abs(motion.to-travel))
         motion.start()
     }
-    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile="";targetOpen=true}
+    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile=String(client.deckEditor.file);targetOpen=true}
     function close(){targetOpen=false;previewDelay.stop()}
-    function preview(file){if(opened && String(file)!==previewFile){previewFile=String(file);previewDelay.restart()}}
+    function preview(file){
+        if(!opened || String(file)===previewFile)return
+        previewFile=String(file)
+        previewDelay.stop()
+        if(previewFile!==loadedPreviewFile)previewDelay.start()
+    }
     function cancelPreview(file){if(previewDelay.running && String(file)===previewFile){previewDelay.stop();previewFile=""}}
     function updateProjection(){
         if(!projectionItem || !sourceBox)return
@@ -65,8 +70,36 @@ Item {
     onTravelChanged:Qt.callLater(updateProjection)
     onWidthChanged:Qt.callLater(updateProjection)
     onHeightChanged:Qt.callLater(updateProjection)
-    Timer {id:previewDelay;interval:200;onTriggered:if(picker.opened){picker.previewSections=client.previewDeck(picker.previewFile);picker.loadedPreviewFile=picker.previewFile}}
+    Timer {
+        id:previewDelay;objectName:"deckPreviewDelay";interval:16
+        onTriggered:if(picker.opened){
+            picker.previewSections=client.previewDeck(picker.previewFile)
+            picker.loadedPreviewFile=picker.previewFile
+        }
+    }
     Shortcut {sequence:"Escape";enabled:picker.targetOpen;onActivated:picker.close()}
+    Rectangle {
+        id:wheelHint;objectName:"deckWheelHint"
+        readonly property var grid:picker.sourceBox?.grid
+        readonly property int pages:Math.ceil(picker.files.length/5)
+        readonly property int page:grid ? 1+Math.round((grid.contentY-grid.originY)/grid.cellHeight) : 1
+        width:76;height:86;radius:12
+        x:Math.min(parent.width-width-10,parent.width/2+picker.sourceBox.width*picker.openTableScale*0.57+12)
+        y:parent.height*0.8-height/2
+        color:"#dc101f38";border.color:"#608fbad6"
+        visible:pages>1 && opacity>0
+        enabled:picker.opened
+        opacity:picker.opened?1:0
+        Behavior on opacity {NumberAnimation {duration:95}}
+        WheelHandler {target:null;onWheel:event=>wheelHint.grid.scrollWheel(event)}
+        Rectangle {
+            anchors.horizontalCenter:parent.horizontalCenter;y:9
+            width:17;height:25;radius:8;color:"transparent";border.width:1.5;border.color:Theme.text
+            Rectangle {anchors.horizontalCenter:parent.horizontalCenter;y:4;width:3;height:8;radius:1.5;color:Theme.own}
+        }
+        Text {anchors.horizontalCenter:parent.horizontalCenter;y:39;text:"滚轮切换";font.pixelSize:13;color:Theme.text}
+        Text {anchors.horizontalCenter:parent.horizontalCenter;y:59;text:wheelHint.page+" / "+wheelHint.pages;font.pixelSize:13;color:Theme.own;font.weight:Font.DemiBold}
+    }
     UiButton {
         objectName:"deckBoxPickerClose";text:"×";Accessible.name:"关闭卡盒"
         anchors.right:parent.right;anchors.rightMargin:18;anchors.bottom:parent.bottom;anchors.bottomMargin:18

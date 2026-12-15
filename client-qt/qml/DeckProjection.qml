@@ -6,20 +6,42 @@ Item {
     property var sections: []
     // 两套轻量卡图交替显示：加载期间保留完整旧投影，避免局部卡图逐张闪现。
     property int frontBuffer:0
-    property bool loading:false
+    property bool animatePreview:false
+    property bool pending:false
+    property real previewAmount:1
+    readonly property bool loading:pending || swap.running
     readonly property var displayedSections:buffers.itemAt(frontBuffer)?buffers.itemAt(frontBuffer).cards:[]
     function prepare(){
         const next=buffers.itemAt(1-frontBuffer)
         if(!next)return
-        loading=true;next.cards=sections
+        pending=true;next.cards=sections
         Qt.callLater(publishIfReady)
     }
     function publishIfReady(){
-        if(!loading)return
+        if(!pending || swap.running)return
         const next=buffers.itemAt(1-frontBuffer)
-        if(next && next.ready()){frontBuffer=1-frontBuffer;loading=false}
+        if(!next || !next.ready())return
+        if(animatePreview)swap.start()
+        else publish()
     }
-    onSectionsChanged:Qt.callLater(prepare)
+    function publish(){
+        frontBuffer=1-frontBuffer
+        pending=false
+    }
+    // 新图齐备才收回。快速划过多盒时只保留最新的后台卡表，不排队播放。
+    SequentialAnimation {
+        id:swap;objectName:"deckPreviewSwap"
+        NumberAnimation {target:projection;property:"previewAmount";to:0;duration:32;easing.type:Easing.InQuad}
+        ScriptAction {script:if(projection.pending && buffers.itemAt(1-projection.frontBuffer).ready())projection.publish()}
+        NumberAnimation {target:projection;property:"previewAmount";to:1;duration:48;easing.type:Easing.OutQuad}
+        onFinished:projection.publishIfReady()
+    }
+    onAnimatePreviewChanged:if(!animatePreview){
+        swap.stop()
+        previewAmount=1
+        Qt.callLater(publishIfReady)
+    }
+    onSectionsChanged:prepare()
     Component.onCompleted:prepare()
     property real availableHeight: 240
     property real maximumHeight: availableHeight

@@ -11,44 +11,85 @@ AbstractButton {
     property string boxKind:"normal"
     // 保留卡面类型色；用低反差的漫反射明暗表现哑光，不靠压暗底色制造厚度。
     readonly property color faceColor:({fusion:"#aa82c5",ritual:"#6b9fca",synchro:"#dcded8",xyz:"#303138",link:"#397eb6",pendulum:"#c28b58",effect:"#c28b58",spell:"#399c8b",trap:"#b76c97",normal:"#d8bd73"})[boxKind] || "#d8bd73"
-    property color surfaceColor:hovered?Qt.lighter(faceColor,1.025):faceColor
-    Behavior on surfaceColor {ColorAnimation {duration:130}}
+    readonly property bool highlighted:enabled && (hovered || visualFocus)
+    property real lift:down?0.35:highlighted?1:0
+    Behavior on lift {NumberAnimation {duration:95;easing.type:Easing.OutCubic}}
     readonly property color ink:"#34464c"
     objectName:"practiceDeckChoice-"+deckIndex
     hoverEnabled:true
     padding:0
+    topPadding:6-5*lift
+    bottomPadding:7-topPadding
+    // 盒面相对分格抬起，鼠标命中范围和标签布局不变。
     background:Item {
-        // 上盖包住盒身；各类卡盒共用柔和面光与单道压边。
         Rectangle {
-            x:1;y:2;width:parent.width-2;height:parent.height-3;radius:4
+            x:1;y:8;width:parent.width-2;height:parent.height-8;radius:4
+            color:Qt.darker(control.faceColor,1.72)
+            border.color:"#ad08101c"
+            Rectangle {anchors.fill:parent;radius:4;color:"#101626";opacity:control.lift*0.6}
+        }
+        Rectangle {
+            id:body
+            x:1;y:control.topPadding;width:parent.width-2;height:parent.height-7;radius:4;antialiasing:true
+            readonly property color base:control.boxKind==="pendulum"?"#399c8b":control.faceColor
             gradient:Gradient {
-                GradientStop {position:0;color:control.surfaceColor}
-                GradientStop {position:1;color:Qt.darker(control.surfaceColor,1.055)}
+                orientation:Gradient.Horizontal
+                GradientStop {position:0;color:Qt.darker(body.base,1.45)}
+                GradientStop {position:0.055;color:Qt.lighter(body.base,1.12)}
+                GradientStop {position:0.19;color:Qt.lighter(body.base,1.04)}
+                GradientStop {position:0.88;color:body.base}
+                GradientStop {position:1;color:Qt.darker(body.base,1.42)}
             }
-            border.color:control.hovered || control.activeFocus?Theme.own:Qt.darker(control.faceColor,1.24)
+            border.color:"#730e1727"
             Rectangle {
-                visible:control.boxKind==="pendulum";x:1;y:parent.height*0.43;width:parent.width-2;height:parent.height*0.57-1;radius:3
-                gradient:Gradient {GradientStop {position:0;color:"#399c8b"} GradientStop {position:1;color:"#369384"}}
+                anchors.fill:parent;anchors.margins:3;radius:2;color:"transparent"
+                border.color:"#40101b2b";border.width:0.6
             }
-            Rectangle {x:5;y:7;width:parent.width-10;height:parent.height-13;radius:2;color:"transparent";border.color:Qt.darker(control.faceColor,1.09)}
-            Rectangle {x:1;y:parent.height*0.43-1;width:parent.width-2;height:3;color:Qt.darker(control.faceColor,1.22)}
-            Rectangle {x:1;y:parent.height-3;width:parent.width-2;height:2;radius:1;color:Qt.darker(control.faceColor,1.2)}
             Rectangle {
-                x:-1;y:-1;width:parent.width+2;height:parent.height*0.43;radius:4
+                x:1;y:parent.height*0.43;width:parent.width-2;height:6
+                gradient:Gradient {GradientStop {position:0;color:"#80121b28"} GradientStop {position:1;color:"transparent"}}
+            }
+            Rectangle {
+                width:parent.width;height:parent.height*0.43;radius:3;antialiasing:true
                 gradient:Gradient {
-                    GradientStop {position:0;color:Qt.lighter(control.surfaceColor,1.015)}
-                    GradientStop {position:1;color:Qt.darker(control.surfaceColor,1.025)}
+                    GradientStop {position:0;color:Qt.lighter(control.faceColor,1.26)}
+                    GradientStop {position:0.08;color:Qt.lighter(control.faceColor,1.08)}
+                    GradientStop {position:0.91;color:control.faceColor}
+                    GradientStop {position:1;color:Qt.darker(control.faceColor,1.3)}
                 }
-                border.color:Qt.darker(control.faceColor,1.12)
+                border.color:"#76142435";border.width:0.6
+                Rectangle {x:3;y:1;width:parent.width-6;height:0.7;color:"#88ffffff"}
+            }
+            // 固定分布的磨砂细点只绘制一次，不随悬停逐帧重画。
+            Canvas {
+                anchors.fill:parent;anchors.margins:2
+                onPaint:{
+                    const c=getContext("2d")
+                    c.reset()
+                    let seed=53
+                    function random(){seed=seed*16807%2147483647;return seed/2147483647}
+                    for(let i=0;i<850;++i){
+                        c.fillStyle=i%2?"#20ffffff":"#1a172137"
+                        c.fillRect(random()*width,random()*height,0.6,0.6)
+                    }
+                }
+            }
+            Rectangle {
+                anchors.fill:parent;radius:4;antialiasing:true;opacity:control.lift
+                color:"#1fffebbf";border.width:1.7;border.color:"#ffe3a1"
+                Rectangle {anchors.fill:parent;anchors.margins:1.8;radius:2;color:"transparent";border.width:0.7;border.color:"#a04a341c"}
             }
         }
     }
     contentItem:Item {
         Rectangle {
             objectName:"deckNameSticker-"+control.deckIndex
-            x:7;y:5;width:parent.width-14;height:parent.height*0.43-9
-            color:"#e3e1d3";radius:1
-            border.color:"#babdb2";border.width:0.5
+            x:6;y:4;width:parent.width-12;height:parent.height*0.43-8
+            radius:1.6;border.color:"#78695840";border.width:0.6
+            gradient:Gradient {
+                GradientStop {position:0;color:"#fffdf1"}
+                GradientStop {position:1;color:"#e4dfce"}
+            }
             Text {
                 objectName:"practiceDeckTitle-"+control.deckIndex
                 anchors.fill:parent;anchors.margins:3
@@ -58,9 +99,51 @@ AbstractButton {
                 wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
             }
         }
+        Item {
+            anchors.horizontalCenter:parent.horizontalCenter
+            y:parent.height*0.58-height/2;width:44;height:15
+            Canvas {
+                width:parent.width*4;height:parent.height*4;scale:0.25;transformOrigin:Item.TopLeft
+                opacity:1-control.lift
+                onPaint:{
+                    const c=getContext("2d")
+                    c.reset();c.scale(4,4)
+                    for(let i=0;i<2;++i){
+                        c.fillStyle=i?"#67101b2c":"#65ffffff"
+                        const y=8-i*0.65
+                        c.fillRect(1,y,13,0.6);c.fillRect(30,y,13,0.6)
+                        c.beginPath();c.moveTo(22,y-6);c.lineTo(23.3,y-1.2);c.lineTo(28,y)
+                        c.lineTo(23.3,y+1.2);c.lineTo(22,y+6);c.lineTo(20.7,y+1.2)
+                        c.lineTo(16,y);c.lineTo(20.7,y-1.2);c.closePath();c.fill()
+                    }
+                }
+            }
+            Rectangle {
+                objectName:"deckPreviewMark-"+control.deckIndex
+                anchors.fill:parent;radius:7.5;antialiasing:true;color:"#11233c";border.color:"#ffe3a1";border.width:0.75
+                opacity:control.lift;visible:opacity>0
+                Row {
+                    anchors.centerIn:parent;spacing:3
+                    Item {
+                        width:10;height:8;anchors.verticalCenter:parent.verticalCenter
+                        Canvas {
+                            width:40;height:32;scale:0.25;transformOrigin:Item.TopLeft
+                            onPaint:{
+                                const c=getContext("2d");c.reset();c.scale(4,4)
+                                c.strokeStyle="#ffe3a1";c.lineWidth=1
+                                c.beginPath();c.moveTo(0.6,4);c.quadraticCurveTo(5,-2,9.4,4)
+                                c.quadraticCurveTo(5,10,0.6,4);c.closePath();c.stroke()
+                                c.fillStyle="#ffe3a1";c.beginPath();c.arc(5,4,1.5,0,Math.PI*2);c.fill()
+                            }
+                        }
+                    }
+                    Text {text:"预览";font.pixelSize:8;font.weight:Font.DemiBold;color:"#ffe3a1"}
+                }
+            }
+        }
         Rectangle {
-            x:9;y:parent.height*0.72;width:parent.width-18;height:control.compact?20:30
-            radius:1;color:"#e3e1d3"
+            x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
+            radius:1.5;color:"#f0ebdc";border.color:"#70695840";border.width:0.5
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex
