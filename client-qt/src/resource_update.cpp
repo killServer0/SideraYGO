@@ -260,7 +260,6 @@ void ResourceUpdate::run() {
         const auto checksumBytes=fetch(network,QUrl(api("checksums",version)),32*1024*1024);
         const auto id=QString::fromLatin1(QCryptographicHash::hash(checksumBytes,QCryptographicHash::Sha256).toHex());
         const auto previous=activeResourceRoot(home_),destination=home_+"/versions/"+id;
-        emit versionCheckFinished();
         // 指针仅在完整校验成功后写入；清单未变时复用快照，不遍历或读取所有资源。
         if(previous==destination && !verifyInstalled_){resultRoot=previous;succeeded=true;emit progress(QStringLiteral("资源已是最新版本"),1);return;}
         const auto manifest=parseResourceChecksums(checksumBytes);
@@ -302,7 +301,7 @@ void ResourceUpdate::run() {
             extractPackage(archive,stage.path(),manifest,changedNames);
         }
         emit progress(QStringLiteral("正在校验资源完整性…"),-1);checked=0;
-        for(auto it=manifest.cbegin();it!=manifest.cend();++it){const auto file=stage.path()+"/"+it.key();rejectLinks(file);if(digest(file)!=it.value())fail(QStringLiteral("资源文件校验失败：")+it.key());if(++checked%100==0)emit progress(QStringLiteral("正在校验资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());}
+        for(auto it=manifest.cbegin();it!=manifest.cend();++it){checkCancelled();const auto file=stage.path()+"/"+it.key();rejectLinks(file);if(digest(file)!=it.value())fail(QStringLiteral("资源文件校验失败：")+it.key());if(++checked%100==0)emit progress(QStringLiteral("正在校验资源 %1 / %2").arg(checked).arg(manifest.size()),double(checked)/manifest.size());}
         validateDatabase(stage.path()+"/cards.cdb");checkCancelled();
         writeAtomic(stage.path()+"/manifest.sha256",checksumBytes);
         // 同版本修复保留损坏快照作排障证据。切换仅写一个原子指针，不移动正在使用的资源。

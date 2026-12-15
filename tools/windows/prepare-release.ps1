@@ -1,0 +1,69 @@
+#requires -Version 7.2
+# 仅在新目录生成发行材料。不接收私钥文本，不访问网络。
+param(
+    [Parameter(Mandatory)][string]$PackageDirectory,
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$BuildNumber,
+    [Parameter(Mandatory)][Security.Cryptography.RSA]$SigningKey,
+    [string]$Launcher = (Join-Path $PSScriptRoot '../../SideraYGO.exe')
+)
+$ErrorActionPreference = 'Stop'
+$package = (Resolve-Path -LiteralPath $PackageDirectory).Path.TrimEnd('\')
+$output = [IO.Path]::GetFullPath($OutputDirectory)
+if ($SigningKey.KeySize -lt 2048 -or (Test-Path -LiteralPath $output) -or
+    $output.StartsWith($package + '\',[StringComparison]::OrdinalIgnoreCase)) { throw '需要独立的新输出目录及 RSA 发布签名密钥' }
+$smoke = [regex]::Match([IO.File]::ReadAllText("$package\deployment-smoke.log"),'(Sidera YGO smoke test|Home first frame): PASS')
+if (-not $smoke.Success) { throw '运行包未通过离屏验证' }
+foreach ($name in @('SideraYGO.exe','SideraEngine.exe','LICENSE','THIRD_PARTY_NOTICES.md')) {
+    if (-not [IO.File]::Exists("$package\$name")) { throw "缺少 $name" }
+}
+$version = [guid]::NewGuid().ToString('N')
+$install = "$output\portable\build\sideraygo-portable"
+$program = "$install\versions\$version"
+$assets = "$output\assets"
+[IO.Directory]::CreateDirectory($program) | Out-Null
+[IO.Directory]::CreateDirectory($assets) | Out-Null
+Copy-Item -LiteralPath $Launcher -Destination "$output\portable\SideraYGO.exe"
+[IO.File]::WriteAllText("$install\current.txt", $version + [Environment]::NewLine)
+# 只取 Package 产物。程序目录误放资源、账号或玩家文件时中止。
+foreach ($item in Get-ChildItem -LiteralPath $package -Recurse -Force) {
+    $path = [IO.Path]::GetRelativePath($package,$item.FullName).Replace('\','/')
+    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $path -notmatch '^(Sidera(YGO|Engine)\.exe|[\w.-]+\.dll|LICENSE|THIRD_PARTY_NOTICES\.md|deployment-smoke\.log|(generic|iconengines|imageformats|licenses|networkinformation|platforms|qml|qmltooling|sqldrivers|tls)(/.*)?)$' -or
+        $path -match '(^|/)(resources|user|deck|replay|\.env)(/|$)|\.(ydk|yrp|cdb|key|pem|pfx|ini)$') { throw "运行包中存在未确认的文件或目录 $path" }
+    if ($item.PSIsContainer) { [IO.Directory]::CreateDirectory("$program\$path") | Out-Null }
+    elseif ($path -ne 'deployment-smoke.log') { [IO.File]::Copy($item.FullName,"$program\$path") }
+}
+# Windows PowerShell 5.1 读取带 BOM 的 UTF-8 脚本。
+foreach ($script in @('update-runtime.ps1','publish-runtime.ps1','cleanup-runtime.ps1')) {
+    [IO.File]::WriteAllText("$program\$script",[IO.File]::ReadAllText("$PSScriptRoot\$script"),[Text.UTF8Encoding]::new($true))
+}
+$state = @{ build=$BuildNumber; publicKey=$SigningKey.ToXmlString($false) } | ConvertTo-Json -Compress
+$files = Get-ChildItem -LiteralPath $program -File -Recurse | Group-Object {
+    switch ($_.Name) {
+        'SideraYGO.exe' { 'client' }
+        'SideraEngine.exe' { 'engine' }
+        default { if ($_.Extension -eq '.ps1') { 'updater' } else { 'runtime' } }
+    }
+}
+$components = foreach ($group in $files) {
+    $archive = "$assets\$($group.Name).zip"
+    $zip = [IO.Compression.ZipFile]::Open($archive, 'Create')
+    try {
+        $entries = foreach ($file in $group.Group) {
+            $path = [IO.Path]::GetRelativePath($program,$file.FullName).Replace('\','/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file.FullName,$path) | Out-Null
+            @{ path=$path; sha256=(Get-FileHash -LiteralPath $file.FullName).Hash; size=$file.Length }
+        }
+    } finally { $zip.Dispose() }
+    @{ name=$group.Name; files=@($entries); size=([IO.FileInfo]$archive).Length; sha256=(Get-FileHash -LiteralPath $archive).Hash }
+}
+$manifest = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; components=@($components) } | ConvertTo-Json -Depth 6 -Compress
+$bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
+$signature = $SigningKey.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+$envelope = @{ manifest=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($signature) } | ConvertTo-Json -Compress
+[IO.File]::WriteAllText("$assets\sidera-win-x64.json",$envelope)
+[IO.File]::WriteAllText("$program\release.json",$state)
+# 不将开发机路径等本地日志信息带入发行目录。
+[IO.File]::WriteAllText("$program\deployment-smoke.log",$smoke.Value)
+Write-Output "本地生成完成。发行标签为 win-$BuildNumber，未上传或发布。"

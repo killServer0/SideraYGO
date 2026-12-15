@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTimer>
+#include <QSignalSpy>
 #include <QElapsedTimer>
 #include <QCryptographicHash>
 #include <QNetworkAccessManager>
@@ -19,12 +20,11 @@ class UnavailableUpdate : public sidera::ResourceUpdate {
 public:
     using ResourceUpdate::ResourceUpdate;
     int delayMs=20;
-    bool downloading=false,complete=false;
+    bool complete=false;
     QString installedRoot;
 protected:
     void run() override {
         emit progress(QStringLiteral("正在检查官方资源版本…"),-1);
-        if(downloading)emit versionCheckFinished();
         QElapsedTimer timer;timer.start();
         while(timer.elapsed()<delayMs && !isInterruptionRequested())msleep(5);
         error=QStringLiteral("测试网络不可用");
@@ -57,61 +57,110 @@ class ResourceStartupTest : public QObject {
     }
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Basic"); }
-    void cachedResourcesSurviveNetworkFailure() {
-        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path());QVERIFY(!expected.isEmpty());
-        UnavailableUpdate update(temp.path());QTimer watchdog;watchdog.setSingleShot(true);
-        connect(&watchdog,&QTimer::timeout,this,[]{if(auto* window=startupWindow())QMetaObject::invokeMethod(window,"quitRequested");});watchdog.start(500);
-        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,100),expected);
+    void cachedStartupDoesNotEnterEventLoopOrStartNetwork() {
+        QTemporaryDir temp;
+        const auto expected = makeCachedResources(temp.path());
+        QVERIFY(!expected.isEmpty());
+        UnavailableUpdate update(temp.path());
+        QSignalSpy started(&update, &QThread::started);
+        QTimer sentinel;
+        sentinel.setSingleShot(true);
+        sentinel.start(0);
+        const auto startup = sidera::prepareResources(*qGuiApp, temp.path(), false, false, false, &update);
+        QCOMPARE(startup.root, expected);
+        QVERIFY(startup.checkAfterFirstFrame);
+        QVERIFY(sentinel.isActive());
+        QCOMPARE(started.size(), 0);
+        QVERIFY(!startupWindow());
     }
-    void stalledVersionCheckDoesNotBlockCachedStartup() {
-        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path());QVERIFY(!expected.isEmpty());
-        UnavailableUpdate update(temp.path());update.delayMs=2000;QTimer watchdog;watchdog.setSingleShot(true);
-        connect(&watchdog,&QTimer::timeout,this,[]{if(auto* window=startupWindow())QMetaObject::invokeMethod(window,"quitRequested");});watchdog.start(600);
-        QElapsedTimer elapsed;elapsed.start();
-        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,100),expected);
-        QVERIFY(elapsed.elapsed()<500);
+    void firstFrameStartsOnlyOneCheckAndFailureKeepsSession() {
+        QTemporaryDir temp;
+        const auto expected = makeCachedResources(temp.path());
+        UnavailableUpdate update(temp.path());
+        QQuickWindow window;
+        QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
+        QSignalSpy started(&update, &QThread::started);
+        sidera::afterFirstFrame(window, [&] { update.start(); });
+        QCoreApplication::processEvents();
+        QCOMPARE(started.size(), 0);
+        window.show();
+        QTRY_VERIFY(update.isFinished());
+        QVERIFY(!update.succeeded);
+        QVERIFY(frames.size() > 0);
+        const auto before = frames.size();
+        window.update();
+        QTRY_VERIFY(frames.size() > before);
+        QCOMPARE(started.size(), 1);
+        QVERIFY(window.isVisible());
+        QVERIFY(!startupWindow());
+        QCOMPARE(sidera::activeResourceRoot(temp.path()), expected);
     }
-    void existingResourcesCanBeSelectedWhileChecking() {
-        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path());UnavailableUpdate update(temp.path());update.delayMs=2000;
-        bool available=false;QTimer action;action.setSingleShot(true);
-        connect(&action,&QTimer::timeout,this,[&]{
-            if(auto* window=startupWindow()){
-                auto* button=window->findChild<QObject*>("resourceOffline");available=button && button->property("visible").toBool();
-                const auto capture=qEnvironmentVariable("YGO_TEST_CAPTURE_DIR");
-                if(!capture.isEmpty())window->grabWindow().save(capture+"/resource-existing.png");
-                QMetaObject::invokeMethod(window,available?"offlineRequested":"quitRequested");
-            }
-        });action.start(100);
-        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,1000),expected);QVERIFY(available);
+    void stalledBackgroundCheckCanBeInterruptedOnExit() {
+        QTemporaryDir temp;
+        const auto expected = makeCachedResources(temp.path());
+        UnavailableUpdate update(temp.path());
+        update.delayMs = 5000;
+        const auto startup = sidera::prepareResources(*qGuiApp, temp.path(), false, false, false, &update);
+        QCOMPARE(startup.root, expected);
+        QVERIFY(startup.checkAfterFirstFrame);
+        update.start();
+        update.requestInterruption();
+        const bool stopped = update.wait(500);
+        update.wait();
+        QVERIFY(stopped);
+        QCOMPARE(sidera::activeResourceRoot(temp.path()), expected);
     }
-    void explicitCancelDoesNotLaunchExistingResources() {
-        QTemporaryDir temp;makeCachedResources(temp.path());UnavailableUpdate update(temp.path());update.delayMs=2000;
-        QTimer action;action.setSingleShot(true);connect(&action,&QTimer::timeout,this,[]{if(auto* window=startupWindow())QMetaObject::invokeMethod(window,"quitRequested");});action.start(50);
-        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,1000).isEmpty());
+    void offlineDoesNotScheduleChecks() {
+        QTemporaryDir temp;
+        QVERIFY(sidera::prepareResources(*qGuiApp, temp.path(), false, true).root.isEmpty());
+        const auto expected = makeCachedResources(temp.path());
+        const auto startup = sidera::prepareResources(*qGuiApp, temp.path(), false, true);
+        QCOMPARE(startup.root, expected);
+        QVERIFY(!startup.checkAfterFirstFrame);
+    }
+    void explicitCancelStopsFirstInstall() {
+        QTemporaryDir temp;
+        UnavailableUpdate update(temp.path());
+        update.delayMs = 2000;
+        QTimer::singleShot(80, this, [] {
+            if (auto* window = startupWindow()) QMetaObject::invokeMethod(window, "quitRequested");
+        });
+        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root.isEmpty());
+        QVERIFY(update.isFinished());
     }
     void firstInstallFailureStillRequiresResources() {
         QTemporaryDir temp;UnavailableUpdate update(temp.path());bool failed=false,canUseExisting=true;
         QTimer action;action.setSingleShot(true);connect(&action,&QTimer::timeout,this,[&]{if(auto* window=startupWindow()){
-            failed=window->property("failed").toBool();canUseExisting=window->property("canUseExisting").toBool();QMetaObject::invokeMethod(window,"quitRequested");
+            failed=window->property("failed").toBool();canUseExisting=window->findChild<QObject*>("resourceOffline")!=nullptr;QMetaObject::invokeMethod(window,"quitRequested");
         }});action.start(150);
-        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,50).isEmpty());QVERIFY(failed);QVERIFY(!canUseExisting);
+        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root.isEmpty());QVERIFY(failed);QVERIFY(!canUseExisting);
     }
     void explicitBackgroundUpdateReportsFailure() {
         QTemporaryDir temp;makeCachedResources(temp.path());UnavailableUpdate update(temp.path());
-        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),true,false,false,&update,10).isEmpty());
+        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),true,false,false,&update).root.isEmpty());
     }
-    void actualUpdateIsNotAbortedByVersionCheckDeadline() {
-        QTemporaryDir temp;const auto expected=makeCachedResources(temp.path());UnavailableUpdate update(temp.path());
-        update.downloading=true;update.complete=true;update.installedRoot=expected;update.delayMs=250;
-        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update,50),expected);QVERIFY(update.succeeded);
+    void firstInstallWaitsForCompletionWithoutSecondCheck() {
+        QTemporaryDir temp;
+        UnavailableUpdate update(temp.path());
+        update.complete = true;
+        update.installedRoot = temp.filePath("installed");
+        update.delayMs = 250;
+        const auto startup = sidera::prepareResources(*qGuiApp, temp.path(), false, false, false, &update);
+        QVERIFY(update.succeeded);
+        QCOMPARE(startup.root, update.installedRoot);
+        QVERIFY(!startup.checkAfterFirstFrame);
     }
     void liveMetadataCheckDoesNotBlockCachedStartup() {
         if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("仅显式启用时检查真实资源服务器，不下载资源包");
         QFile manifest(qEnvironmentVariable("SIDERA_TEST_RESOURCE_MANIFEST"));QVERIFY(manifest.open(QIODevice::ReadOnly));
         const auto id=QString::fromLatin1(QCryptographicHash::hash(manifest.readAll(),QCryptographicHash::Sha256).toHex());
         QTemporaryDir temp;const auto expected=makeCachedResources(temp.path(),id);LiveCheckUpdate update(temp.path());QElapsedTimer elapsed;elapsed.start();
-        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update),expected);
-        QVERIFY2(elapsed.elapsed()<6000,qPrintable(QString::number(elapsed.elapsed())));qInfo("Live cached startup completed in %lld ms",elapsed.elapsed());
+        QCOMPARE(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root,expected);
+        QVERIFY(elapsed.elapsed() < 500);
+        update.start();
+        update.wait();
+        QVERIFY2(update.succeeded, qPrintable(update.error));
+        QCOMPARE(update.resultRoot, expected);
     }
 };
 QTEST_MAIN(ResourceStartupTest)

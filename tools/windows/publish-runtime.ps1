@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$StagingPath,
     [Parameter(Mandatory)][string]$InstallPath,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{32}$')][string]$Version
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{32}$')][string]$Version,
+    [ValidatePattern('^[0-9a-f]{32}$')][string]$ExpectedCurrent
 )
 $ErrorActionPreference = 'Stop'
 $install = [IO.Path]::GetFullPath($InstallPath).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -21,6 +22,10 @@ if (Test-Path -LiteralPath $destination) { throw '程序版本目录已存在，
 New-Item -ItemType Directory -Path $versions -Force | Out-Null
 $maintenanceLock = [IO.File]::Open((Join-Path $install '.runtime-maintenance.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
 try {
+# 下载期间开发者可能已经切换了程序，必须在同一把维护锁内复核。
+if ($ExpectedCurrent -and [IO.File]::ReadAllText((Join-Path $install 'current.txt')).Trim() -cne $ExpectedCurrent) {
+    throw '当前程序版本已变化，放弃本次后台更新'
+}
 # 源与目标均已核对为安装目录内的固定相对路径；旧版文件与玩家数据不移动。
 Move-Item -LiteralPath $staging -Destination $destination
 $pointer = Join-Path $install 'current.txt'

@@ -29,7 +29,7 @@ if(WIN32)
 endif()
 target_include_directories(sidera_client_model PUBLIC src)
 
-qt_add_executable(SideraYGO src/main.cpp src/duel_audio.cpp src/duel_audio.h src/resource_startup.cpp src/resource_startup.h)
+qt_add_executable(SideraYGO src/main.cpp src/client_release.cpp src/client_release.h src/duel_audio.cpp src/duel_audio.h src/resource_startup.cpp src/resource_startup.h)
 target_include_directories(SideraYGO PRIVATE ../miniaudio)
 add_library(sidera_client_audio STATIC ../miniaudio/miniaudio.c)
 target_link_libraries(SideraYGO PRIVATE sidera_client_audio sidera_client_model Qt6::Quick Qt6::QuickControls2)

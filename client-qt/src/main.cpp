@@ -3,6 +3,7 @@
 #include "app_identity.h"
 #include "duel_audio.h"
 #include "resource_startup.h"
+#include "client_release.h"
 #include "resource_update.h"
 #include <QCommandLineParser>
 #include <QDir>
@@ -70,6 +71,7 @@ int main(int argc, char* argv[]) {
     QString root = parser.value("data-root");
     QString managedHome;
     std::unique_ptr<QLockFile> resourceSession;
+    std::unique_ptr<sidera::ResourceUpdate> backgroundResources;
     const bool resourceOnly=parser.isSet("update-resources") || parser.isSet("repair-resources");
     if(resourceOnly && (!root.isEmpty() || parser.isSet("offline") || parser.isSet("smoke-test") || parser.isSet("home-smoke-test") || parser.isSet("connection-check"))){qWarning("资源更新不能与其他启动模式同时使用。");return 2;}
     if(root.isEmpty() && !parser.isSet("smoke-test") && !parser.isSet("home-smoke-test") && !parser.isSet("connection-check")) {
@@ -80,7 +82,10 @@ int main(int argc, char* argv[]) {
         if(!QDir().mkpath(managedHome)){qWarning("软件资源目录不可写。");return 2;}
         resourceSession=std::make_unique<QLockFile>(managedHome+"/session.lock");resourceSession->setStaleLockTime(0);
         if(!resourceSession->tryLock()){qWarning("此资源目录已有 Sidera 进程正在使用。");return 2;}
-        root=sidera::prepareResources(app,managedHome,resourceOnly,parser.isSet("offline"),parser.isSet("repair-resources"));
+        const auto startup = sidera::prepareResources(app, managedHome, resourceOnly, parser.isSet("offline"), parser.isSet("repair-resources"));
+        root = startup.root;
+        if (startup.checkAfterFirstFrame)
+            backgroundResources = std::make_unique<sidera::ResourceUpdate>(managedHome);
         if(root.isEmpty())return 2;
         if(resourceOnly){qInfo().noquote()<<"Sidera resource update: PASS; root="+root;return 0;}
     }
@@ -135,6 +140,20 @@ int main(int argc, char* argv[]) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!window) return 1;
+    if (!managedHome.isEmpty() && !parser.isSet("offline")) {
+        sidera::afterFirstFrame(*window, [&] {
+            if (backgroundResources) {
+                // 当前会话始终使用已载入的绝对路径，新指针只供下次启动读取。
+                auto* update = backgroundResources.get();
+                QObject::connect(update, &QThread::finished, update, [update, root] {
+                    if (!update->succeeded) qWarning().noquote() << "后台资源更新失败" << update->error;
+                    else if (update->resultRoot != root) qInfo("资源更新已就绪，下次启动生效。");
+                });
+                update->start(QThread::LowPriority);
+            }
+            if (!parser.isSet("resource-home")) sidera::checkClientRelease();
+        });
+    }
     if(parser.isSet("window-size")) {
         const auto dimensions = parser.value("window-size").split('x');
         if(dimensions.size() == 2) window->resize(dimensions[0].toInt(), dimensions[1].toInt());
@@ -218,5 +237,10 @@ int main(int argc, char* argv[]) {
         });
         QTimer::singleShot(10000,&app,[&]{qWarning("Home first frame: TIMEOUT");app.exit(2);});
     }
-    return app.exec();
+    const int exitCode = app.exec();
+    if (backgroundResources) {
+        backgroundResources->requestInterruption();
+        backgroundResources->wait();
+    }
+    return exitCode;
 }

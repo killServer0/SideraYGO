@@ -26,6 +26,14 @@ try {
     Assert-Current $second
     if ([IO.File]::ReadAllText($oldExecutable) -ne $first) { throw '正在使用的旧版被修改' }
     Write-Output 'PASS: locked old executable stays unchanged while new version activates'
+$stale = [guid]::NewGuid().ToString('N')
+$stalePath = New-Package $stale
+$rejected = $false
+try { & $publisher -StagingPath $stalePath -InstallPath $fixture -Version $stale -ExpectedCurrent $first }
+catch { $rejected = $true }
+if (-not $rejected -or -not (Test-Path -LiteralPath $stalePath)) { throw '旧版本后台更新覆盖了新安装' }
+Assert-Current $second
+Write-Output 'PASS: concurrent package switch prevents stale activation'
 } finally { $oldLock.Dispose() }
 $bad = [guid]::NewGuid().ToString('N')
 $incomplete = Join-Path $fixture ('.package-' + $bad)
