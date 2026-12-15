@@ -24,7 +24,7 @@ function describe(card) {
     const type = Number(card.type)
     if (!(type & 1)) {
         const group = types.find(t => t.value & type)
-        if (!group) return {label: card.typeLabel || "", accent: Theme.own}
+        if (!group) return {label: (card.typeLabel || "").replace(/怪兽$/, ""), accent: Theme.own}
         const subtype = group.options.find(option => option[1] & type)
         return {label: (subtype ? subtype[0] : "通常") + group.name, accent: group.accent}
     }
@@ -32,13 +32,11 @@ function describe(card) {
     const frames = types[1].options.filter(option => option[1] & type)
     const tags = frames.filter(option => option[1] > 0x20).reverse()
     const names = tags.map(option => option[0])
-    if (type & 0x100) names.push("陷阱怪兽")
+    if (type & 0x100) names.push("陷阱")
     if (type & 0x4000) names.push("衍生物")
     for (const [name, bit] of traits)
         if (type & bit) names.push(bit === 0x2000000 ? "特殊召唤" : name)
     for (const [name, bit] of frames)
         if (bit <= 0x20) names.push(name)
-    const label = names.length > 1 ? names.join(" · ")
-        : names.length && !(type & 0x4100) ? names[0] + "怪兽" : names[0] || "怪兽"
-    return {label, accent: (tags[0] || frames[0])?.[2] || types[1].accent}
+    return {label: names.join(" · "), accent: (tags[0] || frames[0])?.[2] || types[1].accent}
 }

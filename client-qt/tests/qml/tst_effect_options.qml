@@ -56,21 +56,35 @@ TestCase {
         const panel = createTemporaryObject(detail,this,{card, width:data.width, inSidebar:data.sidebar})
         const item = name => findChild(panel,"detail"+name)
         const scroll = findChild(panel,data.sidebar ? "detailEffectScroll" : "editorEffectScroll")
+        const facts = findChild(panel,data.sidebar ? "detailFactsView" : "editorFactsView")
         tryCompare(item("Type"),"text","同调 · 调整 · 效果")
         compare(item("Attribute").attribute,4)
         compare(item("Race").text,"不死族")
-        compare(item("Level").text,"3 星")
+        compare(item("Level").text,"★ 3")
         compare(item("ATK").text,"0")
         compare(item("DEF").text,"?")
         compare(item("Series").text,"系列  系列甲 / 系列乙")
         const checkLayout = tag => {
             waitForRendering(panel)
+            const top = facts.mapToItem(panel,0,0).y
+            const bottom = facts.mapToItem(panel,0,facts.height).y
+            verify(bottom < scroll.mapToItem(panel,0,0).y)
+            if (!data.sidebar) verify(facts.contentHeight <= facts.height)
             for (const key of ["Type","Race","Level","ATK","DEF","LINK","Series","LinkMarkers","RightScale"]) {
                 const field = item(key)
                 if (!field.visible) continue
+                // 窄侧栏的长资料可独立滚动，逐项核对从首行到末行都能读全。
+                const overflow = field.mapToItem(panel,field.width,field.height).y - bottom
+                if (overflow > 0.01) {
+                    verify(facts.interactive && data.sidebar,key)
+                    facts.contentY = Math.min(facts.contentHeight-facts.height, facts.contentY+Math.ceil(overflow))
+                }
+                const start = field.mapToItem(panel,0,0)
                 const end = field.mapToItem(panel,field.width,field.height)
+                verify(start.y >= top-0.01 && end.y <= bottom+0.01,key)
                 verify(end.x <= panel.width && end.y < scroll.mapToItem(panel,0,0).y, key)
             }
+            facts.contentY = 0
             if (captureDirectory) grabImage(panel).save(captureDirectory+"/facts-"+data.tag+"-"+tag+".png")
         }
         checkLayout("tuner")
@@ -92,7 +106,9 @@ TestCase {
         panel.card = Object.assign({},panel.card,{linkMarkers:0x82})
         compare(item("LinkMarkers").markers,0x82)
         checkLayout("link")
-        for (const [type,label] of [[0x41,"融合怪兽"],[0x2,"通常魔法"],[0x82,"仪式魔法"],
+        for (const [type,label] of [[0x11,"通常"],[0x21,"效果"],[0x1021,"调整 · 效果"],[0x41,"融合"],
+                                    [0x2001,"同调"],[0x800001,"超量"],[0x4000001,"连接"],
+                                    [0x2,"通常魔法"],[0x82,"仪式魔法"],
                                     [0x10002,"速攻魔法"],[0x20004,"永续陷阱"],[0x100004,"反击陷阱"]]) {
             panel.card = {name:"测试",type}
             compare(item("Type").text,label)

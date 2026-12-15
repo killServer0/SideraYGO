@@ -47,9 +47,10 @@ Rectangle {
         id: stack
         anchors.fill: parent
         anchors.margins: panel.inSidebar ? 8 : 12
-        spacing: panel.inSidebar ? 6 : 10
-        // 详情区的分隔线只跟随窗口。小窗优先留出正文，信息过多时在卡图右侧滚动。
-        readonly property int sidebarHeaderHeight: Math.round(Math.max(120, Math.min(174, height - 338)))
+        spacing: panel.inSidebar ? 6 : 8
+        // 分隔线紧跟等比卡图。切卡不改变图高，右侧多出的资料仍可滚动。
+        readonly property int sidebarImageWidth: Math.floor(Math.min(Math.max(81, width * 0.38),
+            Math.max(120, height - 338) * 177 / 254, 126))
         GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -57,23 +58,29 @@ Rectangle {
             columnSpacing: 10
             rowSpacing: stack.spacing
             CardTile {
+                id: artwork
                 objectName: panel.inSidebar ? "detailArtwork" : "editorArtwork"
                 Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                 Layout.preferredWidth: panel.inSidebar
-                    ? Math.floor(Math.min(stack.width * 0.34, stack.height * 0.17, stack.sidebarHeaderHeight * 177 / 254, 112))
+                    ? stack.sidebarImageWidth
                     : Math.max(30, Math.floor(Math.min(stack.width * 0.8, stack.height * 0.32)))
                 Layout.preferredHeight: Math.round(Layout.preferredWidth * 254 / 177)
                 Layout.minimumWidth: 0; Layout.minimumHeight: 0
                 enabled: false
                 knownBackAmount: 0
-                cardData: panel.card.name ? panel.card : ({kind: "hidden"})
+                cardData: !panel.card.name ? {kind: "hidden"} : panel.card.image ? panel.card
+                    : Object.assign({}, panel.card, {typeLabel: facts.category.label})
             }
             Flickable {
                 id: factsView
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                implicitHeight: panel.inSidebar ? stack.sidebarHeaderHeight : facts.implicitHeight
-                contentWidth: width; contentHeight: facts.implicitHeight
+                objectName: panel.inSidebar ? "detailFactsView" : "editorFactsView"
+                // 外层已按窗口等比缩放。侧栏变宽后，整组资料再利用新增的空间。
+                readonly property real factsScale: Math.max(1, Math.min(1.22,
+                    panel.inSidebar ? Math.min(width / 170, artwork.height / 136) : width / 280))
+                implicitHeight: panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
+                contentWidth: width; contentHeight: Math.ceil(facts.implicitHeight * factsScale)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: panel.inSidebar && contentHeight > height
@@ -82,7 +89,9 @@ Rectangle {
                 onIdentityChanged: contentY = 0
                 CardFacts {
                     id: facts
-                    width: factsView.width
+                    transformOrigin: Item.TopLeft
+                    scale: factsView.factsScale
+                    width: factsView.width / scale
                     card: panel.card.known === false || panel.card.kind === "hidden"
                         ? {name: "未公开卡片"} : panel.card
                     inSidebar: panel.inSidebar

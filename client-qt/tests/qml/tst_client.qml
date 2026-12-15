@@ -2946,8 +2946,10 @@ Item {
                 const row=messages.itemAtIndex(2), body=findChild(row,"chatMessageText")
                 compare(body.font.pixelSize,16)
                 compare(item("chatInput").font.pixelSize,body.font.pixelSize)
+                override(item("cardInformationPanel"),"card",client.cardInfo(89631139))
                 const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
                     item("timingQuestion"),item("timingPhase"),item("timingEvent"),item("cardEffectText"),
+                    item("detailArtwork"),item("detailLevel"),item("detailType"),item("detailATK"),item("detailDEF"),
                     item("playerFrame-0"),item("bottomReserve")]
                 // 低于下限时重排，放大后再缩回也应恢复每个控件的原始位置和尺寸。
                 let minimum,baseline
@@ -3972,6 +3974,9 @@ Item {
                     fixture.value=client.cardInfo(89631139)
                     waitForRendering(ui.contentItem)
                     const expected=positions()
+                    const art=item("detailArtwork"), text=item("detailEffectScroll")
+                    const gap=text.mapToItem(info,0,0).y-art.mapToItem(info,0,art.height).y
+                    fuzzyCompare(gap,13,1,"卡图下方只留分隔线和两侧间距")
                     for(const card of [{type:2,name:"死者苏生"},{kind:"hidden",name:"未公开卡片"},
                         {type:4,name:"较长的卡片名称".repeat(5),text:"效果正文".repeat(60)}]) {
                         fixture.value=card

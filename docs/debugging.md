@@ -92,6 +92,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 对局和组卡详情的 `CardFacts.qml` 与检索共用 `CardTypes.js` 中的分类和配色。用 `test_cardFacts` 检查窄栏、属性变化、连接方向、左右刻度和切卡后字段显隐，截图为 `facts-*.png`。用 `test_sidebarKeepsRoomForText` 检查长卡名、卡图和正文空间。系列名取自卡库的 `setcode` 和已加载的 `!setname`，由 `detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖和去重。
 
+用 `test_duelDetailsKeepPositions` 核对卡图底边到正文视口的 13 个设计像素（上下各 6，分隔线 1）。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。长资料仍可在右侧单独滚动。
+
 用 `DeckSearch` 检查先选大类、卡框取并集、特性取交集、等级双向拖选和种族弹层。带本地测试卡库时设置 `YGO_TEST_CAPTURE_DIR`，查看 `effect-levels.png`、`races-1100.png` 和 `filters-1440.png`。在卡库截取前 200 条结果前应用全部条件，避免界面先取结果再过滤时漏卡。
 
 场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。中央格的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用柔边暗底。可选连锁显示「选择卡片连锁」，右键或点「不连锁」均可跳过。悬停额外怪兽区或双方正中怪兽区的卡片时，中央连锁提示暂时淡出，打开卡片菜单时保持隐藏。按钮按卡片实际投影排除重叠部分，避免直接点击卡面时跳过。可跳过时在问题下保留可点击的右键提示，必须发动时隐藏。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击和双按钮布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、收起后在中央继续选卡及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
