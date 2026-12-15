@@ -2,7 +2,7 @@
 #include "practice_probe.h"
 #include <QCoreApplication>
 #include <QFile>
-#include <QSaveFile>
+#include "player_files.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QNetworkInterface>
@@ -117,10 +117,8 @@ bool EngineService::openReplay(const QUrl& file) {
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
-    QSaveFile output(file.toLocalFile());
-    if(!file.isLocalFile() || practiceReplay_.size()>0x80000+32 || !output.open(QIODevice::WriteOnly)
-        || output.write(practiceReplay_)!=practiceReplay_.size() || !output.commit()) {
-        error_=QStringLiteral("练习录像保存失败，请选择可写入的位置");emit changed();return false;
+    if(practiceReplay_.size()>0x80000+32 || !writeNewReplay(file,practiceReplay_)) {
+        error_=QStringLiteral("未能保存练习录像，请检查文件名和录像目录。");emit changed();return false;
     }
     error_.clear();status_=QStringLiteral("练习录像已保存");emit replayAvailable(file);emit changed();return true;
 }

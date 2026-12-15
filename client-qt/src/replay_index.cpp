@@ -10,7 +10,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPromise>
-#include <QRegularExpression>
 #include <QThreadPool>
 #include <QTimeZone>
 #include <QUrl>
@@ -218,13 +217,8 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
 
     QDir folder=src.dir();
     if(action==Action::Rename) {
-        if(name.endsWith(".yrp",Qt::CaseInsensitive))name.chop(4);
-        name=name.trimmed();
-        static const QRegularExpression forbidden(R"([\\/:*?"<>|\x00-\x1f])");
-        static const QRegularExpression device(R"(^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$))",
-                                               QRegularExpression::CaseInsensitiveOption);
-        if(name.isEmpty() || name.startsWith('.') || name.endsWith('.') || name.contains(forbidden) || name.contains(device))
-            return QStringLiteral("请输入有效的录像名，不能使用路径或文件名保留字符。");
+        name=replayBaseName(name);
+        if(name.isEmpty())return QStringLiteral("请输入有效的录像名，不能使用路径或文件名保留字符。");
         if(name==src.completeBaseName())return {};
     } else {
         // 两个目录互为同级，保留原来的子目录。还原时也不覆盖后来保存的同名录像。

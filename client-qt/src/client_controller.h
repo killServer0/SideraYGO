@@ -60,6 +60,8 @@ public:
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
+    // 对局录像使用收到时分配的 ID，0 表示当前练习。
+    Q_INVOKABLE QVariantMap saveLocalReplay(quint64 replayId,const QString& name);
     Q_INVOKABLE QVariantList replayFiles() const {return listReplayFiles(replayDirectory().toLocalFile());}
     QAbstractItemModel* replayIndex() {return &replayIndex_;}
     Q_INVOKABLE void refreshReplays(bool deleted=false) {

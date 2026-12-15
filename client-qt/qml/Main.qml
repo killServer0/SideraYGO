@@ -638,7 +638,7 @@ ApplicationWindow {
                                 ToolTip.visible:hovered;ToolTip.text:modelData.label
                                 onClicked:{
                                     if(modelData.icon==="undo")client.engine.undoPractice()
-                                    else if(modelData.icon==="replay-save")practiceReplaySaveFile.open()
+                                    else if(modelData.icon==="replay-save")replayDialog.show(true)
                                     else duelAnimations.collectPractice(window.scene,client.deckEditor.data)
                                 }
                             }
@@ -729,7 +729,7 @@ ApplicationWindow {
                             y: parent.height + 4
                             MenuItem { objectName: "connectButton"; text: "联机"; enabled: !client.mycard.busy; onTriggered: {client.engine.stopPractice();connectionDialog.open()} }
                             MenuItem { objectName: "deckEditorButton"; visible:!window.preparingPractice; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !client.mycard.busy && (!window.session.inDuel || window.session.practiceMode); onTriggered: window.editHomeDeck() }
-                            MenuItem { text: "保存录像"; enabled: window.session.replays.length>0; onTriggered: replayDialog.open() }
+                            MenuItem { objectName: "menuSaveReplay"; text: "保存录像"; enabled: window.session.replays.length>0; onTriggered: replayDialog.show(false) }
                             MenuItem { objectName: "replayLibraryButton"; text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: replayLibrary.open() }
                             MenuItem { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onTriggered: searchDialog.open() }
                             MenuItem {objectName:"appearanceMenuItem";text:"外观设置";onTriggered:sky.configure()}
@@ -1002,7 +1002,7 @@ ApplicationWindow {
     ReplayLibrary {
         id: replayLibrary
         presentationCenter: workspace.dialogCenter
-        onSaveRequested: replayDialog.open()
+        onSaveRequested: replayDialog.show(false)
     }
     Connections {
         target: client
@@ -1012,11 +1012,6 @@ ApplicationWindow {
         id: libraryWarning; presentationCenter: workspace.dialogCenter; modal: true; width: 450; title: "未能保存本地副本"
         standardButtons: Dialog.Ok
         Label { id: libraryWarningText; textFormat: Text.PlainText; color: Theme.text; wrapMode: Text.Wrap }
-    }
-    FileDialog {
-        id:practiceReplaySaveFile;title:"保存练习录像";currentFolder:client.replayDirectory;fileMode:FileDialog.SaveFile
-        defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
-        onAccepted:client.engine.savePracticeReplay(selectedFile)
     }
     // 全屏组卡保持原有倍率。投影展开期间首页本身不变焦，局间换备仍嵌在牌桌内。
     Item {
@@ -1059,7 +1054,7 @@ ApplicationWindow {
                         else exitDeckSaveFile.open()
                     }
                 }
-                UiButton { text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: {exitDialog.close();replayDialog.open()} }
+                UiButton { objectName: "exitSaveReplay"; text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: replayDialog.show(false) }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -1073,37 +1068,9 @@ ApplicationWindow {
         id: exitDeckSaveFile; title: "保存卡组"; currentFolder:client.deckDirectory; fileMode: FileDialog.SaveFile; defaultSuffix: "ydk"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
         onAccepted: client.deckEditor.saveDraft(selectedFile)
     }
-    AnimatedDialog {
-        id:replayDialog;objectName:"saveReplayDialog";presentationCenter:workspace.dialogCenter;title:"保存录像";width:570;height:400;modal:true
-        property var selectedReplayId:0
-        ColumnLayout {
-            anchors.fill:parent
-            Label {text:"收到的各局录像会保留在此列表，关闭程序前可分别保存。";Layout.fillWidth:true;wrapMode:Text.Wrap}
-            ListView {
-                Layout.fillWidth:true;Layout.fillHeight:true;clip:true;model:window.session.replays
-                delegate:ItemDelegate {
-                    required property var modelData
-                    width:ListView.view.width;text:(modelData.saved?"已保存 · ":"未保存 · ")+modelData.title
-                    onClicked:{replayDialog.selectedReplayId=modelData.id;replaySaveFile.open()}
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                UiButton {text:"关闭";onClicked:replayDialog.close()}
-                Label {
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
-                    text: window.session.error; color: Theme.error
-                    textFormat: Text.PlainText; elide: Text.ElideRight
-                    HoverHandler { id: replayErrorHover }
-                    ToolTip.visible: truncated && replayErrorHover.hovered
-                    ToolTip.text: text
-                }
-            }
-        }
-    }
-    FileDialog {
-        id:replaySaveFile;title:"保存本局录像";currentFolder:client.replayDirectory;fileMode:FileDialog.SaveFile;defaultSuffix:"yrp";nameFilters:["YGOPro 录像 (*.yrp)"]
-        onAccepted:window.session.saveReplayById(replayDialog.selectedReplayId,selectedFile)
+    ReplaySaveDialog {
+        id: replayDialog
+        presentationCenter: workspace.dialogCenter
     }
     AnimatedDialog {
         id: surrenderDialog; objectName: "surrenderDialog"; presentationCenter: workspace.dialogCenter; width: 320; title: "确认投降？"

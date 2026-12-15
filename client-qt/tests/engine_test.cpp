@@ -180,6 +180,12 @@ private slots:
         QVERIFY(hasSet());QVERIFY(session.state().scene()["ownGrave"].toList().isEmpty());
         QVERIFY(!service->savePracticeReplay(QUrl::fromLocalFile(temp.filePath("missing/fail.yrp"))));
         const auto branched=session.state().scene();QVERIFY(service->savePracticeReplay(branch));
+        QTemporaryDir named;QVERIFY(named.isValid());client.setManagedUserRoot(named.path());
+        QVERIFY(client.saveLocalReplay(0,"../bad").contains("error"));
+        QCOMPARE(client.saveLocalReplay(0,QStringLiteral("练习复盘"))["name"].toString(),QStringLiteral("练习复盘"));
+        QFile local(named.filePath(QStringLiteral("replay/练习复盘.yrp"))),original(branch.toLocalFile());
+        QVERIFY(local.open(QIODevice::ReadOnly));QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(local.readAll(),original.readAll());client.setManagedUserRoot(library.path());
         service->stopPractice();QVERIFY(!service->canSavePractice());
         QCOMPARE(client.replayFiles().size(),4);
         const auto external=QUrl::fromLocalFile(temp.filePath("external.yrp"));

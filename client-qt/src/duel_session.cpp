@@ -1,6 +1,6 @@
 #include "duel_session.h"
 #include <QFile>
-#include <QSaveFile>
+#include "player_files.h"
 #include <QDateTime>
 #include <QTextStream>
 #include <QUrl>
@@ -331,15 +331,14 @@ int DuelSession::unsavedReplayCount() const {
 }
 bool DuelSession::saveReplay(int index,const QUrl& url) {
     if(index<0 || index>=replays_.size() || !url.isLocalFile())return false;
-    QSaveFile file(url.toLocalFile());const auto& bytes=replays_[index].bytes;
-    if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size() || !file.commit()) {
-        error_=QStringLiteral("录像保存失败：%1").arg(file.errorString());emit changed();return false;
+    if(!writeNewReplay(url,replays_[index].bytes)) {
+        error_=QStringLiteral("未能保存录像，请检查文件名和录像目录。");emit changed();return false;
     }
     replays_[index].saved=true;error_.clear();log(QStringLiteral("录像已保存"));emit replaySaved(url);emit changed();return true;
 }
 bool DuelSession::saveReplayById(quint64 id,const QUrl& url) {
     for(int i=0;i<replays_.size();++i)if(replays_[i].id==id)return saveReplay(i,url);
-    // 文件对话框打开期间列表可能淘汰旧记录，不能用旧行号保存另一局。
+    // 保存窗口打开期间列表可能淘汰旧记录，不能用旧行号保存另一局。
     error_=QStringLiteral("这份录像已不在列表中，请重新选择。");emit changed();return false;
 }
 void DuelSession::handle(quint8 op,const QByteArray& body) {

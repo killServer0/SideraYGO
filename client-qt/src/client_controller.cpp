@@ -1,5 +1,6 @@
 #include "client_controller.h"
 #include "player_files.h"
+#include "resource_update.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QFile>
@@ -76,6 +77,33 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         emit sceneChanged(); emit selectionChanged();
         emit hoveredChanged();
     });
+}
+
+QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& name) {
+    const auto fail=[](const QString& error){return QVariantMap{{"error",error}};};
+    if(!replayId && !engine_.canSavePractice())return fail(QStringLiteral("当前练习暂时无法保存。"));
+    const QString base=name.trimmed().isEmpty()?QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss")
+                                                :replayBaseName(name);
+    if(base.isEmpty())return fail(QStringLiteral("请换一个文件名，不能包含路径或保留字符。"));
+    if(base.size()>251)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
+    const QDir folder(replayDirectory().toLocalFile());
+    if(playerDirectory().toLocalFile().isEmpty())return fail(QStringLiteral("未找到录像目录。"));
+    try {validateResourceLocation(folder.absolutePath());}
+    catch(const std::exception&){return fail(QStringLiteral("录像目录不能使用链接，请检查目录。"));}
+    if(!folder.mkpath("."))return fail(QStringLiteral("无法创建录像目录，请检查写入权限。"));
+    QString title=base;
+    for(int n=2;;++n) {
+        const QFileInfo target(folder.filePath(title+".yrp"));
+        if(!target.exists() && !target.isSymLink() && !target.isJunction()) {
+            const auto url=QUrl::fromLocalFile(target.filePath());
+            if(replayId) {
+                if(!session_.saveReplayById(replayId,url))return fail(session_.error());
+            } else if(!engine_.savePracticeReplay(url))return fail(engine_.error());
+            return {{"name",title}};
+        }
+        title=base+QString(" (%1)").arg(n);
+        if(title.size()>251)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
+    }
 }
 
 void ClientController::setManagedUserRoot(const QString& root) {

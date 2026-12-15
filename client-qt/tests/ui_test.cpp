@@ -90,6 +90,9 @@ public slots:
     void roomPacket(int opcode,const QString& hex) {
         fixturePeer_->write(sidera::wire::packet(opcode,QByteArray::fromHex(hex.toLatin1())));
     }
+    void useTemporaryReplayLibrary(bool enabled) {
+        controller_.setManagedUserRoot(enabled?directory_.filePath("saved-games"):QString());
+    }
     void receiveUnsavedReplay() {
         QByteArray replay("yrp1");
         replay.append(28,'\0');

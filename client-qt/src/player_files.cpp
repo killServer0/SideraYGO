@@ -4,8 +4,32 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryFile>
+#include <QRegularExpression>
 
 namespace sidera {
+QString replayBaseName(QString name) {
+    name=name.trimmed();
+    if(name.endsWith(".yrp",Qt::CaseInsensitive))name.chop(4);
+    name=name.trimmed();
+    static const QRegularExpression forbidden(R"([\\/:*?"<>|\x00-\x1f])");
+    static const QRegularExpression device(R"(^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$))",
+                                           QRegularExpression::CaseInsensitiveOption);
+    if(name.isEmpty() || name.startsWith('.') || name.endsWith('.') || name.contains(forbidden) || name.contains(device))
+        return {};
+    return name;
+}
+
+bool writeNewReplay(const QUrl& target, const QByteArray& bytes) {
+    if(!target.isLocalFile() || bytes.isEmpty())return false;
+    const QFileInfo info(target.toLocalFile());
+    if(info.exists() || info.isSymLink() || info.isJunction())return false;
+    // 先在同一目录完整写入，最后改名。即使重名检查后又出现同名文件也不覆盖。
+    QTemporaryFile temp(info.dir().filePath(".replay-XXXXXX"));
+    if(!temp.open() || temp.write(bytes)!=bytes.size() || !temp.flush() || !temp.rename(info.filePath()))return false;
+    temp.setAutoRemove(false);
+    return true;
+}
+
 bool inPlayerDirectory(const QString& directory, const QUrl& file) {
     if (!file.isLocalFile() || directory.isEmpty()) return false;
     const auto path = QDir::cleanPath(file.toLocalFile());

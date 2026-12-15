@@ -414,6 +414,7 @@ Item {
             client.enableHome()
             testDriver.startSideLobby()
             tryCompare(client.session,"joined",true)
+            testDriver.showRoomSeats()
             testDriver.receiveUnsavedReplay()
             tryCompare(client.session,"unsavedReplayCount",1)
             client.session.leave()
@@ -425,9 +426,56 @@ Item {
             verify(pending.visible)
             mouseClick(pending)
             tryCompare(save,"opened",true)
-            save.close();tryCompare(save,"visible",false)
+            const note=findChild(save.contentItem,"replaySaveName")
+            const choices=findChild(save.contentItem,"replaySaveChoices")
+            const confirm=findChild(save.contentItem,"confirmReplaySave")
+            verify(!choices.visible)
+            note.text="决赛第三局"
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/save-single.png")
+            mouseClick(findChild(save.contentItem,"cancelReplaySave"));tryCompare(save,"visible",false)
             verify(library.opened)
+            compare(client.session.unsavedReplayCount,1)
             library.close();tryCompare(library,"visible",false)
+
+            testDriver.useTemporaryReplayLibrary(true)
+            const exit=item("exitDialog")
+            try {
+                testDriver.startSideLobby()
+                tryCompare(client.session,"joined",true)
+                testDriver.showRoomSeats()
+                testDriver.receiveUnsavedReplay()
+                tryCompare(client.session,"unsavedReplayCount",2)
+                client.session.leave()
+                ui.requestActivate();tryCompare(ui,"active",true)
+                exit.open();tryCompare(exit,"opened",true)
+                mouseClick(findChild(exit.contentItem,"exitSaveReplay"))
+                tryCompare(save,"opened",true)
+                tryCompare(note,"activeFocus",true)
+                verify(choices.visible)
+                compare(save.selectedId,client.session.replays[1].id)
+                note.text="第二局"
+                mouseClick(choices.itemAtIndex(1))
+                compare(note.text,"")
+                note.text="../bad";mouseClick(confirm)
+                verify(!!save.problem && save.opened)
+                compare(note.text,"../bad");compare(client.session.unsavedReplayCount,2)
+                note.text="第一局"
+                mouseClick(choices.itemAtIndex(0));compare(note.text,"第二局")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/save-multiple.png")
+                mouseClick(confirm)
+                tryCompare(client.session,"unsavedReplayCount",1)
+                verify(save.opened && client.session.replays[1].saved)
+                compare(note.text,"第一局")
+                tryCompare(note,"activeFocus",true)
+                testDriver.pressReturn(note)
+                tryCompare(save,"visible",false)
+                compare(client.session.unsavedReplayCount,0)
+                verify(exit.opened)
+                const names=client.replayFiles().map(game=>game.name)
+                verify(names.includes("第一局") && names.includes("第二局"))
+            } finally {
+                save.close();exit.close();testDriver.useTemporaryReplayLibrary(false)
+            }
         }
         function test_homeActionsFadeWithoutDisabledStyle(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
@@ -704,6 +752,21 @@ Item {
             const save=item("practiceSaveReplay"),sp=save.mapToItem(stage,0,0)
             verify(save.visible);tryCompare(save,"enabled",true);compare(save.text,"保存录像")
             verify(sp.x>up.x);verify(Math.abs(sp.y-up.y)<1)
+            const saveDialog=item("saveReplayDialog")
+            testDriver.useTemporaryReplayLibrary(true)
+            try {
+                mouseClick(save);tryCompare(saveDialog,"opened",true)
+                verify(saveDialog.practice)
+                const note=findChild(saveDialog.contentItem,"replaySaveName")
+                note.text="练习起手"
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/save-practice.png")
+                mouseClick(findChild(saveDialog.contentItem,"confirmReplaySave"))
+                tryCompare(saveDialog,"visible",false)
+                verify(client.replayFiles().some(game=>game.name==="练习起手"))
+                verify(client.session.practiceMode)
+            } finally {
+                saveDialog.close();testDriver.useTemporaryReplayLibrary(false)
+            }
             const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");verify(ep.x>sp.x);verify(Math.abs(ep.y-up.y)<1);verify(Math.abs(ep.x+restart.width-tp.x-timing.width)<1)
             mouseClick(item("homeRestart"))
             verify(client.session.active);verify(item("duelAnimations").exitingPractice)

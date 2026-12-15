@@ -451,6 +451,39 @@ private slots:
         QTest::qWait(60);QCOMPARE(animations.size(),1);
         QTRY_COMPARE(animations.size(),2);QVERIFY(times[1]-times[0]>=490);
     }
+    void saveNamedReplaysToLibrary() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        ClientController client;client.setManagedUserRoot(dir.path());
+        auto& session=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(session.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto replay=[](int n){QByteArray data("yrp1");data.append(28,char(n));return data;};
+        peer->write(room(0)+wire::packet(0x17,replay(1))+wire::packet(0x17,replay(2))+wire::packet(0x17,replay(3)));
+        QTRY_COMPARE(session.unsavedReplayCount(),3);
+        const auto games=session.replays();
+        const auto save=[&](int n,const QString& name){
+            return client.saveLocalReplay(games[n].toMap()["id"].toULongLong(),name);
+        };
+        session.leave();
+        for(const auto& invalid:QStringList{"../outside","D:/escape","NUL","a:b","test.",".yrp",QString(252,'a')})
+            QVERIFY(save(0,invalid).contains("error"));
+        QVERIFY(client.saveLocalReplay(0,"test").contains("error"));
+        QVERIFY(!QFileInfo::exists(dir.filePath("outside.yrp")));
+        QCOMPARE(session.unsavedReplayCount(),3);
+        const auto name=QStringLiteral("决赛 #1");
+        QCOMPARE(save(1,"  "+name+".YRP  ")["name"].toString(),name);
+        QCOMPARE(save(0,name)["name"].toString(),name+" (2)");
+        const auto automatic=save(2,"  ")["name"].toString();
+        QVERIFY(QDateTime::fromString(automatic,"yyyy-MM-dd HH-mm-ss").isValid());
+        QCOMPARE(session.unsavedReplayCount(),0);QCOMPARE(client.replayFiles().size(),3);
+        const auto read=[&](const QString& title){
+            QFile f(dir.filePath("replay/"+title+".yrp"));return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();
+        };
+        QCOMPARE(read(name),replay(2));QCOMPARE(read(name+" (2)"),replay(1));QCOMPARE(read(automatic),replay(3));
+        QVERIFY(!session.saveReplay(0,QUrl::fromLocalFile(dir.filePath("replay/"+name+".yrp"))));
+        QCOMPARE(read(name),replay(2));
+    }
     void replaySelectionSurvivesListRollover() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

@@ -92,6 +92,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 列表与本机回放共用玩家目录中的可选快照 `replay-card-ids.json`，格式为 `{"version":1,"pairs":[[101307067,71599345]]}`。与网站的卡组命名规则一样，只读本机文件，不随程序提交或联网刷新。快照按卡片主库同一身份关联的 `temporary` 与 `passcode` 导出，正式卡密保留数值。只在旧号至少为 100000000、本地卡库无旧号且有正式号时替换双方主卡和额外中的对应编号。搜索同时保留旧号。快照缺失或有冲突时保留原编号，移走快照后重新打开录像库即可停用。原始 YRP、操作响应和联机卡组不变，脚本效果或规则差异仍可能导致还原失败。用 `replayCardIdsOnlyReplaceMissingTemporaryCodes` 验证换号边界和原文件不变。
 
+练习、对局菜单、待保存列表和退出提醒共用 `ReplaySaveDialog`。保存到玩家目录的 `replay/`，留空使用保存时间，重名追加序号。对局按收到时分配的 ID 保存原始数据，练习保存当前分支。只有完整写入并改名成功后才标记已保存。用 `saveNamedReplaysToLibrary` 检查名称、重名和内容，用 `practiceReplayKeepsOnlyCurrentBranch` 核对练习分支。离屏用例 `test_preparationAndCustomOpening` 和 `test_zzzHomeReplayLibraryPendingSave` 使用临时玩家目录，检查取消、切换时保留输入、连续保存和返回退出提醒。
+
 重命名只改本地录像的文件名，保留原目录和扩展名。删除经确认后移至玩家目录的 `replay-trash/`，保留相对路径，可在「已删除」中还原。移动遇到同名文件会追加序号，重命名遇到重名则提示换名。用 `replayRenameTrashAndRestore` 核对文件、搜索索引和同名保护，用 `test_localReplayFileActions` 验证输入、确认、取消和还原，离屏截图为 `replay-rename.png`、`replay-note.png`、`replay-delete.png` 和 `replay-trash.png`。
 
 用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
