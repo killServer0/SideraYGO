@@ -122,6 +122,86 @@ private slots:
             s.seekReplay(21);QCOMPARE(s.state().scene()["ownGrave"].toList(),grave);
         }
     }
+    void handActivationWaitsForPlaceAndRestoresChain() {
+        for(int msg:{11,10,16}) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            s.cardType=[](quint32 code){return code==100?0x10002u:1u;};
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            QByteArray command=QByteArray::fromHex(msg==11?"0b01000000000002":msg==10?"0a0102":"10010202");
+            if(msg==16)command.append(8,'\0');
+            for(int code:{200,100}) {
+                if(msg==16)command.append(2,'\0');
+                wire::u32(command,code);command+=QByteArray::fromHex(code==100?"010200":"010201");
+                if(msg==16)wire::u8(command,0);
+                wire::u32(command,0);
+            }
+            if(msg!=16)command+=QByteArray::fromHex("000100");
+            peer->write(room(1)+wire::packet(1,start(1))+wire::packet(1,draw(1,100))+wire::packet(1,draw(1,200))
+                +wire::packet(1,move(0,0,0,1,8,1,8,300))+wire::packet(1,QByteArray::fromHex("3800000004"))
+                +wire::packet(1,command));
+            QTRY_COMPARE(s.request()["message"].toInt(),msg);
+            QSignalSpy sent(&s,&DuelSession::packetSent);
+            const auto original=s.request()["options"];
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+            const int serial=s.request()["serial"].toInt();
+            QVERIFY(s.request()["cancelable"].toBool());
+            const auto zones=s.request()["options"].toList();
+            QCOMPARE(zones.size(),3);
+            QCOMPARE(zones[1].toMap()["sequence"].toInt(),3);
+            QCOMPARE(zones[1].toMap()["location"].toInt(),8);
+            if(msg==16)s.setChainMode(1);
+            s.cancelRequest(serial);
+            QCOMPARE(sent.size(),0);
+            QCOMPARE(s.request()["message"].toInt(),msg);
+            QCOMPARE(s.request()["options"],original);
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+            QVERIFY(!s.answer(serial,{1}));
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+            QCOMPARE(sent.size(),1);
+            QCOMPARE(sent[0][1].toByteArray(),wire::integer(msg==11?0x10005:msg==10?0x10000:1));
+            // 同序号的怪兽区不能复用魔陷区的预选。
+            peer->write(wire::packet(1,QByteArray::fromHex("02030164000000"))
+                +wire::packet(1,QByteArray::fromHex(msg==10?"120101f7ffffff":"120101fff7ffff")));
+            if(msg==10) {
+                QTRY_COMPARE(s.request()["message"].toInt(),18);
+                QCOMPARE(sent.size(),1);
+                QVERIFY(!s.request()["cancelable"].toBool());
+            } else {
+                QTRY_COMPARE(sent.size(),2);
+                QCOMPARE(sent[1][1].toByteArray(),QByteArray::fromHex("010803"));
+                QVERIFY(s.request().isEmpty());
+            }
+        }
+    }
+    void handActivationDistinguishesSpellsAndHandEffects() {
+        struct Case {quint32 type,description;QString script;QList<int> zones;};
+        const Case cases[]={
+            {0x1000021,1160,{}, {0,4}}, // 在灵摆区域发动
+            {0x1000021,1600,{}, {}},  // 同一张灵摆怪兽的手牌效果
+            {0x80002,0,{}, {}},       // 场地魔法
+            {4,1600,{}, {0,1,2,3,4}},
+            {2,0,"e1:SetProperty(EFFECT_FLAG_LIMIT_ZONE)",{}},
+            {2,1600,"e2:SetRange(LOCATION_HAND)",{}}
+        };
+        for(const auto& c:cases) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            s.cardType=[&](quint32){return c.type;};
+            s.materialInfo=[&](quint32)->QVariantMap{return {{"script",c.script}};};
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            auto command=QByteArray::fromHex("0b0000000000000164000000000200");
+            wire::u32(command,c.description);command.append(3,'\0');
+            peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(0,100))+wire::packet(1,command));
+            QTRY_COMPARE(s.request()["message"].toInt(),11);
+            QSignalSpy sent(&s,&DuelSession::packetSent);
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+            QCOMPARE(sent.size(),c.zones.isEmpty()?1:0);
+            QList<int> zones;
+            for(const auto& option:s.request()["options"].toList())zones.append(option.toMap()["sequence"].toInt());
+            QCOMPARE(zones,c.zones);
+        }
+    }
     void monsterSetWaitsForPlaceAndChecksServerPrompt() {
         for(int scenario=0;scenario<5;++scenario) {
             QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

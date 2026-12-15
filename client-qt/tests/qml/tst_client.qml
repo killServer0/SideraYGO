@@ -3779,6 +3779,31 @@ Item {
             compare(testSession.answeredChoices,[971,974])
             compare(testSession.answerCount,1)
         }
+        function test_rightClickUndoesIncompleteCardsAndPlaces() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control
+            testSession.request={serial:909,message:15,min:2,max:2,cancelable:true,options:[
+                {index:0,instance:11,location:2},{index:1,instance:12,location:2}]}
+            waitForRendering(board)
+            mouseClick(findChild(board,"card-11"))
+            compare(control.selected,[0])
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(control.selected,[])
+            compare(testSession.answeredSerial,-1)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(testSession.answeredSerial,909)
+            testSession.request={serial:910,message:24,min:3,max:3,cancelable:false,options:
+                [0,1,2].map(i=>({index:i,relativePlayer:0,location:8,sequence:i}))}
+            waitForRendering(board)
+            control.activatePlace(0,8,2)
+            control.activatePlace(0,8,0)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(control.selected,[2])
+            compare(testSession.answeredSerial,909)
+            control.activatePlace(0,8,1)
+            control.activatePlace(0,8,0)
+            compare(testSession.answeredChoices,[2,1,0])
+        }
         function test_materialRightClickUndoesIncompleteSelection() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const control=board.control

@@ -161,12 +161,12 @@ private:
     void drainPresentation();
     bool presentMoveBatch();
     void handle(quint8 opcode, const QByteArray& body);
-    bool prompt(const QByteArray& body);
+    bool prompt(const QByteArray& body, bool restoring=false);
     void send(quint8 opcode, const QByteArray& body={});
     void fail(const QString& message);
     void log(const QString& message);
     void clearRequest();
-    bool previewMonsterSet(const QVariantMap& action, const QByteArray& command);
+    bool previewHandPlacement(const QVariantMap& action, const QByteArray& command);
     void publishRequest(QString title, QVariantList options, int min=1, int max=1, bool cancel=false, QString mode="single", const QVariantMap& details={});
     void publishNotice(const QString& title, const QVariantList& cards={});
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
@@ -217,12 +217,12 @@ private:
     int serial_=0, responseOpcode_=1, requestMessage_=0;
     QByteArray lastPrompt_;
     // command 非空时还在本地选格，提交后只匹配紧接着的这张手牌的放置请求。
-    struct MonsterSet {
+    struct HandPlacement {
         QByteArray command;
         quint32 code=0;
-        int hand=-1,instance=0,zone=-1;
+        int hand=-1,instance=0,location=0,zone=-1;
     };
-    MonsterSet monsterSet_;
+    HandPlacement handPlacement_;
     int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、显示、可用。
     bool summoning_=false;
     quint32 chainCode_=0;

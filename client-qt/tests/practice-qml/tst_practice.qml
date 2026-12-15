@@ -1187,7 +1187,7 @@ Item {
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
             const session=client.session,control=item("duelInteraction")
-            const cards=[9742784,53129443]
+            const cards=[9742784,46130346]
             verify(client.engine.startCustomPractice({main:cards.concat(Array(38).fill(89631139)),extra:[],side:[]},cards))
             try {
                 function ready(){
@@ -1217,19 +1217,30 @@ Item {
                     mouseClick(choice)
                     tryCompare(control.menu,"visible",false)
                     ready()
-                    verify(control.placeRequest && session.request.cancelable)
+                    verify(control.placeRequest && session.request.cancelable,action)
                 }
                 idle()
-                for(const action of ["盖放怪兽","盖放魔陷","盖放怪兽"]) {
+                for(const action of ["发动效果","通常召唤","盖放怪兽","盖放魔陷","盖放怪兽"]) {
                     begin(action)
+                    if(captureDirectory && action==="发动效果")grabImage(ui.contentItem).save(captureDirectory+"/spell-activation.png")
                     if(captureDirectory && action==="盖放怪兽")grabImage(ui.contentItem).save(captureDirectory+"/monster-set.png")
                     mouseClick(ui.contentItem,180,520,Qt.RightButton)
                     idle()
                     verify(session.request.options.some(o=>o.action==="通常召唤" && o.code===cards[0]))
                 }
-                begin("盖放怪兽")
-                mouseClick(item("directCancel"))
+                for(const action of ["发动效果","盖放怪兽"]) {
+                    begin(action)
+                    mouseClick(item("directCancel"))
+                    idle()
+                }
+                begin("发动效果")
+                const spell=control.playField.pointFor({player:0,location:8,sequence:2,position:1},ui.contentItem)
+                mouseClick(ui.contentItem,(spell.corners[0].x+spell.corners[2].x)/2,(spell.corners[0].y+spell.corners[2].y)/2)
                 idle()
+                compare(ui.scene.ownGrave[0].code,cards[1])
+                verify(client.engine.undoPractice())
+                idle()
+                verify(session.request.options.some(o=>o.action==="发动效果" && o.code===cards[1]))
                 begin("盖放怪兽")
                 const pos=control.playField.pointFor({player:0,location:4,sequence:3,position:8},ui.contentItem)
                 mouseClick(ui.contentItem,(pos.corners[0].x+pos.corners[2].x)/2,(pos.corners[0].y+pos.corners[2].y)/2)

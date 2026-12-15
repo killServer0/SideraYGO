@@ -486,7 +486,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int msg=quint8(body[0]);
         // 两步选材之间允许提示、等待和场面刷新，其他事件（含重试）使预选失效。
         if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=15 && msg!=23 && msg!=26) nextSynchro_={};
-        if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=18 && monsterSet_.zone>=0)monsterSet_={};
+        if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=18 && handPlacement_.zone>=0)handPlacement_={};
         if(msg==1) { if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             const auto before=state_;
@@ -948,7 +948,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
-void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};monsterSet_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
+void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};handPlacement_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
@@ -994,12 +994,12 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
     // 预选自动匹配前不向界面暴露短暂的第二步，避免弹窗抢焦点。
     if(requestMessage_!=23)emit requestChanged();
 }
-bool DuelSession::prompt(const QByteArray& body) {
+bool DuelSession::prompt(const QByteArray& body,bool restoring) {
     const int msg=quint8(body[0]);
     if(!((msg>=10&&msg<=26)||msg==132||(msg>=140&&msg<=143))) return false;
     if(observer()) throw Error("观战连接收到了需要对战玩家响应的请求");
     const auto previous=nextSynchro_;
-    const auto placement=monsterSet_;
+    const auto placement=handPlacement_;
     clearRequest();waiting_=false;responseOpcode_=1;requestMessage_=msg;lastPrompt_=body;
     Reader r(body); r.u8();
     const int sumMode=msg==23?r.u8():0;
@@ -1019,18 +1019,21 @@ bool DuelSession::prompt(const QByteArray& body) {
             int n=r.u8();
             for(int i=0;i<n;++i) {
                 const auto rawCode=r.u32();auto code=rawCode&0x7fffffff; int p=r.u8(),l=r.u8(),s=r.u8();
-                quint32 d=0;
-                if((msg==11&&group==5)||(msg==10&&group==0)) d=r.u32();
+                const bool activate=(msg==11 && group==5) || (msg==10 && group==0);
+                const quint32 d=activate?r.u32():0;
                 if(msg==10&&group==1) r.u8();
                 auto item=located(option(labels[group]+QStringLiteral(" · ")+name(code),wire::integer((i<<16)|group),code,d),p,l,s);
                 if(msg==11 && group==1 && l==64 && p==state_.perspectivePlayer)
                     item.insert("extraSummon",true);
                 if(msg==11 && group==1 && l==2 && p==selectingPlayer)
                     item.insert("handSummon",true);
-                if(msg==11 && group==3 && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
-                    item.insert("monsterSet",true);
                 item.insert("action",labels[group]);
-                item.insert("operationEffect",((msg==11&&group==5)||(msg==10&&group==0)) && (rawCode&0x80000000)!=0);
+                item.insert("operationEffect",activate && (rawCode&0x80000000)!=0);
+                if(l==2 && p==selectingPlayer && p==state_.perspectivePlayer) {
+                    if(msg==11 && (group==0 || group==3))item.insert("placeLocation",4);
+                    if(activate && !(rawCode&0x80000000))
+                        item.insert("placeLocation",8);
+                }
                 options.append(item);
             }
         }
@@ -1101,13 +1104,16 @@ bool DuelSession::prompt(const QByteArray& body) {
             auto item=located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub);
             item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
             item.insert("operationEffect",(flag&1)!=0);
+            if(!flag && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
+                item.insert("placeLocation",8);
             options.append(item);
         }
         if(!forced) {auto decline=option(QStringLiteral("不连锁"),wire::integer(-1));decline.insert("decline",true);options.append(decline);}
         // 沿用原版 specount 判定；诱发与强制效果始终交给玩家选择。
         const bool skip=specount!=0x7f && !forced && ((summoning_ && n==0)
             || ((chainMode_==1 || ((n==0 || specount==0) && chainMode_!=2)) && (n==0 || chainMode_!=3)));
-        if(skip) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
+        // 预选中改变时点设置，也不能在取消时替玩家放弃原来的连锁机会。
+        if(skip && !restoring) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
         QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
@@ -1118,13 +1124,13 @@ bool DuelSession::prompt(const QByteArray& body) {
         int count=r.u8();auto allowed=~r.u32();
         // 只回答同一实例的强制单格问题。区域受限、换题、重试均交回原生选格。
         if(msg==18 && count==1 && placement.zone>=0 && selectionHint_==placement.code
-            && selectingPlayer==state_.perspectivePlayer && (allowed & (1u<<placement.zone))
+            && selectingPlayer==state_.perspectivePlayer && (allowed & (1u<<((placement.location==8?8:0)+placement.zone)))
             && state_.instanceAt(selectingPlayer,2,placement.hand)==placement.instance
             && state_.card(placement.instance).value("code").toUInt()==placement.code) {
             r.end();
             selectionHint_=0;
             QByteArray response;
-            wire::u8(response,selectingPlayer);wire::u8(response,4);wire::u8(response,placement.zone);
+            wire::u8(response,selectingPlayer);wire::u8(response,placement.location);wire::u8(response,placement.zone);
             send(1,response);timePlayer_=-1;
             return true;
         }
@@ -1356,26 +1362,46 @@ bool DuelSession::materialSelectionComplete(int serial,const QVariantList& choic
     }
     return true;
 }
-bool DuelSession::previewMonsterSet(const QVariantMap& action,const QByteArray& command) {
-    // 盖放怪兽时 core 在选格前已处理解放和次数。普通低星怪兽先留在主阶段指令，
-    // 不向引擎发送试选或伪造取消包。需要解放的怪兽仍优先走引擎的解放选择。
+bool DuelSession::previewHandPlacement(const QVariantMap& action,const QByteArray& command) {
+    // 原指令发出后可能已消耗召唤或发动次数，只在本地预选时允许取消。
+    const int location=action.value("placeLocation").toInt();
     const auto code=action.value("code").toUInt();
     const int id=action.value("instance").toInt(),p=state_.perspectivePlayer;
-    if(!id || !code || !materialInfo)return false;
-    const int level=state_.card(id).value("level",materialInfo(code).value("level")).toInt();
-    if(level<1 || level>4)return false;
+    if(!location || !id || !code)return false;
+    bool pendulum=false;
+    if(location==4) {
+        if(!materialInfo)return false;
+        const int level=state_.card(id).value("level",materialInfo(code).value("level")).toInt();
+        if(level<1 || level>4)return false;
+    } else {
+        const auto type=cardType?cardType(code):0u;
+        pendulum=(type&0x1000000) && action.value("descriptionId").toUInt()==1160 && state_.rule>=4;
+        if(!pendulum) {
+            // 场地魔法自动落位。手牌另有效果或脚本指定落点时，以引擎的实际流程为准。
+            if(!(type&0x6) || (type&0x80000))return false;
+            if(materialInfo) {
+                const auto script=materialInfo(code).value("script").toString();
+                static const QRegularExpression handRange(QStringLiteral(R"(SetRange\s*\([^)]*LOCATION_HAND)"));
+                if(script.contains(handRange) || script.contains("EFFECT_FLAG_LIMIT_ZONE"))return false;
+            }
+        }
+    }
+    const int offset=p*16+(location==8?8:0);
     QList<int> zones;
-    for(int i=0;i<5;++i)
-        if(!state_.instanceAt(p,4,i) && !(state_.disabledField & (1u<<(p*16+i))))zones.append(i);
+    for(int i=0;i<5;++i) {
+        if(pendulum && i!=0 && i!=4)continue;
+        if(!state_.instanceAt(p,location,i) && !(state_.disabledField & (1u<<(offset+i))))zones.append(i);
+    }
     if(zones.isEmpty())return false;
     clearRequest();
     requestMessage_=18;
-    monsterSet_={command,code,action.value("sequence").toInt(),id};
+    handPlacement_={command,code,action.value("sequence").toInt(),id,location};
     QVariantList options;
     for(int zone:zones) {
         QByteArray place;
-        wire::u8(place,p);wire::u8(place,4);wire::u8(place,zone);
-        options.append(located(option(QStringLiteral("我方 · 怪兽区 %1").arg(zone+1),place),p,4,zone));
+        wire::u8(place,p);wire::u8(place,location);wire::u8(place,zone);
+        const auto label=location==4?QStringLiteral("我方 · 怪兽区 %1"):QStringLiteral("我方 · 魔陷区 %1");
+        options.append(located(option(label.arg(zone+1),place),p,location,zone));
     }
     selectionHint_=code;
     publishRequest(QStringLiteral("选择场地区域"),options,1,1,true,"places");
@@ -1413,19 +1439,20 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         response=wire::integer(qint32(value));
     }
     if(response.size()>256) {error_=QStringLiteral("响应超过当前协议长度限制");emit changed();return false;}
-    if(!monsterSet_.command.isEmpty()) {
-        auto pending=monsterSet_;
+    if(!handPlacement_.command.isEmpty()) {
+        auto pending=handPlacement_;
         pending.zone=quint8(response[2]);
         send(1,pending.command);timePlayer_=-1;clearRequest();
         pending.command.clear();
-        monsterSet_=pending;
+        handPlacement_=pending;
         emit changed();return true;
     }
     SynchroStep next;
-    if(requestMessage_==11 && choices.size()==1) {
+    if((requestMessage_==10 || requestMessage_==11 || requestMessage_==16) && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
-        state_.selectHandSummon(action.value("handSummon").toBool()?action.value("instance").toInt():0);
-        if(action.value("monsterSet").toBool() && previewMonsterSet(action,response))return true;
+        if(requestMessage_==11)
+            state_.selectHandSummon(action.value("handSummon").toBool()?action.value("instance").toInt():0);
+        if(previewHandPlacement(action,response))return true;
         if(action.value("extraSummon").toBool()) {
             next.target=action.value("code").toUInt();
             next.extra=action.value("sequence").toInt();
@@ -1453,8 +1480,8 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
 }
 void DuelSession::cancelRequest(int serial) {
     if(!active_||request_.isEmpty()||serial!=serial_||!request_.value("cancelable").toBool()) return;
-    if(!monsterSet_.command.isEmpty()) {
-        prompt(lastPrompt_);emit changed();return;
+    if(!handPlacement_.command.isEmpty()) {
+        prompt(lastPrompt_,true);emit changed();return;
     }
     QByteArray response=request_.value("mode")=="places"?QByteArray(3,'\0'):wire::integer(-1);
     send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();emit changed();

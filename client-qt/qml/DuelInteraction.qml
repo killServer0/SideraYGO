@@ -224,7 +224,7 @@ Item {
         ? options.find(o=>o.alreadySelected && o.instance===materialHistory[materialHistory.length-1]) : null
     readonly property string selectionShortcut:{
         if(previewing && materialDraft.length)return "draft"
-        if(request.materialHint && !canConfirm && selected.length)return "undo"
+        if((cardRequest || placeRequest) && !canConfirm && selected.length)return "undo"
         if(undoMaterial)return "unselect"
         if(cardRequest && selected.length && canConfirm)return "confirm"
         if(handlesRequest && request.cancelable && (!selected.length || request.message===26))return "cancel"
@@ -240,7 +240,7 @@ Item {
             return
         }
         if(commandRequest) { cardGallery.close(); return }
-        // 右键先逐张退回素材，空选时才退出召唤。按钮直接取消整次召唤。
+        // 未满足条件时先撤回最后一次点选，空选时才按请求权限取消。
         switch(selectionShortcut) {
         case "draft":materialDraft=materialDraft.slice(0,-1);break
         case "undo":selected=selected.slice(0,-1);break
