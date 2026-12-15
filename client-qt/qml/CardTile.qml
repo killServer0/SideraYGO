@@ -14,6 +14,7 @@ AbstractButton {
     property bool muted: false
     // 场上由卡位分配空隙，连锁缩略图则在卡图内显示。
     property var negationOffset: null
+    property bool counterHovered: false
     property bool grayscale: false
     property real grayscaleOpacity: 1
     // 翻转和移动只调整卡背覆盖程度，卡面始终不透明。
@@ -82,7 +83,8 @@ AbstractButton {
     Accessible.description: concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
     property bool actionMenuOpen:false
     readonly property alias hoverTip: cardTip
-    ToolTip.text: (cardData.name || "")
+    ToolTip.text: (!concealed && cardData.changedName
+        ? "现名：" + cardData.changedName + "\n原名：" + cardData.name : (cardData.name || ""))
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
         + (!concealed && cardData.race ? "\n" + cardData.race + " / " + (cardData.attribute || "") : "")
         + (muted && !concealed ? "\n已无效" : "")
@@ -91,9 +93,9 @@ AbstractButton {
     ToolTip {
         id: cardTip
         parent: Overlay.overlay
-        visible: tile.hovered && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
-        delay: 450
-        text: tile.ToolTip.text
+        visible: (tile.hovered || tile.counterHovered) && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
+        delay: tile.counterHovered ? 100 : 450
+        text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || "" : tile.ToolTip.text
         width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
         contentItem: Text {text: cardTip.text;wrapMode: Text.Wrap;color: Theme.text;font.pixelSize: 13}
         background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
@@ -189,7 +191,7 @@ AbstractButton {
             font.pixelSize: 18
         }
     }
-    // 抵消守备和对方卡的旋转。标志留在画面右上方，避开等级、攻守和取对象框。
+    // 抵消守备和对方卡的旋转，让无效标记始终正向。
     Loader {
         objectName: "negationBadge"
         active: tile.muted && tile.visible && !tile.concealed && !tile.emptySlot
@@ -201,27 +203,26 @@ AbstractButton {
         height: Math.max(0, (sideways ? tile.width : tile.height) - 2)
         rotation: -tile.rotation
         sourceComponent: Item {
-            Item {
+            Rectangle {
                 id: mark
                 objectName: "negationSign"
                 readonly property real unit: Math.min(parent.width, parent.height) / 80
                 x: tile.negationOffset ? (parent.width - width) / 2 + tile.negationOffset.x : parent.width - width - 5 * unit
                 y: tile.negationOffset ? (parent.height - height) / 2 + tile.negationOffset.y : 6 * unit
-                width: (tile.negationOffset ? 23 : 29) * unit; height: width
+                width: 33 * unit; height: 18 * unit
+                radius: 4 * unit
+                color: "#f845172d"
+                border.color: "#da727f"
+                border.width: Math.max(1, unit)
                 Accessible.name: "已无效"
-                Canvas {
+                Text {
+                    objectName: "negationLabel"
                     anchors.centerIn: parent
-                    width: 72; height: 72; scale: mark.width / width
-                    antialiasing: true
-                    onPaint: {
-                        const c = getContext("2d")
-                        c.reset()
-                        c.fillStyle = "#260f22"
-                        c.beginPath(); c.arc(36, 36, 36, 0, Math.PI * 2); c.fill()
-                        c.strokeStyle = "#ff666c"; c.lineWidth = 9
-                        c.beginPath(); c.arc(36, 36, 27, 0, Math.PI * 2); c.stroke()
-                        c.beginPath(); c.moveTo(17, 17); c.lineTo(55, 55); c.stroke()
-                    }
+                    color: "#ffb2b6"
+                    text: "无效"
+                    font.family: "Microsoft YaHei UI"
+                    font.pixelSize: Math.round(12 * mark.unit)
+                    font.weight: Font.Bold
                 }
             }
         }

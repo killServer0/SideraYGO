@@ -16,11 +16,16 @@ Item {
     readonly property bool link: (Number(cardData.type) & 0x4000000) !== 0
     readonly property bool tuner: (Number(cardData.type) & 0x1000) !== 0
     readonly property bool xyz: (Number(cardData.type) & 0x800000) !== 0
-    // 右侧空隙优先放无效标记。为素材和指示物让位时，仍与攻守保留间距。
-    readonly property bool bottomRight: opponent && !scaleBadge.visible
-    readonly property real rightStack: counters.inset + (counters.visible ? counters.height : 0)
-    readonly property point negationOffset: Qt.point(cardData.defensePosition ? 34 : 42,
-        (bottomRight ? Math.min(44, height - rightStack - 14) : Math.max(44, rightStack + 14)) - height / 2)
+    readonly property bool faceUp: visibleStatus && !cardData.faceDown
+    readonly property int attribute: cardData.currentAttribute || 0
+    readonly property bool changedAttribute: attribute > 0 && attribute !== cardData.baseAttribute && !!cardData.attribute
+    readonly property bool singleAttribute: changedAttribute && attribute <= 64 && !(attribute & (attribute - 1))
+    readonly property bool changedRace: !!cardData.currentRace && cardData.currentRace !== cardData.baseRace && !!cardData.race
+    readonly property bool counterHovered: counters.visible && countHover.hovered
+    // 标记位置按持牌方向转半圈，文字始终正向。无效标记单独占卡图侧边。
+    function along(x, w) { return opponent ? width - x - w : x }
+    function fromTitle(y, h) { return opponent ? height - y - h : y }
+    readonly property point negationOffset: Qt.point(cardData.defensePosition ? 33 : 42, -5)
     function number(v) {
         return v === undefined || v < 0 ? "?" : String(v);
     }
@@ -70,7 +75,8 @@ Item {
     MetricBadge {
         id: levelBadge
         visible: cardStatus.monster && !cardStatus.link
-        y: cardStatus.opponent ? parent.height - height : 0
+        x: cardStatus.along(0, width)
+        y: cardStatus.fromTitle(0, height)
         textObjectName: "fieldLevel-" + (cardStatus.cardData.instance || 0)
         text: (cardStatus.xyz ? "R" : "L") + cardStatus.number(cardStatus.xyz ? cardStatus.cardData.rank : cardStatus.cardData.level)
         ink: cardStatus.xyz ? Theme.gold : cardStatus.tuner && !cardStatus.cardData.faceDown ? Theme.tunerLevel : "#e2e9ee"
@@ -108,8 +114,8 @@ Item {
         id: materials
         readonly property int count: cardStatus.cardData.overlayCount || 0
         visible: cardStatus.visibleStatus && count > 0
-        anchors.right: parent.right
-        y: cardStatus.opponent ? parent.height - height : 0
+        x: cardStatus.along(parent.width - width, width)
+        y: cardStatus.fromTitle(seal.visible || newName.visible ? 25 : 0, height)
         textSize: 15
         horizontalPadding: 6
         border.color: "#6095cfff"
@@ -141,129 +147,97 @@ Item {
             }
         }
     }
-    Column {
+    Loader {
+        id: seal
+        active: cardStatus.faceUp && cardStatus.singleAttribute
+        visible: active
+        width: 27; height: 27
+        x: cardStatus.along(82, width)
+        y: cardStatus.fromTitle(0, height)
+        sourceComponent: AttributeBadge {
+            objectName: "fieldAttribute-" + (cardStatus.cardData.instance || 0)
+            attribute: cardStatus.attribute
+            label: cardStatus.cardData.attribute || ""
+            selected: false
+            hovered: false
+        }
+    }
+    Rectangle {
+        id: newName
+        objectName: "fieldChangedName-" + (cardStatus.cardData.instance || 0)
+        visible: cardStatus.faceUp && !!cardStatus.cardData.changedName
+        readonly property real start: levelBadge.visible ? levelBadge.width + 2 : 18
+        x: cardStatus.along(start, width)
+        y: cardStatus.fromTitle(2, height)
+        width: (seal.visible ? 81 : 112) - start
+        height: 20; radius: 4
+        color: "#fa142843"
+        border.color: "#9978ceee"
+        Text {
+            objectName: "fieldNameText-" + (cardStatus.cardData.instance || 0)
+            anchors.fill: parent; anchors.leftMargin: 3; anchors.rightMargin: 3
+            text: cardStatus.cardData.changedName || ""
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 11
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.family: "Microsoft YaHei UI"
+            font.pixelSize: 13; font.weight: Font.DemiBold
+            color: "#bceaff"
+        }
+    }
+    Rectangle {
         id: counters
         objectName: "fieldCounters-" + (cardStatus.cardData.instance || 0)
         readonly property string text: cardStatus.cardData.counterText || ""
-        readonly property real inset: materials.visible ? materials.height + spacing : 0
-        visible: cardStatus.visibleStatus && text.length > 0
-        anchors.right: parent.right
-        y: cardStatus.bottomRight ? parent.height - height - inset : inset
-        spacing: 2
-        // 牌面只留简称和数量。素材、指示物合计最多三行，悬停卡片可查完整清单。
-        readonly property var rows: {
-            if (!text) return []
-            const lines = text.split("\n")
-            const limit = materials.visible ? 2 : 3
-            if (lines.length > limit)
-                lines.splice(limit - 1, lines.length, "另 " + (lines.length - limit + 1) + " 种")
-            return lines
-        }
-        Repeater {
-            model: counters.rows
-            delegate: Rectangle {
-                id: chip
-                required property string modelData
-                required property int index
-                objectName: "fieldCounter-" + (cardStatus.cardData.instance || 0) + "-" + index
-                readonly property int separator: modelData.lastIndexOf("：")
-                readonly property string label: {
-                    if (separator < 0) return modelData
-                    // 卡库同时有「捕食指示物」「指示物（古代的机械城）」和未知编号。
-                    const fullName = modelData.slice(0, separator)
-                    return fullName.replace(/^指示物（(.+)）$/, "$1")
-                                   .replace(/指示物$|^指示物\s+/, "").trim() || fullName
-                }
-                readonly property string amount: separator < 0 ? "" : modelData.slice(separator + 1)
-                anchors.right: parent.right
-                height: 22
-                width: Math.min(name.implicitWidth + 13 + token.width,
-                                cardStatus.width - (levelBadge.visible ? levelBadge.width + 5 : 8))
-                radius: height / 2
-                antialiasing: true
-                color: Theme.badge
-                border.color: "#809b804e"
-                Text {
-                    id: name
-                    anchors { left: parent.left; leftMargin: 7; right: token.left; rightMargin: 3; verticalCenter: parent.verticalCenter }
-                    text: chip.label
-                    elide: Text.ElideRight
-                    font.family: "Microsoft YaHei UI"
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    color: "#ffe6b0"
-                }
-                Rectangle {
-                    id: token
-                    anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
-                    height: 18
-                    width: visible ? Math.max(height, digits.implicitWidth + 6) : 0
-                    visible: chip.amount.length > 0
-                    radius: height / 2
-                    antialiasing: true
-                    border.color: "#ffdf92"
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: "#fff2bb" }
-                        GradientStop { position: 1; color: "#efb456" }
-                    }
-                    Text {
-                        id: digits
-                        anchors.centerIn: parent
-                        text: chip.amount
-                        font.family: stats.numberFamily
-                        font.pixelSize: text.length > 3 ? 12 : 15
-                        font.weight: Font.Bold
-                        color: "#38250e"
-                    }
-                }
-            }
+        visible: cardStatus.faceUp && cardStatus.cardData.counterTotal > 0
+        x: cardStatus.along(2, width)
+        y: cardStatus.fromTitle(levelBadge.visible || newName.visible ? 26 : 2, height)
+        height: 21; width: Math.max(height, digits.implicitWidth + 10)
+        radius: height / 2
+        color: "#142138"
+        border.color: "#e4be76"
+        Accessible.name: text
+        HoverHandler { id: countHover }
+        Text {
+            id: digits
+            objectName: "fieldCounterTotal-" + (cardStatus.cardData.instance || 0)
+            anchors.centerIn: parent
+            text: String(cardStatus.cardData.counterTotal || 0)
+            font.family: stats.numberFamily
+            font.pixelSize: text.length > 3 ? 13 : 16
+            font.weight: Font.DemiBold
+            color: "#ffda87"
         }
     }
     Rectangle {
         id: changes
         objectName: "fieldChangesBadge-" + (cardStatus.cardData.instance || 0)
-        readonly property int attribute: cardStatus.cardData.currentAttribute || 0
-        readonly property bool showSeal: attribute > 0 && attribute <= 64 && !(attribute & (attribute - 1))
-            && attribute !== cardStatus.cardData.baseAttribute && !!cardStatus.cardData.attribute
-        visible: cardStatus.visibleStatus && !cardStatus.cardData.faceDown && !!cardStatus.cardData.changesText
-        readonly property real offset: Math.max(levelBadge.visible ? levelBadge.height + 3 : 0,
-            materials.visible && width + 3 > materials.x ? materials.height + 3 : 0,
-            counters.visible && width + 3 > counters.x ? counters.inset + counters.height + 3 : 0)
-        y: cardStatus.opponent ? parent.height - height - offset : offset
-        width: changeRow.width + (raceLabel.visible ? 10 : 0)
-        height: 22
-        color: raceLabel.visible ? Theme.badge : "transparent"
-        radius: 5
-        scale: Math.min(1, (parent.width / 2 + cardStatus.negationOffset.x - 14) / Math.max(1, width))
-        transformOrigin: cardStatus.opponent ? Item.BottomLeft : Item.TopLeft
-        Row {
-            id: changeRow
+        visible: cardStatus.faceUp && raceLabel.text.length > 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        readonly property real inset: stats.visible ? stats.height + 2 : scaleBadge.visible ? scaleBadge.height + 2 : 3
+        y: cardStatus.opponent ? inset : parent.height - height - inset
+        width: Math.min(parent.width - 4, raceLabel.implicitWidth + 12)
+        height: 19; radius: 4
+        color: Theme.badge
+        Text {
+            id: raceLabel
+            objectName: "fieldChanges-" + (cardStatus.cardData.instance || 0)
             anchors.centerIn: parent
-            spacing: 2
-            Text {
-                id: raceLabel
-                objectName: "fieldChanges-" + (cardStatus.cardData.instance || 0)
-                anchors.verticalCenter: parent.verticalCenter
-                visible: text.length > 0
-                text: changes.showSeal ? (cardStatus.cardData.changesText === cardStatus.cardData.attribute ? "" : cardStatus.cardData.race || "")
-                                       : cardStatus.cardData.changesText || ""
-                font.family: "Microsoft YaHei UI"
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                color: Theme.increased
+            text: {
+                const race = cardStatus.changedRace ? cardStatus.cardData.race : ""
+                const value = race && !race.endsWith("族") ? race + "族" : race
+                if (cardStatus.changedAttribute && !cardStatus.singleAttribute)
+                    return [value, cardStatus.cardData.attribute].filter(Boolean).join(" · ")
+                return value
             }
-            Loader {
-                active: changes.visible && changes.showSeal
-                visible: active
-                sourceComponent: AttributeBadge {
-                    objectName: "fieldAttribute-" + (cardStatus.cardData.instance || 0)
-                    width: 24; height: 24
-                    attribute: changes.attribute
-                    label: cardStatus.cardData.attribute || ""
-                    selected: false
-                    hovered: false
-                }
-            }
+            width: Math.min(implicitWidth, changes.width - 8)
+            elide: Text.ElideRight
+            font.family: "Microsoft YaHei UI"
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            color: Theme.increased
         }
     }
 }

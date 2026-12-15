@@ -55,6 +55,7 @@ void DuelState::reveal(int p,DuelCard& card,quint32 code) {
     if(!code) return;
     const auto previous=card.handGuess;
     card.handGuess.reset();
+    if(card.code!=code) card.values.remove("currentNameCode");
     card.code=code;
     if(!previous || *previous==code) return;
 
@@ -324,6 +325,8 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
                 if(hiddenCode) hide(); else reveal(p,c,value);
             }
             else if(bit == 2) c.position = int(value >> 24);
+            // QUERY_ALIAS 是核心当前认定的卡名，卡图和脚本仍由 QUERY_CODE 决定。
+            else if(bit == 4 && (l==4 || l==8)) c.values.insert("currentNameCode",value);
             else if(bit == 8) c.values.insert("type",value);
             else if(bit == 0x10) c.values.insert("level",value);
             else if(bit == 0x20) c.values.insert("rank",value);
@@ -340,6 +343,7 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
             else if(bit == 0x800000) { c.values.insert("link",value); c.values.insert("linkMarkers",r.u32()); }
         }
     }
+    if(hiddenCode || (c.position&0xA)) c.values.remove("currentNameCode");
     if(flags==1 && hiddenCode) {
         const auto padding=r.take(r.left());
         if(padding!=QByteArray(padding.size(),'\0')) throw Error("隐藏卡片填充字段无效");
@@ -468,6 +472,7 @@ void DuelState::parse(Reader& r) {
         c.previousZone=l;
         c.fromFaceUpExtra=l==64 && (pos&5);
         c.position = npos;
+        if(l!=nl || set) c.values.remove("currentNameCode");
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         if(nl) insert(np,nl,ns,npos,c);
         break;
@@ -476,6 +481,7 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
         auto& c=at(p,l,s);
         reveal(p,c,code);
+        if(pos&0xA) c.values.remove("currentNameCode");
         c.position=pos;break;
     }
     case 54: {

@@ -746,9 +746,39 @@ private slots:
         CardCatalog catalog;QString error;QVERIFY(catalog.load(dir.path(),&error));
         QVERIFY(catalog.description(196259664).isEmpty());
     }
+    void currentNameResetsOnSetAndLeave() {
+        DuelState state;
+        state.apply(QByteArray::fromHex("040005401f0000401f000028000f0028000f00"));
+        state.apply(QByteArray::fromHex("3201000000000000000004000100000000"));
+        const auto id=state.instanceAt(0,4,0);
+        const auto rename=QByteArray::fromHex("070004000c0000000400000002000000");
+        state.apply(rename);
+        QCOMPARE(state.card(id)["currentNameCode"].toUInt(),2u);
+        state.apply(QByteArray::fromHex("35010000000004000108"));
+        QVERIFY(!state.card(id).contains("currentNameCode"));
+        state.apply(QByteArray::fromHex("35010000000004000801"));
+        QVERIFY(!state.card(id).contains("currentNameCode"));
+        state.apply(rename);
+        QCOMPARE(state.card(id)["currentNameCode"].toUInt(),2u);
+        state.apply(QByteArray::fromHex("3201000000000400010010000100000000"));
+        QCOMPARE(state.card(id)["location"].toInt(),16);
+        QVERIFY(!state.card(id).contains("currentNameCode"));
+    }
     void liveDetailsUseCurrentValuesAndCounterNames() {
         QTemporaryDir dir;
         makeDatabase(dir.filePath("cards.cdb"));
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","name-change");
+            db.setDatabaseName(dir.filePath("cards.cdb"));
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("UPDATE datas SET alias=89631138"));
+            QVERIFY(q.exec("INSERT INTO datas(id,type) VALUES(46986414,17),(89631138,17),(89631140,17)"));
+            QVERIFY(q.exec("INSERT INTO texts VALUES(46986414,'黑魔术师',''),(89631138,'规则别名',''),(89631140,'青眼白龙','')"));
+        }
+        QSqlDatabase::removeDatabase("name-change");
         QFile strings(dir.filePath("strings.conf"));
         QVERIFY(strings.open(QIODevice::WriteOnly));
         strings.write(QStringLiteral("!system 1014 光\n!system 1015 暗\n!system 1020 战士\n!system 1033 龙\n!counter 10 基础指示物\n").toUtf8());
@@ -792,10 +822,30 @@ private slots:
         peer->write(wire::packet(1,QByteArray::fromHex("070004000c0000004000000010000000")));
         QTRY_COMPARE(c.detail()["changesText"].toString(),QString());
         QCOMPARE(c.detail()["counterText"].toString(),QStringLiteral("测试指示物：3"));
+        QCOMPARE(c.detail()["counterTotal"].toInt(),3);
+        auto changeName=[&](quint32 value) {
+            QByteArray data=QByteArray::fromHex("070004000c00000004000000");
+            wire::u32(data,value);
+            peer->write(wire::packet(1,data));
+        };
+        for(quint32 original:{89631139u,89631138u,89631140u}) {
+            changeName(46986414);
+            QTRY_COMPARE(c.detail()["changedName"].toString(),QStringLiteral("黑魔术师"));
+            QCOMPARE(c.detail()["code"].toUInt(),89631139u);
+            QCOMPARE(c.detail()["name"].toString(),QStringLiteral("青眼白龙"));
+            changeName(original);
+            QTRY_VERIFY(!c.detail().contains("changedName"));
+        }
+        changeName(46986414);
+        QTRY_COMPARE(c.detail()["changedName"].toString(),QStringLiteral("黑魔术师"));
+        peer->write(wire::packet(1,QByteArray::fromHex("070004001400000000000200020000001000030011000200")));
+        QTRY_COMPARE(c.detail()["counterTotal"].toInt(),5);
+        QCOMPARE(c.detail()["changedName"].toString(),QStringLiteral("黑魔术师"));
         // 隐藏更新必须一并清除数值、指示物和已悬停的详情。
         peer->write(wire::packet(1,QByteArray::fromHex("070004000800000000000000")));
         QTRY_COMPARE(c.detail()["code"].toUInt(),0u);
         QVERIFY(!c.detail().contains("counterText"));
+        QVERIFY(!c.detail().contains("changedName"));
         QVERIFY(!c.detail().contains("changesText"));
         QVERIFY(!c.detail().contains("stats"));
         QByteArray graveMove(1,char(50));wire::u32(graveMove,89631139);

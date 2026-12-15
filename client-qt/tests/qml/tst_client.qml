@@ -2174,8 +2174,9 @@ Item {
                 const frame=grabImage(ui.contentItem),scale=ui.screen.devicePixelRatio
                 const p=sign.mapToItem(ui.contentItem,sign.width/2,sign.height/2)
                 const x=Math.round(p.x*scale),y=Math.round(p.y*scale)
-                return frame.red(x,y)>220 && frame.green(x,y)<170
-            },3000,"无效标记中心应显示红色斜线")
+                return frame.red(x,y)>frame.green(x,y)+20 && frame.red(x,y)>frame.blue(x,y)+12
+            },3000,"无效标记应保持红色调")
+            compare(findChild(sign,"negationLabel").text,"无效")
             compare(findChild(badge,"negationTimeline"),null)
             testSession.request={serial:980,message:10,options:[{instance:990,location:4,index:0,action:"攻击"}]}
             const hint=findChild(board.field,"attackAvailable-990")
@@ -3269,13 +3270,14 @@ Item {
         }
         function test_statusValuesAndHiddenCards() {
             const status = createTemporaryObject(statusComponent, ui.contentItem,
-                {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", changesText: "暗"}})
+                {cardData: {code: 1, instance: 91, type: 0x800001, attack: 3300, defense: 2000, baseAttack: 3000, baseDefense: 2500, rank: 4, counterText: "魔力指示物：3", counterTotal: 3, currentAttribute: 32, baseAttribute: 16, attribute: "暗", changesText: "暗"}})
             compare(findChild(status, "fieldAttack-91").text, "3300")
             compare(findChild(status, "fieldAttack-91").color, Theme.increased)
             compare(findChild(status, "fieldDefense-91").color, Theme.decreased)
             compare(findChild(status, "fieldLevel-91").text, "R4")
             compare(findChild(status, "fieldCounters-91").text, "魔力指示物：3")
-            compare(findChild(status, "fieldChanges-91").text, "暗")
+            compare(findChild(status, "fieldAttribute-91").label, "暗")
+            verify(!findChild(status, "fieldChanges-91").visible)
             status.cardData = Object.assign({}, status.cardData, {faceDown: true, printedAttack: 3000, printedDefense: 2500})
             verify(findChild(status, "fieldAttack-91").visible)
             compare(findChild(status, "fieldAttack-91").text,"3000")
@@ -3285,6 +3287,7 @@ Item {
             verify(findChild(status, "fieldAttack-91").visible)
             compare(findChild(status, "fieldAttack-91").text,"3000")
             verify(!findChild(status, "fieldCounters-91").visible)
+            tryVerify(() => !findChild(status, "fieldAttribute-91") || !findChild(status, "fieldAttribute-91").visible)
             verify(!findChild(status, "fieldChanges-91").visible)
             status.cardData=Object.assign({},status.cardData,{printedAttack:-1,printedDefense:undefined})
             compare(findChild(status,"fieldAttack-91").text,"?")
@@ -3297,59 +3300,36 @@ Item {
             verify(!findChild(status, "fieldAttack-91").visible)
         }
         function test_fieldCounterBadges() {
-            const card = {code: 31425736, instance: 91, type: 0x1021, level: 1,
-                          attack: 0, defense: 1600, counterText: "捕食指示物：1"}
-            const status = createTemporaryObject(statusComponent, ui.contentItem, {cardData: card})
-            const stack = findChild(status, "fieldCounters-91")
-            const level = findChild(status, "fieldLevel-91").parent
-            const chip = i => findChild(stack, "fieldCounter-91-" + i)
-            stack.forceLayout()
-            compare(chip(0).label, "捕食")
-            compare(chip(0).amount, "1")
-            verify(level.x + level.width < stack.x)
-            compare(stack.y, 0)
-
-            status.cardData = Object.assign({}, card, {level: 12, changesText: "魔法师族 · 暗",
-                counterText: "指示物（古代的机械城）：12\n魔力指示物：3"})
-            stack.forceLayout()
-            compare(chip(0).label, "古代的机械城")
-            compare(chip(0).amount, "12")
-            compare(chip(1).label, "魔力")
-            verify(level.x + level.width < stack.x)
-            verify(chip(0).y + chip(0).height < chip(1).y)
-            const changes = findChild(status, "fieldChangesBadge-91")
-            tryVerify(() => stack.y + stack.height < changes.y)
-            status.opponent = true
-            compare(stack.y + stack.height, status.height)
-            verify(changes.y + changes.height < stack.y)
-
-            status.cardData = Object.assign({}, card, {type: 0x800001, rank: 4, overlayCount: 2,
-                counterText: "魔力指示物：3\n捕食指示物：1\n毒指示物：2"})
-            stack.forceLayout()
-            compare(chip(1).label, "另 2 种")
-            const materials = findChild(status, "fieldMaterials-91")
-            compare(materials.text, "2")
-            verify(materials.visible)
-            compare(materials.mapToItem(status, 0, 0).y, findChild(status, "fieldLevel-91").mapToItem(status, 0, 0).y)
-            verify(stack.y + stack.height < materials.mapToItem(status, 0, 0).y)
-            verify(stack.y > findChild(status, "fieldAttack-91").parent.height)
-            status.opponent = false
-            verify(materials.mapToItem(status, 0, materials.height).y < stack.y)
-            status.cardData = Object.assign({}, status.cardData, {overlayCount: 1, counterText: ""})
-            compare(materials.text, "1")
-            verify(materials.visible)
-            verify(!stack.visible)
-            status.cardData = Object.assign({}, card, {counterText: ""})
-            verify(!materials.visible)
-            verify(!stack.visible)
-
             const board = createTemporaryObject(boardFixture, ui.contentItem).field
-            board.scene = {ownSpecialSpells: [{code: 1, instance: 92, type: 0x80002, counterText: "魔力指示物：12"}],
+            const card = {code: 31425736, instance: 91, type: 0x1021, level: 1,
+                          attack: 0, defense: 1600, counterTotal: 1, counterText: "捕食指示物：1"}
+            board.scene = {ownMonsters: [card]}
+            const chip = findChild(board, "fieldCounters-91")
+            const number = findChild(chip, "fieldCounterTotal-91")
+            const tile = findChild(board, "card-91")
+            const level = findChild(board, "fieldLevel-91").parent
+            verify(chip.visible)
+            compare(number.text, "1")
+            verify(chip.y > level.y + level.height)
+            mouseMove(chip, chip.width / 2, chip.height / 2)
+            tryCompare(tile, "counterHovered", true)
+            tryCompare(tile.hoverTip, "visible", true)
+            compare(tile.hoverTip.text, "捕食指示物：1")
+            const labels = "指示物（古代的机械城）：12\n魔力指示物：3"
+            board.scene = {ownMonsters: [Object.assign({}, card, {counterText: labels, counterTotal: 15})]}
+            compare(number.text, "15")
+            compare(tile.hoverTip.text, labels)
+            mouseMove(ui.contentItem, 5, 5)
+            tryCompare(tile, "counterHovered", false)
+            tryCompare(tile.hoverTip, "visible", false)
+            board.scene = {ownMonsters: [Object.assign({}, card, {counterTotal: 0, counterText: ""})]}
+            verify(!chip.visible)
+            board.scene = {ownSpecialSpells: [{code: 1, instance: 92, type: 0x80002, counterTotal: 12, counterText: "魔力指示物：12"}],
                            opponentMonsters: [{code: 42741437, instance: 93, type: 0x800021, rank: 4, overlayCount: 2}]}
             verify(findChild(board, "card-93").hoverTip.text.includes("超量素材：2"))
-            const spell = findChild(board, "fieldCounter-92-0")
+            const spell = findChild(board, "fieldCounterTotal-92")
             verify(spell.visible)
-            compare(spell.amount, "12")
+            compare(spell.text, "12")
             verify(findChild(board, "card-92").hoverTip.text.includes("魔力指示物：12"))
             board.movingInstances = [92]
             verify(!spell.visible)
@@ -3357,29 +3337,43 @@ Item {
         function test_crowdedFieldStatus() {
             const board = createTemporaryObject(boardFixture, ui.contentItem).field
             const card = {code: 42741437, instance: 94, type: 0x800021, rank: 12, status: 1,
-                          attack: 10500, defense: 10000, overlayCount: 2, counterText: "魔力指示物：12\n捕食指示物：1",
-                          changesText: "魔法师族 · 暗", race: "魔法师族", attribute: "暗", currentAttribute: 32, baseAttribute: 16}
+                          attack: 10500, defense: 10000, overlayCount: 2, counterTotal: 4, counterText: "魔力指示物：3\n捕食指示物：1",
+                          name: "救祓少女", changedName: "电子龙", race: "魔法师", currentRace: 2, baseRace: 8192,
+                          attribute: "暗", currentAttribute: 32, baseAttribute: 16}
             for (const opponent of [false, true]) {
                 board.scene = opponent ? {opponentMonsters: [card]} : {ownMonsters: [card]}
-                const stack = findChild(board, "fieldCounters-94")
-                const status = stack.parent
+                const chip = findChild(board, "fieldCounters-94")
+                const status = chip.parent
                 const stats = findChild(status, "fieldStats-94")
                 const sign = findChild(board, "negationSign")
-                const changes = findChild(status, "fieldChangesBadge-94")
-                stack.forceLayout()
+                const race = findChild(status, "fieldChangesBadge-94")
+                const seal = findChild(status, "fieldAttribute-94")
+                const name = findChild(status, "fieldChangedName-94")
+                const materials = findChild(status, "fieldMaterials-94")
                 compare(findChild(status, "fieldChanges-94").text, "魔法师族")
-                compare(findChild(status, "fieldAttribute-94").attribute, 32)
+                compare(seal.attribute, 32)
+                compare(materials.text, "2")
+                compare(findChild(name, "fieldNameText-94").text, "电子龙")
+                const tip = findChild(board, "card-94").hoverTip.text
+                verify(tip.includes("原名：救祓少女") && tip.includes("现名：电子龙"))
                 verify(stats.width * stats.scale <= status.width - 5)
-                tryVerify(() => changes.width > 60)
-                const pos = sign.mapToItem(status, 0, 0)
-                verify(changes.width * changes.scale < pos.x)
-                if (opponent) {
-                    verify(pos.y > stats.height)
-                    verify(pos.y + sign.height < stack.y)
-                } else {
-                    verify(pos.y > stack.y + stack.height)
-                    verify(pos.y + sign.height < stats.y)
+                const center = seal.mapToItem(status, seal.width/2, seal.height/2)
+                verify(opponent ? center.x < 45 && center.y > 100 : center.x > 83 && center.y < 28)
+                verify(opponent ? race.y > stats.height : race.y + race.height < stats.y)
+                const items = [chip, materials, name, race, seal, sign, findChild(status, "fieldLevel-94")]
+                for (let i=0; i<items.length; ++i) for (let j=0; j<i; ++j) {
+                    const a=items[i], b=items[j]
+                    const p=a.mapToItem(status,0,0), q=b.mapToItem(status,0,0)
+                    verify(p.x + a.width <= q.x || q.x + b.width <= p.x || p.y + a.height <= q.y || q.y + b.height <= p.y,
+                           a.objectName + " 与 " + b.objectName + " 重叠")
                 }
+                const update = Object.assign({}, card, {changedName: "", overlayCount: 1, currentRace: 8192, currentAttribute: 16})
+                board.scene = opponent ? {opponentMonsters: [update]} : {ownMonsters: [update]}
+                verify(!name.visible && !race.visible)
+                compare(materials.text, "1")
+                const hidden = Object.assign({}, card, {faceDown:true, overlayCount:0})
+                board.scene = opponent ? {opponentMonsters: [hidden]} : {ownMonsters: [hidden]}
+                verify(!name.visible && !chip.visible && !materials.visible)
             }
         }
         function test_pendulumScaleUsesItsZone() {

@@ -312,6 +312,7 @@ Item {
                                     fieldHint: field.hintFor(cardData.instance)
                                     muted: field.isNegated(cardData)
                                     negationOffset: fieldStatus.negationOffset
+                                    counterHovered: fieldStatus.counterHovered
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
                                     compact: true
@@ -538,6 +539,7 @@ Item {
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
                             negationOffset: spellStatus.negationOffset
+                            counterHovered: spellStatus.counterHovered
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true
                             rotation: modelData.opponent ? 180 : 0

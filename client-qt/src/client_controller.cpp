@@ -243,6 +243,13 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
     QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});
     for(auto i=raw.begin();i!=raw.end();++i) result.insert(i.key(),i.value());
     if(code && result.value("known").toBool()) {
+        const auto currentNameCode=raw.value("currentNameCode").toUInt();
+        if(currentNameCode && currentNameCode!=code && currentNameCode!=result.value("alias").toUInt()
+           && !raw.value("faceDown").toBool()) {
+            const auto name=catalog_.cardName(currentNameCode);
+            if(name!=result.value("name").toString())
+                result.insert("changedName",name.isEmpty()?QStringLiteral("卡名已变更"):name);
+        }
         QStringList changes;
         if(raw.contains("currentRace")) {
             const auto race=catalog_.raceName(raw.value("currentRace").toULongLong());
@@ -260,8 +267,14 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
         result.insert("changesText",changes.join(QStringLiteral(" · ")));
         QStringList counters;
         const auto values=raw.value("counters").toMap();
-        for(auto it=values.cbegin();it!=values.cend();++it)
-            if(it.value().toInt()>0) counters.append(QStringLiteral("%1：%2").arg(catalog_.counterName(it.key().toUInt())).arg(it.value().toInt()));
+        int total=0;
+        for(auto it=values.cbegin();it!=values.cend();++it) {
+            const int count=it.value().toInt();
+            if(count<=0) continue;
+            total+=count;
+            counters.append(QStringLiteral("%1：%2").arg(catalog_.counterName(it.key().toUInt())).arg(count));
+        }
+        result.insert("counterTotal",total);
         result.insert("counterText",counters.join("\n"));
     }
     if(code && (result.value("type").toUInt() & 1)) {
