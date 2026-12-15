@@ -326,7 +326,7 @@ Item {
                         compare(first.width,item("editorCardMouse-0-0").width)
                         const columns=zone===0?Math.ceil(total/4):15
                         compare(grid.columns,columns)
-                        const card=i=>item("editorCardMouse-"+zone+"-"+i).parent
+                        const card=i=>item("editorCard-"+zone+"-"+i)
                         const corner=last.mapToItem(grid,last.width,last.height)
                         verify(corner.x<=grid.width+0.01 && corner.y<=grid.height+0.01 && grid.contentHeight<=grid.height+1,"卡组应完整可见")
                         compare(card(total-1).x,card((total-1)%columns).x,"末排与首排对齐")
@@ -341,6 +341,13 @@ Item {
                             tryCompare(item("editorCardMouse-"+zone+"-1"),"containsMouse",true)
                             mouseMove(first,first.width/2,first.height/2)
                             tryCompare(first,"containsMouse",true)
+                            verify(card(0).z>card(1).z,"被遮住的卡在原位置顶")
+                            compare(card(0).x,0)
+                            mouseMove(first,first.width-3,first.height/2)
+                            tryCompare(item("editorCardMouse-"+zone+"-1"),"containsMouse",true)
+                            verify(card(0).z<card(1).z && card(1).z>card(2).z,"直接扫到下一张卡")
+                            mouseMove(grid,grid.width-2,grid.height-2)
+                            tryCompare(card(1),"z",1)
                         }
                     }
                 }

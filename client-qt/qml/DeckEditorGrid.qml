@@ -94,11 +94,13 @@ Item {
                     model: section.modelData.cards
                     delegate: Item {
                         id: deckCard
+                        objectName: "editorCard-" + section.index + "-" + index
                         required property var modelData
                         required property int index
                         x: Math.round((index % cards.columns) * cards.step)
                         y: Math.floor(index / cards.columns) * cards.cellHeight
-                        z: index
+                        readonly property bool covered: cards.step < width && (index + 1) % cards.columns !== 0 && index + 1 < tiles.count
+                        z: covered && mouse.containsMouse && !mouse.drag.active ? tiles.count : index
                         width: grid.tileWidth
                         height: grid.tileHeight
                         Item {
@@ -128,11 +130,13 @@ Item {
                         MouseArea {
                             id: mouse
                             objectName: "editorCardMouse-" + section.index + "-" + deckCard.index
+                            // 命中层始终按原来的叠放顺序排列，卡面置顶后仍能顺畅扫到右邻。
+                            parent: cards.contentItem
+                            anchors.fill: deckCard
+                            z: tiles.count + 1 + deckCard.index
                             preventStealing: true
-                            anchors.fill: parent
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
-                            z: 1001
                             drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                             drag.smoothed: false
                             onEntered: grid.inspect(deckCard.modelData)

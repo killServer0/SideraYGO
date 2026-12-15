@@ -18,6 +18,7 @@ AbstractButton {
     objectName:"practiceDeckChoice-"+deckIndex
     Accessible.name:"使用卡组 "+deckName
     hoverEnabled:true
+    HoverHandler {cursorShape:Qt.PointingHandCursor}
     padding:0
     topPadding:6-5*lift
     bottomPadding:7-topPadding
@@ -100,34 +101,13 @@ AbstractButton {
                 wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
             }
         }
+        // 两次错位印刷形成浅压印，选中时只改变盒身和边缘。
         Item {
+            objectName:"deckImprint-"+control.deckIndex
             anchors.horizontalCenter:parent.horizontalCenter
-            y:parent.height*0.58-height/2;width:44;height:15
-            Canvas {
-                width:parent.width*4;height:parent.height*4;scale:0.25;transformOrigin:Item.TopLeft
-                opacity:1-control.lift
-                onPaint:{
-                    const c=getContext("2d")
-                    c.reset();c.scale(4,4)
-                    for(let i=0;i<2;++i){
-                        c.fillStyle=i?"#67101b2c":"#65ffffff"
-                        const y=8-i*0.65
-                        c.fillRect(1,y,13,0.6);c.fillRect(30,y,13,0.6)
-                        c.beginPath();c.moveTo(22,y-6);c.lineTo(23.3,y-1.2);c.lineTo(28,y)
-                        c.lineTo(23.3,y+1.2);c.lineTo(22,y+6);c.lineTo(20.7,y+1.2)
-                        c.lineTo(16,y);c.lineTo(20.7,y-1.2);c.closePath();c.fill()
-                    }
-                }
-            }
-            Rectangle {
-                anchors.centerIn:parent;width:32;height:15;radius:7.5;antialiasing:true
-                color:"#11233c";border.color:"#ffe3a1";border.width:0.75
-                opacity:control.lift;visible:opacity>0
-                Text {
-                    objectName:"deckUseMark-"+control.deckIndex
-                    anchors.centerIn:parent;text:"使用";font.pixelSize:9;font.weight:Font.DemiBold;color:"#ffe3a1"
-                }
-            }
+            y:parent.height*0.58-height/2;width:19;height:19
+            HomeIcon {y:0.65;width:parent.width;glyph:8;ink:"white";opacity:0.32}
+            HomeIcon {width:parent.width;glyph:8;ink:"#101b2c";opacity:0.43}
         }
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30

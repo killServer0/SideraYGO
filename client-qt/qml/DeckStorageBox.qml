@@ -346,18 +346,9 @@ AbstractButton {
                     }
                     border.color:"#78c1b68b"
                     Rectangle {x:15;y:1;width:2;height:parent.height-2;color:"#baad87"}
-                    Canvas {
-                        anchors.right:parent.right;anchors.rightMargin:22;y:12;width:64;height:58
-                        onPaint:{
-                            const c=getContext("2d");c.reset();c.strokeStyle="#cfbd92";c.lineWidth=1
-                            c.beginPath();c.arc(32,29,19,0,Math.PI*2);c.stroke()
-                            c.fillStyle="#e9d6a3";c.beginPath()
-                            for(let i=0;i<8;++i){
-                                const angle=i*Math.PI/4,r=i%2?4:i%4?17:27
-                                c.lineTo(32+Math.sin(angle)*r,29-Math.cos(angle)*r)
-                            }
-                            c.closePath();c.fill()
-                        }
+                    HomeIcon {
+                        anchors.right:parent.right;anchors.rightMargin:22;y:9;width:64
+                        glyph:8;ink:"#e9d6a3"
                     }
                 }
                 Item {

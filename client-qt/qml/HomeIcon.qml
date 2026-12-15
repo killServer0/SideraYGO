@@ -10,7 +10,7 @@ Item {
     Canvas {
         id: art
         anchors.centerIn: parent
-        width: Math.max(1, Math.round(parent.width * Screen.devicePixelRatio * (Window.window?.uiScale || 1)))
+        width: Math.max(icon.glyph===8 ? 96 : 1, Math.round(parent.width * Screen.devicePixelRatio * (Window.window?.uiScale || 1)))
         height: width; scale: parent.width / width
         antialiasing: true; smooth: true
         onPaint:{
@@ -24,10 +24,10 @@ Item {
                 c.save();c.translate(x,y);c.rotate(r)
                 c.beginPath();c.roundedRect(-w/2,-h/2,w,h,2.5,2.5);c.fillStyle=paper;c.fill();fill(.12);c.stroke();c.restore()
             }
-            function star(x,y,r){path([x,y-r*1.2,x+r*.27,y-r*.3,x+r,y,x+r*.27,y+r*.3,x,y+r*1.2,x-r*.27,y+r*.3,x-r,y,x-r*.27,y-r*.3]);c.closePath();fill(1)}
             if(glyph===0){
                 card(14,25,-.36,17,26);card(23,22,0,17,26);card(32,26,.30,18,27)
-                star(32,26,6.5);star(39,7,4);star(9,6,2.5)
+                c.translate(32,26);c.rotate(.30)
+                dot(-3,-5,1.85);dot(0,0,1.85);dot(3,5,1.85)
             }else if(glyph===1){
                 card(17,25,-.25,20,29);card(29,22,.16,21,31)
                 c.lineWidth=3.5;line(23,22,27,27,35,18)
@@ -35,13 +35,14 @@ Item {
                 const pts=[[24,9],[9,35],[39,35]]
                 c.lineWidth=2.4;line(20,16,13,28);line(28,16,35,28);line(17,35,31,35)
                 for(const p of pts){dot(p[0],p[1],6.5,.17);c.stroke();dot(p[0],p[1],2.1)}
-                star(24,25,4)
             }else if(glyph===3){
                 c.beginPath();c.moveTo(13,7);c.lineTo(35,7);c.lineTo(35,17);c.bezierCurveTo(35,34,13,34,13,17);c.closePath();fill(.16);c.stroke()
                 c.beginPath();c.moveTo(13,11);c.lineTo(5,11);c.quadraticCurveTo(5,23,14,23);c.moveTo(35,11);c.lineTo(43,11);c.quadraticCurveTo(43,23,34,23);c.stroke()
-                line(24,30,24,37);line(17,37,31,37);line(14,41,34,41);star(24,17,6)
+                line(24,30,24,37);line(17,37,31,37);line(14,41,34,41)
+                line(21,15,24,12,24,22);line(21,22,27,22)
             }else if(glyph===4){
-                c.lineWidth=3;card(19,24,-.22,23,32);card(29,23,.13,23,32);star(29,23,8)
+                c.lineWidth=3;card(19,24,-.22,23,32);card(29,23,.13,23,32)
+                c.translate(29,23);c.rotate(.13);line(-5,-6,5,-6);line(-5,1,2,1)
             }else if(glyph===5){
                 c.lineWidth=3;dot(24,24,18,.08);c.stroke();path([19,15,33,24,19,33]);c.closePath();fill(1)
             }else if(glyph===6){
@@ -54,6 +55,15 @@ Item {
                 c.closePath();fill(.1);c.stroke();dot(0,0,6.5,.08);c.stroke()
             }else if(glyph===7){
                 c.lineWidth=3.5;dot(20,20,14,.08);c.stroke();line(30,30,42,42)
+            }else if(glyph===8){
+                // 行星与斜环之间留出负形，便于小尺寸和单色压印识别。
+                c.translate(24,24);c.rotate(-.48)
+                dot(0,0,14)
+                c.globalCompositeOperation="destination-out"
+                c.beginPath();c.ellipse(-22,-6.5,44,13);c.lineWidth=6.6;c.stroke()
+                c.globalCompositeOperation="source-over"
+                c.beginPath();c.ellipse(-22,-6.5,44,13);c.lineWidth=2.6;c.stroke()
+                c.beginPath();c.arc(0,0,14,Math.PI,Math.PI*2);fill(1)
             }
         }
     }
