@@ -56,14 +56,30 @@ Item {
             }else if(glyph===7){
                 c.lineWidth=3.5;dot(20,20,14,.08);c.stroke();line(30,30,42,42)
             }else if(glyph===8){
-                // 行星与斜环之间留出负形，便于小尺寸和单色压印识别。
-                c.translate(24,24);c.rotate(-.48)
-                dot(0,0,14)
-                c.globalCompositeOperation="destination-out"
-                c.beginPath();c.ellipse(-22,-6.5,44,13);c.lineWidth=6.6;c.stroke()
-                c.globalCompositeOperation="source-over"
-                c.beginPath();c.ellipse(-22,-6.5,44,13);c.lineWidth=2.6;c.stroke()
-                c.beginPath();c.arc(0,0,14,Math.PI,Math.PI*2);fill(1)
+                // 亮星疏落分布在渐细的两道弧线上。
+                const compact=icon.width<40
+                function spark(x,y,r){
+                    c.save();c.translate(x,y);c.fillStyle=ink
+                    const half=compact ? 0.86:.64
+                    for(let i=0;i<3;++i){
+                        const length=i===0?r:r*.68
+                        c.beginPath();c.moveTo(-half,0);c.lineTo(0,-length)
+                        c.lineTo(half,0);c.lineTo(0,length);c.closePath();c.fill()
+                        c.rotate(Math.PI/3)
+                    }
+                    c.restore();dot(x,y,r*(compact ? 0.27:.235))
+                }
+                c.beginPath();c.moveTo(2,35)
+                c.bezierCurveTo(16,33,36,20,44,8)
+                c.bezierCurveTo(37,22,15,compact?35:34,2,35);fill(.9)
+                c.beginPath();c.moveTo(10,40)
+                c.bezierCurveTo(21,36,31,29,35,22)
+                c.bezierCurveTo(32,29,23,compact?37:36,10,40);fill(.58)
+                spark(10,33,5);spark(26,25,8.5);spark(39,14.5,4.2)
+                spark(18,15,4.8)
+                dot(8,22,1.05,.8);dot(30,11,1.1);dot(36,33,1.35)
+                dot(18,25,.85);dot(27,38,.82,.7);dot(34,18,.78,.85)
+                dot(13,26,.64,.6);dot(20,20,.58,.65);dot(34,29,.51,.6)
             }
         }
     }

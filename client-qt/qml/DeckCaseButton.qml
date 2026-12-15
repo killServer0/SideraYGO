@@ -105,9 +105,9 @@ AbstractButton {
         Item {
             objectName:"deckImprint-"+control.deckIndex
             anchors.horizontalCenter:parent.horizontalCenter
-            y:parent.height*0.58-height/2;width:19;height:19
+            y:parent.height*0.58-height/2;width:21;height:21
             HomeIcon {y:0.65;width:parent.width;glyph:8;ink:"white";opacity:0.32}
-            HomeIcon {width:parent.width;glyph:8;ink:"#101b2c";opacity:0.43}
+            HomeIcon {width:parent.width;glyph:8;ink:"#101b2c";opacity:0.54}
         }
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
