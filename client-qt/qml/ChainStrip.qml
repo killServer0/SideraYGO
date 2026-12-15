@@ -126,12 +126,14 @@ Flickable {
             width: strip.step - strip.gap
             height: strip.height - 10
             radius: 13
-            readonly property bool focused: hover.hovered || activeFocus
+            readonly property bool hovered: enabled && hover.hovered
+            readonly property bool focused: hovered || activeFocus
             activeFocusOnTab:true
             onFocusedChanged:{
                 if(focused && code){
                     strip.hoveredNumber=link.number
-                    client.inspectEffect(link)
+                    if (activeFocus) client.inspectEffect(link)
+                    else Window.window.previewOnHover(entry, () => client.inspectEffect(link))
                 }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
             }
             // 处理状态独立于玩家归属，编号和玩家名仍沿用各自的颜色。

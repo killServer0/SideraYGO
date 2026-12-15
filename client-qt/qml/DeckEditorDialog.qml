@@ -352,7 +352,7 @@ FocusScope {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 drag.target: searchProxy
                                 drag.smoothed: false
-                                onEntered: dialog.preview = result.modelData
+                                onEntered: Window.window.previewOnHover(searchMouse, () => dialog.preview = result.modelData)
                                 onReleased: { if (drag.active && searchProxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); searchProxy.x = 4; searchProxy.y = 4 }
                                 onClicked: event => {
                                     dialog.forceActiveFocus()

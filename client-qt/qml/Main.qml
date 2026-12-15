@@ -76,7 +76,49 @@ ApplicationWindow {
     }
     function trackReading(item, reading) {
         if (reading) readingCard = item
-        else if (readingCard === item) readingCard = null
+        else if (readingCard === item) {
+            resumeChain.restart()
+            readingCard = null
+        }
+    }
+    // 只延后详情切换。卡面反馈和点击仍在原控件上即时处理。
+    function previewOnHover(source, show) {
+        hoverPreview.show = show
+        hoverPreview.source = source
+        if (source.pressed) hoverPreview.finish()
+        else hoverPreview.restart()
+    }
+    Timer {
+        id: hoverPreview
+        interval: 120
+        property Item source: null
+        property var show: null
+        function finish() {
+            const inside = source && source.visible && source.enabled && (source.hovered ?? source.containsMouse)
+            const action = show
+            stop()
+            source = null
+            show = null
+            if (inside) action()
+        }
+        onTriggered: finish()
+    }
+    Connections {
+        target: hoverPreview.source?.pressed === undefined ? null : hoverPreview.source
+        function onPressed() { hoverPreview.finish() }
+    }
+    // 离开场上卡片后，穿过空隙进入左栏也算连续阅读。
+    Timer { id: resumeChain; interval: 220 }
+    HoverHandler {
+        parent: window.contentItem
+        property point anchor
+        onPointChanged: {
+            const p = point.position
+            if (Math.abs(p.x - anchor.x) < 3 && Math.abs(p.y - anchor.y) < 3) return
+            anchor = p
+            if (hoverPreview.running) hoverPreview.restart()
+            if (resumeChain.running) resumeChain.restart()
+        }
     }
     readonly property var tracedLink: chainStrip.hoveredNumber
         ? chainLinks.find(link=>link.number===chainStrip.hoveredNumber) || null : null
@@ -191,6 +233,7 @@ ApplicationWindow {
                 Layout.fillHeight: true; spacing: 6
                 CardInformationPanel {
                     objectName: "cardInformationPanel"
+                    HoverHandler { id: readingPanel }
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
                     inSidebar: true
@@ -626,7 +669,9 @@ ApplicationWindow {
                         }
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 悬停优先。移开时重新读取当前环，不能补播已经结束的发动。
-                        readonly property string previewKey: !window.readingCard && !hoveredNumber && previewLink?.code
+                        onHoveredNumberChanged: if (!hoveredNumber) resumeChain.restart()
+                        readonly property string previewKey: !window.readingCard && !readingPanel.hovered
+                            && !resumeChain.running && !hoveredNumber && previewLink?.code
                             && !previewLink.solved && !previewLink.negated
                             ? [previewLink.number, previewLink.instance, previewLink.code, previewLink.description, !!previewLink.resolving].join("/") : ""
                         function followEffect() {

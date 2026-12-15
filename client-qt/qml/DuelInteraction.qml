@@ -484,7 +484,7 @@ Item {
                         chosen: interaction.selected.indexOf(galleryCard.modelData.index) >= 0 || galleryCard.modelData.alreadySelected === true
                         selectable: true; compact: true
                         ToolTip.text: galleryCard.modelData.description || galleryCard.modelData.label || ""
-                        onHoveredChanged: if(hovered && galleryCard.modelData.code) client.inspectCode(galleryCard.modelData.code)
+                        previewByCode: true
                         onClicked: {
                             if(interaction.gallerySerial !== interaction.request.serial) return
                             const entry=galleryCard.modelData

@@ -62,11 +62,17 @@ AbstractButton {
     hoverEnabled: true
     // 选卡预览可能只有卡号，不能只用场上实例判断玩家是否正在读卡。
     property bool detailHovered: hovered
+    property bool previewByCode: false
     readonly property bool readingDetail: visible && detailHovered && !emptySlot
         && !!cardData.code && !cardData.viewLocked && cardData.known !== false
     onReadingDetailChanged: Window.window?.trackReading?.(tile,readingDetail)
     onHoveredChanged: {
-        if(hovered && cardData.instance && !emptySlot) {client.hoveredInstance=cardData.instance;client.hoverCard(cardData.instance)}
+        if(hovered && previewByCode && cardData.code && !emptySlot) {
+            Window.window.previewOnHover(tile, () => client.inspectCode(cardData.code))
+        } else if(hovered && cardData.instance && !emptySlot) {
+            client.hoveredInstance=cardData.instance
+            Window.window.previewOnHover(tile, () => client.hoverCard(cardData.instance))
+        }
         else if(!hovered && client.hoveredInstance === cardData.instance) client.hoveredInstance=0
     }
     focusPolicy: Qt.NoFocus

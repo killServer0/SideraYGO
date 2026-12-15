@@ -139,7 +139,7 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.editor.siding ? 0 : Qt.MiddleButton)
                             drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                             drag.smoothed: false
-                            onEntered: grid.inspect(deckCard.modelData)
+                            onEntered: Window.window.previewOnHover(mouse, () => grid.inspect(deckCard.modelData))
                             onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
                             onClicked: event => {
                                 grid.inspect(deckCard.modelData)

@@ -42,7 +42,7 @@ function registrations(source, code, summon = false) {
     return result
 }
 
-const effectNumber = /^\s*[①-⑳]\s*[：:]/
+const effectNumber = /^(\s*[①-⑳]\s*)[：:]/
 
 // 偏移使用 Qt 文本编辑器的 UTF-16 坐标，换行统一为 LF。
 function segments(text) {
@@ -255,7 +255,9 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
         const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6"
             : intro ? "color:#c4d5ea" : "color:#edf4ff"
-        let body = escape(line.slice(replace ? 1 : 0))
+        // 用半个字宽的空白替换编号冒号，保留原有字符偏移及正文里的标点。
+        const display = numbered ? line.replace(effectNumber, "$1\u2002") : line
+        let body = escape(display.slice(replace ? 1 : 0))
         if (links.length || names.length) body = body.replace(/「([^「」]+)」/g, (quote, name, offset) => {
             const id = links.indexOf(name)
             const code = targets[name]
@@ -268,7 +270,7 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
             return '「<a href="' + href + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
         })
         if (numbered && !span)
-            body = body.replace(effectNumber, '<span style="color:#94dcff;font-weight:bold">$&</span>')
+            body = body.replace(/^\s*[①-⑳]/, '<span style="color:#94dcff;font-weight:bold">$&</span>')
         content += '<span style="' + style + '">' + body + '</span>'
         return '<p style="margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
             + 'px;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'

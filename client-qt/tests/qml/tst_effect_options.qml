@@ -270,10 +270,19 @@ TestCase {
         while(next<start("●抽卡") && pos(next).y===pos(first).y) ++next
         verify(next<start("●抽卡"))
         fuzzyCompare(pos(next).x-pos(first).x,data.size,1)
-        compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),text)
+        compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),text.replace(/：/g,"\u2002"))
         panel.effectPercent=90
         tryCompare(body.font,"pixelSize",data.sidebar ? 16 : 14)
         tryVerify(()=>gap("①")===(data.sidebar ? 13 : 11))
+    }
+
+    function test_onlyReplaceLeadingEffectColon() {
+        const raw = "说明：每回合1次。\n①：选择以下效果：\n●说明①：抽卡。\n②:发动。"
+        const panel = createTemporaryObject(detail,this,{card:{name:"测试",text:raw}})
+        const body = findChild(panel,"cardEffectText")
+        compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),
+                "说明：每回合1次。\n①\u2002选择以下效果：\n●说明①：抽卡。\n②\u2002发动。")
+        compare(panel.plainText,raw)
     }
 
     function test_cardAndSeriesLinksShareName() {
@@ -295,7 +304,7 @@ TestCase {
         const monster = "①：以1张卡为对象才能发动。那张卡破坏。"
         const tail = "②：「融合」的效果。"
         const raw = [scale,intro,pendulum,"【怪兽效果】",monster,tail].join("\n")
-        const visible = [intro,pendulum,monster,tail].join("\n")
+        const visible = [intro,pendulum,monster,tail].join("\n").replace(/：/g,"\u2002")
         const card = {code, name:"测试", type:0x1000021, leftScale:0, rightScale:12,
                       text:raw.replace(/\n/g,"\r\n"), textCards:{"融合":24094653}}
         const panel = createTemporaryObject(detail,this,{card,width:238,height:290})
@@ -313,13 +322,13 @@ TestCase {
         }
         for (const w of [238,410,238]) {
             panel.width = w
-            tryVerify(() => dividerFits("effectDivider",visible.indexOf(pendulum))
-                          && dividerFits("pendulumDivider",visible.indexOf(monster)))
+            tryVerify(() => dividerFits("effectDivider",visible.indexOf("①\u2002"))
+                          && dividerFits("pendulumDivider",visible.lastIndexOf("①\u2002")))
         }
         panel.effectLink = {code,description:code*16}
         tryVerify(() => panel.highlight?.start === raw.indexOf(monster))
         const mark = findChild(panel,"effectHighlight")
-        const markerFits = item => item && item.visible && item.y === pos(visible.indexOf(monster)).y
+        const markerFits = item => item && item.visible && item.y === pos(visible.lastIndexOf("①\u2002")).y
         tryVerify(() => markerFits(mark) && mark.mapToItem(panel,0,mark.height).y <= panel.height)
         panel.effectLink = null
         panel.card = Object.assign({},card,{effectUses:[{description:code*16,sameInstance:true}]})
@@ -370,7 +379,7 @@ TestCase {
         verify(!findChild(panel,"usedEffect-"+line))
         panel.effectLink=null
         tryVerify(()=>!!findChild(panel,"usedEffect-"+line))
-        compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),card.text)
+        compare(body.getText(0,body.length).replace(/[\u2028\u2029]/g,"\n"),card.text.replace(/：/g,"\u2002"))
         panel.card=card
         tryVerify(()=>!findChild(panel,"usedEffect-"+line))
     }

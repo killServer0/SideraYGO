@@ -192,7 +192,7 @@ AnimatedDialog {
                 required property var modelData
                 width: 96;height: width*254/177;compact: true
                 cardData: client.cardInfo(modelData.code)
-                onHoveredChanged: if(hovered)client.inspectCode(modelData.code)
+                previewByCode: true
             }
         }
         RowLayout {
@@ -207,7 +207,7 @@ AnimatedDialog {
                 Layout.preferredWidth:110
                 compact:true
                 cardData:dialog.showArt ? client.cardInfo(dialog.request.effectCode) : ({empty:true})
-                onHoveredChanged:if(hovered && dialog.showArt)client.inspectCode(dialog.request.effectCode)
+                previewByCode: true
             }
             ColumnLayout {
                 Layout.fillWidth:true
@@ -445,7 +445,7 @@ AnimatedDialog {
                 required property var modelData
                 objectName: "declareCard-"+modelData.code
                 width: ListView.view.width; height: 48; text: modelData.name
-                onHoveredChanged: if(hovered) client.inspectCode(modelData.code)
+                onHoveredChanged: if(hovered) Window.window.previewOnHover(this, () => client.inspectCode(modelData.code))
                 onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
             }
         }
