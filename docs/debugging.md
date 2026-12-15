@@ -78,6 +78,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和处理当前操作出现前后的布局，并验证整理手牌不会切换时点。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
+用 `test_zzzReplayPanelLayout` 检查录像面板从我方墓地下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
+
 检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。
 
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。

@@ -1737,6 +1737,42 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayPanelLayout(){
+            const session=client.session, panel=item("replayPanel"), grave=item("ownGravePanel")
+            const controls=["replaySlider","replayPrevious","replayPlay","replayNext","replayPreviousTurn",
+                            "replayNextTurn","replaySpeed","replaySwap","replayExit"]
+            const positions=()=>controls.map(name=>boundsOf(item(name),panel))
+            try {
+                verify(testDriver.startFastReplayFixture(false,40))
+                session.playReplay(false)
+                tryCompare(panel,"visible",true)
+                verify(!item("chatPanel").visible && !item("chatInput").visible)
+                for(const size of test_layout_data()) {
+                    ui.width=size.w; ui.height=size.h
+                    waitForRendering(panel)
+                    fuzzyCompare(panel.mapToItem(grave,0,0).y-grave.height,6,1)
+                    fuzzyCompare(panel.y+panel.height,panel.parent.height,1)
+                    const before=positions()
+                    for(const [x,y,w,h] of before)
+                        verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag)
+                    for(const [i,j] of [[0,2],[2,4],[4,6],[6,7]])
+                        verify(before[i][1]+before[i][3]<=before[j][1],"回放操作分行且不重叠")
+                    for(const rate of [0.5,1,2,4]) {
+                        mouseClick(item("replayRate-"+rate))
+                        compare(session.replaySpeed,rate)
+                    }
+                    session.seekReplay(10)
+                    mouseClick(item("replayPlay"))
+                    verify(session.replayPlaying)
+                    waitForRendering(panel)
+                    compare(positions(),before)
+                    if(captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/replay-panel-"+size.tag+".png")
+                    session.playReplay(false)
+                }
+            } finally { session.leave() }
+            tryCompare(panel,"visible",false)
+            tryCompare(item("chatPanel"),"visible",true)
+        }
         function test_zzzReplayTurnButtons(){
             const session=client.session
             try {
@@ -4125,8 +4161,8 @@ Item {
             compare(ip.x,lt.x);compare(ip.y,12)
             verify(ip.y+info.height<lt.y && lb.x===lt.x && info.height>workspace.height*0.5,"左侧上半部显示详情，下方为对方墓地、对方除外")
             verify(op.x===rt.x && rt.x===rb.x && op.y+opponentExtra.height<rt.y,"右侧依次为对方表侧额外、我方除外和我方墓地")
-            if(!client.liveMode || ui.replayLayout)
-                verify(dp.x===rt.x && dp.y>=rb.y+rightBottom.height,"回放或选卡操作位于我方墓地下方")
+            if(!client.liveMode && !ui.replayLayout)
+                verify(dp.x===rt.x && dp.y>=rb.y+rightBottom.height,"选卡体验操作位于我方墓地下方")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
             const hudPoint=hud.mapToItem(stage,0,0)
             compare(hudPoint.x,10);compare(hudPoint.y,8)
@@ -4198,6 +4234,7 @@ Item {
                 if(player===0) verify(ratio>=1.10 && ratio<=1.12,"20° 下我方手牌与怪兽区的深度比例："+ratio)
             }
             const chat=item("chatPanel"), cp=chat.mapToItem(workspace,0,0)
+            verify(chat.visible && !item("replayPanel").visible)
             compare(chat.width,rightBottom.width)
             verify(cp.y>=rb.y+rightBottom.height,"聊天位于我方墓地下方")
             verify(chat.height>=130,"聊天保留输入和消息空间")

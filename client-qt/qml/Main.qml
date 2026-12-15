@@ -116,11 +116,6 @@ ApplicationWindow {
     }
 
     component OperationButton: ActionButton { leftPadding: 8; rightPadding: 8 }
-    component ReplayButton: UiButton {
-        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0
-        Layout.preferredHeight: 32; font.pixelSize: 12
-        leftPadding: 4; rightPadding: 4
-    }
 
     Item {
     id: workspace
@@ -688,88 +683,19 @@ ApplicationWindow {
                 }
                 ColumnLayout {
                     objectName: "duelInformationPanel"
-                    visible: !client.liveMode || window.replayLayout
+                    visible: !client.liveMode && !window.replayLayout
                     Layout.fillWidth: true
                     Layout.fillHeight: false
                     Layout.maximumHeight: implicitHeight
                     spacing: 3
-                    ColumnLayout {
-                        visible:window.replayLayout;Layout.fillWidth:true;spacing:4
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {text:"录像回放";color:Theme.own;font.bold:true}
-                            Label {
-                                Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
-                                color: Theme.secondary; font.pixelSize: 12
-                                text: window.session.info.turn > 0 ? "第 " + window.session.info.turn + " 回合" : ""
-                            }
-                        }
-                        RowLayout {
-                            Layout.fillWidth:true;spacing:4
-                            ReplayButton {objectName:"replayPlay";text:window.session.replayPlaying?"暂停":"播放";onClicked:window.session.playReplay(!window.session.replayPlaying)}
-                            ReplayButton {objectName:"replayPrevious";text:"上一步";enabled:window.session.replayPosition>1;onClicked:window.session.seekReplay(window.session.replayPosition-1)}
-                            ReplayButton {objectName:"replayNext";text:"下一步";enabled:window.session.replayPosition<window.session.replayLength;onClicked:{window.session.playReplay(false);window.session.stepReplay()}}
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true; spacing: 4
-                            ReplayButton {
-                                objectName: "replayPreviousTurn"; text: "上一回合"
-                                enabled: window.session.info.turn > 1
-                                onClicked: window.session.seekReplayTurn(window.session.info.turn - 1)
-                            }
-                            ReplayButton {
-                                objectName: "replayNextTurn"; text: "下一回合"
-                                enabled: window.session.info.turn < window.session.replayTurnCount
-                                onClicked: window.session.seekReplayTurn(window.session.info.turn + 1)
-                            }
-                        }
-                        Slider {
-                            id: replaySlider
-                            objectName: "replaySlider"
-                            Layout.fillWidth: true; Layout.preferredHeight: 22
-                            from: 1; to: Math.max(1,window.session.replayLength); stepSize: 1
-                            value: window.session.replayPosition
-                            // 拖动时只更新滑块和步数，松开后再重建场面。
-                            function commitPosition() {
-                                const step = Math.round(value)
-                                if(step !== window.session.replayPosition) window.session.seekReplay(step)
-                            }
-                            onPressedChanged: {
-                                if(!pressed) commitPosition()
-                                else if(window.session.replayPlaying) window.session.playReplay(false)
-                            }
-                            onMoved: if(!pressed) commitPosition()
-                        }
-                        RowLayout {
-                            Layout.fillWidth:true;spacing:4
-                            ComboBox {
-                                objectName: "replaySpeed"
-                                Layout.preferredWidth: 66; Layout.preferredHeight: 32; font.pixelSize: 12
-                                readonly property var rates: [0.5,1,2,4]
-                                model: rates.map(rate => rate + "×")
-                                currentIndex: rates.indexOf(window.session.replaySpeed)
-                                onActivated: index => window.session.replaySpeed = rates[index]
-                            }
-                            ReplayButton {objectName:"replaySwap";text:"切换视角";onClicked:window.session.swapReplayView()}
-                            ReplayButton {objectName:"replayExit";text:"退出录像";onClicked:window.session.leave()}
-                        }
-                    }
-                    // 录像保留步数行。实战临时操作放在两张玩家面板之间，不占聊天区。
-                    Item {
-                        id: replayStatusSlot
-                        visible: window.replayLayout
-                        Layout.fillWidth: true
-                        Layout.minimumHeight: 22
-                        Layout.maximumHeight: 22
-                    }
                     RowLayout {
                         objectName: "duelActionRow"
-                        parent: window.replayLayout ? replayStatusSlot : duelStage
+                        parent: duelStage
                         visible: !window.preparingPractice && (client.liveMode || window.replayLayout)
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: window.replayLayout ? 0 : 8
-                        height: window.replayLayout ? 22 : 32
-                        width: window.replayLayout ? parent.width : Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
+                        y: 8
+                        height: 32
+                        width: Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
                         z: 6
                         spacing: 4
                         OperationButton {
@@ -783,8 +709,7 @@ ApplicationWindow {
                             visible: text.length > 0
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                             readonly property string failure: client.error || client.engine.error || window.session.error
-                            text: failure || (client.engine.busy ? client.engine.status : window.replayLayout
-                                ? "第 "+Math.round(replaySlider.value)+" / "+window.session.replayLength+" 步" : "")
+                            text: failure || (client.engine.busy ? client.engine.status : "")
                             color: failure ? Theme.error : Theme.secondary
                             textFormat: Text.PlainText; font.pixelSize: 12
                             elide: Text.ElideRight; maximumLineCount: 1
@@ -794,7 +719,7 @@ ApplicationWindow {
                         }
                         OperationButton {
                             visible: client.engine.busy
-                            Layout.preferredHeight: window.replayLayout ? 22 : 32
+                            Layout.preferredHeight: 32
                             text: "取消加载"
                             onClicked: client.engine.cancel()
                         }
@@ -833,8 +758,16 @@ ApplicationWindow {
                         }
                     }
                 }
+                ReplayPanel {
+                    objectName: "replayPanel"
+                    visible: window.replayLayout
+                    session: window.session
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
                 ChatPanel {
                     objectName: "chatPanel"
+                    visible: !window.replayLayout
                     contentScale: window.sizes.chat / 100
                     Layout.fillWidth: true; Layout.minimumHeight: 130
                     Layout.fillHeight: true

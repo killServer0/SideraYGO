@@ -18,6 +18,18 @@ Canvas {
         if(kind==="undo") {
             ctx.beginPath();ctx.moveTo(9,4);ctx.lineTo(4,9);ctx.lineTo(9,14)
             ctx.moveTo(4,9);ctx.lineTo(14,9);ctx.bezierCurveTo(22,9,22,20,14,20);ctx.lineTo(10,20);ctx.stroke()
+        } else if(kind==="pause") {
+            ctx.fillRect(5,4,5,16);ctx.fillRect(14,4,5,16)
+        } else if(kind==="play" || kind==="previous" || kind==="next") {
+            if(kind==="previous"){ctx.translate(24,0);ctx.scale(-1,1)}
+            if(kind!=="play")ctx.fillRect(18,4,2.5,16)
+            ctx.beginPath()
+            ctx.moveTo(kind==="play"?6:4,3);ctx.lineTo(kind==="play"?21:17,12)
+            ctx.lineTo(kind==="play"?6:4,21);ctx.closePath();ctx.fill()
+        } else if(kind==="film") {
+            ctx.strokeRect(2,4,20,16)
+            for(let x=5;x<22;x+=5){ctx.fillRect(x-1,6,2,2);ctx.fillRect(x-1,16,2,2)}
+            ctx.beginPath();ctx.moveTo(10,8);ctx.lineTo(16,12);ctx.lineTo(10,16);ctx.closePath();ctx.fill()
         } else if(kind==="replay-save") {
             ctx.strokeRect(3,3,18,16)
             for(let x=6;x<=18;x+=6){ctx.beginPath();ctx.moveTo(x,3);ctx.lineTo(x,6);ctx.stroke()}
