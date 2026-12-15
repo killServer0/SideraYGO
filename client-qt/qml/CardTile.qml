@@ -203,26 +203,47 @@ AbstractButton {
         height: Math.max(0, (sideways ? tile.width : tile.height) - 2)
         rotation: -tile.rotation
         sourceComponent: Item {
-            Rectangle {
+            Item {
                 id: mark
                 objectName: "negationSign"
                 readonly property real unit: Math.min(parent.width, parent.height) / 80
                 x: tile.negationOffset ? (parent.width - width) / 2 + tile.negationOffset.x : parent.width - width - 5 * unit
                 y: tile.negationOffset ? (parent.height - height) / 2 + tile.negationOffset.y : 6 * unit
-                width: 33 * unit; height: 18 * unit
-                radius: 4 * unit
-                color: "#f845172d"
-                border.color: "#da727f"
-                border.width: Math.max(1, unit)
+                width: (tile.negationOffset ? 23 : 30) * unit
+                height: width
                 Accessible.name: "已无效"
-                Text {
-                    objectName: "negationLabel"
+                Canvas {
+                    objectName: "negationIcon"
                     anchors.centerIn: parent
-                    color: "#ffb2b6"
-                    text: "无效"
-                    font.family: "Microsoft YaHei UI"
-                    font.pixelSize: Math.round(12 * mark.unit)
-                    font.weight: Font.Bold
+                    width: 96; height: 96
+                    scale: mark.width / width
+                    antialiasing: true
+                    onPaint: {
+                        const c = getContext("2d")
+                        c.reset()
+                        c.translate(48, 48)
+                        c.scale(4, 4)
+                        c.fillStyle = "#42132a"
+                        c.strokeStyle = "#ff8692"
+                        c.lineWidth = 1
+                        c.beginPath(); c.arc(0, 0, 11.4, 0, 2 * Math.PI); c.fill(); c.stroke()
+                        // 两截断开的链环，断口留空，缩到连锁栏时仍能分清两端。
+                        c.rotate(-Math.PI / 4)
+                        c.lineCap = "round"
+                        for (let i = 0; i < 2; ++i) {
+                            c.strokeStyle = "#fff1eb"
+                            c.lineWidth = 2.2
+                            c.beginPath()
+                            c.moveTo(-2.1, -3.1)
+                            c.arc(-5.1, 0, 3.1, -Math.PI / 2, Math.PI / 2, true)
+                            c.lineTo(-2.1, 3.1)
+                            c.stroke()
+                            c.strokeStyle = "#ff7a87"
+                            c.lineWidth = 2
+                            c.beginPath(); c.moveTo(0, -5.4); c.lineTo(0, -8.1); c.stroke()
+                            c.rotate(Math.PI)
+                        }
+                    }
                 }
             }
         }

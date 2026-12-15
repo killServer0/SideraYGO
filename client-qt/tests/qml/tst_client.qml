@@ -2230,7 +2230,11 @@ Item {
                 const x=Math.round(p.x*scale),y=Math.round(p.y*scale)
                 return frame.red(x,y)>frame.green(x,y)+20 && frame.red(x,y)>frame.blue(x,y)+12
             },3000,"无效标记应保持红色调")
-            compare(findChild(sign,"negationLabel").text,"无效")
+            compare(findChild(sign,"negationLabel"),null)
+            compare(sign.Accessible.name,"已无效")
+            const icon=findChild(sign,"negationIcon")
+            verify(icon && icon.visible)
+            compare(sign.width,sign.height)
             compare(findChild(badge,"negationTimeline"),null)
             testSession.request={serial:980,message:10,options:[{instance:990,location:4,index:0,action:"攻击"}]}
             const hint=findChild(board.field,"attackAvailable-990")
