@@ -90,7 +90,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 投影和编辑器用 `CardGeometry.js` 计算每排列数和卡片之间的水平步长。主卡以十列为起点，超过 40 张后按总数除以四向上取整，末排左对齐。额外与副卡分别按各自数量排布。十列时保留间距，增加列数时逐步叠放，右卡在上。用 `test_editorDenseLayout` 核对 41 张时的 11、11、11、8 排列、满排重叠处的鼠标命中和跨区拖动。悬停时卡图和限卡标记一起在原位置顶，鼠标区域保持原叠放顺序。横向扫过相邻卡片时，上一张应立即复位。
 
-进出场共用 `HomeTransition.qml` 的镜头曲线，常速各 800 毫秒，录像进场按进入时的倍速折算。退场时按当前窗口反算首页镜头，练习收牌后直接显示已归堆的牌，联机和录像在布局交接前保留原场面。投影收回后切换布局，镜头先按首页的实际倍率和纵向中心补偿，再向对局位置移动。用 `test_tableEntersPractice` 检查中央格和场地边角的连续性，设置截图目录后对比 `entry-home.png`、`entry-handoff.png`、`entry-middle.png`、`entry-duel.png`、`entry-return-middle.png` 和 `entry-return-home.png`。用 `test_returnFromDuel`、`test_returnFromLobby` 和 `test_returnFromReplay` 覆盖本地模拟房间、录像换视角与快速重新进入。
+进出场共用 `HomeTransition.qml` 的镜头曲线，常速各 800 毫秒，录像进场按进入时的倍速折算。退场时按当前窗口反算首页镜头，练习收牌后直接显示已归堆的牌，联机和录像在布局交接前保留原场面。投影收回后切换布局，镜头先按首页的实际倍率和纵向中心补偿，再向对局位置移动。练习起手直接飞到最终手牌栏，牌堆起点随镜头更新。用 `test_openingDrawFollowsTable` 核对随机五张和自定义七张在进场过程中每张牌的起点与落点。用 `test_tableEntersPractice` 检查中央格和场地边角的连续性，设置截图目录后对比 `entry-home.png`、`entry-handoff.png`、`entry-middle.png`、`entry-duel.png`、`entry-return-middle.png` 和 `entry-return-home.png`。用 `test_returnFromDuel`、`test_returnFromLobby` 和 `test_returnFromReplay` 覆盖本地模拟房间、录像换视角与快速重新进入。
 
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 

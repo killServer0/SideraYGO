@@ -7,6 +7,59 @@ Item {
     TestCase {
         name:"PracticeHome";when:windowShown
         function item(name){const result=findChild(ui.contentItem,name) || findChild(ui,name);verify(result!==null,name);return result}
+        function test_openingDrawFollowsTable_data(){
+            return [{tag:"random",count:5,width:1440,height:940},{tag:"custom",count:7,width:1100,height:760}]
+        }
+        function test_openingDrawFollowsTable(data){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome();testDriver.enablePracticeAnimations()
+            ui.width=data.width;ui.height=data.height
+            const transition=item("homeTransition"),entry=item("homeEntryTimeline")
+            const motion=item("duelAnimations"),hand=item("ownHandRow")
+            const draws=()=>motion.flights.filter(f=>f.enteringHand && f.sourceLocation.location===1 && f.destinationLocation.player===0)
+            try {
+                if(data.tag==="random"){
+                    const start=item("practiceRandomStart")
+                    tryCompare(start,"enabled",true)
+                    waitForRendering(ui.contentItem)
+                    mouseClick(start)
+                } else {
+                    const deck=client.deckEditor.data
+                    verify(client.engine.startCustomPractice(deck,deck.main.slice(0,data.count)))
+                }
+                tryVerify(()=>client.session.practiceMode && entry.running,15000)
+                entry.pause()
+                transition.entryProgress=0.6
+                tryVerify(()=>draws().length===data.count,10000)
+                const cards=draws()
+                for(const f of cards)findChild(f,"cardFlightTravel").pause()
+                const first=cards[0].from.center.y
+                const initial=cards.map(f=>f.to)
+                for(const progress of [0.72,0.85,1]){
+                    transition.entryProgress=progress
+                    waitForRendering(ui.contentItem)
+                    for(const [i,f] of cards.entries()){
+                        const deck=motion.locate(f.sourceLocation)
+                        const target=hand.pointFor(f.destinationLocation.sequence,motion,data.count)
+                        fuzzyCompare(f.from.center.y,deck.center.y,0.1,"错峰抽牌从当前牌堆起飞")
+                        for(let k=0;k<4;++k){
+                            fuzzyCompare(f.to.corners[k].x,target.corners[k].x,0.1)
+                            fuzzyCompare(f.to.corners[k].y,target.corners[k].y,0.1)
+                            fuzzyCompare(f.to.corners[k].y,initial[i].corners[k].y,0.1,"起手落下后不再上移")
+                        }
+                    }
+                }
+                verify(cards[0].from.center.y<first-5,"测试期间牌桌应实际移动")
+                entry.complete()
+                for(const f of cards)findChild(f,"cardFlightTravel").resume()
+                tryVerify(()=>!client.engine.busy && client.session.info.phase===4,15000)
+                compare(hand.cards.length,data.count)
+            } finally {
+                if(entry.running)entry.complete()
+                client.engine.stopPractice()
+            }
+        }
         function test_tableEntersPractice(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

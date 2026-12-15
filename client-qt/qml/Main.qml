@@ -375,6 +375,8 @@ ApplicationWindow {
                         targetPlayerHeight: window.sizes.hud / 100 * (window.preparingPractice
                             ? duelStage.opponentHandSize * duelStage.playScale : opponentHand.heightFor(opponentHand.cards.length))
                     }
+                    // 练习起手由牌堆飞入。手牌栏直接用镜头到位后的布局，落下后不再随桌面上移。
+                    Item { id: practiceHands; anchors.fill: tabletopRig; z: 2 }
                     Item {
                         id:tabletopRig;objectName:"tabletopCameraRig"
                         readonly property point boxAnchor:{
@@ -407,8 +409,9 @@ ApplicationWindow {
                         anchors.verticalCenterOffset: duelStage.handTopSpace / 2
                         FieldRow {
                             id: opponentHand; objectName: "opponentHandRow"
+                            parent: window.practiceLayout ? practiceHands : tabletopRig
                             opacity: homeTransition.hands
-                            transform: Translate { y: -48 * (1 - homeTransition.hands) }
+                            transform: Translate { y: window.practiceLayout ? 0 : -48 * (1 - homeTransition.hands) }
                             visible: !window.preparingPractice
                             width: parent.width; height: duelStage.opponentHandSize * duelStage.sceneScale; z: 2
                             // 对齐逻辑平面 y=10 的场地外边缘，仅移动手牌，不改变场地布局。
@@ -477,8 +480,9 @@ ApplicationWindow {
                         FieldRow {
                             id: ownHand
                             objectName: "ownHandRow"
+                            parent: window.practiceLayout ? practiceHands : tabletopRig
                             opacity: homeTransition.hands
-                            transform: Translate { y: 58 * (1 - homeTransition.hands) }
+                            transform: Translate { y: window.practiceLayout ? 0 : 58 * (1 - homeTransition.hands) }
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
@@ -786,6 +790,7 @@ ApplicationWindow {
 
     DuelAnimations {
         id: duelAnimations; objectName: "duelAnimations"
+        entryProgress: homeTransition.retracting ? 0 : homeTransition.entryProgress
         opacity: homeTransition.hands
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter

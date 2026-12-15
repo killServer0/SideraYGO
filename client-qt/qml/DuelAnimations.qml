@@ -8,6 +8,15 @@ Item {
     id: animationSurface
     enabled: false
     property var locate: function(location) { return null }
+    property real entryProgress: 1
+    // mapToItem 不跟踪祖先的镜头变换。进场抽牌在每一帧按当前牌堆和手牌栏重新投影。
+    function entryPoint(location, initial) {
+        return Qt.binding(() => {
+            if (animationSurface.entryProgress === 0) return initial
+            const current = animationSurface.locate(location)
+            return current ? Geometry.normalized(current) : initial
+        })
+    }
     property point presentationCenter: Qt.point(width/2, height/2)
     readonly property real showCardHeight:Math.min(300,height*0.36)
     readonly property real handDisplayHeight:Math.min(320,height*0.36)
@@ -220,8 +229,10 @@ Item {
             || (event.kind==="position" && !!event.fromCard.faceDown!==!!event.card.faceDown)
         const handTransfer=move && (event.from.location===2)!==(event.to.location===2)
         const tableMove=move && !exitingPractice && !!from.slot && !!to.slot
+        const entryDraw = entryProgress < 1 && move && event.from.location===1 && event.to.location===2
         const flight = cardComponent.createObject(animationSurface, {
-            from: from, to: to, instance: instance,
+            from: entryDraw ? entryPoint(event.from, from) : from,
+            to: entryDraw ? entryPoint(event.to, to) : to, instance: instance,
             sourceLocation:event.from, destinationLocation:event.to,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
