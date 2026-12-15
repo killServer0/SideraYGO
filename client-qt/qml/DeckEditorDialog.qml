@@ -239,7 +239,7 @@ FocusScope {
             Label {
                 objectName: "sideHint"
                 Layout.fillWidth: true
-                readonly property string warning: dialog.editor.error || dialog.session.error
+                readonly property string warning: dialog.editor.error || (dialog.session.siding ? dialog.session.error : "")
                 text: warning || (dialog.session.sideSubmitted ? dialog.session.status
                       : dialog.editor.sideValid ? "Shift + 左键或右键换备，也可拖动卡片" : "请将各区张数调整至原数量")
                 color: warning || !dialog.editor.sideValid ? Theme.error : Theme.secondary
@@ -387,8 +387,9 @@ FocusScope {
             }
         }
         Label {
-            visible: !dialog.editor.siding && (!!dialog.editor.error || !!dialog.session.error)
-            text: dialog.editor.error || dialog.session.error
+            objectName: "deckEditError"
+            visible: !dialog.editor.siding && !!text
+            text: dialog.editor.error
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.error

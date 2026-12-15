@@ -70,11 +70,13 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
         } catch(const Error& e) { fail(QString::fromUtf8(e.what())); }
     });
     connect(&socket_,&QTcpSocket::readyRead,this,&DuelSession::receive);
-    connect(&socket_,&QTcpSocket::errorOccurred,this,[this](QAbstractSocket::SocketError){
+    connect(&socket_,&QTcpSocket::errorOccurred,this,[this](QAbstractSocket::SocketError reason){
         // Qt 在 disconnected 前报告远端关闭。结算包可能还在最后一次读入或等待播放。
         if(active_ && socket_.bytesAvailable())receive();
         if(active_ && (resultPending_ || duelEnded_ || hasQueuedResult()))return;
-        if(active_) fail(QStringLiteral("连接失败：%1").arg(socket_.errorString()));
+        // 已入房时由 disconnected 收尾，不把远端关连接写成下一次操作的错误。
+        if(joined_ && reason==QAbstractSocket::RemoteHostClosedError)return;
+        if(active_)fail(joined_ ? QStringLiteral("连接已断开") : QStringLiteral("未能连接房间，请重试。"));
     });
     connect(&socket_,&QTcpSocket::disconnected,this,[this]{
         if(active_ && hasQueuedResult()) {
@@ -89,6 +91,7 @@ bool DuelSession::hasQueuedResult() const {
     });
 }
 void DuelSession::finishDisconnect() {
+    if(joined_)error_.clear();
     drainingDisconnect_=false;
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timePlayer_=-1;
@@ -183,6 +186,7 @@ void DuelSession::confirmResult() {
     }
 }
 void DuelSession::leave() {
+    error_.clear();
     resultPending_=duelEnded_=drainingDisconnect_=false;
     practiceMode_=false;practiceFrames_=0;
     replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayTurnStarts_.clear();replayPosition_=0;emit replayReset();
@@ -432,7 +436,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         break;
     }
     case 0x22: watchers_=r.u16(); r.end(); break;
-    case 0x15: r.end(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; resultPending_=duelEnded_=false; status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
+    case 0x15: r.end(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; resultPending_=duelEnded_=false; error_.clear(); status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
     case 0x16:
         r.end();
         if(inDuel_ && state_.winner<0)resultPending_=true;
@@ -465,11 +469,12 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         break;
     }
     case 0x02: {
-        int kind=r.u8(); r.skip(3); auto value=r.u32(); r.end();
-        if(kind==4) {fail(QStringLiteral("服务器要求协议版本 0x%1，请核对客户端版本后重新连接").arg(value,4,16,QChar('0')));return;}
-        if(kind==1) {fail(QStringLiteral("服务器拒绝入房（错误 %1）").arg(value));return;}
-        if(kind==3) {sideSubmitted_=false;error_=QStringLiteral("服务器拒绝换备，请检查卡片与各区域张数后重新提交。");}
-        else error_=QStringLiteral("服务器校验失败：类型 %1，代码 %2").arg(kind).arg(value);
+        int kind=r.u8(); r.skip(7); r.end();
+        if(kind==4) {fail(QStringLiteral("客户端版本与房间不兼容，请更新后重试。"));return;}
+        if(kind==1) {fail(QStringLiteral("未能加入房间，请检查房间信息。"));return;}
+        if(kind==3) {sideSubmitted_=false;error_=QStringLiteral("请检查换备的卡片和各区张数后重新提交。");}
+        else if(kind==2)error_=QStringLiteral("请检查卡组是否符合房间规则。");
+        else error_=QStringLiteral("操作未成功，请重试。");
         ready_=readyPending_=false;
         if(!observer())readiness_[seat_]=false;
         break;

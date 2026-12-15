@@ -134,7 +134,7 @@ Rectangle {
         objectName: "roomError"
         anchors.bottom: parent.top; anchors.bottomMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(implicitWidth, room.width)
-        visible: !!text; text: room.session.error; textFormat: Text.PlainText
+        visible: !!text; text: room.session.inLobby ? room.session.error : ""; textFormat: Text.PlainText
         padding: 7; wrapMode: Text.Wrap; color: Theme.error
         background: Rectangle { radius: 8; color: Theme.input }
     }

@@ -794,7 +794,8 @@ ApplicationWindow {
                             objectName: "duelStatusText"
                             visible: text.length > 0
                             Layout.fillWidth: true; Layout.minimumWidth: 0
-                            readonly property string failure: client.error || client.engine.error || window.session.error
+                            readonly property string failure: client.error || client.engine.error
+                                || (window.session.inDuel || window.session.replayMode ? window.session.error : "")
                             text: failure || (client.engine.busy ? client.engine.status : "")
                             color: failure ? Theme.error : Theme.secondary
                             textFormat: Text.PlainText; font.pixelSize: 12

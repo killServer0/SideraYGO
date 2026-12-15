@@ -465,7 +465,7 @@ AnimatedDialog {
     Label {
         parent: dialog.background
         anchors.top: parent.bottom; anchors.topMargin: 5; width: parent.width
-        visible: !!text; text: dialog.session.error
+        visible: !!text; text: dialog.requestSerial === dialog.incomingRequest.serial ? dialog.session.error : ""
         color: Theme.error; padding: 6; textFormat: Text.PlainText
         wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
         background: Rectangle { color: Theme.panelRaised; radius: 6 }

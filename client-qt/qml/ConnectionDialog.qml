@@ -16,7 +16,10 @@ AnimatedDialog {
     readonly property bool needsLeaveConfirmation: !session.observer && (session.siding || (session.inDuel && !session.info.finished))
     // 收起入房表单时保留原尺寸，避免退出动画里闪过对局连接页。
     property bool showSession: false
+    property bool attempted: false
+    onLocalRoomChanged: attempted=false
     onAboutToShow: {
+        attempted=false
         showSession=session.joined
         if (!showSession) lists=client.banlists()
     }
@@ -29,6 +32,7 @@ AnimatedDialog {
         anchors.fill: parent; spacing: 10
         TabBar {
             id: tabs; objectName: "roomTabs"; visible: !dialog.showSession; Layout.fillWidth:true
+            onCurrentIndexChanged: dialog.attempted=false
             TabButton {text:"加入房间"}
             TabButton {text:"创建房间"}
         }
@@ -74,6 +78,7 @@ AnimatedDialog {
                 objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
                 visible:!dialog.showSession;enabled:!dialog.session.active && !client.engine.busy
                 onClicked:{
+                    dialog.attempted=true
                     if(tabs.currentIndex===0)dialog.session.join(address.text,Number(port.text),nickname.text,password.text,spectate.checked)
                     else {
                         const settings={mode:mode.currentIndex,rule:rule.currentIndex,lp:life.value,hand:hand.value,draw:draw.value,time:time.value,
@@ -88,7 +93,7 @@ AnimatedDialog {
                 onClicked:{if(dialog.needsLeaveConfirmation)leaveConfirm.open();else dialog.session.leave()}
             }
             Label {
-                text: dialog.session.status; color: Theme.own
+                text: dialog.session.active ? dialog.session.status : ""; color: Theme.own
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
                 elide: dialog.playing ? Text.ElideRight : Text.ElideNone
@@ -99,19 +104,26 @@ AnimatedDialog {
             Label {visible:dialog.showSession;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
         }
         Label {
-            visible: dialog.playing || !!dialog.session.error
+            objectName: "connectionError"
+            visible: dialog.playing || !!text
             Layout.fillWidth: true; Layout.minimumWidth: 0
             Layout.preferredHeight: dialog.playing ? 24 : implicitHeight
-            readonly property string hostMessage: client.engine.error || (client.engine.busy || client.engine.hosting ? client.engine.status : "")
-            text: dialog.session.error || (dialog.playing ? hostMessage : "")
-            color: dialog.session.error || client.engine.error ? Theme.error : Theme.own
+            readonly property bool localAttempt: dialog.attempted && dialog.localRoom
+            readonly property bool startingHost: localAttempt && client.engine.busy
+            readonly property string failure: {
+                if (!dialog.attempted || dialog.session.joined || startingHost) return ""
+                if (localAttempt && client.engine.error) return client.engine.error
+                return dialog.session.error
+            }
+            text: failure || (startingHost || client.engine.hosting ? client.engine.status : "")
+            color: failure ? Theme.error : Theme.own
+            textFormat: Text.PlainText
             wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
             elide: dialog.playing ? Text.ElideRight : Text.ElideNone
             HoverHandler { id: roomMessageHover }
             ToolTip.visible: truncated && roomMessageHover.hovered
             ToolTip.text: text
         }
-        Label {visible:!dialog.playing && (client.engine.busy || client.engine.hosting || !!client.engine.error);text:client.engine.error || client.engine.status;color:client.engine.error?Theme.error:Theme.own;wrapMode:Text.Wrap;Layout.fillWidth:true}
         ScrollView {
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:Theme.secondary;font.pixelSize:12;background:null}

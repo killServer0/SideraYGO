@@ -550,7 +550,8 @@ Item {
                 UiButton { text: interaction.request.cancelLabel || "取消"; visible: interaction.request.cancelable === true; onClicked: interaction.cancelSelection() }
                 Label {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
-                    text: interaction.session.error || ""; color: Theme.error
+                    text: interaction.gallerySerial === interaction.request.serial ? interaction.session.error : ""
+                    color: Theme.error
                     textFormat: Text.PlainText; elide: Text.ElideRight
                     HoverHandler { id: galleryErrorHover }
                     ToolTip.visible: truncated && galleryErrorHover.hovered
