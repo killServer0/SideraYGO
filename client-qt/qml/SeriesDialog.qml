@@ -22,8 +22,12 @@ AnimatedDialog {
         title = "「" + name + "」"
         results.currentIndex = matches.length ? Math.max(0,matches.findIndex(c => c.code === code)) : -1
         if (!visible) open()
-        results.positionViewAtIndex(results.currentIndex,ListView.Contain)
+        else Qt.callLater(revealSelection)
     }
+    function revealSelection() {
+        if (results.currentIndex >= 0) results.positionViewAtIndex(results.currentIndex,ListView.Center)
+    }
+    onOpened: revealSelection()
     onClosed: matches = []
     ColumnLayout {
         anchors.fill: parent
