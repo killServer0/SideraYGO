@@ -7,11 +7,13 @@ Item {
     id:picker
     property var sourceBox
     property var projectionItem
-    readonly property real openTableScale:sourceBox?Math.min(760,width*0.82)/sourceBox.width:1
+    // 缩小开盒时的推近幅度，镜头和投影共用同一个盒身中心，给前沿留出桌面。
+    readonly property real openTableScale:sourceBox?Math.min(704,width*0.76)/sourceBox.width:1
+    readonly property real openCenterY:height*0.77
     function finalPoint(v){
         const b=sourceBox,q=Geometry.stackLift(v.z,b.fieldX+v.x,b.fieldY+v.y,0,b.cameraDistance)
         return Qt.point(width/2+(v.x+q.x-b.width/2)*openTableScale,
-                        height*0.78+(v.y+q.y-b.height/2)*openTableScale)
+                        openCenterY+(v.y+q.y-b.height/2)*openTableScale)
     }
     readonly property point finalLightSource:sourceBox?finalPoint({x:sourceBox.width/2,y:-5,z:sourceBox.bodyHeight-6}):Qt.point(width/2,height/2)
     readonly property real finalLidTop:{
@@ -85,7 +87,7 @@ Item {
         readonly property int page:grid ? 1+Math.round((grid.contentY-grid.originY)/grid.cellHeight) : 1
         width:Math.max(50,pageNumber.implicitWidth+14);height:62;radius:10
         x:Math.min(parent.width-width-10,parent.width/2+picker.sourceBox.width*picker.openTableScale*0.57+12)
-        y:parent.height*0.8-height/2
+        y:picker.openCenterY+parent.height*0.02-height/2
         color:"#dc101f38";border.color:"#608fbad6"
         visible:pages>1 && opacity>0
         enabled:picker.opened

@@ -438,10 +438,14 @@ Item {
             tryCompare(picker,"opened",true)
             const opened=settled()
             checkFullBleed()
+            // 俯视时前沿高出桌面，透视后的下角比盒底更靠近窗口边缘。
+            const front=box.cornersAt(box.bodyHeight).slice(2)
+            const clearance=ui.height-Math.max(...front.map(p=>box.mapToItem(ui.contentItem,p.x,p.y).y))
             picker.close()
             checkMotion(false)
             tryCompare(picker,"visible",false)
             settled()
+            verify(clearance>=10*ui.uiScale,"开盒后前沿应完整露出，底部留出桌面，当前余量 "+clearance)
             picker.open()
             motion.pause()
             picker.travel=0.23
