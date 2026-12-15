@@ -29,6 +29,9 @@ Item {
     property var beamOccluder:null
     function refreshBeam(){beam.requestPaint()}
     signal editRequested()
+    // 投影跟随盒身向玩家靠近一小段，远端略向桌面倾斜。两端都正对玩家。
+    property real cameraTravel:0
+    readonly property real follow:Math.min(24,height*0.09,beamLength)*cameraTravel-hoverLift
     property real hoverLift:pointer.containsMouse?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
     MouseArea {id:pointer;objectName:"deckProjectionPointer";anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
@@ -47,7 +50,15 @@ Item {
     height:sectionCount?unit*rowUnits*254/177+3*Math.max(0,sectionCount-1)+8:48
     Item {
     anchors.fill:parent
-    transform:Translate {y:-projection.hoverLift}
+    objectName:"projectionFace"
+    transform:[
+        Rotation {
+            origin.x:projection.width/2;origin.y:projection.height
+            axis.x:1;axis.y:0;axis.z:0
+            angle:9*projection.cameraTravel
+        },
+        Translate {y:projection.follow}
+    ]
     Rectangle {
         anchors.fill:parent;radius:8;color:pointer.containsMouse?"#ec273c55":"#e718263f";border.color:pointer.containsMouse?Theme.own:"#789bc3b9"
         Behavior on color {ColorAnimation {duration:160}}
@@ -135,10 +146,11 @@ Item {
             }
         }
     }
-    // 光束收束到盒身背面的固定镜头；不覆盖卡图或拦截鼠标。
+    }
+    // 光束不随卡表倾斜，上沿始终连接卡表下沿，下端落在盒身镜头。
     Canvas {
         id:beam
-        y:parent.height;width:parent.width;height:projection.beamLength+projection.hoverLift
+        y:parent.height+projection.follow;width:parent.width;height:projection.beamLength-projection.follow
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
         Connections {
@@ -168,6 +180,5 @@ Item {
                 c.closePath();c.fill();c.globalCompositeOperation="source-over"
             }
         }
-    }
     }
 }

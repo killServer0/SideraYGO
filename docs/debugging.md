@@ -78,13 +78,13 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和处理当前操作出现前后的布局，并验证整理手牌不会切换时点。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
-检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页账号卡的头像垂直居中、对局头像与血条顶边对齐，两处均检查圆角留白。圆形占位图无法暴露方形头像的直角问题。
+检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。
 
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。
 
-首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。对比 `home-1100.png`、`home-profile-2560.png` 和 `home-60-1100.png`，检查游客、已登录和满卡组布局。合盖时卡盒在牌桌平面的纵坐标为 480。以 1440 × 940 内容区及 40 + 15 + 15 张卡为例，投影约为 449 × 353，主卡宽约 44 像素。开盒时镜头随盒身中心移动。
+首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeAppearanceAndMenu` 检查切换配色和菜单入口，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。对比 `home-1100.png`、`home-profile-2560.png` 和 `home-60-1100.png`，检查游客、已登录和满卡组布局。合盖时卡盒在牌桌平面的纵坐标为 500。桌面向上补偿出光点从 480 移到 500 的透视位移，底部入口距场景下沿 26。以 1440 × 940 内容区及 40 + 15 + 15 张卡为例，投影约为 449 × 353，主卡宽约 44 像素。开盒时镜头随盒身中心移动。用 `test_projectionStraightPath` 核对 40 和 60 张主卡的投影尺寸插值、开合中段随动和两端回正。
 
-进场由 `HomeTransition.qml` 管理，常速 800 毫秒，录像按进入时的倍速折算。投影收回后切换布局，镜头先按首页的实际倍率和纵向中心补偿，再向对局位置移动。用 `test_tableEntersPractice` 检查中央格和场地边角的连续性，设置截图目录后对比 `entry-home.png`、`entry-handoff.png`、`entry-middle.png` 和 `entry-duel.png`。用 `test_returnFromDuel`、`test_returnFromLobby` 和 `test_returnFromReplay` 覆盖本地模拟房间、录像换视角与快速重新进入。
+进出场共用 `HomeTransition.qml` 的镜头曲线，常速各 800 毫秒，录像进场按进入时的倍速折算。退场时按当前窗口反算首页镜头，练习收牌后直接显示已归堆的牌，联机和录像在布局交接前保留原场面。投影收回后切换布局，镜头先按首页的实际倍率和纵向中心补偿，再向对局位置移动。用 `test_tableEntersPractice` 检查中央格和场地边角的连续性，设置截图目录后对比 `entry-home.png`、`entry-handoff.png`、`entry-middle.png`、`entry-duel.png`、`entry-return-middle.png` 和 `entry-return-home.png`。用 `test_returnFromDuel`、`test_returnFromLobby` 和 `test_returnFromReplay` 覆盖本地模拟房间、录像换视角与快速重新进入。
 
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 

@@ -737,12 +737,14 @@ Item {
                 return pixel(24,2).r>0.8 && pixel(2,24).r>0.8
             },1500,"圆角之外的头像保持完整")
             if(captureDirectory)frame.save(captureDirectory+"/avatar-"+data.tag+".png")
-            verify(pixel(2,2).r<0.4,"方形头像的左上角须沿外框留白")
             verify(pixel(avatar.width+4,20).r<0.4,"高 DPI 头像不得越过右边界")
             if(data.home){
+                verify(pixel(2,2).r>0.8,"首页头像内缩后完整保留左上角")
+                compare(avatar.topLeftRadius,0)
                 fuzzyCompare(p.y-hud.y,(findChild(hud,"playerFrame-0").height-avatar.height)/2,0.01,"首页头像垂直居中")
                 verify(!findChild(hud,"playerRatingStrip-0").visible)
             }else{
+                verify(pixel(2,2).r<0.4,"对局方形头像的左上角须沿外框留白")
                 compare(p.y,hud.y,"头像和血条顶边对齐")
                 compare(findChild(hud,"playerRatingStrip-0").y,avatar.height)
             }

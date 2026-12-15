@@ -20,6 +20,8 @@ Item {
             const start=point(500,360),corner=point(0,720)
             capture("home")
             const projection=item("homeDeckProjection")
+            fuzzyCompare(projection.width*ui.uiScale,449,1)
+            fuzzyCompare(box.mapToItem(ui.contentItem,box.projectionSource.x,box.projectionSource.y).y,548,2)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
             mouseClick(item("practiceRandomStart"))
             tryVerify(()=>client.session.practiceMode,15000)
@@ -53,7 +55,32 @@ Item {
             compare(item("tabletopCameraRig").scale,1)
             compare(item("bottomReserve").opacity,1)
             capture("duel")
-            client.engine.stopPractice()
+            const duelCenter=point(500,360)
+            mouseClick(item("homeRestart"))
+            tryVerify(()=>!client.session.active && transition.departing)
+            const returning=item("homeReturnTimeline")
+            returning.pause()
+            compare(returning.duration,800)
+            verify(!item("handTimingControls").showSurrender,"练习退出时不闪现联机投降按钮")
+            verify(item("practiceControls").visible && !item("practiceControls").enabled)
+            compare((ui.scene.ownHand || []).length,0,"收完的手牌不能在镜头回退时重新出现")
+            transition.progress=0.36
+            wait(60)
+            fuzzyCompare(point(500,360).y,midway.y,1,"进退使用同一条镜头曲线")
+            verify(duelCenter.y<point(500,360).y)
+            verify(!box.visible && !ui.preparingPractice)
+            capture("return-middle")
+            transition.progress=0.725
+            wait(60)
+            verify(box.visible && !ui.preparingPractice)
+            fuzzyCompare(point(0,720).y,corner.y,1)
+            transition.progress=0.84
+            wait(60)
+            verify(ui.preparingPractice && projection.opacity>0 && projection.opacity<1)
+            fuzzyCompare(point(0,720).y,corner.y,1)
+            capture("return-home")
+            returning.complete()
+            tryCompare(projection,"opacity",1)
         }
         function test_returnFromReplay(){
             if(testDriver.practiceDataRoot())verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -124,6 +151,12 @@ Item {
             tryCompare(client.session,"active",false)
             verify(transition.departing)
             compare(ui.scene.ownGrave.length,6)
+            const timeline=item("homeReturnTimeline")
+            timeline.pause()
+            transition.progress=0.44
+            verify(transition.departing && transition.camera>0 && transition.camera<1)
+            verify(item("bottomReserve").opacity<1)
+            timeline.resume()
             tryCompare(transition,"progress",1)
             verify(ui.preparingPractice)
             compare((ui.scene.ownGrave || []).length,0)
@@ -237,8 +270,19 @@ Item {
             })}))
             tryVerify(()=>!projection.loading && projection.mainCount===data.count,10000)
             wait(100)
-            function frame(){return {p:picker.zoom,x:projection.x,y:projection.y,width:projection.width,height:projection.height}}
+            const face=item("projectionFace")
+            function frame(){
+                const left=face.mapToItem(projection,0,0),right=face.mapToItem(projection,face.width,0)
+                const bottom=face.mapToItem(projection,0,face.height)
+                return {p:picker.zoom,x:projection.x,y:projection.y,width:projection.width,height:projection.height,
+                    topWidth:right.x-left.x,follow:bottom.y-face.height,top:projection.y+left.y}
+            }
+            function straight(f){
+                fuzzyCompare(f.width,f.topWidth,0.1)
+                fuzzyCompare(f.follow,0,0.1)
+            }
             const closed=frame(),samples=[]
+            straight(closed)
             verify(closed.width>370 && closed.width<380,"卡盒下移后，合盖投影宽约 374，实际 "+closed.width)
             verify(closed.y>=20)
             verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
@@ -246,9 +290,16 @@ Item {
             for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
             tryCompare(picker,"opened",true)
             const opened=frame()
+            straight(opened)
+            const split=samples.length
             picker.close()
             for(let i=0;i<28;++i){wait(20);samples.push(frame());compare(projection.opacity,1)}
             tryCompare(picker,"visible",false)
+            straight(frame())
+            for(const direction of [samples.slice(0,split),samples.slice(split)]){
+                verify(direction.some(f=>f.topWidth<f.width-5 && f.follow>10),"开合途中投影跟随盒身移动并产生透视")
+                verify(direction.every(f=>f.top>8),"满卡组也要留出上边距")
+            }
             projection.sections=Qt.binding(()=>picker.targetOpen?picker.previewSections:client.deckEditor.sections)
             for(const sample of samples)for(const key of ["x","y","width","height"]){
                 const expected=closed[key]+(opened[key]-closed[key])*sample.p
@@ -304,6 +355,8 @@ Item {
                 fuzzyCompare(hud.targetPlayerHeight,stage.opponentHandSize*stage.playScale*1.20,0.001)
                 verify(point.x>=0 && end.x<=stage.width)
                 verify(end.y<=stage.height && point.y>stage.height*0.65)
+                fuzzyCompare(stage.height-end.y,26,1)
+                compare(box.y,500)
                 const buttons=[random,custom,connect,match]
                 for(let i=0;i<buttons.length;++i) {
                     const p=buttons[i].mapToItem(prep,0,0)
@@ -400,7 +453,7 @@ Item {
             if(captureDirectory){wait(160);grabImage(ui.contentItem).save(captureDirectory+"/practice-collecting.png")}
             tryVerify(()=>!client.session.active && prep.visible)
             verify(item("homeTransition").collected)
-            compare(item("homeTransition").veil,0)
+            compare(item("tabletopCameraRig").scale,1,"收牌回到首页时不再额外缩小桌面")
             compare((client.scene.ownHand || []).length,0)
             mouseClick(random);tryVerify(()=>client.session.practiceMode && !client.engine.busy && client.session.info.phase===4,15000)
             compare(client.scene.ownHand.length,5)

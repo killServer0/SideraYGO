@@ -19,7 +19,7 @@ Item {
     property bool live: false
     property bool homeMode: false
     property real entryProgress: 1
-    property real opponentPileOpacity: 1
+    property real duelCardOpacity: 1
     property alias tableSurface: plane
     property var movingInstances: []
     property var fieldHints: []
@@ -200,6 +200,7 @@ Item {
                 }
                 Item {
                     id: fieldArtwork
+                    opacity: field.duelCardOpacity
                     x: 7;y: 10;width: 986;height: 700;clip: true
                     visible: client.assets.drawFieldSpell !== false
                     readonly property var own: (field.scene.ownSpecialSpells || [])[0] || ({})
@@ -222,6 +223,7 @@ Item {
                     ]
                     delegate: Item {
                         id: zoneRow
+                        opacity: field.duelCardOpacity
                         property alias cells:zoneCells
                         required property var modelData
                         readonly property var cards: field.scene[modelData.key] || []
@@ -415,7 +417,7 @@ Item {
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
-                        opacity: modelData.player === 1 ? field.opponentPileOpacity : 1
+                        opacity: modelData.player === 0 && (modelData.location===1 || modelData.location===64) ? 1 : field.duelCardOpacity
                         visible: !(field.collectingPractice && modelData.player===1) && (!field.homeMode || modelData.player===0 || (modelData.location!==1 && modelData.location!==64))
                         // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)
@@ -515,6 +517,7 @@ Item {
                     delegate: Rectangle {
                         required property var modelData
                         x: modelData.x; y: modelData.y; width: 128; height: 128
+                        opacity: field.duelCardOpacity
                         readonly property int player: modelData.opponent ? 1 : 0
                         readonly property int pick: field.placeIndex(player, 8, 5)
                         readonly property bool picked: !!field.interaction && field.interaction.placeChosen(player, 8, 5)

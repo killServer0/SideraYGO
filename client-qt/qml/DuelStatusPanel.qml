@@ -130,7 +130,8 @@ Item {
             anchors.fill:parent;anchors.margins:status.homeProfile ? 0 : -3*player.unit
             radius:13*player.unit
             // 内侧圆弧与外框同心，横条止于右侧圆弧的切点。
-            readonly property real innerRadius: radius + anchors.margins
+            // 首页头像与外框之间有留白，只有贴边的对局头像和分数条需要随外框裁切。
+            readonly property real innerRadius: status.homeProfile ? 0 : radius + anchors.margins
             color: status.homeProfile ? (playerHover.hovered ? Theme.buttonHover : "#b40f223e") : Theme.surface(player.Window.window)
             border.color: status.homeProfile ? "#465c98bf" : Qt.alpha(player.accent,player.current?0.78:0.35)
         }
