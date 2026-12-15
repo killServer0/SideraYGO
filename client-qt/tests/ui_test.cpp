@@ -209,6 +209,15 @@ public slots:
         banlist.write("!Test limits\n10045474 0\n89631139 1\n14558127 2\n");banlist.close();
         QDir(directory_.path()).mkpath("deck");
         QDir(directory_.path()).mkpath("replay/2026");
+        QFile names(directory_.filePath("mycard-deck-rules.json"));
+        if(!names.open(QIODevice::WriteOnly))qFatal("Cannot create deck naming fixture");
+        names.write(R"({"version":1,"rules":[
+            {"label":"无垢大艺术","cards":[53129443]},
+            {"label":"后缀","cards":[14558127]},
+            {"label":"白龙","cards":[89631139]},
+            {"label":"额外专用","cards":[46986414]}
+        ],"hidden_home_art":["后缀"]})");
+        names.close();
         for(const auto* name:{"replay/2026/practice.yrp","replay/match.yrp"}) {
             QFile replay(directory_.filePath(name));
             if(!replay.open(QIODevice::WriteOnly))qFatal("Cannot create replay list fixture");

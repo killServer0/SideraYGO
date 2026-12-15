@@ -78,7 +78,11 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和处理当前操作出现前后的布局，并验证整理手牌不会切换时点。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
-录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。主要系列按主卡和额外的实际张数合计，展示投入至少四张的前两个系列。搜索包含完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
+录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。搜索包含显示的卡组名以及完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
+
+录像库每次打开时从与 `replay/` 同级的 `mycard-deck-rules.json` 读取本机快照，默认位置为 `resources/user/`。使用 MyCard 前排卡组的版本 1 规则，保留 `rules` 的原顺序、每项的 `label` 和 `cards` 以及后置标签 `hidden_home_art`。导出时按网站卡片主库显式关联的身份把异画和临时编号展开到各自的卡号列表里。快照不入库，不联网同步。缺少可用规则时沿用卡库系列摘要。
+
+有规则时仅匹配每局实际主卡组。每条规则任一卡命中即计入，同标签的实卡合并去重后计张数，按张数升序拼接，同数保留首次命中规则的顺序，后置标签整体放到最后。60 张主卡且有命中时加「60」前缀，零命中显示「未识别」。网站按整场展示时可能使用第一局的构筑，录像库的换备局按该局构筑计算。用 `replayTitlesUseMainDeckAndWebsiteRuleOrder` 核对命中顺序、重叠规则和额外排除。
 
 用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
 

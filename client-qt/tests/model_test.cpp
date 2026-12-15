@@ -257,6 +257,36 @@ private slots:
         QFile obstacle(blocked);QVERIFY(obstacle.open(QIODevice::WriteOnly));obstacle.close();
         QVERIFY(keepPlayerFile(blocked,replay,"yrp",error).isEmpty());QVERIFY(!error.isEmpty());
     }
+    void replayTitlesUseMainDeckAndWebsiteRuleOrder() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QVERIFY(QDir().mkpath(dir.filePath("replay")));
+        QFile names(dir.filePath("mycard-deck-rules.json"));
+        QVERIFY(names.open(QIODevice::WriteOnly));
+        names.write(R"({"version":1,"rules":[
+            {"label":"B","cards":[99]},{"label":"A","cards":[1,11],"match":"all"},
+            {"label":"B","cards":[2]},{"label":"A","cards":[11,3]},
+            {"label":"C","cards":[4]},{"label":"后缀","cards":[5]}
+        ],"hidden_home_art":["后缀"]})");
+        names.close();
+        QByteArray body=wire::utf16("North",20)+wire::utf16("South",20);
+        for(int n:{8000,5,1,5<<16,60,5,11,3,2,2,4,4,4})wire::u32(body,n);
+        for(int i=8;i<60;++i)wire::u32(body,8);
+        for(int n:{1,99,60})wire::u32(body,n);
+        for(int i=0;i<60;++i)wire::u32(body,8);
+        for(int n:{1,1})wire::u32(body,n);
+        QFile replay(dir.filePath("replay/fixture.yrp"));
+        QVERIFY(replay.open(QIODevice::WriteOnly));
+        QByteArray header="yrp1";
+        for(int n:{0x1362,16,0,int(body.size()),1700000000,0,0})wire::u32(header,n);
+        replay.write(header+body);replay.close();
+        ReplayIndex index(nullptr);
+        index.scan(dir.filePath("replay"),CardCatalog{});
+        QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.rowCount(),1);
+        const auto record=index.get(0);
+        QCOMPARE(record["first"].toMap()["series"].toString(),QStringLiteral("60ABC后缀"));
+        QCOMPARE(record["second"].toMap()["series"].toString(),QStringLiteral("未识别"));
+    }
     void replayIndexFiltersDuringScanAndCancelsOldResults() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         const auto old=dir.filePath("old"),current=dir.filePath("current");

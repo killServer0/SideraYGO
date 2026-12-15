@@ -128,7 +128,7 @@ AnimatedDialog {
                     ToolTip.text: library.tip(thumb.card.name)
                 }
             }
-            Line { visible: !parent.shown; anchors.centerIn: parent; text: "无起手牌"; color: Theme.muted }
+            Line { visible: !parent.shown; anchors.centerIn: parent; text: "无起手"; color: Theme.muted }
             Rectangle {
                 visible: player.info.opening.length > 5
                 anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -201,11 +201,11 @@ AnimatedDialog {
                     required property int index
                     Line {
                         width: library.playerWidth - library.handWidth
-                        text: modelData + "  /  主要系列"
+                        text: modelData + "  /  卡组"
                         font.bold: true
                         color: index ? Theme.gold : Theme.own
                     }
-                    Line { width: library.handWidth + 48; text: "起手牌"; color: Theme.muted }
+                    Line { width: library.handWidth + 48; text: "起手"; color: Theme.muted }
                 }
             }
         }

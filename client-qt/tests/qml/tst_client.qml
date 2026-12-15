@@ -4204,7 +4204,10 @@ Item {
             compare(game.second.name,"Sirius")
             compare(game.first.mainCount,6)
             compare(game.first.extraCount,1)
-            verify(game.first.series.includes("无垢大艺术"))
+            compare(game.first.series,"白龙无垢大艺术后缀")
+            compare(game.second.series,"未识别")
+            search.text="白龙无垢大艺术后缀"
+            compare(list.count,1)
             compare(game.first.opening,[89631139,14558127,53129443,53129443,53129443])
             compare(game.second.opening[0],83764718)
             search.text="无垢者  测试卡 46986414"
