@@ -8,6 +8,7 @@ ColumnLayout {
     id: facts
     required property var card
     required property bool inSidebar
+    signal seriesRequested(string name)
     readonly property var category: CardTypes.describe(card)
     readonly property bool monster: !!(card.type & 1) || (!card.type && !!card.stats)
     readonly property bool link: !!(card.type & 0x4000000)
@@ -131,22 +132,34 @@ ColumnLayout {
                 id: arrows
                 objectName: "detailLinkMarkers"
                 visible: facts.link
-                implicitWidth: 30
-                implicitHeight: 30
+                implicitWidth: 30; implicitHeight: 30
                 readonly property int markers: facts.card.linkMarkers ?? facts.card.printedDefense ?? 0
-                Repeater {
-                    model: facts.link ? [128, 256, 32, 4, 2, 1, 8, 64] : []
-                    delegate: Item {
-                        required property int modelData
-                        required property int index
-                        anchors.centerIn: parent
-                        width: 30; height: 30
-                        rotation: index * 45
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: -2
-                            text: "▲"; font.pixelSize: 10
-                            color: arrows.markers & parent.modelData ? "#ff917e" : "#435371"
+                Canvas {
+                    anchors.centerIn: parent
+                    width: 90; height: 90; scale: 1/3
+                    antialiasing: true
+                    readonly property int markers: arrows.markers
+                    onMarkersChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    onPaint: {
+                        const c = getContext("2d")
+                        c.reset()
+                        c.translate(45,45)
+                        c.scale(3,3)
+                        const triangle = (bit,x,y,u,v,a,b) => {
+                            const lit = markers & bit
+                            c.beginPath()
+                            c.moveTo(x,y); c.lineTo(u,v); c.lineTo(a,b); c.closePath()
+                            c.fillStyle = lit ? "#ff7966" : "#344561"
+                            c.strokeStyle = lit ? "#ffb49b" : "#647794"
+                            c.lineWidth = 0.85
+                            c.fill(); c.stroke()
+                        }
+                        // 左上角的直角贴住外框，上边用扁三角。每转 90° 画下一对。
+                        for (const [corner,edge] of [[64,128],[256,32],[4,2],[1,8]]) {
+                            triangle(corner,-13,-13, -6,-13, -13,-6)
+                            triangle(edge,0,-14, 5.5,-8, -5.5,-8)
+                            c.rotate(Math.PI/2)
                         }
                     }
                 }
@@ -220,13 +233,53 @@ ColumnLayout {
             color: Theme.opponent; font.pixelSize: 14; font.bold: true
         }
     }
-    Label {
+    Flow {
+        id: seriesRow
         objectName: "detailSeries"
         Layout.fillWidth: true; Layout.minimumWidth: 0
-        visible: text.length > 0
-        text: facts.card.series?.length ? "系列  " + facts.card.series.join(" / ") : ""
-        textFormat: Text.PlainText
-        color: Theme.secondary; font.pixelSize: 13
-        wrapMode: Text.Wrap
+        visible: !!facts.card.series?.length
+        spacing: 4
+        Repeater {
+            model: facts.card.series || []
+            delegate: AbstractButton {
+                id: series
+                required property string modelData
+                required property int index
+                objectName: "detailSeries-" + index
+                text: modelData
+                width: Math.min(implicitWidth,seriesRow.width)
+                hoverEnabled: true
+                horizontalPadding: facts.narrow ? 4 : 6
+                verticalPadding: 2
+                Accessible.name: "查看「" + text + "」系列卡片"
+                onClicked: facts.seriesRequested(text)
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: Rectangle {
+                    radius: 5
+                    color: Qt.alpha(Theme.own,series.down ? 0.28 : series.hovered ? 0.18 : 0.07)
+                    border.color: series.hovered || series.visualFocus ? Theme.own : Qt.alpha(Theme.own,0.35)
+                }
+                contentItem: RowLayout {
+                    spacing: facts.narrow ? 3 : 4
+                    Item {
+                        implicitWidth: 11; implicitHeight: 11
+                        Rectangle {
+                            width: 8; height: 8; radius: 4
+                            color: "transparent"; border.color: Theme.own
+                        }
+                        Rectangle {
+                            x: 7; y: 6; width: 5; height: 2; radius: 1
+                            color: Theme.own; rotation: 45; transformOrigin: Item.Left
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        text: series.text; textFormat: Text.PlainText
+                        font.pixelSize: facts.narrow ? 12 : 13; color: Theme.own
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+        }
     }
 }

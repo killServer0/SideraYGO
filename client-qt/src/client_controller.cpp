@@ -402,8 +402,7 @@ QVariantMap ClientController::effectContext(quint32 code, quint32 description) c
 QVariantMap ClientController::detail() const {
     auto data=detail_;
     // 只给正在查看的卡片解析系列，避免给场上每个实例反复拼接文字。
-    if(const auto code = data.value("code").toUInt(); code && data.value("known",true).toBool())
-        data.insert("series",catalog_.seriesNames(code));
+    catalog_.addSeriesInfo(data);
     if(!session_.active() || data.value("inferred").toBool()) return data;
     const auto& state=session_.state();
     const int instance=data.value("instance",data.value("effectInstance")).toInt();

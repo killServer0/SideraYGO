@@ -39,7 +39,7 @@ qt_add_qml_module(SideraYGO
     QML_FILES qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/ConnectionDialog.qml qml/MyCardDialog.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
-    qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/CardInformationPanel.qml qml/CardFacts.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/ExtraDeckDialog.qml qml/ReplayLibrary.qml qml/ReplayPanel.qml
+    qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/CardInformationPanel.qml qml/CardFacts.qml qml/SeriesDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/ExtraDeckDialog.qml qml/ReplayLibrary.qml qml/ReplayPanel.qml
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml
     qml/TurnSignal.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg

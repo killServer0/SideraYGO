@@ -192,6 +192,7 @@ ApplicationWindow {
                     inSidebar: true
                     effectPixelSize: Math.round(18 * window.sizes.effect / 100)
                     effectLink: chainStrip.previewLink
+                    onSeriesRequested: name => seriesDialog.lookup(name, card.code)
                     card: window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
                 }
@@ -500,7 +501,7 @@ ApplicationWindow {
                             message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
-                                || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || exitDialog.visible
+                                || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || seriesDialog.visible || exitDialog.visible
                         }
                         TimingControls {
                             opacity: homeTransition.hands
@@ -1066,6 +1067,10 @@ ApplicationWindow {
         id: folderDialog
         title: "选择 YGOPro 资源目录"
         onAccepted: client.loadData(selectedFolder)
+    }
+    SeriesDialog {
+        id: seriesDialog
+        presentationCenter: workspace.fieldCenter
     }
     AnimatedDialog {
         id: searchDialog

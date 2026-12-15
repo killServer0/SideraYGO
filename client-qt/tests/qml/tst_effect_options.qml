@@ -40,6 +40,27 @@ TestCase {
         tryVerify(()=>findChild(editor,"editorEffectScroll").height>=400)
     }
 
+    function test_linkMarkersFollowCardFrame() {
+        const card = {name:"连接", type:0x4000021, link:4, linkMarkers:0xaa}
+        const panel = createTemporaryObject(detail,this,{card,width:196})
+        const arrows = findChild(panel,"detailLinkMarkers")
+        // 取四角直角内侧和四边中线，切卡后两组颜色应当互换。
+        const check = corners => {
+            const image = grabImage(panel)
+            const scale = image.width / panel.width
+            const lit = (x,y) => {
+                const p = arrows.mapToItem(panel,x,y)
+                return image.pixel(Math.floor(p.x*scale),Math.floor(p.y*scale)).r > 0.7
+            }
+            return [[3,3],[26,3],[3,26],[26,26]].every(([x,y])=>lit(x,y)===corners)
+                && [[15,4],[25,15],[15,25],[4,15]].every(([x,y])=>lit(x,y)!==corners)
+                && !lit(15,15)
+        }
+        tryVerify(()=>check(false))
+        panel.card = Object.assign({},card,{linkMarkers:0x145})
+        tryVerify(()=>check(true))
+    }
+
     function test_cardFacts_data() {
         return [
             {tag:"duel", sidebar:true, width:280},
@@ -63,7 +84,8 @@ TestCase {
         compare(item("Level").text,"★ 3")
         compare(item("ATK").text,"0")
         compare(item("DEF").text,"?")
-        compare(item("Series").text,"系列  系列甲 / 系列乙")
+        compare(item("Series-0").text,"系列甲")
+        compare(item("Series-1").text,"系列乙")
         const checkTags = labels => {
             const flow = item("Type")
             const colors = []
@@ -182,6 +204,18 @@ TestCase {
         panel.effectPixelSize=16
         tryCompare(body.font,"pixelSize",data.sidebar ? 16 : 14)
         tryVerify(()=>gap("①")===(data.sidebar ? 8 : 7))
+    }
+
+    function test_seriesLinksKeepTextAndEffectColors() {
+        const line = "①：把「A&B」和「A&B 龙」加入手卡。"
+        const span = {start:0,end:line.length}
+        for (const [current,used,ink] of [[span,[],"#ffda78"],[null,[span],"#95a9c6"],[null,[],"#9deafa"]]) {
+            const html = Effects.formatted(line,current,used,18,["A&B"])
+            compare(html.split("<a ").length,2)
+            verify(html.includes('href="series:0"'))
+            verify(html.includes('color:'+ink+'">A&amp;B</a>'))
+            verify(html.includes("「A&amp;B 龙」"))
+        }
     }
 
     function test_markerKeepsOriginalTextAndScroll() {

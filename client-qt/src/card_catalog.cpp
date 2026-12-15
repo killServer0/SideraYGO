@@ -21,6 +21,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
     order_.clear();
     strings_.clear();
     setNames_.clear();
+    seriesCodes_.clear();
     counterNames_.clear();
     victoryReasons_.clear();
     effects_.clear();
@@ -69,6 +70,9 @@ bool CardCatalog::load(const QString& root, QString* error) {
             if(victory.hasMatch()) {bool valid=false;const auto id=victory.captured(1).toUInt(&valid,16);if(valid)victoryReasons_[id]=victory.captured(2);}
         }
     }
+    // 等所有扩展覆盖完名称再建立反查表，避免旧名称继续命中。
+    for(auto it = setNames_.cbegin(); it != setNames_.cend(); ++it)
+        if(it.key() && !it.value().isEmpty()) seriesCodes_.insert(it.value(), it.key());
     order_ = cards_.keys().toVector();
     std::sort(order_.begin(), order_.end());
     return true;
@@ -151,6 +155,22 @@ QStringList CardCatalog::seriesNames(quint32 code) const {
         if(!name.isEmpty() && !names.contains(name)) names.append(name);
     }
     return names;
+}
+
+void CardCatalog::addSeriesInfo(QVariantMap& data) const {
+    const auto code = data.value("code").toUInt();
+    if(!code || !data.value("known",true).toBool() || data.value("kind") == "hidden") return;
+    data.insert("series", seriesNames(code));
+    // 卡文还会引用本卡不属于的系列。只认完整的引号内容，不匹配卡名中的一部分。
+    static const QRegularExpression quoted(QStringLiteral(R"(「([^「」\r\n]+)」)"));
+    const auto text = data.value("text").toString();
+    QStringList references;
+    auto matches = quoted.globalMatch(text);
+    while(matches.hasNext()) {
+        const auto name = matches.next().captured(1);
+        if(seriesCodes_.contains(name) && !references.contains(name)) references.append(name);
+    }
+    data.insert("textSeries", references);
 }
 
 QString CardCatalog::imagePath(quint32 code) const {
@@ -255,6 +275,9 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
 }
 QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters) const {
     QVariantList result;const auto needle=text.trimmed();
+    const auto series = filters.value("series").toString();
+    const auto sets = seriesCodes_.values(series);
+    if(!series.isEmpty() && sets.isEmpty()) return {};
     const auto type=filters.value("type").toUInt(),attribute=filters.value("attribute").toUInt(),race=filters.value("race").toUInt();
     // 同组卡框或魔陷子类取并集，勾选的怪兽特性则必须全部具备。
     auto subtypes=filters.value("subtypes").toList();
@@ -282,6 +305,11 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     for(auto id:order_) {
         const auto& c=cards_[id];
         if(c.type&TYPE_TOKEN || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)))continue;
+        if(!sets.isEmpty() && std::none_of(sets.cbegin(), sets.cend(), [&](quint16 set) {
+            for(auto bits = c.setcode; bits; bits >>= 16)
+                if(check_setcode(quint16(bits), set)) return true;
+            return false;
+        })) continue;
         if((levelMin>=0 && c.level<levelMin) || (levelMax>=0 && c.level>levelMax))continue;
         if((c.type&requiredTraits)!=requiredTraits)continue;
         if(!subtypes.isEmpty()) {
@@ -296,7 +324,10 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
         if(!needle.isEmpty() && QString::number(id)!=needle && !c.name.contains(needle,Qt::CaseInsensitive)
            && !(filters.value("effects").toBool() && c.text.contains(needle,Qt::CaseInsensitive)))continue;
-        result.append(card(id));if(result.size()==200)break;
+        auto entry = card(id);
+        if(!sets.isEmpty()) addSeriesInfo(entry);
+        result.append(entry);
+        if(sets.isEmpty() && result.size()==200)break;
     }
     return result;
 }

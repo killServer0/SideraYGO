@@ -467,11 +467,15 @@ private slots:
             QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
             QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
             QVERIFY(q.exec("UPDATE datas SET setcode=0x00dd000110a200dd"));
+            QVERIFY(q.exec("UPDATE texts SET desc='「Other」卡和「Other」怪兽、「old」、「Blue Eyes Dragon」'"));
+            QVERIFY(q.exec("INSERT INTO datas(id,type,setcode) VALUES(2,2,0xa2),(3,4,0x33),(4,2,0)"));
+            QVERIFY(q.exec("INSERT INTO texts(id,name) VALUES(2,'parent'),(3,'support'),(4,'Blue Eyes')"));
         }
         QSqlDatabase::removeDatabase("series-data");
         QFile base(dir.filePath("strings.conf"));
         QVERIFY(base.open(QIODevice::WriteOnly));
         base.write("!setname 0xdd Blue Eyes\tcomment\n!setname 0x10a2 old\n");
+        base.write("!setname 0xa2 Parent\n!setname 0x33 Other\n");
         base.close();
         QVERIFY(QDir(dir.path()).mkdir("expansions"));
         QFile overrideFile(dir.filePath("expansions/names.conf"));
@@ -482,6 +486,15 @@ private slots:
         QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
         c.inspectCode(89631139);
         QCOMPARE(c.detail()["series"].toStringList(), (QStringList{"Blue Eyes","Dark Magician"}));
+        QCOMPARE(c.detail()["textSeries"].toStringList(), QStringList{"Other"});
+        QCOMPARE(c.deckSearch("",{{"series","Parent"}}).size(),2);
+        QCOMPARE(c.deckSearch("",{{"series","Parent"},{"type",2}}).size(),1);
+        QCOMPARE(c.deckSearch("",{{"series","Dark Magician"}}).size(),1);
+        const auto blue = c.deckSearch("",{{"series","Blue Eyes"}});
+        QCOMPARE(blue.size(),1);
+        QCOMPARE(blue.first().toMap().value("code").toUInt(),89631139u);
+        QCOMPARE(blue.first().toMap().value("textSeries").toStringList(), QStringList{"Other"});
+        QVERIFY(c.deckSearch("",{{"series","old"}}).isEmpty());
         c.inspectCode(1);
         QVERIFY(c.detail()["series"].toStringList().isEmpty());
     }

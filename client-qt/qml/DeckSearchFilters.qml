@@ -11,6 +11,7 @@ ColumnLayout {
     spacing: 7
 
     property var currentType: types[0]
+    property string series: ""
     readonly property int category: currentType.value
     property var subtypes: []
     property int requiredTraits: 0
@@ -33,7 +34,7 @@ ColumnLayout {
     }
     function search() {
         delay.stop()
-        const options = {type: category, subtypes, requiredTraits, attribute, race,
+        const options = {type: category, subtypes, requiredTraits, attribute, race, series,
                          levelMin: minLevel, levelMax: maxLevel,
                          scale: scaleFilter.value, effects: effects.checked}
         for (const [key, field] of [["attackMin", attackMin], ["attackMax", attackMax],
@@ -58,7 +59,8 @@ ColumnLayout {
         }
         search()
     }
-    function reset() {
+    function reset(name = "") {
+        series = name
         query.clear()
         effects.checked = false
         currentType = types[0]
@@ -140,7 +142,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             Layout.leftMargin: 5
-            text: filters.resultCount === 200 ? "前 200 张" : filters.resultCount + " 张"
+            text: !filters.series && filters.resultCount === 200 ? "前 200 张" : filters.resultCount + " 张"
             color: Theme.muted
             font.pixelSize: 12
         }
@@ -160,6 +162,14 @@ ColumnLayout {
             text: "重置"
             onClicked: filters.reset()
         }
+    }
+    Option {
+        objectName: "deckSeriesFilter"
+        visible: !!filters.series
+        text: "「" + filters.series + "」  ×"
+        heading: true
+        Accessible.name: "移除系列筛选 " + filters.series
+        onClicked: { filters.series = ""; filters.search() }
     }
     RowLayout {
         Layout.fillWidth: true

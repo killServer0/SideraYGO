@@ -7,6 +7,7 @@ import "EffectText.js" as EffectText
 Rectangle {
     id: panel
     required property var card
+    signal seriesRequested(string name)
     property bool inSidebar: false
     property int effectPixelSize: 18
     property var effectLink: null
@@ -89,6 +90,7 @@ Rectangle {
                 onIdentityChanged: contentY = 0
                 CardFacts {
                     id: facts
+                    onSeriesRequested: name => panel.seriesRequested(name)
                     transformOrigin: Item.TopLeft
                     scale: factsView.factsScale
                     width: factsView.width / scale
@@ -112,7 +114,13 @@ Rectangle {
             TextArea {
                 id: body
                 objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize)
+                readonly property var series: facts.card.textSeries || []
+                text: EffectText.formatted(panel.plainText, panel.highlight, panel.visibleUsedSpans, font.pixelSize, series)
+                onLinkActivated: link => {
+                    const match = /^series:(\d+)$/.exec(link)
+                    if (match && series[match[1]]) panel.seriesRequested(series[match[1]])
+                }
+                HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                 placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
                 readOnly: true
                 selectByMouse: true

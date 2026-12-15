@@ -190,8 +190,10 @@ function legacyPart(text, effects) {
 }
 
 // 标记覆盖原符号或首行缩进，文档中保留原字符，复制、选择与定位共用同一套偏移。
-function formatted(text, active, used, pixelSize = 18) {
+function formatted(text, active, used, pixelSize = 18, series = []) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    // 只添加富文本标记，不插入字符。链接用本次卡文的索引，保留原文偏移和效果颜色。
+    const links = series.map(escape)
     let start = 0
     return text.split("\n").map((line, index, lines) => {
         const current = active && active.start <= start && start < active.end
@@ -210,7 +212,14 @@ function formatted(text, active, used, pixelSize = 18) {
         const indent = first && !replace ? 20 : -hanging
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
         const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6" : "color:#edf4ff"
-        content += '<span style="' + style + '">' + escape(line.slice(replace ? 1 : 0)) + '</span>'
+        let body = escape(line.slice(replace ? 1 : 0))
+        if (links.length) body = body.replace(/「([^「」]+)」/g, (quote, name) => {
+            const id = links.indexOf(name)
+            if (id < 0) return quote
+            const color = current ? "#ffda78" : span ? "#95a9c6" : "#9deafa"
+            return '「<a href="series:' + id + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
+        })
+        content += '<span style="' + style + '">' + body + '</span>'
         start += line.length + 1
         return '<p style="margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
             + 'px;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
