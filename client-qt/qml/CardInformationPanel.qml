@@ -66,65 +66,13 @@ Rectangle {
                 knownBackAmount: 0
                 cardData: panel.card.name ? panel.card : ({kind: "hidden"})
             }
-            ColumnLayout {
+            CardFacts {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.alignment: Qt.AlignVCenter
-                spacing: panel.inSidebar ? 5 : stack.spacing
-                Label {
-                    objectName: panel.inSidebar ? "detailName" : "editorPreviewName"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    text: panel.card.name || "卡片详情"
-                    color: Theme.text
-                    // 只差一两个字时略缩卡名，长标题仍按两行排版。
-                    TextMetrics {
-                        id: titleMetrics
-                        text: panel.inSidebar ? panel.card.name || "" : ""
-                        font.bold: true
-                        font.pixelSize: 17
-                    }
-                    font.pixelSize: {
-                        if (!panel.inSidebar) return 18
-                        const fit = Math.floor(17 * width / Math.max(1, titleMetrics.advanceWidth))
-                        return fit < 14 ? 16 : Math.min(17, fit)
-                    }
-                    font.bold: true
-                    maximumLineCount: 2
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    font.pixelSize: panel.inSidebar ? 14 : 13
-                    readonly property var info: panel.card
-                    readonly property string level: !info.level || info.kind === "link" ? ""
-                        : info.level + (info.kind === "xyz" ? "阶" : "星")
-                    text: panel.inSidebar
-                        ? [[info.typeLabel,level], [info.attribute,info.race]].map(row => row.filter(Boolean).join(" · ")).filter(Boolean).join("\n")
-                        : [info.typeLabel, info.attribute, info.race, level].filter(Boolean).join("  ·  ")
-                    visible: !panel.inSidebar || text.length > 0
-                    color: Theme.secondary
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2; elide: Text.ElideRight
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    visible: !panel.inSidebar || !!panel.card.stats
-                    Label {
-                        Layout.fillWidth: true; Layout.minimumWidth: 0
-                        text: panel.card.stats || ""; color: Theme.own; font.bold: true
-                        font.pixelSize: panel.inSidebar ? 14 : 12
-                        minimumPixelSize: 9; fontSizeMode: Text.HorizontalFit
-                    }
-                    Label {
-                        objectName: "cardPasscode"
-                        visible: !panel.inSidebar
-                        text: panel.card.code || ""; color: Theme.muted; font.pixelSize: 12
-                    }
-                }
+                card: panel.card.known === false || panel.card.kind === "hidden"
+                    ? {name: "未公开卡片"} : panel.card
+                inSidebar: panel.inSidebar
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }

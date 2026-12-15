@@ -40,6 +40,70 @@ TestCase {
         tryVerify(()=>findChild(editor,"editorEffectScroll").height>=400)
     }
 
+    function test_cardFacts_data() {
+        return [
+            {tag:"duel", sidebar:true, width:280},
+            {tag:"narrow", sidebar:true, width:196},
+            {tag:"editor", sidebar:false, width:313}
+        ]
+    }
+
+    function test_cardFacts(data) {
+        const card = Object.assign({},client.cardInfo(46986414),{
+            name:"同步测试", type:0x3021, attribute:"炎", currentAttribute:4, race:"不死",
+            level:3, attack:0, defense:-2, series:["系列甲","系列乙"]
+        })
+        const panel = createTemporaryObject(detail,this,{card, width:data.width, inSidebar:data.sidebar})
+        const item = name => findChild(panel,"detail"+name)
+        const scroll = findChild(panel,data.sidebar ? "detailEffectScroll" : "editorEffectScroll")
+        tryCompare(item("Type"),"text","同调 · 调整 · 效果")
+        compare(item("Attribute").attribute,4)
+        compare(item("Race").text,"不死族")
+        compare(item("Level").text,"3 星")
+        compare(item("ATK").text,"0")
+        compare(item("DEF").text,"?")
+        compare(item("Series").text,"系列  系列甲 / 系列乙")
+        const checkLayout = tag => {
+            waitForRendering(panel)
+            for (const key of ["Type","Race","Level","ATK","DEF","LINK","Series","LinkMarkers","RightScale"]) {
+                const field = item(key)
+                if (!field.visible) continue
+                const end = field.mapToItem(panel,field.width,field.height)
+                verify(end.x <= panel.width && end.y < scroll.mapToItem(panel,0,0).y, key)
+            }
+            if (captureDirectory) grabImage(panel).save(captureDirectory+"/facts-"+data.tag+"-"+tag+".png")
+        }
+        checkLayout("tuner")
+        panel.card = Object.assign({},card,{currentAttribute:12,attribute:"炎 / 风"})
+        verify(!item("Attribute").visible)
+        compare(item("Race").text,"炎 / 风 · 不死族")
+        panel.card = Object.assign({},card,{type:0x1800021,rank:4,leftScale:8,rightScale:1,lscale:0})
+        compare(item("Type").text,"超量 · 灵摆 · 效果")
+        compare(item("Level").text,"4 阶")
+        compare(item("LeftScale").text,"◀ 0")
+        compare(item("RightScale").text,"1 ▶")
+        checkLayout("pendulum")
+        panel.card = Object.assign({},card,{type:0x4000021,link:2,printedDefense:5,defense:0,race:"电子界族"})
+        compare(item("Race").text,"电子界族")
+        compare(item("LINK").text,"2")
+        verify(!item("Level").visible)
+        verify(!item("DEF").visible && !item("LeftScale").visible)
+        compare(item("LinkMarkers").markers,5)
+        panel.card = Object.assign({},panel.card,{linkMarkers:0x82})
+        compare(item("LinkMarkers").markers,0x82)
+        checkLayout("link")
+        for (const [type,label] of [[0x41,"融合怪兽"],[0x2,"通常魔法"],[0x82,"仪式魔法"],
+                                    [0x10002,"速攻魔法"],[0x20004,"永续陷阱"],[0x100004,"反击陷阱"]]) {
+            panel.card = {name:"测试",type}
+            compare(item("Type").text,label)
+        }
+        for (const key of ["Series","Level","ATK","DEF","LinkMarkers","LeftScale"])
+            verify(!item(key).visible,key)
+        panel.card = Object.assign({},card,{kind:"hidden",known:false})
+        verify(!item("Type").visible && !findChild(panel,"cardPasscode").visible)
+        verify(!item("Series").visible && !item("ATK").visible)
+    }
+
     function test_paragraphSpacingAndChoiceAlignment_data() {
         return [
             {tag:"duel",sidebar:true,size:20,note:4,effect:10,choice:7},

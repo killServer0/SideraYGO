@@ -455,6 +455,36 @@ private slots:
         QCOMPARE(c.deckSearch("",{{"scale",8}}).size(),1);QCOMPARE(c.deckSearch("",{{"scale",1}}).size(),1);
         QVERIFY(c.deckSearch("",{{"scale",0}}).isEmpty());QVERIFY(c.deckSearch("",{{"attackMin",3000},{"attackMax",1000}}).isEmpty());
     }
+    void detailUsesNamedSeriesFromCardAndExpansion() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("cards.cdb");
+        makeDatabase(path);
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE","series-data");
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("UPDATE datas SET setcode=0x00dd000110a200dd"));
+        }
+        QSqlDatabase::removeDatabase("series-data");
+        QFile base(dir.filePath("strings.conf"));
+        QVERIFY(base.open(QIODevice::WriteOnly));
+        base.write("!setname 0xdd Blue Eyes\tcomment\n!setname 0x10a2 old\n");
+        base.close();
+        QVERIFY(QDir(dir.path()).mkdir("expansions"));
+        QFile overrideFile(dir.filePath("expansions/names.conf"));
+        QVERIFY(overrideFile.open(QIODevice::WriteOnly));
+        overrideFile.write("!setname 0x10a2 Dark Magician|alias\n");
+        overrideFile.close();
+        ClientController c;
+        QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
+        c.inspectCode(89631139);
+        QCOMPARE(c.detail()["series"].toStringList(), (QStringList{"Blue Eyes","Dark Magician"}));
+        c.inspectCode(1);
+        QVERIFY(c.detail()["series"].toStringList().isEmpty());
+    }
     void expansionStringFilesMatchOriginalLoadingRules() {
         QTemporaryDir dir;makeDatabase(dir.filePath("cards.cdb"));
         QVERIFY(QDir(dir.path()).mkpath("expansions"));

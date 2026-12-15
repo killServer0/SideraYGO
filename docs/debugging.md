@@ -84,7 +84,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 
-检索和对局宣言共用 `AttributeBadge.qml`。用 `test_monsterMultiSelection` 检查类型、特性和属性能连续点选及独立取消，用 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查对局勾选和提交数量。设置截图目录后可查看 `deck-shortcuts.png` 和 `duel-attributes.png`。若升级后仍是单选，先对照运行进程所在版本目录和启动器的 `current.txt`，已打开的窗口会继续运行原版本。
+详情、检索和对局宣言共用 `AttributeBadge.qml`。用 `test_monsterMultiSelection` 检查类型、特性和属性能连续点选及独立取消，用 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查对局勾选和提交数量。设置截图目录后可查看 `deck-shortcuts.png` 和 `duel-attributes.png`。若升级后仍是单选，先对照运行进程所在版本目录和启动器的 `current.txt`，已打开的窗口会继续运行原版本。
+
+对局和组卡详情的 `CardFacts.qml` 与检索共用 `CardTypes.js` 中的分类和配色。用 `test_cardFacts` 检查窄栏、属性变化、连接方向、左右刻度和切卡后字段显隐，截图为 `facts-*.png`。用 `test_sidebarKeepsRoomForText` 检查长卡名、卡图和正文空间。系列名取自卡库的 `setcode` 和已加载的 `!setname`，由 `detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖和去重。
 
 用 `DeckSearch` 检查先选大类、卡框取并集、特性取交集、等级双向拖选和种族弹层。带本地测试卡库时设置 `YGO_TEST_CAPTURE_DIR`，查看 `effect-levels.png`、`races-1100.png` 和 `filters-1440.png`。在卡库截取前 200 条结果前应用全部条件，避免界面先取结果再过滤时漏卡。
 

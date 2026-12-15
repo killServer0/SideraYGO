@@ -20,6 +20,7 @@ bool CardCatalog::load(const QString& root, QString* error) {
     cards_.clear();
     order_.clear();
     strings_.clear();
+    setNames_.clear();
     counterNames_.clear();
     victoryReasons_.clear();
     effects_.clear();
@@ -43,11 +44,19 @@ bool CardCatalog::load(const QString& root, QString* error) {
         QFile file(path);
         if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) continue;
         QTextStream stream(&file);
+        // 系列名允许空格，制表符之后是注释，竖线之后是检索别名。
+        const QRegularExpression setPattern(R"(^!setname\s+([0-9a-fA-FxX]+)\s+([^\t|]+))");
         const QRegularExpression pattern("^!system\\s+(\\d+)\\s+(.+)$");
         const QRegularExpression counterPattern("^!counter\\s+([0-9a-fA-FxX]+)\\s+(.+)$");
         const QRegularExpression victoryPattern("^!victory\\s+([0-9a-fA-FxX]+)\\s+(.+)$");
         while(!stream.atEnd()) {
             const auto line = stream.readLine();
+            const auto set = setPattern.match(line);
+            if(set.hasMatch()) {
+                bool valid = false;
+                const auto id = set.captured(1).toUShort(&valid, 16);
+                if(valid) setNames_.insert(id, set.captured(2).trimmed());
+            }
             const auto match = pattern.match(line);
             if(match.hasMatch()) strings_.insert(match.captured(1).toInt(), match.captured(2));
             const auto counter = counterPattern.match(line);
@@ -131,6 +140,17 @@ QString CardCatalog::flags(quint64 value, int firstString) const {
         }
     }
     return result.join(QStringLiteral(" / "));
+}
+
+QStringList CardCatalog::seriesNames(quint32 code) const {
+    const auto card = cards_.constFind(code);
+    if(card == cards_.cend()) return {};
+    QStringList names;
+    for(auto bits = card->setcode; bits; bits >>= 16) {
+        const auto name = setNames_.value(quint16(bits));
+        if(!name.isEmpty() && !names.contains(name)) names.append(name);
+    }
+    return names;
 }
 
 QString CardCatalog::imagePath(quint32 code) const {

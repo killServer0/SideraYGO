@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
+import "CardTypes.js" as CardTypes
 
 ColumnLayout {
     id: filters
@@ -19,24 +20,8 @@ ColumnLayout {
     property int race: 0
     readonly property var attributes: client.cardCount ? client.declarationFlags(false).slice(1) : []
     readonly property var races: client.cardCount ? client.declarationFlags(true).slice(1) : []
-    readonly property var types: [
-        {name: "全部", value: 0, accent: Theme.own, columns: 1, options: []},
-        {name: "怪兽", value: 1, accent: "#f4c48c", columns: 4, options: [
-            ["通常", 0x10, "#f4d580"], ["效果", 0x20, "#ffab76"], ["仪式", 0x80, "#86c5ff"], ["灵摆", 0x1000000, "#69e0b0"],
-            ["融合", 0x40, "#d5a4fc"], ["同调", 0x2000, "#eff6ff"], ["超量", 0x800000, "#bdc4d7"], ["连接", 0x4000000, "#6ca0ff"]
-        ]},
-        {name: "魔法", value: 2, accent: "#75e4c9", columns: 3, options: [
-            ["通常", 0], ["速攻", 0x10000], ["永续", 0x20000], ["装备", 0x40000], ["场地", 0x80000], ["仪式", 0x80]
-        ]},
-        {name: "陷阱", value: 4, accent: "#f4a5ce", columns: 3, options: [
-            ["通常", 0], ["永续", 0x20000], ["反击", 0x100000]
-        ]}
-    ]
-
-    readonly property var traits: [
-        ["调整", 0x1000], ["特召", 0x2000000], ["反转", 0x200000], ["灵魂", 0x200],
-        ["同盟", 0x400], ["二重", 0x800], ["卡通", 0x400000]
-    ]
+    readonly property var types: CardTypes.types
+    readonly property var traits: CardTypes.traits
     function selectLevels(first, last) {
         minLevel = first
         maxLevel = last
