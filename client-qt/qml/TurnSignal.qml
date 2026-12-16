@@ -30,7 +30,6 @@ Item {
         const number=part?.text.match(/^\s*([①-⑳])\s*[：:]/)
         return number ? number[1] : ""
     }
-    readonly property var hoveredResponse: sourceTitle.hovered ? sourceLink : null
     readonly property bool emptyResponse: responding && !controller.chainOptions.length
     readonly property bool effect:request.message===12
     readonly property string timing: {
@@ -274,6 +273,7 @@ Item {
             Item {
                 id:sourceLine
                 objectName:"chainSource"
+                enabled:false
                 visible:!!signalBar.sourceLink
                 anchors.horizontalCenter:parent.horizontalCenter
                 readonly property color ink:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
@@ -305,12 +305,6 @@ Item {
                     horizontalAlignment:Text.AlignHCenter
                     font.pixelSize:20;font.bold:true
                     color:sourceLine.ink
-                    font.underline:hovered
-                    readonly property bool hovered:nameHover.hovered && visible && enabled && !!text
-                    HoverHandler {id:nameHover}
-                    onHoveredChanged:if(hovered)Window.window.previewOnHover(sourceTitle,()=>{
-                        if(signalBar.sourceLink)client.inspectEffect(signalBar.sourceLink)
-                    })
                 }
                 Text {
                     id:suffix

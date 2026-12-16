@@ -278,7 +278,7 @@ ApplicationWindow {
                     Layout.minimumHeight: 0
                     inSidebar: true
                     effectPercent: window.sizes.effect
-                    effectLink: duelInteraction.hoveredResponse || chainStrip.previewLink
+                    effectLink: chainStrip.previewLink
                     onSeriesRequested: name => seriesDialog.lookup(name, card.code)
                     card: window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
