@@ -905,7 +905,7 @@ ApplicationWindow {
         lifeBusy: fieldStatus.lifeBusy
         centerOccupied: duelInteraction.promptOpen || duelInteraction.centerRequested || responseDialog.visible
             || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
-        onPhaseStarted: (duration,tint,name) => duelField.showPhase(duration,tint,name)
+        onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
         onPracticeCollected:homeTransition.finishPractice()
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
         locate: location => location.location === 2

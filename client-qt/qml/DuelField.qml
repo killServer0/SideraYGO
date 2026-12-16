@@ -9,9 +9,8 @@ Item {
     property var scene: ({})
     property var interaction: null
     property int phase: 0
-    function showPhase(duration,tint,name) {
+    function showPhase(duration,tint) {
         phaseLight.color=tint
-        phaseCaption.text=name
         phasePulse.duration=duration
         phasePulse.restart()
     }
@@ -365,16 +364,6 @@ Item {
                             color:Theme.own
                             NumberAnimation {id:phasePulse;target:phaseLight;property:"opacity";from:0.45;to:0;easing.type:Easing.OutQuad}
                         }
-                    }
-                    // 中央询问或切阶段按钮提前出现时，仍能在左格读到本次切换的全名。
-                    Text {
-                        id:phaseCaption
-                        objectName:"phaseCaption"
-                        anchors.horizontalCenter:parent.horizontalCenter
-                        anchors.bottom:parent.top;anchors.bottomMargin:2
-                        color:phaseLight.color;font.pixelSize:16;font.weight:Font.DemiBold
-                        visible:phasePulse.running && field.phase!==0 && !!field.interaction?.centerRequested
-                        opacity:Math.min(1,phaseLight.opacity*25)
                     }
                     Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
                     Text {

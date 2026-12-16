@@ -1259,7 +1259,11 @@ Item {
                 verify(card.activatable)
                 tryVerify(()=>!item("chainEntry-1").receiving)
                 waitForRendering(ui.contentItem)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/opponent-response.png")
+                if(captureDirectory) {
+                    mouseMove(item("bottomReserve"),12,120)
+                    waitForRendering(ui.contentItem)
+                    grabImage(ui.contentItem).save(captureDirectory+"/opponent-response.png")
+                }
                 mouseClick(card)
                 const menu=item("duelInteraction").menu
                 tryCompare(menu,"opened",true)

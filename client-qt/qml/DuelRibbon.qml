@@ -16,7 +16,7 @@ Item {
     readonly property int enterTime: Math.round(Math.min(100/rate,duration/4))
     readonly property int exitTime: Math.round(Math.min(180/rate,duration/4))
     readonly property bool blocking: timeline.running && !phase
-    signal phaseStarted(int duration, color tint, string name)
+    signal phaseStarted(int duration, color tint)
     x: center.x-width/2
     y: center.y-height/2
     width: Math.min(parent.width-24,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+164))
@@ -49,7 +49,7 @@ Item {
             if (p===8 || p===16) text="战斗阶段"
             accent=light ? "#b6daff" : p===512 ? "#ceb2ff" : (p===8 || p===16) ? "#ffb45e" : "#66edff"
             duration=Math.round((light ? 460 : 800)/rate)
-            phaseStarted(Math.round(1000/rate),accent,text)
+            phaseStarted(Math.round(1000/rate),accent)
             if (occupied) return
         } else if (event.style==="turn") {
             subtitle="TURN"

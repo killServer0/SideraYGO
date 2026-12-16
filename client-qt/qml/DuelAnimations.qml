@@ -41,7 +41,7 @@ Item {
         count:Math.round(collectionStart[i]+(collectionTarget[i]-collectionStart[i])*collectionProgress)})):[]
     signal practiceCollected()
     property bool centerOccupied: false
-    signal phaseStarted(int duration, color tint, string name)
+    signal phaseStarted(int duration, color tint)
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property int activeCount: flights.length
@@ -871,6 +871,6 @@ Item {
         objectName: "duelBanner"
         center: animationSurface.presentationCenter
         occupied: animationSurface.centerOccupied
-        onPhaseStarted: (duration,tint,name) => animationSurface.phaseStarted(duration,tint,name)
+        onPhaseStarted: (duration,tint) => animationSurface.phaseStarted(duration,tint)
     }
 }

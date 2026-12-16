@@ -14,7 +14,7 @@ Item {
     readonly property bool theirs: !mine && waiting
     readonly property color ink: theirs ? "#ff97ab" : responding ? "#ffce70" : choosing ? "#9dc5ff" : "#60f6dc"
     readonly property string description: theirs ? "对方正在思考"
-        : responding ? (sourceLink ? sourcePrefix+sourceName+sourceSuffix+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
+        : responding ? (sourceLink ? prefix.text+sourceName+suffix.text+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
             + (controller.declineOption ? " · 右键不连锁" : "")
         : controller.commandRequest ? "轮到我方行动" : (controller.request.title || "轮到我方选择")
     readonly property var request: controller.request
@@ -24,13 +24,11 @@ Item {
     readonly property var sourceLink: chain && !trigger ? request.responseLink || null : null
     readonly property var sourceCard: sourceLink?.code ? client.cardInfo(sourceLink.code) : null
     readonly property string sourceName: sourceCard?.name && sourceCard.kind!=="unknown" ? "「"+sourceCard.name+"」" : ""
-    readonly property string sourcePrefix: sourceLink ? (sourceLink.number>1 ? "C"+sourceLink.number+"  " : "")
-        + (sourceLink.player ? "对方" : "我方")+"发动了" : ""
-    readonly property string sourceSuffix: {
-        if(!sourceName)return "效果"
+    readonly property string effectNumber: {
+        if(!sourceName)return ""
         const part=EffectText.linkHighlight(client,(sourceCard.text || "").replace(/\r\n?/g,"\n"),sourceLink)
         const number=part?.text.match(/^\s*([①-⑳])\s*[：:]/)
-        return "的"+(number ? number[1] : "")+"效果"
+        return number ? number[1] : ""
     }
     readonly property var hoveredResponse: sourceTitle.hovered ? sourceLink : null
     readonly property bool emptyResponse: responding && !controller.chainOptions.length
@@ -237,13 +235,28 @@ Item {
         y:controller.cueCenter.y-height/2
         // 标题和背景不接收点击，按钮继续按相邻卡片的实际范围避让。
         DuelPromptFrame {
+            id:backdrop
             objectName:"timingShadow"
             visible:!cue.resume
             anchors.centerIn:parent
-            width:parent.width+24;height:parent.height
+            fadeWidth:cue.response ? 48 : 0
+            width:parent.width+(cue.response ? 2*fadeWidth-cue.side : 24)
+            height:parent.height
             accent:cue.response ? Theme.gold : Theme.own
             ribbon:true
             compact:true
+            // 只展开底色。重复悬停、切换菜单和倒计时刷新不重播，也不移动点击范围。
+            readonly property int responseSerial:cue.response ? signalBar.request.serial ?? -1 : -1
+            onResponseSerialChanged: {
+                spread.stop()
+                if(responseSerial>=0 && signalBar.decoration)spread.restart()
+                else stretch.xScale=1
+            }
+            transform:Scale {id:stretch;origin.x:backdrop.width/2}
+            NumberAnimation {
+                id:spread;target:stretch;property:"xScale"
+                from:Math.max(0.76,cue.width/backdrop.width);to:1;duration:145;easing.type:Easing.OutCubic
+            }
         }
         Column {
             visible:!cue.resume
@@ -257,13 +270,29 @@ Item {
                 visible:!!signalBar.sourceLink
                 anchors.horizontalCenter:parent.horizontalCenter
                 readonly property real naturalWidth:prefix.implicitWidth+sourceTitle.implicitWidth+suffix.implicitWidth
-                Text {
+                component LineText: Text {
+                    anchors.verticalCenter:parent.verticalCenter
+                    font.pixelSize:16;font.weight:Font.Medium
+                    color:"#e1eafb"
+                    textFormat:Text.PlainText
+                }
+                Row {
                     id:prefix
                     objectName:"chainSourcePlayer"
                     anchors.verticalCenter:parent.verticalCenter
-                    text:signalBar.sourcePrefix
-                    color:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
-                    font.pixelSize:15;font.weight:Font.DemiBold
+                    readonly property string text:rank.text+actor.text+verb.text
+                    LineText {
+                        id:rank
+                        text:signalBar.sourceLink?.number>1 ? "C"+signalBar.sourceLink.number+"  " : ""
+                        font.pixelSize:14;font.bold:true;color:Theme.secondary
+                    }
+                    LineText {
+                        id:actor
+                        text:signalBar.sourceLink?.player ? "对方" : "我方"
+                        color:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
+                        font.bold:true
+                    }
+                    LineText {id:verb;text:"发动了"}
                 }
                 Text {
                     id:sourceTitle
@@ -272,21 +301,26 @@ Item {
                     width:Math.max(0,Math.min(implicitWidth,sourceLine.parent.width-prefix.width-suffix.width))
                     wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
                     horizontalAlignment:Text.AlignHCenter
-                    font.pixelSize:17;font.bold:true
-                    color:hovered ? "#ffffff" : "#ffe098"
-                    font.underline:hovered
+                    font.pixelSize:20;font.bold:true
+                    color:hovered ? "#fff1bd" : "#ffda86"
                     readonly property bool hovered:nameHover.hovered && visible && enabled && !!text
                     HoverHandler {id:nameHover}
                     onHoveredChanged:if(hovered)Window.window.previewOnHover(sourceTitle,()=>{
                         if(signalBar.sourceLink)client.inspectEffect(signalBar.sourceLink)
                     })
                 }
-                Text {
+                Row {
                     id:suffix
                     objectName:"chainSourceEffect"
                     anchors.verticalCenter:parent.verticalCenter
-                    text:signalBar.sourceSuffix;color:"#e2eeff"
-                    font.pixelSize:15;font.weight:Font.DemiBold
+                    readonly property string text:particle.text+effectIndex.text+effectWord.text
+                    LineText {id:particle;text:signalBar.sourceName ? "的" : ""}
+                    LineText {
+                        id:effectIndex
+                        text:signalBar.effectNumber
+                        color:sourceTitle.color;font.pixelSize:18;font.bold:true
+                    }
+                    LineText {id:effectWord;text:"效果"}
                 }
             }
             Text {
@@ -313,8 +347,8 @@ Item {
                     x:Math.max(0,(width-questionSize.advanceWidth)/2)
                     anchors.verticalCenter:parent.verticalCenter
                     text:signalBar.question
-                    font.pixelSize:18;font.weight:Font.DemiBold
-                    color:cue.response ? "#fff2d1" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
+                    font.pixelSize:cue.response ? 19 : 18;font.weight:Font.DemiBold
+                    color:cue.response ? "#fff4db" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     elide:Text.ElideRight
                 }
@@ -399,9 +433,10 @@ Item {
                     horizontalAlignment:Text.AlignHCenter
                     verticalAlignment:Text.AlignVCenter
                     elide:Text.ElideRight
-                    color:button.lit ? "#fffdf5" : button.primary ? "#a3f1ef" : "#f5d699"
+                    color:button.lit ? "#fffdf5" : button.primary ? "#a3f1ef" : cue.response ? Theme.secondary : "#f5d699"
                     style:Text.Raised;styleColor:"#040d1c"
                     Canvas {
+                        opacity:cue.response && !button.lit ? 0.82 : 1
                         objectName:"rightClickHint"
                         visible:button.showMouse
                         onVisibleChanged:if(visible)requestPaint()
