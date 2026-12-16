@@ -206,9 +206,12 @@ Item {
         readonly property bool response:signalBar.responding
         readonly property bool yielding:!resume && (response || signalBar.direct)
             && (controller.menu.visible || !!controller.playField?.hoveredCenterCard?.visible)
-        opacity:yielding ? 0 : 1
+        // 看卡时保留待响应的提示，但立即把鼠标交给卡片。
+        readonly property bool dimmed:yielding && response
+        readonly property int fadeTime:yielding ? 65 : 100
+        opacity:dimmed ? 0.48 : yielding ? 0 : 1
         enabled:!yielding
-        Behavior on opacity {NumberAnimation {duration:cue.yielding ? 65 : 100;easing.type:Easing.OutQuad}}
+        Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
         visible:!controller.gallery.visible && (response || signalBar.direct || resume)
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
@@ -237,6 +240,9 @@ Item {
         DuelPromptFrame {
             id:backdrop
             objectName:"timingShadow"
+            // 叠加父级的 48% 后，底色仅保留 16%。
+            opacity:cue.dimmed ? 1/3 : 1
+            Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
             visible:!cue.resume
             anchors.centerIn:parent
             fadeWidth:cue.response ? 48 : 0

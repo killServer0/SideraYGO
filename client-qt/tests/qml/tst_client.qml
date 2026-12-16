@@ -4030,6 +4030,13 @@ Item {
                     sequence:card.sequence,action:"发动效果"})),{index:3,decline:true}]}
             waitForRendering(board)
             const cue=findChild(board,"timingCue")
+            const shadow=findChild(board,"timingShadow")
+            function checkDimmed() {
+                tryCompare(cue,"opacity",0.48)
+                tryVerify(()=>Math.abs(cue.opacity*shadow.opacity-0.16)<0.001)
+                verify(cue.visible && !cue.enabled && !skip.enabled,"保留待响应提示并让出点击范围")
+                compare(skip.text,"不连锁")
+            }
             verify(cue.visible)
             const lower=findChild(field,"card-972")
             const firstPixel=lower.mapToItem(cue,lower.width/2,1)
@@ -4040,13 +4047,13 @@ Item {
                 const tile=findChild(field,"card-"+id)
                 const pt=tile.mapToItem(board,tile.width/2,tile.height/2)
                 mouseMove(board,pt.x,pt.y)
-                tryCompare(cue,"opacity",0)
-                verify(!skip.enabled,"避让时禁用跳过")
+                checkDimmed()
                 verify(tile.hovered,"卡片仍须收到悬停")
                 compare(client.hoveredInstance,id)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hover-extra-"+id+".png")
                 mouseMove(board,middle.x,middle.y)
                 tryCompare(cue,"opacity",1)
+                tryCompare(shadow,"opacity",1)
                 verify(skip.enabled)
             }
             for(const [x,y,instance] of [[8,cue.height/2,970],[cue.width-8,cue.height/2,971],
@@ -4056,7 +4063,7 @@ Item {
                 tryCompare(control.menu,"opened",true)
                 compare(control.menuOptions[0].instance,instance)
                 compare(testSession.answeredSerial,-1)
-                tryCompare(cue,"opacity",0)
+                checkDimmed()
                 control.menu.close()
                 tryCompare(control.menu,"visible",false)
                 mouseMove(board,middle.x,middle.y)
@@ -4086,7 +4093,13 @@ Item {
             verify(choices.visible && skip.visible)
             verify(!choices.contentItem.truncated && !skip.contentItem.truncated)
             verify(choices.mapToItem(skip,choices.width,0).x<0)
+            mouseMove(lower,lower.width/2,lower.height/2)
+            tryCompare(cue,"opacity",0.48)
+            verify(!skip.enabled && !choices.enabled)
+            mouseMove(board,middle.x,middle.y)
+            tryCompare(cue,"opacity",1)
             mouseClick(skip)
+            tryCompare(cue,"visible",false)
             compare(testSession.answeredChoices,[1])
             compare(testSession.answerCount,1)
         }
