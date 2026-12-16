@@ -3942,7 +3942,7 @@ Item {
         function test_chainQuestionUsesOnlyThePromptSource() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const line=findChild(board,"chainSource"), question=findChild(board,"timingQuestion")
-            const source=findChild(board,"chainSourceName"), side=findChild(board,"chainSourcePlayer")
+            const source=findChild(board,"chainSourceName"), rank=findChild(board,"chainSourceRank")
             const effect=findChild(board,"chainSourceEffect")
             const response={serial:1086,message:16,respondingToChain:true,
                 options:[{index:0,instance:11,location:2,action:"发动效果"},{index:1,decline:true}],
@@ -3950,9 +3950,13 @@ Item {
             testSession.request=response
             waitForRendering(board)
             verify(line.visible)
-            compare(side.text,"C3  我方发动了")
+            compare(rank.text.trim(),"C3")
+            compare(source.color,Qt.color(Theme.own))
+            compare(effect.color,source.color)
+            verify(!line.split && source.lineCount===1 && !source.truncated)
+            verify(effect.x>=source.x+source.width-1 && effect.y<source.height)
             compare(source.text,"「"+client.cardInfo(46986414).name+"」")
-            compare(effect.text,"的②效果")
+            compare(effect.text,"的②效果发动")
             verify(!question.visible && !question.text)
             const decline=findChild(board,"chainNo")
             verify(decline.mapToItem(line,0,0).y>=line.height+5)
@@ -3968,8 +3972,22 @@ Item {
             verify(shadow.mapToItem(line,shadow.width-shadow.fadeWidth,0).x>=line.width)
             testSession.request=Object.assign({},response,{serial:1087,
                 responseLink:{number:1,player:1,code:46986414,description:100}})
-            compare(side.text,"对方发动了")
-            compare(effect.text,"的效果","无法定位时不能猜编号")
+            compare(rank.text,"")
+            compare(source.color,Qt.color(Theme.opponent))
+            compare(effect.color,source.color)
+            compare(effect.text,"的效果发动","无法定位时不能猜编号")
+            // 模拟超过单行预算的卡名，不能把卡名最后一字或后引号挤到效果行。
+            const longName=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:source,property:"text",value:"「"+"W".repeat(20)+"」"
+            })
+            try {
+                tryCompare(line,"split",true)
+                verify(source.lineCount===1 && !source.truncated)
+                verify(effect.y>=source.height && effect.lineCount===1 && !effect.truncated)
+                fuzzyCompare(effect.x+effect.width/2,line.width/2,1)
+                verify(decline.mapToItem(line,0,0).y>=line.height+5)
+            } finally { longName.when=false }
+            tryCompare(line,"split",false)
             testSession.request=Object.assign({},response,{serial:1088,triggerChoice:true})
             verify(!line.visible)
             compare(question.text,"发动诱发？")
@@ -5912,9 +5930,10 @@ Item {
                 grabImage(ui.contentItem).save(captureDirectory+"/effect-text.png")
             }
             const sourceName=item("chainSourceName")
-            compare(item("chainSourcePlayer").text,"对方发动了")
+            compare(sourceName.color,Qt.color(Theme.opponent))
+            compare(item("chainSourceEffect").color,sourceName.color)
             compare(sourceName.text,"「"+client.cardInfo(46986414).name+"」")
-            compare(item("chainSourceEffect").text,"的②效果")
+            compare(item("chainSourceEffect").text,"的②效果发动")
             client.inspectCode(readingCode)
             compare(client.detail.code,readingCode)
             mouseMove(sourceName,sourceName.width/2,sourceName.height/2)
@@ -5951,7 +5970,7 @@ Item {
             compare(decline.text,"不连锁")
             verify(!item("timingQuestion").visible)
             compare(item("chainSourceName").text,"「"+client.cardInfo(46986414).name+"」")
-            compare(item("chainSourceEffect").text,"的②效果","底栏结束也保留当前询问的来源")
+            compare(item("chainSourceEffect").text,"的②效果发动","底栏结束也保留当前询问的来源")
             compare(item("timingEvent").text,"连锁响应")
             verify(Math.abs(cue.x+cue.width/2-stage.width/2)<1)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")

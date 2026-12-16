@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml" as App
+import "../../qml/Theme.js" as Theme
 
 Item {
     App.Main {id:ui;width:1440;height:940;avatarLookupEnabled:false}
@@ -1184,7 +1185,8 @@ Item {
                 verify(!layer.movingInstances.includes(first))
                 verify(!item("timingQuestion").visible)
                 verify(item("chainSource").visible)
-                compare(item("chainSourcePlayer").text,"我方发动了")
+                compare(item("chainSourceRank").text,"")
+                compare(item("chainSourceName").color,Qt.color(Theme.own))
                 compare(item("chainSourceName").text,"「"+client.cardInfo(78010363).name+"」")
                 compare(item("chainNo").text,"不连锁")
                 entry.travel=0.38
@@ -1227,7 +1229,8 @@ Item {
                 tryVerify(()=>!next.receiving && next.opacity===1)
                 send("10000101"+"00".repeat(10)+witch+"00100000"+le(0))
                 tryVerify(()=>session.request.message===16)
-                compare(item("chainSourcePlayer").text,"C2  我方发动了")
+                compare(item("chainSourceRank").text.trim(),"C2")
+                compare(item("chainSourceName").color,Qt.color(Theme.own))
                 const name=item("chainSourceName")
                 compare(name.text,"「"+client.cardInfo(14558127).name+"」")
                 mouseMove(entry,entry.width/2,entry.height/2)
@@ -1235,7 +1238,7 @@ Item {
                 compare(name.text,"「"+client.cardInfo(14558127).name+"」")
                 mouseMove(name,name.width/2,name.height/2)
                 tryVerify(()=>name.hovered && client.detail.code===14558127)
-                compare(item("chainSourceEffect").text,"的①效果")
+                compare(item("chainSourceEffect").text,"的①效果发动")
                 tryVerify(()=>item("cardInformationPanel").highlight?.text.startsWith("①"))
                 waitForRendering(ui.contentItem)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/second-chain.png")
@@ -1266,7 +1269,8 @@ Item {
                 send("4701")
                 send("10000101"+"00".repeat(10)+le(14558127)+"00020000"+le(0))
                 tryVerify(()=>session.request.message===16 && !item("duelAnimations").presentationBusy)
-                compare(item("chainSourcePlayer").text,"对方发动了")
+                compare(item("chainSourceName").color,Qt.color(Theme.opponent))
+                compare(item("chainSourceEffect").text,"的①效果发动")
                 compare(item("chainSourceName").text,"「"+client.cardInfo(23434538).name+"」")
                 verify(!item("timingQuestion").visible)
                 compare(item("chainNo").text,"不连锁")

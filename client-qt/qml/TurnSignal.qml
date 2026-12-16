@@ -14,7 +14,7 @@ Item {
     readonly property bool theirs: !mine && waiting
     readonly property color ink: theirs ? "#ff97ab" : responding ? "#ffce70" : choosing ? "#9dc5ff" : "#60f6dc"
     readonly property string description: theirs ? "对方正在思考"
-        : responding ? (sourceLink ? prefix.text+sourceName+suffix.text+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
+        : responding ? (sourceLink ? rank.text+(sourceLink.player ? "对方" : "我方")+sourceName+suffix.text+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
             + (controller.declineOption ? " · 右键不连锁" : "")
         : controller.commandRequest ? "轮到我方行动" : (controller.request.title || "轮到我方选择")
     readonly property var request: controller.request
@@ -231,7 +231,8 @@ Item {
         readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
         readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+28
             : Math.max(textWidth+2*side,minActionWidth+2*actionInset)
-        width:Math.min(Math.ceil(contentWidth),response ? Math.min(440,(signalBar.width-24)/scale) : 296)
+        readonly property real responseLimit:Math.min(440,(signalBar.width-24)/scale)
+        width:Math.min(Math.ceil(contentWidth),response ? responseLimit : 296)
         height:resume ? 42 : questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
         x:controller.cueCenter.x-width/2
@@ -270,63 +271,55 @@ Item {
             width:Math.max(0,parent.width-2*x)
             spacing:3
             y:cue.hasActions ? Math.min(cue.topPad,actions.y-height-5) : (parent.height-height)/2
-            Row {
+            Item {
                 id:sourceLine
                 objectName:"chainSource"
                 visible:!!signalBar.sourceLink
                 anchors.horizontalCenter:parent.horizontalCenter
-                readonly property real naturalWidth:prefix.implicitWidth+sourceTitle.implicitWidth+suffix.implicitWidth
-                component LineText: Text {
-                    anchors.verticalCenter:parent.verticalCenter
-                    font.pixelSize:16;font.weight:Font.Medium
-                    color:"#e1eafb"
-                    textFormat:Text.PlainText
-                }
-                Row {
-                    id:prefix
-                    objectName:"chainSourcePlayer"
-                    anchors.verticalCenter:parent.verticalCenter
-                    readonly property string text:rank.text+actor.text+verb.text
-                    LineText {
-                        id:rank
-                        text:signalBar.sourceLink?.number>1 ? "C"+signalBar.sourceLink.number+"  " : ""
-                        font.pixelSize:14;font.bold:true;color:Theme.secondary
-                    }
-                    LineText {
-                        id:actor
-                        text:signalBar.sourceLink?.player ? "对方" : "我方"
-                        color:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
-                        font.bold:true
-                    }
-                    LineText {id:verb;text:"发动了"}
+                readonly property color ink:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
+                // 先按整句测量，不用换行后的宽度反推布局。卡名略微缩小仍放不下时，整段效果文字另起一行。
+                TextMetrics {id:nameSize;font:sourceTitle.font;text:sourceTitle.text}
+                TextMetrics {id:compactName;font.pixelSize:18;font.bold:true;text:sourceTitle.text}
+                readonly property real labelWidth:Math.ceil(nameSize.advanceWidth)+rank.width
+                readonly property bool split:Math.ceil(compactName.advanceWidth)+rank.width+suffix.width > cue.responseLimit-2*cue.side
+                readonly property real naturalWidth:split ? Math.max(labelWidth,suffix.width) : labelWidth+suffix.width
+                readonly property real titleHeight:Math.max(sourceTitle.height,rank.height)
+                width:Math.min(parent.width,naturalWidth)
+                height:split ? titleHeight+suffix.height+1 : Math.max(titleHeight,suffix.height)
+                Text {
+                    id:rank
+                    objectName:"chainSourceRank"
+                    text:signalBar.sourceLink?.number>1 ? "C"+signalBar.sourceLink.number+"  " : ""
+                    color:sourceLine.ink
+                    font.pixelSize:14;font.bold:true
+                    y:(sourceLine.titleHeight-height)/2
                 }
                 Text {
                     id:sourceTitle
                     objectName:"chainSourceName"
                     text:signalBar.sourceName;textFormat:Text.PlainText
-                    width:Math.max(0,Math.min(implicitWidth,sourceLine.parent.width-prefix.width-suffix.width))
-                    wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
+                    x:rank.width
+                    width:Math.max(0,parent.width-x-(sourceLine.split ? 0 : suffix.width))
+                    fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
+                    maximumLineCount:1;elide:Text.ElideRight
                     horizontalAlignment:Text.AlignHCenter
                     font.pixelSize:20;font.bold:true
-                    color:hovered ? "#fff1bd" : "#ffda86"
+                    color:sourceLine.ink
+                    font.underline:hovered
                     readonly property bool hovered:nameHover.hovered && visible && enabled && !!text
                     HoverHandler {id:nameHover}
                     onHoveredChanged:if(hovered)Window.window.previewOnHover(sourceTitle,()=>{
                         if(signalBar.sourceLink)client.inspectEffect(signalBar.sourceLink)
                     })
                 }
-                Row {
+                Text {
                     id:suffix
                     objectName:"chainSourceEffect"
-                    anchors.verticalCenter:parent.verticalCenter
-                    readonly property string text:particle.text+effectIndex.text+effectWord.text
-                    LineText {id:particle;text:signalBar.sourceName ? "的" : ""}
-                    LineText {
-                        id:effectIndex
-                        text:signalBar.effectNumber
-                        color:sourceTitle.color;font.pixelSize:18;font.bold:true
-                    }
-                    LineText {id:effectWord;text:"效果"}
+                    text:signalBar.sourceName ? "的"+signalBar.effectNumber+"效果发动" : "效果发动"
+                    font.pixelSize:17;font.weight:Font.DemiBold
+                    color:sourceLine.ink
+                    x:sourceLine.split ? (parent.width-width)/2 : parent.width-width
+                    y:sourceLine.split ? sourceLine.titleHeight+1 : (parent.height-height)/2
                 }
             }
             Text {
