@@ -270,6 +270,8 @@ ApplicationWindow {
                 Layout.fillHeight: true; spacing: 6
                 CardInformationPanel {
                     objectName: "cardInformationPanel"
+                    showSearch: true
+                    onSearchRequested: homeCardSearch.open()
                     HoverHandler { id: readingPanel }
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
@@ -602,7 +604,7 @@ ApplicationWindow {
                             message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
-                                || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || searchDialog.visible || seriesDialog.visible || exitDialog.visible
+                                || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible || exitDialog.visible
                         }
                         TimingControls {
                             opacity: homeTransition.hands
@@ -626,7 +628,37 @@ ApplicationWindow {
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
+                    IconAction {
+                        parent: duelStage; z: 8
+                        objectName: "resumeSideDeck"; text: "继续换备"; caption: true; primary: true; symbol: "swap"
+                        visible: window.session.siding && !deckEditorDialog.visible
+                        readonly property point center: duelField.presentationCenterFor(duelStage)
+                        x: center.x - width / 2; y: center.y - height / 2
+                        onClicked: deckEditorDialog.open()
+                    }
                     Row {
+                        parent: duelStage
+                        z: 6; opacity: homeTransition.hands
+                        visible: !window.preparingPractice
+                        anchors.right: practiceControls.visible ? practiceControls.left : parent.right
+                        anchors.rightMargin: practiceControls.visible ? handTimingControls.spacing : 10
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: handTimingControls.visible ? 16 + handTimingControls.height : 8
+                        spacing: handTimingControls.spacing
+                        IconAction {
+                            objectName: "duelLogButton"; symbol: "log"; text: "对局记录"
+                            width: handTimingControls.buttonHeight; height: width; iconSize: Math.round(width * 0.6)
+                            onClicked: duelLogDialog.open()
+                        }
+                        IconAction {
+                            visible: window.networkDuel && window.session.observer
+                            symbol: "exit-practice"; text: "退出观战"
+                            width: handTimingControls.buttonHeight; height: width
+                            onClicked: window.session.leave()
+                        }
+                    }
+                    Row {
+                        id: practiceControls
                         objectName:"practiceControls";z:6
                         opacity: homeTransition.hands
                         parent:duelStage
@@ -736,36 +768,6 @@ ApplicationWindow {
                 Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: window.sidePanelWidth; Layout.maximumWidth: window.sidePanelWidth
                 Layout.fillHeight: true; spacing: 6
-                RowLayout {
-                    Layout.fillWidth: true
-                    ActionButton {
-                        objectName: "duelLogButton"
-                        text: "对局记录"
-                        Layout.fillWidth: true
-                        onClicked: duelLogDialog.open()
-                    }
-                    ActionButton {
-                        objectName: "mainMenuButton"
-                        text: "菜单"
-                        Layout.fillWidth: true
-                        onClicked: mainMenu.open()
-                        Menu {
-                            id: mainMenu
-                            objectName: "mainMenu"
-                            onAboutToShow: client.playUiSound("menu")
-                            x: parent.width - width
-                            y: parent.height + 4
-                            MenuItem { objectName: "connectButton"; text: "联机"; enabled: !client.mycard.busy; onTriggered: {client.engine.stopPractice();connectionDialog.open()} }
-                            MenuItem { objectName: "deckEditorButton"; visible:!window.preparingPractice; text: window.session.siding ? "换备" : "卡组编辑"; enabled: !client.mycard.busy && (!window.session.inDuel || window.session.practiceMode); onTriggered: window.editHomeDeck() }
-                            MenuItem { objectName: "menuSaveReplay"; text: "保存录像"; enabled: window.session.replays.length>0; onTriggered: replayDialog.show(false) }
-                            MenuItem { objectName: "replayLibraryButton"; text: "播放录像"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: replayLibrary.open() }
-                            MenuItem { objectName: "searchButton"; text: "查找卡片"; enabled: client.cardCount>0; onTriggered: searchDialog.open() }
-                            MenuItem {objectName:"appearanceMenuItem";text:"外观设置";onTriggered:sky.configure()}
-                            MenuItem { text: "本地数据目录"; onTriggered: Qt.openUrlExternally(client.playerDirectory) }
-                            MenuItem { text: "资源目录"; enabled: (!window.session.active || window.session.practiceMode) && !client.engine.busy && !client.mycard.busy; onTriggered: {client.engine.stopPractice();folderDialog.open()} }
-                        }
-                    }
-                }
                 SideZone {
                     objectName: "opponentExtraPanel"
                     opponent: true
@@ -984,7 +986,7 @@ ApplicationWindow {
                     }
                 }
             }
-            UiButton {objectName:"soundDone";Layout.alignment:Qt.AlignRight;text:"完成";onClicked:soundSettings.close()}
+            IconAction {objectName:"soundDone";symbol:"close";parent:soundSettings.header;anchors.right:parent.right;anchors.rightMargin:8;y:5;text:"关闭";onClicked:soundSettings.close()}
         }
     }
     AnimatedDialog {
@@ -1013,12 +1015,17 @@ ApplicationWindow {
                 }
                 Label { anchors.centerIn: parent; visible: duelLogList.count===0; text: "暂无记录"; color: Theme.muted }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                UiButton { text: "最新"; enabled: duelLogList.count>0; onClicked: duelLogList.positionViewAtEnd() }
-                Item { Layout.fillWidth: true }
-                UiButton { objectName: "duelLogCloseButton"; text: "关闭"; onClicked: duelLogDialog.close() }
-            }
+        }
+        IconAction {
+            parent: duelLogDialog.header; anchors.right: parent.right; anchors.rightMargin: 7
+            anchors.verticalCenter: parent.verticalCenter
+            objectName: "duelLogCloseButton"; symbol: "close"; text: "关闭"; onClicked: duelLogDialog.close()
+        }
+        IconAction {
+            parent: duelLogList
+            anchors.right: parent.right; anchors.bottom: parent.bottom
+            symbol: "latest"; text: "最新"; visible: !duelLogList.atYEnd && duelLogList.count>0
+            onClicked: duelLogList.positionViewAtEnd()
         }
         onOpened: duelLogList.positionViewAtEnd()
     }
@@ -1160,47 +1167,6 @@ ApplicationWindow {
     SeriesDialog {
         id: seriesDialog
         presentationCenter: window.preparingPractice ? workspace.dialogCenter : workspace.fieldCenter
-    }
-    AnimatedDialog {
-        id: searchDialog
-        objectName: "cardSearchDialog"
-        closePolicy: Popup.CloseOnPressOutside
-        title: "查找卡片"
-        presentationCenter: workspace.dialogCenter
-        width: Math.min(720, workspace.width - 80)
-        height: Math.min(600, workspace.height - 80)
-        modal: true
-        footer: DialogButtonBox {
-            ActionButton { text: "关闭"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
-            onRejected: searchDialog.close()
-        }
-        property var matches: []
-        onOpened: { matches = client.search(searchInput.text); searchInput.forceActiveFocus() }
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 6
-            TextField {
-                id: searchInput
-                objectName: "cardSearchInput"
-                Layout.fillWidth: true
-                placeholderText: "输入卡名或完整卡号"
-                onTextChanged: searchDialog.matches = client.search(text)
-            }
-            ListView {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                clip: true
-                model: searchDialog.matches
-                ScrollBar.vertical: ScrollBar {}
-                delegate: ItemDelegate {
-                    required property var modelData
-                    objectName: "search-result-" + modelData.code
-                    width: ListView.view.width
-                    height: 48
-                    text: modelData.name + "  ·  " + modelData.code
-                    onClicked: { client.inspectCode(modelData.code); searchDialog.close() }
-                }
-            }
-        }
     }
     DuelResultDialog {
         session: window.session

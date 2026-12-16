@@ -78,6 +78,10 @@ Item {
         rightClickEnabled: true
         onRightClicked: close()
         parent:Overlay.overlay;modal:true;width:660
+        IconAction {
+            parent: settings.header; anchors.right: parent.right; anchors.rightMargin: 8; y: 6
+            symbol: "close"; text: "关闭"; onClicked: settings.close()
+        }
         function save() {
             if(!storage.item)return
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
@@ -93,12 +97,13 @@ Item {
                 Layout.fillWidth: true
                 Repeater {
                     model: ["外观", "数据与资源", "关于"]
-                    UiButton {
+                    IconAction {
+                        symbol: ["spark", "folder", "info"][index]; caption: true
                         required property string modelData
                         required property int index
                         objectName: "settingsTab-" + index
                         Layout.fillWidth: true; Layout.preferredWidth: 1
-                        text: modelData; highlighted: pages.currentIndex === index
+                        text: modelData; checked: pages.currentIndex === index
                         onClicked: pages.currentIndex = index
                     }
                 }
@@ -108,7 +113,7 @@ Item {
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 12
-                    Label {text:"界面主题";font.bold:true}
+                    Label {text:"主题配色";font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
                         Repeater {
@@ -118,14 +123,18 @@ Item {
                                 required property var modelData
                                 required property int index
                                 objectName:"themeChoice-"+index
-                                Layout.fillWidth:true;implicitHeight:104;hoverEnabled:true
+                                Layout.fillWidth:true;implicitHeight:66;hoverEnabled:true
                                 Accessible.name:modelData.name
                                 onClicked:sky.variant=index
                                 background:Rectangle {
                                     radius:12;color:choice.modelData.panel
                                     border.color:choice.hovered || choice.index===sky.variant?choice.modelData.accent:Theme.border
-                                    Text {anchors.horizontalCenter:parent.horizontalCenter;y:4;font.pixelSize:46;color:choice.modelData.accent;text:"✧"}
-                                    Text {anchors.horizontalCenter:parent.horizontalCenter;y:72;color:Theme.text;text:choice.modelData.name+"  "+choice.modelData.title;font.pixelSize:12}
+                                    Row {
+                                        anchors.centerIn: parent; spacing: 8
+                                        Rectangle { width: 13; height: width; radius: 7; color: choice.modelData.accent; anchors.verticalCenter: parent.verticalCenter }
+                                        Label { text: choice.modelData.name; color: Theme.text }
+                                        ControlIcon { kind: "confirm"; ink: choice.modelData.accent; visible: choice.index===sky.variant; width: 16; height: width; anchors.verticalCenter: parent.verticalCenter }
+                                    }
                                 }
                             }
                         }
@@ -138,36 +147,62 @@ Item {
                 ColumnLayout {
                     objectName: "settingsData"
                     spacing: 14
-                    Label { text: "本地数据"; font.pixelSize: 16; font.bold: true }
-                    UiButton {
-                        objectName: "importYgoPro"
-                        visible: client.legacyImport.available
-                        enabled: !client.session.active && !client.engine.busy && !client.mycard.busy && !client.mycard.matching
-                        text: "从 YGOPro 导入"
-                        onClicked: { settings.close(); sky.importRequested() }
+                    RowLayout {
+                        Label { text: "本地数据"; font.pixelSize: 16; font.bold: true }
+                        Item { Layout.fillWidth: true }
+                        IconAction {
+                            objectName: "importYgoPro"; symbol: "import"; caption: true
+                            visible: client.legacyImport.available
+                            enabled: !client.session.active && !client.engine.busy && !client.mycard.busy && !client.mycard.matching
+                            text: "从 YGOPro 导入"
+                            onClicked: { settings.close(); sky.importRequested() }
+                        }
                     }
                     RowLayout {
-                        UiButton { text: "卡组目录"; onClicked: Qt.openUrlExternally(client.deckDirectory) }
-                        UiButton { text: "录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
-                        UiButton { text: "本地数据目录"; onClicked: Qt.openUrlExternally(client.playerDirectory) }
-                    }
-                    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
-                    Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }
-                    Label { text: "当前卡库  ·  " + client.cardCount + " 张卡片"; color: Theme.own }
-                    Label {
                         Layout.fillWidth: true
-                        text: client.dataRoot; textFormat: Text.PlainText; elide: Text.ElideMiddle
-                        color: Theme.secondary
+                        Repeater {
+                            model: ["卡组目录", "录像目录", "本地数据目录"]
+                            delegate: IconAction {
+                                required property string modelData
+                                required property int index
+                                symbol: "folder"; caption: true; text: modelData; Layout.fillWidth: true
+                                onClicked: Qt.openUrlExternally([client.deckDirectory,client.replayDirectory,client.playerDirectory][index])
+                            }
+                        }
                     }
-                    Label {
-                        Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.muted
-                        text: "默认使用客户端管理的资源。仅在需要手动加载本地卡库和脚本时更换资源目录。"
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+                    RowLayout {
+                        Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }
+                        Item { Layout.fillWidth: true }
+                        Label { text: client.cardCount + " 张卡片"; color: Theme.own }
                     }
-                    UiButton {
-                        objectName: "chooseResourceFolder"
-                        text: "选择资源目录…"
-                        enabled: !client.session.active && !client.engine.busy && !client.mycard.busy
-                        onClicked: sky.resourceFolderRequested()
+                    Repeater {
+                        model: ["正式版卡库", "超先行卡包"]
+                        delegate: RowLayout {
+                            required property string modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Label { text: modelData; color: Theme.secondary }
+                            Item { Layout.fillWidth: true }
+                            Label {
+                                objectName: "resourceVersion-" + index
+                                text: (index ? client.resourceVersions.superPre : client.resourceVersions.base) || "版本未知"
+                                textFormat: Text.PlainText; color: Theme.text; font.bold: true
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            text: client.dataRoot; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Theme.secondary
+                        }
+                        IconAction {
+                            objectName: "chooseResourceFolder"; symbol: "folder"
+                            text: "选择资源目录"
+                            enabled: !client.session.active && !client.engine.busy && !client.mycard.busy
+                            onClicked: sky.resourceFolderRequested()
+                        }
                     }
                     Item { Layout.fillHeight: true }
                 }
@@ -191,10 +226,10 @@ Item {
                 }
             }
             RowLayout {
-                Layout.fillWidth:true
-                UiButton {objectName:"appearanceReset";visible:pages.currentIndex===0;text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
+                Layout.fillWidth:true; Layout.preferredHeight:34
+                IconAction {symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0;text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
                 Item {Layout.fillWidth:true}
-                UiButton {text:"完成";primary:true;onClicked:settings.close()}
+
             }
         }
     }

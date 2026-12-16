@@ -35,8 +35,8 @@ Dialog {
         implicitHeight: dialog.inlineHeading ? 10 : heading.implicitHeight + 26
         color: "transparent"
         Canvas {
-            anchors.right:parent.right;anchors.rightMargin:8;y:2;width:134;height:44
-            visible:!dialog.duelPanel && !dialog.inlineHeading && heading.implicitWidth < heading.width-width
+            anchors.right:parent.right;anchors.rightMargin:48;y:2;width:134;height:44
+            visible:!dialog.duelPanel && !dialog.inlineHeading && heading.implicitWidth < heading.width-width-44
             onPaint:{
                 const c=getContext("2d");c.reset()
                 c.beginPath();c.strokeStyle="#6087b5";c.lineWidth=0.7

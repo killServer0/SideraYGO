@@ -17,6 +17,7 @@ namespace sidera {
 class ClientController : public QObject {
     Q_OBJECT
     Q_PROPERTY(int cardCount READ cardCount NOTIFY catalogChanged)
+    Q_PROPERTY(QVariantMap resourceVersions READ resourceVersions NOTIFY catalogChanged)
     Q_PROPERTY(QString dataRoot READ dataRoot NOTIFY catalogChanged)
     Q_PROPERTY(QString soundMode READ soundMode WRITE setSoundMode NOTIFY soundModeChanged)
     Q_PROPERTY(bool hasVoice READ hasVoice NOTIFY soundModeChanged)
@@ -101,6 +102,7 @@ public:
     Q_INVOKABLE void cancelSelection();
     Q_INVOKABLE void playUiSound(const QString& sound) {emit uiSoundRequested(sound);}
     int cardCount() const { return catalog_.size(); }
+    QVariantMap resourceVersions() const { return resourceVersions_; }
     QString dataRoot() const { return root_; }
     QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")},{"drawFieldSpell",drawFieldSpell_},
         {"hand1",catalog_.texture("f1.jpg")},{"hand2",catalog_.texture("f2.jpg")},{"hand3",catalog_.texture("f3.jpg")}}; }
@@ -132,6 +134,7 @@ private:
     CardCatalog catalog_;
     ReplayIndex replayIndex_{this};
     LegacyImport legacyImport_{this};
+    QVariantMap resourceVersions_;
     QString superPreRoot_;
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";

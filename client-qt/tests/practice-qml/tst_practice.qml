@@ -453,7 +453,7 @@ Item {
             verify(!findChild(sound.contentItem,"soundMode-voice").enabled)
             mouseClick(findChild(sound.contentItem,"preview-summon"))
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/sound-settings.png")
-            mouseClick(findChild(sound.contentItem,"soundDone"))
+            mouseClick(findChild(sound.header,"soundDone"))
             tryCompare(sound,"visible",false)
         }
         function test_zzzHomeReplayLibraryPendingSave(){

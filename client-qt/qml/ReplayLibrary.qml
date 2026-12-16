@@ -152,7 +152,8 @@ AnimatedDialog {
                     onClicked: failure.expanded = !failure.expanded
                 }
                 Item { Layout.fillWidth: true }
-                UiButton {
+                IconAction {
+                    symbol: "back"; caption: true
                     objectName: "replayFailureBack"
                     text: "返回录像库"; primary: true
                     onClicked: failure.close()
@@ -251,25 +252,10 @@ AnimatedDialog {
         }
     }
 
-    component RowAction: UiButton {
-        id: control
-        width: 60; height: 30
-        leftPadding: 2; rightPadding: 2
-        font.pixelSize: 13
-        background: Rectangle {
-            radius: 7
-            color: !control.hovered && !control.visualFocus ? "transparent"
-                : control.dangerous ? Theme.danger : Theme.button
-        }
-        contentItem: Text {
-            text: control.text
-            font: control.font
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: control.hovered ? Theme.text : control.dangerous ? Theme.error : Theme.secondary
-        }
+    component RowAction: IconAction {
+        width: 34; height: 32
+        iconSize: 17
     }
-
     component Line: Label {
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -406,11 +392,9 @@ AnimatedDialog {
                 text: "待保存录像（" + client.session.unsavedReplayCount + "）"
                 onClicked: library.saveRequested()
             }
-            UiButton {
-                text: "打开外部录像…"; primary: true
-                implicitHeight: 38; font.pixelSize: 14
-                onClicked: external.open()
-            }
+            IconAction { symbol: "import"; text: "打开外部录像"; onClicked: external.open() }
+            IconAction { symbol: "folder"; text: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
+            IconAction { symbol: "close"; text: "关闭"; enabled: !library.loading; onClicked: library.close() }
         }
 
         Row {
@@ -510,19 +494,23 @@ AnimatedDialog {
                         anchors.verticalCenter: parent.verticalCenter
                         glyph: 5; width: 31; ink: row.hovered ? Theme.text : library.accent
                     }
+                    HoverHandler { id: rowHover }
                     Column {
                         id: actions
+                        opacity: rowHover.hovered || row.hovered || row.activeFocus ? 1 : 0
+                        enabled: opacity > 0
+                        Behavior on opacity { NumberAnimation { duration: 90 } }
                         anchors.right: parent.right; anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         RowAction {
                             objectName: "replayRename"
-                            text: "重命名"
+                            text: "重命名"; symbol: "edit"
                             onClicked: edit.show(row.record)
                         }
                         RowAction {
                             objectName: "replayDelete"
-                            text: "删除"; dangerous: true
+                            text: "删除"; symbol: "delete"; dangerous: true
                             onClicked: library.deleteError = library.catalog.deleteReplay(row.record.file)
                         }
                     }
@@ -554,11 +542,9 @@ AnimatedDialog {
                 color: library.loading ? Theme.muted : Theme.error
             }
             Item { Layout.fillWidth: true }
-            UiButton { text: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
             UiButton {
-                text: library.loading ? "取消加载" : "关闭"
+                text: "取消加载"; visible: library.loading
                 onClicked: {
-                    if (!library.loading) { library.close(); return }
                     library.loading = false
                     client.engine.cancel()
                 }

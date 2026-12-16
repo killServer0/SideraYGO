@@ -8,10 +8,60 @@ AnimatedDialog {
     objectName: "connectionDialog"
     title: showSession ? "房间" : "联机"
     modal: true; closePolicy: Popup.NoAutoClose
-    width: 720; height: Math.min(!showSession && tabs.currentIndex===0 ? 455 : 650,parent.height-32)
+    width: Math.min(620,parent.width-32)
+    height: Math.min(showSession ? 380 : form.implicitHeight + header.implicitHeight + topPadding + bottomPadding + 10, parent.height-32)
+    readonly property bool creating: tabs.currentIndex === 1
+    component Field: TextField {
+        Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
+        leftPadding: 11; color: Theme.text; font.pixelSize: 14
+        background: Rectangle { radius: 8; color: Theme.input; border.color: parent.activeFocus ? Theme.own : Theme.borderSoft }
+    }
+    component Toggle: Switch {
+        id: toggle
+        implicitHeight: 30; spacing: 9; padding: 0
+        indicator: Rectangle {
+            implicitWidth: 36; implicitHeight: 20; radius: 10; y: (toggle.height-height)/2
+            color: toggle.checked ? Theme.own : Theme.border
+            Rectangle {
+                y: 3; x: toggle.checked ? 19 : 3; width: 14; height: width; radius: 7
+                color: toggle.checked ? Theme.primaryInk : Theme.secondary
+                Behavior on x { NumberAnimation { duration: 100 } }
+            }
+        }
+        contentItem: Label { leftPadding: 45; text: toggle.text; color: Theme.text; verticalAlignment: Text.AlignVCenter }
+    }
+    component Choice: ComboBox {
+        id: combo
+        Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
+        background: Rectangle { radius: 8; color: Theme.input; border.color: combo.activeFocus ? Theme.own : Theme.borderSoft }
+        contentItem: Label { text: combo.displayText; color: Theme.text; leftPadding: 8; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+        indicator: ControlIcon { x: combo.width-26; y: (combo.height-height)/2; width: 16; height: 16; kind: "back"; rotation: -90; ink: Theme.secondary }
+    }
+    component Segment: RowLayout {
+        id: segment
+        required property var labels
+        property var symbols: []
+        property int currentIndex: 0
+        Layout.fillWidth: true
+        Repeater {
+            model: segment.labels
+            delegate: IconAction {
+                required property int index
+                required property string modelData
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                caption: true; text: modelData; symbol: segment.symbols[index]
+                checked: segment.currentIndex === index
+                onClicked: segment.currentIndex = index
+            }
+        }
+    }
+    IconAction {
+        parent: dialog.header; anchors.right: parent.right; anchors.rightMargin: 8; y: 6
+        text: "关闭"; symbol: "close"; onClicked: dialog.close()
+    }
     property var session: client.session
     property var lists: []
-    readonly property bool localRoom: tabs.currentIndex===1 && localHost.checked
+    readonly property bool localRoom: creating && localHost.currentIndex === 0
     readonly property bool playing: session.inDuel || session.siding
     readonly property bool needsLeaveConfirmation: !session.observer && (session.siding || (session.inDuel && !session.info.finished))
     // 收起入房表单时保留原尺寸，避免退出动画里闪过对局连接页。
@@ -29,80 +79,73 @@ AnimatedDialog {
     onClosed: leaveConfirm.close()
     Connections {target:dialog.session;function onChanged(){if(!dialog.session.joined){dialog.showSession=false;leaveConfirm.close()}}}
     ColumnLayout {
-        anchors.fill: parent; spacing: 10
-        TabBar {
-            id: tabs; objectName: "roomTabs"; visible: !dialog.showSession; Layout.fillWidth:true
+        id: form
+        anchors.fill: parent; spacing: 8
+        Segment {
+            id: tabs; objectName: "roomTabs"; visible: !dialog.showSession
+            labels: ["加入房间","创建房间"]; symbols: ["join","new"]
+            enabled: !dialog.session.active && !client.engine.busy
             onCurrentIndexChanged: dialog.attempted=false
-            TabButton {text:"加入房间"}
-            TabButton {text:"创建房间"}
         }
         GridLayout {
-            visible: !dialog.showSession; enabled: !dialog.session.active && !client.engine.busy
-            columns: 4; Layout.fillWidth:true
-            Label {text:"服务器"}
-            TextField {id:address;objectName:"serverAddress";Layout.fillWidth:true;text:"mygo.superpre.pro";enabled:!dialog.localRoom}
-            Label {text:"端口"}
-            TextField {id:port;Layout.preferredWidth:80;text:dialog.localRoom?"7911":"888";validator:IntValidator{bottom:1;top:65535}}
-            Label {text:"昵称"}
-            TextField {id:nickname;objectName:"playerNickname";Layout.fillWidth:true;maximumLength:19;text:"Player"}
-            Label {text:"房间密码"}
-            TextField {id:password;Layout.fillWidth:true;echoMode:TextInput.Normal;maximumLength:19;placeholderText:tabs.currentIndex===0?"房间名或入房参数":"可留空"}
+            visible: !dialog.showSession
+            enabled: !dialog.session.active && !client.engine.busy
+            Layout.fillWidth: true; columns: 4; columnSpacing: 12; rowSpacing: 10
+            Label { visible: dialog.creating; text: "创建位置" }
+            Segment {
+                id: localHost; objectName: "roomLocation"; visible: dialog.creating; Layout.columnSpan: 3
+                labels: ["本机局域网","远程服务器"]; symbols: ["local","server"]
+            }
+            Label { visible: !dialog.localRoom; text: "服务器" }
+            Field {
+                id: address; objectName: "serverAddress"; visible: !dialog.localRoom
+                text: "mygo.superpre.pro"; Layout.preferredWidth: 175; Layout.columnSpan: dialog.creating ? 3 : 1
+            }
+            Label { visible: dialog.creating; text: "房间名称" }
+            Field {
+                id: roomName; visible: dialog.creating; maximumLength: 19; text: "我的房间"
+                Layout.preferredWidth: 175
+            }
+            Label { text: "端口" }
+            Field { id: port; Layout.preferredWidth: 140; text: dialog.localRoom ? "7911" : "888"; validator: IntValidator { bottom: 1; top: 65535 } }
+            Label { text: "昵称" }
+            Field { id: nickname; objectName: "playerNickname"; maximumLength: 19; text: "Player" }
+            Label { text: "房间密码" }
+            Field { id: password; maximumLength: 19; placeholderText: dialog.creating ? "可留空" : "房间名或入房参数" }
+            Toggle { id: spectate; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
+            Label { visible: dialog.creating; text: "对战模式" }
+            Segment {
+                id: mode; objectName: "roomMode"; visible: dialog.creating; Layout.columnSpan: 3
+                labels: ["单局","比赛 · 三局两胜"]; symbols: ["play","turn-next"]
+            }
+            Label { visible: dialog.creating; text: "禁限卡表" }
+            Choice { id: banlist; visible: dialog.creating; Layout.columnSpan: 3; model: dialog.lists; textRole: "name" }
         }
-        CheckBox {id:spectate;objectName:"spectateCheckBox";visible:!dialog.showSession && tabs.currentIndex===0;text:"以观战方式加入";checked:false;enabled:!dialog.session.active}
-        CheckBox {id:localHost;objectName:"localHostCheckBox";visible:!dialog.showSession && tabs.currentIndex===1;text:"在本机创建房间（局域网）";checked:true;enabled:!dialog.session.active && !client.engine.busy}
+        IconAction {
+            id: advanced; objectName: "roomAdvanced"; visible: dialog.creating && !dialog.showSession
+            symbol: "filter"; text: "高级规则"; caption: true; checkable: true
+        }
         GridLayout {
-            visible: !dialog.showSession && tabs.currentIndex===1;enabled:!dialog.session.active;Layout.fillWidth:true;columns:4
-            Label {text:"房间名称"}
-            TextField {id:roomName;Layout.fillWidth:true;maximumLength:19;text:"我的房间"}
-            Label {text:"对战模式"}
-            ComboBox {id:mode;model:["单局","比赛（三局两胜）"];Layout.fillWidth:true}
-            Label {text:"禁限卡表"}
-            ComboBox {id:banlist;Layout.fillWidth:true;Layout.columnSpan:3;model:dialog.lists;textRole:"name"}
-            Label {text:"卡片范围"}
-            ComboBox {id:rule;model:["OCG","TCG","先行卡","自定义","OCG / TCG","全部"];currentIndex:4;Layout.fillWidth:true}
-            Label {text:"初始 LP"}
+            visible: dialog.creating && advanced.checked && !dialog.showSession
+            enabled: !dialog.session.active && !client.engine.busy
+            Layout.fillWidth: true; columns: 4; columnSpacing: 10; rowSpacing: 7
+            Label { text: "卡片范围" }
+            Choice { id: rule; model: ["OCG","TCG","先行卡","自定义","OCG / TCG","全部"]; currentIndex: 4 }
+            Label { text: "初始 LP" }
             SpinBox {id:life;from:1;to:999999;value:8000;editable:true}
-            Label {text:"起始手牌"}
+            Label { text: "起始手牌" }
             SpinBox {id:hand;from:0;to:60;value:5;editable:true}
-            Label {text:"每回合抽卡"}
+            Label { text: "每回合抽卡" }
             SpinBox {id:draw;from:0;to:60;value:1;editable:true}
-            Label {text:"时限（秒）"}
+            Label { text: "时限（秒）" }
             SpinBox {id:time;from:0;to:9999;value:180;editable:true}
-            CheckBox {id:noCheck;text:"不检查卡组"}
-            CheckBox {id:noShuffle;text:"不洗切卡组"}
+            RowLayout {
+                Layout.columnSpan: 2
+                Toggle { id: noCheck; text: "不检查卡组" }
+                Toggle { id: noShuffle; text: "不洗切卡组" }
+            }
         }
-        RowLayout {
-            Layout.fillWidth:true
-            UiButton {
-                primary: true
-                objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
-                visible:!dialog.showSession;enabled:!dialog.session.active && !client.engine.busy
-                onClicked:{
-                    dialog.attempted=true
-                    if(tabs.currentIndex===0)dialog.session.join(address.text,Number(port.text),nickname.text,password.text,spectate.checked)
-                    else {
-                        const settings={mode:mode.currentIndex,rule:rule.currentIndex,lp:life.value,hand:hand.value,draw:draw.value,time:time.value,
-                            banlist:banlist.currentIndex>=0?dialog.lists[banlist.currentIndex].hash:0,noCheck:noCheck.checked,noShuffle:noShuffle.checked}
-                        if(dialog.localRoom)client.engine.hostRoom(Number(port.text),nickname.text,roomName.text,password.text,settings)
-                        else dialog.session.createRoom(address.text,Number(port.text),nickname.text,roomName.text,password.text,settings)
-                    }
-                }
-            }
-            UiButton {
-                objectName:"leaveRoomButton";text:dialog.showSession?"离开房间":"取消连接";visible:dialog.session.active
-                onClicked:{if(dialog.needsLeaveConfirmation)leaveConfirm.open();else dialog.session.leave()}
-            }
-            Label {
-                text: dialog.session.active ? dialog.session.status : ""; color: Theme.own
-                Layout.fillWidth: true; Layout.minimumWidth: 0
-                wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
-                elide: dialog.playing ? Text.ElideRight : Text.ElideNone
-                HoverHandler { id: roomStatusHover }
-                ToolTip.visible: truncated && roomStatusHover.hovered
-                ToolTip.text: text
-            }
-            Label {visible:dialog.showSession;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
-        }
+        Item { Layout.fillHeight: true; visible: !dialog.showSession; implicitHeight: 2 }
         Label {
             objectName: "connectionError"
             visible: dialog.playing || !!text
@@ -124,11 +167,44 @@ AnimatedDialog {
             ToolTip.visible: truncated && roomMessageHover.hovered
             ToolTip.text: text
         }
+        RowLayout {
+            Layout.fillWidth:true
+            Label {
+                text: dialog.session.active ? dialog.session.status : ""; color: Theme.own
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
+                elide: dialog.playing ? Text.ElideRight : Text.ElideNone
+                HoverHandler { id: roomStatusHover }
+                ToolTip.visible: truncated && roomStatusHover.hovered
+                ToolTip.text: text
+            }
+            Label {visible:dialog.showSession;text:"观战 "+(dialog.session.info.watchers || 0);color:Theme.muted}
+            UiButton {
+                objectName:"leaveRoomButton";text:dialog.showSession?"离开房间":"取消连接";visible:dialog.session.active
+                onClicked:{if(dialog.needsLeaveConfirmation)leaveConfirm.open();else dialog.session.leave()}
+            }
+            UiButton {
+                primary: true; implicitHeight: 38; implicitWidth: 118
+                objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
+                visible:!dialog.showSession;enabled:!dialog.session.active && !client.engine.busy
+                onClicked:{
+                    dialog.attempted=true
+                    if(tabs.currentIndex===0)dialog.session.join(address.text,Number(port.text),nickname.text,password.text,spectate.checked)
+                    else {
+                        const settings={mode:mode.currentIndex,rule:rule.currentIndex,lp:life.value,hand:hand.value,draw:draw.value,time:time.value,
+                            banlist:banlist.currentIndex>=0?dialog.lists[banlist.currentIndex].hash:0,noCheck:noCheck.checked,noShuffle:noShuffle.checked}
+                        if(dialog.localRoom)client.engine.hostRoom(Number(port.text),nickname.text,roomName.text,password.text,settings)
+                        else dialog.session.createRoom(address.text,Number(port.text),nickname.text,roomName.text,password.text,settings)
+                    }
+                }
+            }
+        }
         ScrollView {
+            visible: dialog.showSession
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:Theme.secondary;font.pixelSize:12;background:null}
         }
-        UiButton {text:"返回场地";onClicked:dialog.close()}
+
     }
     AnimatedDialog {
         id:leaveConfirm;objectName:"leaveRoomConfirm";width:360;modal:true;title:"离开当前对战？"

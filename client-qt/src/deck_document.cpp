@@ -1,3 +1,5 @@
+#include "../../gframe/deck_manager.h"
+#include "../../gframe/deck_share.h"
 #include "deck_document.h"
 #include "player_files.h"
 #include <QFile>
@@ -132,6 +134,15 @@ QVariantList DeckDocument::sections() const {
         result.append(section);
     }
     return result;
+}
+QString DeckDocument::deckLink() const {
+    if(siding_ || (deck_.zones[0].isEmpty() && deck_.zones[1].isEmpty() && deck_.zones[2].isEmpty())) return {};
+    ygo::DeckArray cards;
+    const auto copyZone = [](const auto& zone) { return std::vector<uint32_t>(zone.begin(),zone.end()); };
+    cards.main=copyZone(deck_.zones[0]);
+    cards.extra=copyZone(deck_.zones[1]);
+    cards.side=copyZone(deck_.zones[2]);
+    return QString::fromStdString(ygo::ExportDeckLink(cards, file_.isEmpty() ? std::string{} : title().toStdString()));
 }
 QString DeckDocument::title() const {return siding_?QStringLiteral("换备"):file_.isEmpty()?QStringLiteral("未命名卡组"):QFileInfo(file_.toLocalFile()).completeBaseName();}
 QVariantMap DeckDocument::fileTimes() const {

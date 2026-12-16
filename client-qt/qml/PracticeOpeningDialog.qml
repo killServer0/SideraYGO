@@ -113,7 +113,7 @@ AnimatedDialog {
             Layout.fillWidth: true
             spacing: 16
             Label { text: dialog.title; color: Theme.text; font.pixelSize: 18; font.bold: true }
-            Label { text: "左键选择起手    Shift + 左键或右键换备"; color: Theme.secondary; font.pixelSize: 13 }
+
             Item { Layout.fillWidth: true }
         }
         DeckEditorGrid {
@@ -129,7 +129,7 @@ AnimatedDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
-            UiButton { text: "清空起手"; enabled: dialog.selected.length>0; onClicked: dialog.selected=[] }
+            IconAction { symbol: "reset"; text: "清空起手"; enabled: dialog.selected.length>0; onClicked: dialog.selected=[] }
             Label {
                 Layout.fillWidth: true
                 text: dialog.actionError || dialog.validationError

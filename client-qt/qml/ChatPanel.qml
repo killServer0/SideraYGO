@@ -22,8 +22,9 @@ Rectangle {
             Rectangle { width: 3; height: 14; radius: 1; color: Theme.own }
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
-            UiButton {
-                objectName: "sendTipButton"; text: "发送 tip"; implicitWidth: 76; implicitHeight: 28
+            IconAction {
+                symbol: "command"
+                objectName: "sendTipButton"; text: "发送 /tip"; implicitWidth: 32; implicitHeight: 28
                 font.pixelSize: 13
                 enabled: panel.session.active && panel.session.joined
                 onClicked: panel.session.sendChat("/tip")
@@ -57,7 +58,7 @@ Rectangle {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 implicitHeight: 36; maximumLength: 255
                 font.pixelSize: 16; color: Theme.text
-                leftPadding: 9; rightPadding: 9
+                leftPadding: 9; rightPadding: 40
                 placeholderText: panel.session.joined ? "输入消息" : "加入房间后聊天"
                 enabled: panel.session.active && panel.session.joined
                 background: Rectangle {
@@ -67,9 +68,9 @@ Rectangle {
                 function sendMessage() { if(panel.session.sendChat(text)) clear() }
                 onAccepted: sendMessage()
             }
-            UiButton {
-                objectName: "sendChatButton"; text: "发送"; implicitWidth: 58; implicitHeight: chatInput.implicitHeight
-                font.pixelSize: 15; primary: enabled
+            IconAction {
+                parent: chatInput; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                objectName: "sendChatButton"; text: "发送"; symbol: "send"; width: 36; height: 32
                 enabled: chatInput.enabled && chatInput.text.trim().length > 0
                 onClicked: chatInput.sendMessage()
             }

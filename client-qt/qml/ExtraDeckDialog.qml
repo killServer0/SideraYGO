@@ -54,7 +54,8 @@ AnimatedDialog {
     rightClickEnabled: true
     onRightClicked: close()
     onOpened: view.contentY = 0
-    UiButton {
+    IconAction {
+        symbol: "close"
         parent: dialog.header
         anchors.right: parent.right
         anchors.rightMargin: 10

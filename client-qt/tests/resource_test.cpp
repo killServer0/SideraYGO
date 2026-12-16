@@ -278,10 +278,15 @@ private slots:
         QVERIFY(update.prepared);QCOMPARE(update.prepared->root,base);
         QCOMPARE(update.prepared->superPre,sidera::activeSuperPreRoot(update.home()));
         QCOMPARE(update.prepared->replayScripts,sidera::replayScriptRoot(update.home()));
+        const auto versions = client.resourceVersions();
+        QCOMPARE(versions.value("base").toString(),QString("1.036.2-20"));
+        QCOMPARE(versions.value("superPre").toString(),QString("30.10"));
         client.queueResourceUpdate(std::move(update.prepared));
+        QCOMPARE(client.resourceVersions(),versions);
         QCOMPARE(client.cardInfo(1)["name"].toString(),QString("card-1"));
         QSignalSpy published(&client,&sidera::ClientController::catalogChanged);
         QVERIFY(client.applyResourceUpdate());QVERIFY(!client.applyResourceUpdate());
+        QCOMPARE(client.resourceVersions(),versions);
         QCOMPARE(published.size(),1);QCOMPARE(client.cardInfo(1)["name"].toString(),QString("card-2"));
         QCOMPARE(deck->data(),draft);QVERIFY(deck->dirty());QVERIFY(deck->canUndo());QVERIFY(deck->undo());
         QVERIFY(!deck->dirty());

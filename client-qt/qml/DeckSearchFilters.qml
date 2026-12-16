@@ -146,7 +146,8 @@ ColumnLayout {
             color: Theme.muted
             font.pixelSize: 12
         }
-        UiButton {
+        IconAction {
+            symbol: "filter"
             id: advanced
             objectName: "advancedDeckFilters"
             visible: filters.category === 0 || filters.category === 1
@@ -154,9 +155,11 @@ ColumnLayout {
             Layout.preferredHeight: 27
             readonly property bool filtered: scaleFilter.value >= 0
                 || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text
-            text: checked ? "收起筛选" : filtered ? "进阶筛选 •" : "进阶筛选"
+            text: checked ? "收起筛选" : "进阶筛选"
+            Rectangle { visible: advanced.filtered; width: 6; height: 6; radius: 3; color: Theme.gold; x: parent.width - 7; y: 2 }
         }
-        UiButton {
+        IconAction {
+            symbol: "reset"
             objectName: "resetDeckFilters"
             Layout.preferredHeight: 27
             text: "重置"
@@ -177,7 +180,8 @@ ColumnLayout {
             id: query
             objectName: "deckSearchInput"
             placeholderText: effects.checked ? "卡名、卡号或效果文本" : "输入卡名或卡号"
-            rightPadding: 30
+            leftPadding: 32; rightPadding: 30
+            ControlIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 16; height: width; kind: "search"; ink: Theme.muted }
             onTextChanged: delay.restart()
             Option {
                 objectName: "clearDeckQuery"

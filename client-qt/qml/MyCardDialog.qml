@@ -43,6 +43,11 @@ AnimatedDialog {
     onPlayingChanged: if (playing) close()
     header: Item {
         implicitHeight:dialog.showingHistory?60:80
+        IconAction {
+            visible: !dialog.showingHistory; anchors.right: parent.right; anchors.rightMargin: 12; y: 10
+            symbol: "close"; text: "关闭"
+            onClicked: { if(dialog.account.busy)dialog.account.cancel(); dialog.close() }
+        }
         // 官方 MyCard 客户端 images/icon.ico：https://github.com/mycard/moecube
         Image {
             objectName: "mycardOfficialIcon"
@@ -193,7 +198,7 @@ AnimatedDialog {
             Layout.fillWidth:true
             UiButton {visible:dialog.account.loggedIn;text:"退出账号";enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.logout()}
             Item {Layout.fillWidth:true}
-            UiButton {text:"关闭";onClicked:{if(dialog.account.busy)dialog.account.cancel();dialog.close()}}
+
         }
     }
 }

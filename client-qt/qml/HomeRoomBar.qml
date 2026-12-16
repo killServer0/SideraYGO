@@ -65,7 +65,8 @@ Rectangle {
                     color: seat.player.ready ? Theme.selected : Theme.secondary
                     font.pixelSize: 12
                 }
-                UiButton {
+                IconAction {
+                    symbol: "remove-player"; iconSize: 16; dangerous: true; implicitWidth: 24
                     visible: room.session.host && !seat.player.self
                     text: "移出"; font.pixelSize: 12
                     implicitHeight: 18; leftPadding: 5; rightPadding: 5; verticalPadding: 0
@@ -118,14 +119,16 @@ Rectangle {
             implicitHeight: 42; font.pixelSize: 15; font.bold: true
             onClicked: room.session.startDuel()
         }
-        UiButton {
+        IconAction {
+            symbol: room.session.observer ? "swap" : "view"; caption: true
             objectName: "roomRole"
             text: !room.session.observer ? "转为观战" : room.full ? "座位已满" : "成为决斗者"
             primary: room.session.observer; implicitHeight: 42; font.pixelSize: 14
             enabled: !room.session.readyPending && !(room.session.observer && room.full)
             onClicked: room.session.setObserver(!room.session.observer)
         }
-        UiButton {
+        IconAction {
+            symbol: "exit-practice"
             objectName: "roomLeave"; text: "离开房间"; implicitHeight: 42; font.pixelSize: 14
             onClicked: room.session.leave()
         }

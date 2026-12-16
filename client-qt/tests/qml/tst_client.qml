@@ -113,7 +113,7 @@ Item {
             let found = findChild(ui.contentItem, name)
             if(!found) found = findChild(ui, name)
             if(!found) {
-                const dialog = findChild(ui, "cardSearchDialog")
+                const dialog = findChild(ui, "homeCardSearch")
                 if(dialog) found = findChild(dialog.contentItem, name)
             }
             verify(found !== null, "找不到界面对象：" + name)
@@ -576,7 +576,17 @@ Item {
             const tabs=findChild(dialog.contentItem,"roomTabs");tabs.currentIndex=1;waitForRendering(ui.contentItem)
             verify(dialog.height * ui.uiScale<=ui.height-32)
             verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height)
+            wait(120)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/create-room.png")
+            const advanced = findChild(dialog.contentItem, "roomAdvanced")
+            mouseClick(advanced)
+            findChild(dialog.contentItem,"roomLocation").currentIndex = 1
+            wait(120)
+            waitForRendering(ui.contentItem)
+            verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height+1)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-advanced.png")
+            advanced.checked = false
+            findChild(dialog.contentItem,"roomLocation").currentIndex = 0
             tabs.currentIndex=0
             dialog.close();tryCompare(dialog,"visible",false)
         }
@@ -644,7 +654,7 @@ Item {
             mouseClick(item("duelLogButton"))
             tryCompare(dialog,"opened",true)
             compare(findChild(dialog.contentItem,"duelLogList").count,client.session.messages.length)
-            mouseClick(findChild(dialog.contentItem,"duelLogCloseButton"))
+            mouseClick(findChild(dialog.header,"duelLogCloseButton"))
             tryCompare(dialog,"visible",false)
             compare(JSON.stringify(client.session.request),requestBefore)
         }
@@ -1010,12 +1020,12 @@ Item {
                 compare(hidden.backIndex,2);compare(known.backIndex,2)
                 tryCompare(overlay,"status",Image.Ready)
                 compare(overlay.source.toString(),Theme.backSource(slots[2].path,true))
-                mouseClick(slots[2])
+                compare(backs.selected,"stardust")
                 mouseClick(findChild(dialog.contentItem,"backChoice-classic"))
                 tryCompare(hidden,"backPath",client.assets.cover)
                 compare(known.backPath,hidden.backPath)
                 verify(!hidden.stardustBack)
-                compare(backs.sourceFor(3),backs.stardust)
+                for (let i=0;i<4;i++) tryVerify(()=>backs.sourceFor(i)===client.assets.cover)
                 mouseClick(findChild(dialog.contentItem,"backChoice-stardust"))
                 tryCompare(hidden,"backPath",backs.stardust)
                 const local=client.assets.cover.replace("textures/cover.jpg",encodeURIComponent("卡背 #1.png"))
@@ -1034,7 +1044,7 @@ Item {
                 ui.appearance.configure()
                 tryCompare(dialog,"opened",true)
                 compare(overlay.source.toString(),Theme.backSource(local,true))
-                compare(backs.choices,[initial[0],initial[1],local,initial[3]])
+                compare(backs.choices,[local,local,local,local])
                 backs.choose("invalid")
                 tryCompare(slots[2],"failed",true)
                 tryCompare(hidden,"backPath",backs.stardust)
@@ -1043,7 +1053,6 @@ Item {
                 compare(Theme.backIndex(1,32,{kind:"hidden",known:false,type:0x40}),2)
                 compare(Theme.backIndex(1,32,{known:true,type:0x40}),3)
             } finally {
-                backs.current=0
                 backs.choices=initial
                 dialog.close()
                 tryCompare(dialog,"visible",false)
@@ -3226,7 +3235,7 @@ Item {
             verify(animations.presentationBusy);verify(!prompt.visible)
             tryCompare(animations,"presentationBusy",false)
             tryCompare(prompt,"visible",true)
-            const search=item("cardSearchDialog")
+            const search=item("homeCardSearch")
             search.open();tryCompare(search,"visible",true);verify(!prompt.visible)
             search.close();tryCompare(search,"visible",false);tryCompare(prompt,"visible",true)
             client.cancelSelection();verify(!prompt.visible)
@@ -4405,7 +4414,9 @@ Item {
             }
             function action(name) {
                 tryVerify(()=>!!list.itemAtIndex(0))
+                mouseMove(list.itemAtIndex(0), 50, 20)
                 const button=findChild(list.itemAtIndex(0),name)
+                tryCompare(button,"enabled",true)
                 verify(!!button && button.visible)
                 mouseClick(button)
                 if (name==="replayRename") tryCompare(edit,"opened",true)
@@ -4452,13 +4463,9 @@ Item {
             }
         }
         function test_localReplayLibrary() {
-            mouseClick(item("mainMenuButton"))
-            const menu=item("mainMenu")
-            tryCompare(menu,"opened",true)
-            for(let i=0;i<menu.count;++i)verify(menu.itemAt(i).text!=="音效方案")
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-menu.png")
-            mouseClick(findChild(menu.contentItem,"replayLibraryButton"))
+            compare(findChild(ui,"mainMenuButton"),null)
             const library=item("replayLibrary")
+            library.open()
             tryCompare(library,"opened",true)
             const search=findChild(library.contentItem,"replayFilter")
             const list=findChild(library.contentItem,"localReplayList")
@@ -4565,21 +4572,22 @@ Item {
             editor.close()
         }
         function test_searchAndInspect() {
-            mouseClick(item("mainMenuButton"))
-            const menu=item("mainMenu")
-            tryCompare(menu,"opened",true)
-            mouseClick(findChild(menu.contentItem,"searchButton"))
-            const dialog = item("cardSearchDialog")
+            const original = client.detail.code
+            mouseClick(item("searchButton"))
+            const dialog = item("homeCardSearch")
             tryCompare(dialog, "opened", true)
-            verify(dialog.background.mapToItem(ui.contentItem,0,0).y >= 0 && dialog.background.mapToItem(ui.contentItem,0,dialog.height).y <= ui.height, "最小窗口下高弹窗不能越界")
-            const input = item("cardSearchInput")
+            verify(dialog.background.mapToItem(ui.contentItem,0,0).y >= 0 && dialog.background.mapToItem(ui.contentItem,0,dialog.height).y <= ui.height)
+            const input = findChild(dialog.contentItem, "homeSearchInput")
             input.text = "89631139"
             compare(dialog.matches.length, 1)
-            waitForRendering(ui.contentItem)
-            mouseClick(item("search-result-89631139"))
-            tryCompare(dialog, "opened", false)
+            const results = findChild(dialog.contentItem, "homeSearchResults")
+            tryVerify(() => !!results.itemAtIndex(0))
+            mouseClick(results.itemAtIndex(0))
+            tryCompare(findChild(dialog.contentItem,"homeSearchPreview").card,"code",89631139)
+            verify(dialog.opened)
+            dialog.close()
             tryCompare(dialog, "visible", false)
-            compare(client.detail.code, 89631139)
+            compare(client.detail.code, original)
         }
         function test_layout_data() {
             return [{tag: "minimum", w: 1100, h: 760}, {tag: "standard", w: 1440, h: 940},
@@ -4859,7 +4867,9 @@ Item {
             mouseClick(item("sortSideButton"))
             const sorted=client.deckEditor.data
             mouseClick(item("viewSideFieldButton"));tryCompare(dialog,"opened",false)
-            dialog.open();tryCompare(dialog,"opened",true);compare(client.deckEditor.data,sorted)
+            tryCompare(item("resumeSideDeck"),"visible",true)
+            waitForRendering(ui.contentItem)
+            mouseClick(item("resumeSideDeck"));tryCompare(dialog,"opened",true);compare(client.deckEditor.data,sorted)
             mouseClick(reset);compare(client.deckEditor.data,deck);waitForRendering(ui.contentItem)
             testDriver.dragCard(card(0,0),item("editorZone-2"));tryCompare(submit,"enabled",false)
             compare(item("editorZone-2").columns,16)
@@ -5255,7 +5265,7 @@ Item {
             tryCompare(item("duelLogDialog"),"opened",true)
             verify(findChild(item("duelLogDialog").contentItem,"duelLogList").count>0)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-history.png")
-            mouseClick(findChild(item("duelLogDialog").contentItem,"duelLogCloseButton"))
+            mouseClick(findChild(item("duelLogDialog").header,"duelLogCloseButton"))
             tryCompare(item("duelLogDialog"),"visible",false)
             compare(JSON.stringify(client.session.request),liveRequest)
             mouseClick(shuffle)

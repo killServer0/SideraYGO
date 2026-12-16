@@ -14,7 +14,8 @@ Rectangle {
     color: Theme.surface(Window.window)
     border.color: Theme.border
 
-    component PairButton: UiButton {
+    component PairButton: IconAction {
+        iconSize: 16
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.minimumWidth: 0
@@ -145,12 +146,12 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             PairButton {
-                objectName: "replayPreviousTurn"; text: "上一回合"
+                objectName: "replayPreviousTurn"; text: "上一回合"; symbol: "turn-prev"; caption: true
                 enabled: panel.session.info.turn > 1
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn - 1)
             }
             PairButton {
-                objectName: "replayNextTurn"; text: "下一回合"
+                objectName: "replayNextTurn"; text: "下一回合"; symbol: "turn-next"; caption: true
                 enabled: panel.session.info.turn < panel.session.replayTurnCount
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn + 1)
             }
@@ -195,8 +196,8 @@ Rectangle {
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true; spacing: 8
-            PairButton { objectName: "replaySwap"; text: "切换视角"; onClicked: panel.session.swapReplayView() }
-            PairButton { objectName: "replayExit"; text: "退出录像"; onClicked: panel.session.leave() }
+            PairButton { objectName: "replaySwap"; text: "切换视角"; symbol: "swap"; iconSize: 21; onClicked: panel.session.swapReplayView() }
+            PairButton { objectName: "replayExit"; text: "退出录像"; symbol: "exit-practice"; iconSize: 21; onClicked: panel.session.leave() }
         }
     }
 }

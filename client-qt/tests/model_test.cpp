@@ -35,6 +35,25 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void shareEditedDeck() {
+        QTemporaryDir dir;
+        DeckDocument doc;
+        QVERIFY(doc.deckLink().isEmpty());
+        DeckList cards;
+        cards.zones[0]={89631139,89631139,55144522};
+        cards.zones[1]={23995346,84013237};
+        cards.zones[2]={53129443};
+        const auto path=QUrl::fromLocalFile(dir.filePath("青眼 &测试#1.ydk"));
+        QString error;
+        QVERIFY(cards.write(path,error));
+        QVERIFY(doc.open(path));
+        const auto saved=doc.deckLink();
+        QCOMPARE(saved,QStringLiteral("http://deck.ourygo.top/?ygotype=deck&v=1&d=AiGqvU0a0lwSktxHpNAfC1WVWHGA&name=%E9%9D%92%E7%9C%BC%20%26%E6%B5%8B%E8%AF%95%231"));
+        QVERIFY(doc.remove(0,0));
+        QVERIFY(doc.deckLink()!=saved);
+        QVERIFY(doc.dirty() && doc.undo());
+        QCOMPARE(doc.deckLink(),saved);
+    }
     void personalSoundSelection() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         makeDatabase(dir.filePath("cards.cdb"));

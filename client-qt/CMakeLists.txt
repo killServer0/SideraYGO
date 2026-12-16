@@ -13,6 +13,7 @@ qt_add_library(sidera_client_model STATIC
     src/resource_update.cpp src/resource_update.h
     src/app_identity.cpp src/app_identity.h
     src/card_catalog.cpp src/card_catalog.h
+    ../gframe/deck_share.cpp
     src/deck_document.cpp src/deck_document.h
     src/player_files.cpp src/player_files.h src/legacy_import.cpp src/legacy_import.h
     src/replay_setup.cpp src/replay_setup.h src/replay_index.cpp src/replay_index.h
@@ -28,7 +29,7 @@ target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)
 if(WIN32)
     target_link_libraries(sidera_client_model PRIVATE Crypt32)
 endif()
-target_include_directories(sidera_client_model PUBLIC src)
+target_include_directories(sidera_client_model PUBLIC src PRIVATE ../sqlite3)
 
 qt_add_executable(SideraYGO src/main.cpp src/client_release.cpp src/client_release.h src/duel_audio.cpp src/duel_audio.h src/resource_startup.cpp src/resource_startup.h)
 target_include_directories(SideraYGO PRIVATE ../miniaudio)
@@ -39,7 +40,7 @@ qt_add_qml_module(SideraYGO
     VERSION 1.0
     QML_FILES qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
-    qml/Theme.js qml/UiButton.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
+    qml/Theme.js qml/UiButton.qml qml/IconAction.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/AttributeArt.js qml/CardInformationPanel.qml qml/CardFacts.qml qml/SeriesDialog.qml qml/CardReferenceDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/ExtraDeckDialog.qml qml/ReplayLibrary.qml qml/ReplaySaveDialog.qml qml/ReplayPanel.qml
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml qml/DuelResultDialog.qml
     qml/TurnSignal.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml

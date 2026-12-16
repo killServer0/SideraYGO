@@ -27,6 +27,22 @@ Item {
             item("deckEditorDialog").close()
             client.deckEditor.clear()
         }
+        function test_copyDeckLink() {
+            const button=item("copyDeckLink")
+            verify(button.enabled)
+            const expected=client.deckEditor.deckLink()
+            verify(expected.startsWith("http://deck.ourygo.top/?ygotype=deck&v=1&d="))
+            mouseClick(button)
+            compare(button.symbol,"confirm")
+            // 离屏平台的剪贴板仅在测试进程内存在。
+            const query=item("deckSearchInput")
+            query.clear()
+            query.paste()
+            compare(query.text,expected)
+            query.clear()
+            client.deckEditor.clear()
+            verify(!button.enabled)
+        }
         function test_shortcutHelp() {
             const button = item("deckShortcutButton"), popup = item("deckShortcutPopup")
             mouseClick(button)

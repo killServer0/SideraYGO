@@ -109,8 +109,8 @@ FocusScope {
         leftPadding: 10
         rightPadding: 26
         background: Rectangle {
-            radius: 5
-            color: choice.hovered ? Theme.button : Theme.panelRaised
+            radius: 8
+            color: choice.hovered ? Theme.button : Theme.input
             border.color: choice.activeFocus ? Theme.own : Theme.borderSoft
         }
         contentItem: Text {
@@ -164,7 +164,7 @@ FocusScope {
             Choice {
                 id: deckList
                 objectName: "editorDeckList"
-                Layout.preferredWidth: 300
+                Layout.preferredWidth: 300; Layout.maximumWidth: 460
                 readonly property string keyword: deckFilter.text.trim().toLowerCase()
                 model: keyword ? dialog.files.filter(d => d.name.toLowerCase().includes(keyword)) : dialog.files
                 textRole: "displayName"
@@ -227,35 +227,47 @@ FocusScope {
                 }
                 onActivated: index => chooseFile(index)
             }
-            Label { text: "禁限表"; color: Theme.secondary; font.bold: true; Layout.leftMargin: 10 }
+            Item { Layout.fillWidth: true }
             Choice {
                 objectName: "editorBanlist"
-                Layout.preferredWidth: 180
+                Layout.preferredWidth: 156; Layout.maximumWidth: 180
+                Accessible.name: "禁限表"
+                ToolTip.visible: hovered
+                ToolTip.text: "禁限表  " + displayText
                 model: dialog.editor.banlists
                 currentIndex: dialog.editor.banlistIndex
                 onActivated: dialog.editor.banlistIndex = currentIndex
             }
-            UiButton {
-                objectName: "undoDeckEdit"
-                text: "撤销"
-                Layout.leftMargin: 8
-                enabled: dialog.editor.canUndo
-                ToolTip.visible: hovered
-                ToolTip.text: "撤销上一步  Ctrl+Z"
+            Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
+            IconAction {
+                objectName: "undoDeckEdit"; symbol: "undo"; text: "撤销"
+                hint: "撤销上一步  Ctrl+Z"; enabled: dialog.editor.canUndo
                 onClicked: dialog.editor.undo()
             }
-            UiButton { text: "排序"; onClicked: dialog.editor.sort() }
-            UiButton { text: "新建"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
-            UiButton { text: "导入…"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            UiButton { text: "另存为…"; onClicked: saveFile.open() }
-            UiButton {
+            IconAction { symbol: "sort"; text: "排序"; onClicked: dialog.editor.sort() }
+            Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
+            IconAction { symbol: "new"; text: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
+            IconAction { symbol: "import"; text: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
+            IconAction { symbol: "save-as"; text: "另存为"; onClicked: saveFile.open() }
+            IconAction {
+                objectName: "copyDeckLink"
+                symbol: copied.running ? "confirm" : "link"; text: "复制卡组链接"
+                enabled: dialog.editor.sections.some(section => section.cards.length > 0)
+                onClicked: {
+                    linkText.text = dialog.editor.deckLink()
+                    linkText.selectAll()
+                    linkText.copy()
+                    copied.restart()
+                }
+                TextEdit { id: linkText; visible: false; readOnly: true; textFormat: TextEdit.PlainText }
+                Timer { id: copied; interval: 1200 }
+            }
+            IconAction {
                 objectName: "saveDeckButton"
-                text: "保存"
-                primary: true
-                Layout.preferredWidth: 80
+                text: "保存"; symbol: "save"; caption: true; primary: true
                 onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else saveFile.open()
             }
-            UiButton { text: "关闭"; onClicked: dialog.close() }
+            IconAction { text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -268,17 +280,12 @@ FocusScope {
                 Layout.fillWidth: true
                 readonly property string warning: dialog.editor.error || (dialog.session.siding ? dialog.session.error : "")
                 text: warning || (dialog.session.sideSubmitted ? dialog.session.status
-                      : dialog.editor.sideValid ? "右键或 Shift + 左键换备，也可拖动卡片" : "请将各区张数调整至原数量")
+                      : dialog.editor.sideValid ? "" : "请将各区张数调整至原数量")
                 color: warning || !dialog.editor.sideValid ? Theme.error : Theme.secondary
                 textFormat: Text.PlainText; elide: Text.ElideRight
                 HoverHandler { id: sideHintHover }
                 ToolTip.visible: sideHintHover.hovered && (truncated || !!dialog.editor.sideHint)
                 ToolTip.text: warning || dialog.editor.sideHint || text
-            }
-            Label {
-                text: dialog.session.sideSubmitted ? "已提交" : dialog.editor.sideValid ? "张数一致" : "待调整"
-                color: dialog.editor.sideValid ? Theme.selected : Theme.gold
-                font.pixelSize: 14; font.bold: true
             }
         }
         Item {

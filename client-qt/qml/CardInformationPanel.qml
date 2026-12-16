@@ -9,6 +9,8 @@ Rectangle {
     required property var card
     signal seriesRequested(string name)
     property bool inSidebar: false
+    property bool showSearch: false
+    signal searchRequested()
     property bool standalone: false
     readonly property real detailHeight: artwork.Layout.preferredHeight + body.contentHeight
                                          + 2 * (stack.anchors.margins + stack.spacing) + 1
@@ -225,6 +227,14 @@ Rectangle {
                     function onPlainTextChanged() { scroll.contentItem.contentY = 0 }
                 }
             }
+        }
+        IconAction {
+            objectName: panel.showSearch ? "searchButton" : ""
+            visible: panel.showSearch
+            symbol: "search"; text: "卡片查询"; caption: true
+            Layout.fillWidth: true; Layout.preferredHeight: 26
+            enabled: client.cardCount > 0
+            onClicked: panel.searchRequested()
         }
     }
 }

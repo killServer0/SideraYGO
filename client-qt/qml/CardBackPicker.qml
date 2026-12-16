@@ -10,15 +10,10 @@ ColumnLayout {
     spacing: 10
     readonly property var defaults: ["stardust", "stardust", "stardust", "stardust"]
     readonly property string stardust: Qt.resolvedUrl("art/stardust.png").toString()
-    readonly property var positions: ["我方主卡组", "我方额外", "对方主卡组", "对方额外"]
+    // 兼容旧配置的四个键，主动选择后统一写入。
     property var choices: defaults
-    property int current: 0
-
-    function choose(key) {
-        const next = choices.slice()
-        next[current] = key
-        choices = next
-    }
+    readonly property string selected: choices.every(value => value === choices[0]) ? choices[0] : ""
+    function choose(key) { choices = [key, key, key, key] }
     function pathFor(key) {
         if (key === "stardust") return stardust
         if (key === "classic") return client.assets.cover || ""
@@ -32,95 +27,69 @@ ColumnLayout {
         const slot = previews.count === 4 ? previews.itemAt(index) : null
         return slot?.ready ? slot.path : stardust
     }
-    RowLayout {
-        Layout.fillWidth: true
-        Label { text: "卡背"; font.bold: true }
-        Label { text: "选择位置后更换，仅在本机显示"; color: Theme.muted; font.pixelSize: 12 }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 10
-        Repeater {
-            id: previews
-            model: 4
-            delegate: AbstractButton {
-                id: slot
-                required property int index
-                objectName: "backSlot-" + index
-                readonly property string key: picker.choices[index]
-                readonly property string path: picker.pathFor(key)
-                readonly property bool ready: preview.status === Image.Ready
-                readonly property bool failed: !path || preview.status === Image.Error
-                readonly property bool selected: picker.current === index
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                implicitHeight: 116
-                hoverEnabled: true
-                Accessible.name: picker.positions[index] + " " + picker.labelFor(key)
-                onClicked: picker.current = index
-                background: Rectangle {
-                    radius: 10
-                    color: slot.selected ? Theme.buttonHover : Theme.input
-                    border.color: slot.selected || slot.hovered ? Theme.accent(slot.Window.window) : Theme.border
-                    border.width: slot.selected ? 2 : 1
-                }
-                contentItem: Row {
-                    spacing: 8
-                    leftPadding: 9
-                    Item {
-                        width: 60; height: 86
-                        anchors.verticalCenter: parent.verticalCenter
-                        Image {
-                            id: preview
-                            anchors.fill: parent
-                            source: Theme.backSource(slot.path)
-                            asynchronous: true; mipmap: true
-                            sourceSize: Qt.size(354, 508)
-                        }
-                        Image {
-                            anchors.fill: parent
-                            source: slot.failed ? picker.stardust : ""
-                            mipmap: true
-                        }
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-                        Text { text: picker.positions[slot.index]; color: Theme.text; font.pixelSize: 12 }
-                        Text {
-                            text: slot.failed ? "已回退默认" : picker.labelFor(slot.key)
-                            color: slot.failed ? Theme.error : Theme.secondary
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-            }
+    Repeater {
+        id: previews
+        model: 4
+        delegate: Image {
+            required property int index
+            objectName: "backSlot-" + index
+            visible: false
+            readonly property string path: picker.pathFor(picker.choices[index])
+            readonly property bool ready: status === Image.Ready
+            readonly property bool failed: !path || status === Image.Error
+            source: Theme.backSource(path)
+            asynchronous: true; sourceSize: Qt.size(354,508)
         }
     }
     RowLayout {
-        Layout.fillWidth: true
-        spacing: 6
+        Label { text: "卡背"; font.bold: true }
+        Label {
+            visible: !!text; color: Theme.secondary; font.pixelSize: 12
+            text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true; spacing: 10
         Repeater {
-            model: ["stardust", "classic"]
-            delegate: UiButton {
+            model: ["stardust", "classic", "local"]
+            delegate: AbstractButton {
+                id: option
                 required property string modelData
+                readonly property bool local: modelData === "local"
+                readonly property bool selected: local ? picker.selected.startsWith("file:") : picker.selected === modelData
                 objectName: "backChoice-" + modelData
                 text: picker.labelFor(modelData)
-                highlighted: picker.choices[picker.current] === modelData
                 enabled: modelData !== "classic" || !!client.assets.cover
-                Layout.fillWidth: true
-                onClicked: picker.choose(modelData)
+                opacity: enabled ? 1 : 0.45
+                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 108
+                hoverEnabled: true
+                onClicked: if(local) file.open(); else picker.choose(modelData)
+                background: Rectangle {
+                    radius: 12; color: option.selected ? Qt.alpha(Theme.own,0.09) : option.hovered ? Theme.buttonHover : Theme.input
+                    border.color: option.selected || option.visualFocus ? Theme.accent(option.Window.window) : Theme.border
+                }
+                contentItem: Row {
+                    leftPadding: 16; spacing: 14
+                    Item {
+                        width: 56; height: 80; anchors.verticalCenter: parent.verticalCenter
+                        Image {
+                            id: art; anchors.fill: parent
+                            source: option.local ? (option.selected ? picker.sourceFor(0) : "") : picker.pathFor(option.modelData)
+                            sourceSize: Qt.size(168,240); mipmap: true
+                        }
+                        ControlIcon {
+                            anchors.centerIn: parent; width: 28; height: width; kind: "import"; ink: Theme.secondary
+                            visible: option.local && !option.selected
+                        }
+                    }
+                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; color: option.selected ? Theme.own : Theme.text }
+                }
             }
-        }
-        UiButton {
-            text: "本地图片…"
-            highlighted: picker.choices[picker.current].startsWith("file:")
-            onClicked: file.open()
         }
     }
     FileDialog {
         id: file
-        title: "选择" + picker.positions[picker.current] + "卡背"
+        title: "选择卡背图片"
         nameFilters: ["图片 (*.png *.jpg *.jpeg)"]
         onAccepted: picker.choose(selectedFile.toString())
     }

@@ -37,7 +37,8 @@ AnimatedDialog {
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            UiButton {
+            IconAction {
+                symbol: "back"
                 objectName: "referenceBack"
                 visible: dialog.trail.length > 1
                 text: "返回"
@@ -48,7 +49,7 @@ AnimatedDialog {
                 text: "卡片详情"
                 color: Theme.text; font.pixelSize: 18; font.bold: true
             }
-            UiButton { text: "关闭"; onClicked: dialog.close() }
+            IconAction { symbol: "close"; text: "关闭"; onClicked: dialog.close() }
         }
         Loader {
             id: preview

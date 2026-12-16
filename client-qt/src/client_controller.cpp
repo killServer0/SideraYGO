@@ -2,6 +2,8 @@
 #include "player_files.h"
 #include "resource_update.h"
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QFileInfo>
 #include <QFile>
 #include <QTextStream>
@@ -12,6 +14,19 @@
 #include <algorithm>
 
 namespace sidera {
+// 只在启用资源时读取与两套已加载快照对应的版本。更新待切换时仍显示旧版本。
+static QVariantMap loadedVersions(const QString& base, const QString& extra) {
+    if (extra.isEmpty()) return {};
+    QDir home(base);
+    if (!home.cdUp() || home.dirName() != "versions" || !home.cdUp()) return {};
+    QFile file(home.filePath("active.json"));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 16384) return {};
+    const auto state = QJsonDocument::fromJson(file.readAll()).object();
+    if (state["snapshot"].toString() != QDir(base).dirName()
+        || state["superPreSnapshot"].toString() != QDir(extra).dirName()) return {};
+    return {{"base", state["version"].toString()}, {"superPre", state["superPreVersion"].toString()}};
+}
+
 QString ClientController::fieldTexture(quint32 code) const {
     if(!code)return {};
     for(const auto& folder:{(superPreRoot_.isEmpty()?root_:superPreRoot_)+"/expansions",root_})for(const auto& suffix:{".png",".jpg"}) {
@@ -301,6 +316,7 @@ bool ClientController::applyResourceUpdate() {
     root_=next->root;
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);
+    resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPreRoot_,next->replayScripts);
     session_.setProbeDataRoot(root_,superPreRoot_);
     preferExpansionScript_=true;
@@ -328,6 +344,7 @@ bool ClientController::loadData(const QUrl& directory) {
 bool ClientController::loadResources(const QUrl& directory,const QString& superPre,const QString& replayScripts) {
     superPreRoot_=superPre;
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
+    resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPre,replayScripts);
     session_.setProbeDataRoot(root_,superPre);
     session_.quickAnimation=true;session_.drawSingleChain=false;drawFieldSpell_=true;preferExpansionScript_=false;

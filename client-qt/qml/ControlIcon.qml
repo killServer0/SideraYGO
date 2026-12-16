@@ -15,7 +15,79 @@ Canvas {
         ctx.reset();ctx.clearRect(0,0,width,height);ctx.scale(width/24,height/24)
         ctx.strokeStyle=ink;ctx.fillStyle=ink;ctx.lineWidth=1.7
         ctx.lineCap="round";ctx.lineJoin="round"
-        if(kind==="undo") {
+        function stroke(...points) {
+            ctx.beginPath()
+            ctx.moveTo(points[0],points[1])
+            for(let i=2;i<points.length;i+=2)ctx.lineTo(points[i],points[i+1])
+            ctx.stroke()
+        }
+        function circle(x,y,r) {
+            ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke()
+        }
+        if(kind==="close") {
+            stroke(5,5,19,19);stroke(19,5,5,19)
+        } else if(kind==="back") {
+            stroke(11,4,3,12,11,20);stroke(4,12,21,12)
+        } else if(kind==="latest") {
+            stroke(5,5,12,12,19,5);stroke(5,12,12,19,19,12)
+        } else if(kind==="search") {
+            circle(10,10,7);stroke(15,15,21,21)
+        } else if(kind==="filter") {
+            for(let i=0;i<3;i++) {
+                const y=5+i*7,x=i===1?8:16
+                stroke(2,y,x-2.2,y);circle(x,y,2.2);stroke(x+2.2,y,22,y)
+            }
+        } else if(kind==="new") {
+            stroke(11,21,4,21,4,3,15,3,19,7,19,11)
+            stroke(13,17,22,17);stroke(17.5,12.5,17.5,21.5)
+        } else if(kind==="save") {
+            stroke(3,3,17,3,21,7,21,21,3,21,3,3)
+            stroke(8,3,8,9,16,9,16,3);stroke(7,21,7,14,17,14,17,21)
+        } else if(kind==="edit" || kind==="save-as") {
+            if(kind==="save-as")stroke(10,21,3,21,3,3,14,3,14,6)
+            else stroke(13,21,21,21)
+            stroke(6,18,7,13,17,3,21,7,11,17,6,18);stroke(14,6,18,10)
+        } else if(kind==="link") {
+            ctx.translate(12,12);ctx.rotate(-Math.PI/4)
+            stroke(-5,0,5,0)
+            for(let i=0;i<2;i++){
+                ctx.beginPath();ctx.moveTo(2,-4);ctx.lineTo(7,-4)
+                ctx.arc(7,0,4,-Math.PI/2,Math.PI/2);ctx.lineTo(2,4);ctx.stroke()
+                ctx.rotate(Math.PI)
+            }
+        } else if(kind==="folder" || kind==="import") {
+            stroke(3,19,3,5,10,5,12,8,21,8,21,19,3,19)
+            if(kind==="import"){stroke(12,10,12,16);stroke(9,13,12,16,15,13)}
+        } else if(kind==="delete") {
+            stroke(3,6,21,6);stroke(9,6,9,3,15,3,15,6)
+            stroke(6,6,7,21,17,21,18,6);stroke(10,10,10,17);stroke(14,10,14,17)
+        } else if(kind==="log") {
+            stroke(5,3,19,3,19,21,5,21,5,3)
+            for(let y=8;y<=16;y+=4)stroke(9,y,y===16?12:15,y)
+        } else if(kind==="send") {
+            stroke(2,10,22,2,14,22,10,14,2,10);stroke(10,14,22,2)
+        } else if(kind==="local") {
+            ctx.strokeRect(2,4,20,13);stroke(12,17,12,21);stroke(7,21,17,21)
+        } else if(kind==="server") {
+            for(let i of [4,14]){ctx.strokeRect(3,i,18,6);stroke(6,i+3,7,i+3)}
+        } else if(kind==="join") {
+            stroke(13,3,20,3,20,21,13,21);stroke(2,12,15,12);stroke(10,7,15,12,10,17)
+        } else if(kind==="command") {
+            stroke(3,5,10,12,3,19);stroke(12,19,21,19)
+        } else if(kind==="turn-prev" || kind==="turn-next") {
+            if(kind==="turn-prev"){ctx.translate(24,0);ctx.scale(-1,1)}
+            stroke(4,5,11,12,4,19);stroke(13,5,20,12,13,19)
+        } else if(kind==="swap") {
+            stroke(3,8,20,8,15,3);stroke(21,16,4,16,9,21)
+        } else if(kind==="info") {
+            circle(12,12,9);stroke(12,11,12,17);stroke(12,7,12,7.4)
+        } else if(kind==="spark") {
+            stroke(10,3,12.5,10,20,13,12.5,15.5,10,22,7.5,15.5,1,13,7.5,10,10,3)
+            stroke(19,2,19,8);stroke(16,5,22,5)
+        } else if(kind==="remove-player") {
+            circle(9,7,4);ctx.beginPath();ctx.arc(9,21,7,Math.PI,2*Math.PI);ctx.stroke()
+            stroke(16,11,22,11)
+        } else if(kind==="undo") {
             ctx.beginPath();ctx.moveTo(9,4);ctx.lineTo(4,9);ctx.lineTo(9,14)
             ctx.moveTo(4,9);ctx.lineTo(14,9);ctx.bezierCurveTo(22,9,22,20,14,20);ctx.lineTo(10,20);ctx.stroke()
         } else if(kind==="sort") {

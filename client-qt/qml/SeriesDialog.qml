@@ -52,6 +52,13 @@ AnimatedDialog {
                 Layout.preferredWidth: 360
                 placeholderText: "输入卡名或完整卡号"
                 selectByMouse: true
+                leftPadding: 32; rightPadding: 32
+                ControlIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 16; height: width; kind: "search"; ink: Theme.muted }
+                IconAction {
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    text: "清空"; symbol: "close"; iconSize: 15; visible: query.text.length > 0
+                    onClicked: { query.clear(); query.forceActiveFocus() }
+                }
                 font.pixelSize: 15
                 background: Rectangle {
                     radius: 8; color: Theme.input
@@ -74,7 +81,7 @@ AnimatedDialog {
                     (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.matches.length + " 张"
                 color: Theme.secondary
             }
-            UiButton { text: "关闭"; onClicked: dialog.close() }
+            IconAction { symbol: "close"; text: "关闭"; onClicked: dialog.close() }
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true

@@ -94,7 +94,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 列表与本机回放共用玩家目录中的可选快照 `replay-card-ids.json`，格式为 `{"version":1,"pairs":[[101307067,71599345]]}`。与网站的卡组命名规则一样，只读本机文件，不随程序提交或联网刷新。快照按卡片主库同一身份关联的 `temporary` 与 `passcode` 导出，正式卡密保留数值。只在旧号至少为 100000000、本地卡库无旧号且有正式号时替换双方主卡和额外中的对应编号。搜索同时保留旧号。快照缺失或有冲突时保留原编号，移走快照后重新打开录像库即可停用。原始 YRP、操作响应和联机卡组不变，脚本效果或规则差异仍可能导致还原失败。用 `replayCardIdsOnlyReplaceMissingTemporaryCodes` 验证换号边界和原文件不变。
 
-练习、对局菜单、待保存列表和退出提醒共用 `ReplaySaveDialog`。保存到玩家目录的 `replay/`，留空使用保存时间，重名追加序号。对局按收到时分配的 ID 保存原始数据，练习保存当前分支。只有完整写入并改名成功后才标记已保存。用 `saveNamedReplaysToLibrary` 检查名称、重名和内容，用 `practiceReplayKeepsOnlyCurrentBranch` 核对练习分支。离屏用例 `test_preparationAndCustomOpening` 和 `test_zzzHomeReplayLibraryPendingSave` 使用临时玩家目录，检查取消、切换时保留输入、连续保存和返回退出提醒。
+练习、待保存列表和退出提醒共用 `ReplaySaveDialog`。保存到玩家目录的 `replay/`，留空使用保存时间，重名追加序号。对局按收到时分配的 ID 保存原始数据，练习保存当前分支。只有完整写入并改名成功后才标记已保存。用 `saveNamedReplaysToLibrary` 检查名称、重名和内容，用 `practiceReplayKeepsOnlyCurrentBranch` 核对练习分支。离屏用例 `test_preparationAndCustomOpening` 和 `test_zzzHomeReplayLibraryPendingSave` 使用临时玩家目录，检查取消、切换时保留输入、连续保存和返回退出提醒。
 
 重命名只改本地录像的文件名，保留原目录和扩展名，遇到同名文件提示换名。删除时核对录像路径、大小和修改时间，调用 `QFile::moveToTrash`。仅在系统接收后移除列表项，失败时保留文件，不尝试永久删除。旧版 `replay-trash/` 中的文件原位保留，不再扫描。用 `replayRenameAndSystemRecycle` 和 `test_localReplayFileActions` 在临时目录模拟回收，核对筛选、重命名、单击删除、失败保护和外部恢复后刷新。离屏截图为 `replay-rename.png`、`replay-note.png` 和 `replay-delete.png`。
 
@@ -105,6 +105,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。
 
 玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。
+
+联机的高级规则默认收起。用 `test_roomDialogFitsBothModes` 检查加入、本机建房、远程建房和高级规则的布局。对局查卡沿用首页的 `SeriesDialog`，查询不改变左侧原有卡片。数据与资源页只显示启用时与两套快照匹配的版本。
 
 首页与对局使用同一张星图和场地投影。外观偏好只在日常客户端的 `appearance` 分组保存。通过 `test_homeShortcutsAndSettings` 检查首页四个快捷入口、卡片查询和设置分页，用 `test_homeSearchOpensSeriesWithoutLosingSelection` 检查从卡片详情查看系列后保留查询与选中项，通过 `test_preparationAndCustomOpening` 检查全宽牌桌、开盒与卡组编辑。离屏截图里的卡图和账号来自测试数据。对比 `home-1100.png`、`home-profile-2560.png` 和 `home-60-1100.png`，检查游客、已登录和满卡组布局。首页牌桌与牌堆数字应延伸到窗口四边，开盒时检查左右牌堆没有被布局留白截断。用盒身前沿两个上顶点的屏幕投影检查下方留白，不能只看贴在桌面上的底座。以 2560 × 1377 内容区、150% 缩放为例，开盒后前沿距窗口底边约 48 个物理像素。进场结束后恢复中栏裁剪。合盖时卡盒在牌桌平面的纵坐标为 500。桌面向上补偿出光点从 480 移到 500 的透视位移，底部入口距场景下沿 26。以 1440 × 940 内容区及 40 + 15 + 15 张卡为例，合盖投影约为 512 × 420，三个区域的单卡宽度均约为 47 像素。开合卡盒共用 600 毫秒的时间线。投影绕盒背出光点等比收束，镜头和盒盖移动时暂时消失，随后重新展开。用 `test_projectionRetractsAndReopens` 核对 40 和 60 张主卡在大小窗口的投影朝向、出光点、两端尺寸和中途反向。
 
@@ -117,6 +119,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 自定义起手、局间换备和组卡共用 `DeckEditorGrid`。练习和换备时，Shift + 左键与右键只移卡，副卡按卡种返回主卡组或额外卡组。练习时普通左键选择主卡，点副卡里的主卡会同时换入并选中，额外怪兽只能查看和换备。练习使用独立副本。局间换备显示各区当前和原有张数，数量不符时不能提交。临时超出 60 / 15 / 15 张时继续横向叠放。
 
 用 `test_customOpeningShowsEveryCard`、`test_customOpeningExtraExchange` 和 `test_zzSideDeckingOpensAndRestoresDraft` 检查第 41 张主卡、临时第 16 张额外或副卡、拖动和提交锁定。用 `test_customOpeningUsesExchangedExtra` 在本机引擎核对起手和换入的额外怪兽。对照 `custom-41.png`、`custom-exchanged.png`、`side-pending-1100.png` 和 `side-deck.png`。
+
+组卡工具栏使用 `DeckDocument::deckLink` 将当前草稿三部分和名称交给原有 OURYGO 编码器，复制操作不发起网络请求。用 `shareEditedDeck` 与 `test_copyDeckLink` 检查链接内容、撤销与离屏剪贴板。
 
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 
@@ -140,7 +144,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 卡背与本地图片
 
-在首页或对局的「菜单」里打开「外观设置」，先点选位置，再选择星尘磨砂、原版或本地 PNG、JPEG。双方主卡组和额外卡组默认使用星尘磨砂。四项偏好按当前视角在本机生效，不写入卡组、录像或联机消息。恢复默认会同时重置主题、卡背和外观开关。
+首页设置的「外观」可选择星尘磨砂、原版或本地 PNG、JPEG。更换时同时应用到双方主卡组与额外卡组。保留旧版分区选项，直到首次主动更换或恢复默认。卡背只在本机生效，不写入卡组、录像或联机消息。恢复默认会同时重置主题、卡背和外观开关。
 
 星尘磨砂的纹理直接保存在内置卡背上，飞牌时由现有动画进度驱动亮星，关闭「星光装饰」可停用反光。卡堆数字在暗心内显示，表侧额外数量在总数下方。「原版」读取当前资源的 `textures/cover.jpg`，缺少时不可选。本地图片只保存文件路径，居中裁切并为透明区域铺底。下次启动读不到图片时回退到星尘磨砂。卡组外的未知牌不按隐藏卡号推断卡背。
 
