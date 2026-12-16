@@ -12,7 +12,8 @@ Item {
     property Item trayHost: interaction
     property Item responseHost
     property Item edgeHost
-    readonly property real responseWidth: replyWait.visible ? Math.ceil(replyWait.width*replyWait.scale) : turnSignal.responseWidth
+    readonly property real responseWidth: positions.visible ? positions.width
+        : replyWait.visible ? Math.ceil(replyWait.width*replyWait.scale) : turnSignal.responseWidth
     property real chainInset: 0
     property var targetHints: []
     readonly property bool trayOpen: cardGallery.opened || pileTray.opened
@@ -46,8 +47,10 @@ Item {
             other.location === 4 && other.relativePlayer !== o.relativePlayer && other.sequence === 11 - o.sequence))
     // 选区答复到下一次询问之间会短暂无请求，只让紧随其后的表示形式使用这次落点。
     property var lastZone: null
-    readonly property bool nearbyPosition: !!lastZone && !!playField && request.mode==="position" && options.length>0
-    readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || nearbyPosition
+    readonly property bool positionRequest: request.mode==="position" && options.length>0
+    readonly property var positionPreview: positions.visible && lastZone && positions.hoveredOption?.hovered
+        ? positions.hoveredOption : null
+    readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
@@ -164,7 +167,7 @@ Item {
     }
     function send(index, serial) { return session.answer(serial, [index]) }
     function choosePosition(index,serial) {
-        if(nearbyPosition && serial===request.serial && send(index,serial))lastZone=null
+        if(positionRequest && serial===request.serial && send(index,serial))lastZone=null
     }
     property Item pickedTile: null
     function toggle(index,anchor=null) {
@@ -519,49 +522,67 @@ Item {
             else interaction.confirm()
         }
     }
-    Rectangle {
+    Row {
         id: positions
-        objectName: "zonePositions"
-        visible: interaction.nearbyPosition && !interaction.trayOpen
+        objectName: "positionChoices"
+        parent: interaction.responseHost || interaction
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: interaction.responseHost ? (parent.height-height)/2 : parent.height-height-10
+        visible: interaction.positionRequest && !interaction.trayOpen
         z: 25
-        // 从已投影的格子四角定位，窗口缩放和对方视角都沿用场地坐标。
-        readonly property var pose: visible && parent.width && parent.height
-            ? interaction.playField.pointFor(interaction.lastZone,interaction) : null
-        width: positionButtons.width+8
-        height: positionButtons.height+8
-        x: pose ? Math.max(6,Math.min(parent.width-width-6,pose.center.x-width/2)) : 0
-        y: pose ? Math.max(6,Math.min(...pose.corners.map(c=>c.y))-height-4) : 0
-        radius: 9
-        color: "#fa0e2034"
-        border.color: "#8098d9ef"
-        Row {
-            id: positionButtons
-            x: 4; y: 4; spacing: 3
-            Repeater {
-                model: interaction.nearbyPosition ? interaction.options : []
-                delegate: UiButton {
-                    required property var modelData
-                    objectName: "nearPosition-"+modelData.position
-                    readonly property bool defense: !!(modelData.position & 12)
-                    readonly property bool faceDown: !!(modelData.position & 10)
-                    property int pressedSerial: -1
-                    width: faceDown ? 108 : 80
-                    height: 38
-                    text: faceDown ? modelData.label : defense ? "守备" : "攻击"
-                    Accessible.name: modelData.label
-                    leftPadding: 26; rightPadding: 4
+        spacing: 14
+        property Item hoveredOption: null
+        Repeater {
+            model: interaction.positionRequest ? interaction.options : []
+            delegate: AbstractButton {
+                id: positionOption
+                required property var modelData
+                objectName: "positionChoice-"+modelData.position
+                readonly property bool defense: !!(modelData.position & 12)
+                readonly property bool faceDown: !!(modelData.position & 10)
+                readonly property color accent: defense ? Theme.own : Theme.gold
+                readonly property var previewCard: faceDown ? {kind:"hidden",known:false,faceDown:true,
+                    relativePlayer:interaction.lastZone?.player ?? 0} : client.cardInfo(modelData.code || 0)
+                property int pressedSerial: -1
+                width: 120; height: 144
+                padding: 0
+                hoverEnabled: true
+                focusPolicy: Qt.NoFocus
+                text: faceDown ? modelData.label : defense ? "守备" : "攻击"
+                Accessible.name: modelData.label
+                background: Rectangle {
+                    radius: 7
+                    color: positionOption.hovered ? "white" : positionOption.accent
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        x: parent.defense ? 7 : 10
-                        width: parent.defense ? 18 : 12
-                        height: parent.defense ? 12 : 18
-                        radius: 2
-                        color: parent.faceDown ? Theme.panel : parent.defense ? Theme.own : Theme.gold
-                        border.color: parent.faceDown ? Theme.text : "transparent"
+                        anchors { fill: parent; margins: 2; bottomMargin: 32 }
+                        radius: 5
+                        color: positionOption.down ? Theme.canvas : positionOption.hovered
+                            ? Theme.buttonHover : "#101f37"
                     }
-                    onPressed: pressedSerial=interaction.request.serial
-                    onClicked: interaction.choosePosition(modelData.index,pressedSerial)
                 }
+                contentItem: Item {
+                    CardTile {
+                        objectName: "positionArt-"+positionOption.modelData.position
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 7
+                        width: 68; height: width*254/177
+                        compact: true; enabled: false
+                        rotation: positionOption.defense ? -90 : 0
+                        cardData: positionOption.previewCard
+                    }
+                    Text {
+                        anchors.bottom: parent.bottom
+                        width: parent.width; height: 32
+                        text: positionOption.text
+                        color: Theme.primaryInk
+                        font.pixelSize: 18; font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+                onHoveredChanged: if(hovered)positions.hoveredOption=positionOption
+                onPressed: pressedSerial=interaction.request.serial
+                onClicked: interaction.choosePosition(modelData.index,pressedSerial)
             }
         }
     }

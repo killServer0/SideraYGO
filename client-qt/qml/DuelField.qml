@@ -289,7 +289,7 @@ Item {
                                 readonly property int pick: field.placeIndex(placePlayer, zoneRow.modelData.location, placeSequence)
                                 readonly property bool picked: !!field.interaction && field.interaction.placeChosen(placePlayer, zoneRow.modelData.location, placeSequence)
                                 readonly property bool placing: {
-                                    if(!field.interaction?.nearbyPosition || zoneRow.modelData.location!==4)return false
+                                    if(!field.interaction?.positionRequest || !field.interaction.lastZone || zoneRow.modelData.location!==4)return false
                                     const zone=field.interaction.lastZone
                                     return zoneRow.modelData.extra ? zone.sequence===(zone.player ? 6-index : index+5)
                                         : zone.player===placePlayer && zone.sequence===placeSequence
@@ -304,6 +304,24 @@ Item {
                                 border.color: Theme.available
                                 border.width: picked || placing ? 2.5 : 0
                                 antialiasing: true
+                                // 预览只占已选空格，和正式落牌共用透视与朝向，不参与场上交互。
+                                Loader {
+                                    id: placement
+                                    anchors.centerIn: parent
+                                    enabled: false
+                                    readonly property var choice: parent.placing && parent.modelData.empty
+                                        ? field.interaction.positionPreview : null
+                                    active: !!choice
+                                    sourceComponent: CardTile {
+                                        objectName: "positionPreview"
+                                        height: 116; width: height * 177 / 254
+                                        compact: true
+                                        opacity: 0.72
+                                        cardData: placement.choice?.previewCard || ({})
+                                        rotation: (field.interaction.lastZone?.player ? 180 : 0)
+                                            - (placement.choice?.defense ? 90 : 0)
+                                    }
+                                }
                                 SelectionOutline {
                                     anchors.fill: parent; visible: !parent.picked && (parent.hinted || parent.pick>=0)
                                     accent: parent.pick>=0 ? Theme.available : "#5faaff"; lineWidth: 2.5

@@ -4890,9 +4890,12 @@ Item {
                 compare(board.control.gallery.visible,false,"普通指令和场上选卡保留原交互")
             }
         }
-        function test_positionBesideChosenZone() {
+        function test_positionDockPreviewsChosenZone() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
-            const positions=[{index:0,position:1,label:"表侧攻击"},{index:1,position:4,label:"表侧守备"}]
+            const dock=Qt.createQmlObject('import QtQuick; Item { x:60; y:594; width:980; height:166; z:100 }',board)
+            board.control.responseHost=dock
+            const positions=[{index:0,position:1,label:"表侧攻击",code:89631139},
+                             {index:1,position:4,label:"表侧守备",code:89631139}]
             for (const [p,s] of [[0,0],[1,0],[0,5]]) {
                 testSession.request={serial:800,message:18,min:1,max:1,options:[{index:0,relativePlayer:p,location:4,sequence:s}]}
                 waitForRendering(board)
@@ -4902,22 +4905,64 @@ Item {
                 wait(20)
                 testSession.request={serial:802,message:19,mode:"position",min:1,max:1,options:positions}
                 waitForRendering(board)
-                const defend=findChild(board,"nearPosition-4")
+                const defend=findChild(board,"positionChoice-4")
                 verify(!!defend && defend.visible)
                 verify(cell.border.width>0)
-                const origin=cell.mapToItem(board,64,64)
-                for (const button of [findChild(board,"nearPosition-1"),defend]) {
-                    const target=button.mapToItem(board,button.width/2,button.height/2)
-                    verify(Math.hypot(origin.x-target.x,origin.y-target.y)<110)
-                    verify(target.y<origin.y)
+                const menu=findChild(board,"positionChoices")
+                compare(menu.parent,dock)
+                compare(menu.x+menu.width/2,dock.width/2)
+                verify(menu.y>=0 && menu.y+menu.height<=dock.height)
+                const origin=menu.mapToItem(board,0,0)
+                for (const button of [findChild(board,"positionChoice-1"),defend]) {
+                    const card=findChild(button,"positionArt-"+button.modelData.position)
+                    tryCompare(card,"artworkReady",true)
+                    compare(card.cardData.code,89631139)
+                    compare(card.rotation,button===defend ? -90 : 0)
+                    verify(card.height>=90 && button.width>=card.height && button.height>card.height)
+                    mouseMove(button,button.width/2,button.height/2)
+                    tryCompare(board.control,"positionPreview",button)
+                    compare(testSession.answeredSerial,800)
+                    if(cell.modelData.empty) {
+                        const ghost=findChild(cell,"positionPreview")
+                        verify(ghost && !ghost.enabled)
+                        compare(ghost.rotation,(p ? 180 : 0)+card.rotation)
+                        compare(ghost.cardData.code,89631139)
+                    }
                 }
-                mouseClick(defend)
+                mouseMove(board,12,12)
+                tryCompare(board.control,"positionPreview",null)
+                board.field.width=710
+                board.field.height=360
+                waitForRendering(board)
+                compare(menu.mapToItem(board,0,0),origin)
+                mouseClick(defend,defend.width/2,p===1 ? defend.height-10 : defend.height/2)
                 compare(testSession.answeredSerial,802)
                 compare(testSession.answeredChoices,[1])
+                board.field.width=900
+                board.field.height=440
                 testSession.request={serial:804,message:19,mode:"position",options:positions}
                 waitForRendering(board)
-                verify(!board.control.handlesRequest,"独立询问不能复用上一次的落点")
+                verify(board.control.handlesRequest && menu.visible)
+                compare(board.control.lastZone,null,"独立询问不能复用上一次的落点")
+                mouseClick(findChild(board,"positionChoice-1"))
+                compare(testSession.answeredSerial,804)
             }
+        }
+        function test_faceDownPositionUsesCover() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            testSession.request={serial:805,message:19,mode:"position",options:
+                [1,2,4,8].map((position,index)=>({index,position,code:89631139,
+                    label:["表侧攻击","里侧攻击","表侧守备","里侧守备"][index]}))}
+            board.control.lastZone={player:0,location:4,sequence:2}
+            waitForRendering(board)
+            for(const pos of [2,8]) {
+                const card=findChild(board,"positionArt-"+pos)
+                verify(card.visible && card.concealed && !card.cardData.image)
+                compare(card.rotation,pos===8 ? -90 : 0)
+            }
+            mouseClick(findChild(board,"positionChoice-8"))
+            compare(testSession.answeredSerial,805)
+            compare(testSession.answeredChoices,[3])
         }
         function test_boardPlacementAndExtraDeckGallery() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
