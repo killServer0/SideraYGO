@@ -9,7 +9,9 @@ Flickable {
     readonly property int gap: 22
     readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
     readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
-    readonly property int resolvingIndex: links.findIndex(link => link.resolving)
+    // 发动无效的环也可能收到开始处理消息，不能让它重新抢占金框。
+    readonly property int resolvingIndex: links.findIndex(link => link.resolving && !link.negated && !link.solved)
+    readonly property bool settling: resolvingIndex >= 0 || links.some(link => link.solved || link.negated)
     property int hoveredNumber: 0
     property real playbackRate:1
     property bool resolvingPulse:false
@@ -52,12 +54,17 @@ Flickable {
         entry.startTrace(trace.point,trace.rate,trace.lead)
     }
     NumberAnimation {id:transfer;target:strip;property:"progress";from:0;to:1}
-    readonly property var previewLink: links.find(link => link.number === hoveredNumber)
-        || (current >= 0 ? links[current] : null)
+    readonly property var previewLink: {
+        const hovered = links.find(link => link.number === hoveredNumber)
+        if (!hovered) return current >= 0 ? links[current] : null
+        // 悬停回看的是发动时的效果。结算结果只留在底栏，不参与卡文定位。
+        const {number, instance, code, player, location, description, selectedOption} = hovered
+        return {number, instance, code, player, location, description, selectedOption}
+    }
     readonly property int current: {
         if (resolvingIndex >= 0) return resolvingIndex
         for (let i = links.length - 1; i >= 0; --i)
-            if (!links[i].solved) return i
+            if (!links[i].solved && !links[i].negated) return i
         return -1
     }
     visible: rows.length>0
@@ -112,7 +119,12 @@ Flickable {
             id: entry
             required property int index
             readonly property var link: strip.rows[index] || ({})
-            readonly property bool resolving: link.resolving === true
+            readonly property bool resolving: index === strip.resolvingIndex
+            readonly property bool negated: link.negated === true
+            readonly property bool finished: negated || link.solved === true
+            readonly property real detailOpacity: finished ? 0.68 : 1
+            readonly property color statusColor: negated ? "#ff808e" : finished ? "#70e8bb"
+                : resolving ? "#ffda88" : Theme.secondary
             readonly property int code: link.code || 0
             readonly property var card: code ? client.cardInfo(code) : {kind: "hidden", name: "未公开卡片"}
             readonly property color side: link.player ? Theme.opponent : Theme.own
@@ -137,9 +149,10 @@ Flickable {
                 }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
             }
             // 处理状态独立于玩家归属，编号和玩家名仍沿用各自的颜色。
-            color: resolving ? "#11243d" : focused ? Theme.buttonHover : strip.current===index ? "#253e60" : "#14213d"
+            color: resolving ? "#11243d" : focused ? Theme.buttonHover : negated ? "#1f243d"
+                : strip.current===index ? "#253e60" : "#15243f"
             border.color: resolving ? (focused ? "#fff2cd" : "#dfebca8c")
-                : focused ? Theme.own : strip.current===index ? "#7399bddc" : Theme.borderSoft
+                : focused ? Theme.own : negated ? "#613a51" : strip.current===index ? "#7399bddc" : "#293d5b"
             Rectangle {
                 anchors.fill:parent;anchors.margins:1
                 visible:entry.resolving
@@ -149,7 +162,7 @@ Flickable {
                     GradientStop {position:1;color:"#0022435d"}
                 }
             }
-            opacity: (link.solved ? 0.48 : 1) * arrival * (strip.showing ? 1 : Math.min(1,(1-travel)*10))
+            opacity: arrival * (strip.showing ? 1 : Math.min(1,(1-travel)*10))
             property real fade:1
             property real travel:1
             property point origin
@@ -241,7 +254,8 @@ Flickable {
                 height: Math.round(width * 254 / 177)
                 enabled: false
                 compact: true
-                muted: entry.link.negated === true
+                muted: entry.negated
+                opacity: entry.negated ? 0.81 : entry.detailOpacity
                 cardData: entry.card
             }
             Column {
@@ -257,24 +271,43 @@ Flickable {
                     height:width*0.65
                     width: Math.max(64, Math.min(76, Math.round(entry.width * 0.44)))
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !entry.link.solved
+                    opacity: entry.detailOpacity
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: entry.link.player ? "对方" : "我方"
                     font.pixelSize: 14; font.bold: true
                     color: entry.side
+                    opacity: entry.detailOpacity
                 }
-                Text {
+                Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: entry.link.solved ? "已处理" : entry.link.negated ? "已无效" : entry.resolving ? "处理中"
-                        : entry.link.currentLocation===16 && entry.link.location!==16 ? "已送墓"
-                        : entry.link.currentLocation===32 && entry.link.location!==32 ? "已除外"
-                        : entry.link.confirmed===false ? "发动中"
-                        : ({1:"卡组",2:"手牌",4:"怪兽区",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[entry.link.currentLocation || entry.link.location] || ""
-                    font.pixelSize: 13
-                    color: entry.resolving ? Theme.gold : Theme.secondary
-                    font.weight: entry.resolving ? Font.DemiBold : Font.Normal
+                    spacing: 3
+                    Rectangle {
+                        visible: entry.finished || entry.resolving
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14; height: 14; radius: 7
+                        color: entry.finished ? entry.statusColor : "transparent"
+                        ControlIcon {
+                            objectName: "chainStatusIcon-" + entry.link.number
+                            anchors.centerIn: parent
+                            width: entry.resolving ? 17 : 13; height: width
+                            kind: entry.negated ? "close" : entry.finished ? "confirm" : "play"
+                            ink: entry.resolving ? entry.statusColor : entry.negated ? "#301627" : "#10293a"
+                        }
+                    }
+                    Text {
+                        objectName: "chainStatus-" + entry.link.number
+                        text: entry.negated ? "已无效" : entry.finished ? "已处理" : entry.resolving ? "处理中"
+                            : strip.settling ? "待处理"
+                            : entry.link.currentLocation===16 && entry.link.location!==16 ? "已送墓"
+                            : entry.link.currentLocation===32 && entry.link.location!==32 ? "已除外"
+                            : entry.link.confirmed===false ? "发动中"
+                            : ({1:"卡组",2:"手牌",4:"怪兽区",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[entry.link.currentLocation || entry.link.location] || ""
+                        font.pixelSize: 13
+                        color: entry.statusColor
+                        font.weight: entry.finished || entry.resolving ? Font.DemiBold : Font.Normal
+                    }
                 }
             }
             Text {
@@ -282,7 +315,7 @@ Flickable {
                 anchors.bottom: parent.bottom; anchors.bottomMargin: entry.link.lostTarget?18:8
                 text: entry.card.name || "#" + entry.code
                 font.pixelSize: 14; font.bold: true
-                color: Theme.text
+                color: entry.finished ? "#b2c3da" : Theme.text
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
             }

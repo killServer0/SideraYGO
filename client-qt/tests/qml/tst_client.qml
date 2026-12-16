@@ -2048,11 +2048,45 @@ Item {
                 strip.links=links.map(link=>Object.assign({},link,{solved:link.number>n,resolving:link.number===n}))
                 tryVerify(()=>left(n)>=0 && left(n)+entry(n).width<=strip.width)
                 tryVerify(()=>left(Math.max(1,n-3))>=0,1000,"逆序处理时保留接下来的三环")
-                verify(entry(n).resolving && badge(n).visible && !badge(n+1).visible)
+                verify(entry(n).resolving && badge(n).visible && badge(n+1).visible)
+                verify(badge(n+1).opacity < badge(n).opacity)
                 compare(badge(n).width,size)
             }
             strip.links=links.map(link=>Object.assign({},link,{solved:true}))
             verify(!strip.visible)
+        }
+        function test_chainResultsKeepNegationAndNumbers() {
+            const bg=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:880,height:164,color:"#14213d"})
+            const links=[46986414,89631139,53129443,14558127,10045474].map((code,i)=>({
+                number:i+1,player:i===3?0:1,code,instance:i+1,confirmed:true,
+                solved:i>0 && i!==3,negated:i===3,resolving:i===0 || i===3
+            }))
+            const strip=createTemporaryObject(chainComponent,bg,{width:bg.width,links})
+            const part=(name,n)=>findChild(strip,"chain"+name+"-"+n)
+            compare(strip.current,0)
+            compare(part("Status",1).text,"处理中")
+            compare(part("StatusIcon",1).kind,"play")
+            for(let n=1;n<=5;++n) {
+                verify(part("Number",n).visible)
+                compare(part("Entry",n).resolving,n===1)
+                if(n===1)continue
+                compare(part("Status",n).text,n===4?"已无效":"已处理")
+                compare(part("StatusIcon",n).kind,n===4?"close":"confirm")
+                verify(part("Number",n).opacity<1 && part("Status",n).opacity===1)
+            }
+            tryCompare(part("Entry",5),"opacity",1)
+            waitForRendering(bg)
+            if(captureDirectory) {
+                wait(120)
+                grabImage(bg).save(captureDirectory+"/chain-results.png")
+            }
+            strip.links=links.map(link=>Object.assign({},link,{solved:link.number>1,resolving:link.number===1}))
+            compare(part("Status",4).text,"已无效")
+            compare(part("StatusIcon",4).kind,"close")
+            strip.links=links.map(link=>Object.assign({},link,{solved:link.number>3,resolving:link.number===3}))
+            compare(part("Status",1).text,"待处理")
+            verify(!part("StatusIcon",1).visible)
+            compare(part("Status",3).text,"处理中")
         }
         function test_stationaryHintsKeepGraveSlots_data(){
             return [{tag:"target-middle",kind:"target",index:1},{tag:"target-top",kind:"target",index:2},
@@ -2077,6 +2111,34 @@ Item {
                 check("①")
                 session.seekReplay(7)
                 check("②")
+                const current=item("chainEntry-1"), second=item("chainEntry-2")
+                compare(current.link.instance,second.link.instance)
+                verify(second.link.solved && current.resolving)
+                if(captureDirectory) {
+                    waitForRendering(panel)
+                    grabImage(panel).save(captureDirectory+"/chain-current-effect.png")
+                }
+                mouseMove(second,second.width/2,second.height/2)
+                check("①")
+                verify(current.resolving && !second.resolving)
+                if(captureDirectory) {
+                    waitForRendering(panel)
+                    grabImage(panel).save(captureDirectory+"/chain-reviewed-effect.png")
+                }
+                mouseMove(item("bottomReserve"),12,120)
+                check("②")
+                const strip=item("chainStrip")
+                const override=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                    target:strip,property:"links",value:[current.link,Object.assign({},second.link,{negated:true})]
+                })
+                try {
+                    tryCompare(item("chainStatus-2"),"text","已无效")
+                    mouseMove(second,second.width/2,second.height/2)
+                    check("①")
+                    compare(item("chainStatus-2").text,"已无效")
+                    mouseMove(item("bottomReserve"),12,120)
+                    check("②")
+                } finally { override.when=false }
                 session.seekReplay(8)
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
@@ -5373,11 +5435,14 @@ Item {
             testDriver.sendFixtureMessage("4802")
             tryCompare(second,"resolving",true)
             testDriver.sendFixtureMessage("4902")
-            tryCompare(item("chainNumber-2"),"visible",false)
+            tryCompare(item("chainStatus-2"),"text","已处理")
+            verify(item("chainNumber-2").visible)
             verify(item("chainNumber-1").visible)
             testDriver.sendFixtureMessage("4801")
             testDriver.sendFixtureMessage("4c01")
             tryVerify(()=>strip.links[0].negated===true)
+            compare(item("chainStatus-1").text,"已无效")
+            compare(item("chainStatusIcon-1").kind,"close")
             const source=()=>findChild(item("duelField"),"card-"+spell.instance)
             const thumbnail=findChild(item("chainEntry-1"),"card-0")
             verify(source().muted && thumbnail.muted)
