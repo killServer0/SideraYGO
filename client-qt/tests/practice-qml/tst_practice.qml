@@ -1203,7 +1203,10 @@ Item {
                 verify(entry.opacity>0)
                 entry.travel=0.85
                 verify(entry.landing>0.95)
-                mouseClick(item("chainNo"))
+                const decline=item("chainNo")
+                mouseClick(decline)
+                compare(session.request.message,16)
+                mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
                 tryVerify(()=>session.request.serial===undefined)
                 guide.resume()
                 tryVerify(()=>!entry.receiving)

@@ -264,11 +264,12 @@ AnimatedDialog {
                 RowLayout {
                     spacing:10
                     Layout.fillWidth:true
-                    // 无卡图的询问也让两个按钮落在同一位置。
+                    // 无卡图时也保持操作行的位置。
                     Layout.alignment: Qt.AlignRight
                     Layout.maximumWidth: dialog.availableWidth - 110 - 18
                     Repeater {
-                        model:dialog.effectQuestion ? (dialog.request.options || []) : []
+                        model:!dialog.effectQuestion ? [] : dialog.standardEffect
+                            ? (dialog.request.options || []).slice(0,1) : dialog.request.options || []
                         delegate:UiButton {
                             required property var modelData
                             required property int index
@@ -281,13 +282,22 @@ AnimatedDialog {
                                     : parent.down ? Theme.buttonDown : parent.hovered ? Theme.buttonHover : Theme.button
                                 border.color: parent.activeFocus ? Theme.text : parent.primary ? "#fff0c6" : Theme.borderSoft
                             }
-                            text:dialog.standardEffect ? (primary ? "发动效果" : "不发动") : modelData.label
+                            text:dialog.standardEffect ? "发动效果" : modelData.label
                             font.pixelSize:15;font.weight:Font.DemiBold
                             property int pressedSerial:-1
                             onPressed:pressedSerial=dialog.requestSerial
                             onClicked:if(pressedSerial===dialog.incomingRequest.serial)
                                 dialog.session.answer(pressedSerial,[modelData.index ?? index])
                         }
+                    }
+                    DuelActionLabel {
+                        objectName:"effectDeclineHint"
+                        visible:dialog.standardEffect
+                        enabled:false
+                        Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
+                        text:"不发动"
+                        font.pixelSize:15
+                        Accessible.name:"右键"+text
                     }
                 }
             }

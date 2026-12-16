@@ -4055,19 +4055,19 @@ Item {
             compare(label.text,"有卡片效果发动")
             compare(skip.text,"不连锁")
             verify(findChild(skip,"rightClickHint").visible)
-            compare(skip.background.color.a,0)
+            verify(!skip.enabled && !skip.activeFocus)
             const chainWidth=cue.width
             verify(chainWidth<openingWidth && !label.truncated,"无卡名时按较短的事件文字收紧提示")
             verify(Math.abs(cue.width-Math.max(124,label.contentWidth+44))<3)
             verify(skip.mapToItem(cue,0,0).y>=label.mapToItem(cue,0,label.height).y+5)
-            verify(skip.height>=30 && skip.width>=96,"跳过按钮尺寸 "+skip.width+" × "+skip.height)
+            verify(skip.height>=30 && skip.width>=96,"右键提示尺寸 "+skip.width+" × "+skip.height)
             verify(cue.width>board.control.cellWidth)
             const openingHeight=cue.height
             board.control.extraOccupied=true
             waitForRendering(board)
             verify(Math.abs(cue.width-chainWidth)<3)
             compare(cue.height,openingHeight)
-            verify(!label.truncated && !skip.contentItem.truncated)
+            verify(!label.truncated && !skip.truncated)
             compare(cue.x+cue.width/2,board.control.cueCenter.x)
             testSession.request={serial:1092,message:16,options:options.slice(0,1)}
             waitForRendering(board)
@@ -4117,7 +4117,7 @@ Item {
                 mouseMove(board,middle.x,middle.y)
                 tryCompare(cue,"opacity",1)
                 tryCompare(shadow,"opacity",1)
-                verify(skip.enabled)
+                verify(cue.enabled && !skip.enabled)
             }
             for(const [x,y,instance] of [[8,cue.height/2,970],[cue.width-8,cue.height/2,971],
                                           [firstPixel.x,firstPixel.y,972]]) {
@@ -4155,13 +4155,13 @@ Item {
             mouseMove(board,middle.x,middle.y)
             tryCompare(cue,"opacity",1)
             testSession.request=Object.assign({},testSession.request,{responseLink:null})
-            // 模拟缩小场地后按钮尚未缩窄的瞬间。未经悬停直接按下重叠部分也要点到卡。
+            // 缩小场地，让右键提示叠在卡面上，未经悬停直接左击也要点到卡。
             field.width=420;field.x=340
             control.cueCenter=field.presentationCenterFor(board)
             waitForRendering(board)
             const hit=Qt.point(3,3)
             verify(field.overCenterMonster(skip,hit))
-            verify(!skip.contains(hit))
+            verify(!skip.enabled)
             const edge=skip.mapToItem(board,hit.x,hit.y)
             mouseClick(board,edge.x,edge.y)
             tryCompare(control.menu,"opened",true)
@@ -4171,20 +4171,24 @@ Item {
             tryCompare(control.menu,"visible",false)
             mouseMove(board,middle.x,middle.y)
             tryCompare(cue,"opacity",1)
-            // 混有不在场上的可选项时，两个按钮都须可读、可点击。
+            // 有隐藏候选卡时，只允许左键点击选卡。
             testSession.request={serial:1094,message:16,options:[
                 {index:0,location:128,instance:973,action:"发动效果"},{index:1,decline:true}]}
             waitForRendering(board)
             const choices=findChild(board,"hiddenChainChoices")
             verify(choices.visible && skip.visible)
-            verify(!choices.contentItem.truncated && !skip.contentItem.truncated)
+            verify(!choices.contentItem.truncated && !skip.truncated)
             verify(choices.mapToItem(skip,choices.width,0).x<0)
             mouseMove(lower,lower.width/2,lower.height/2)
             tryCompare(cue,"opacity",0.48)
             verify(!skip.enabled && !choices.enabled)
             mouseMove(board,middle.x,middle.y)
             tryCompare(cue,"opacity",1)
+            compare(skip.text,"跳过")
             mouseClick(skip)
+            compare(testSession.answerCount,0)
+            verify(choices.enabled && !skip.enabled)
+            mouseClick(skip,skip.width/2,skip.height/2,Qt.RightButton)
             tryCompare(cue,"visible",false)
             compare(testSession.answeredChoices,[1])
             compare(testSession.answerCount,1)
@@ -4212,8 +4216,21 @@ Item {
                 {index:0,instance:11,location:2,action:"发动效果"},{index:1,decline:true,label:"不连锁"}]}
             const signalBar=findChild(board.control,"turnSignal")
             tryVerify(()=>signalBar.visible && signalBar.description.includes(original))
-            mouseClick(findChild(board.control,"chainNo"))
-            compare(testSession.answeredChoices,[1]);compare(testSession.answerCount,1)
+            const hint=findChild(board.control,"chainNo")
+            const request=testSession.request
+            for(const [i,change,text] of [[0,{},"不发动"],[1,{triggerChoice:true},"不发动"],
+                    [2,{respondingToChain:true},"不连锁"],[3,{options:[request.options[1]]},"继续"]]) {
+                testSession.request=Object.assign({},request,change,{serial:1080+i})
+                waitForRendering(board)
+                compare(hint.text,text)
+                verify(hint.visible && !hint.enabled && findChild(hint,"rightClickHint").visible)
+                mouseClick(hint)
+                compare(testSession.answerCount,i,"左键不能跳过")
+                mouseClick(hint,hint.width/2,hint.height/2,Qt.RightButton)
+                compare(testSession.answeredSerial,1080+i)
+                compare(testSession.answeredChoices,[1])
+                compare(testSession.answerCount,i+1)
+            }
             tryCompare(signalBar,"visible",false)
         }
         function test_effectQuestionKeepsLayoutWhileClosing() {
@@ -5659,12 +5676,12 @@ Item {
             verifyFieldCenter(cue)
             compare(Qt.size(cue.width,cue.height),openSize)
             verify(cue.width*cue.scale>control.cellWidth && decline.width*cue.scale<control.cellWidth)
-            verify(decline.visible && !question.truncated && !decline.contentItem.truncated)
+            verify(decline.visible && !question.truncated && !decline.truncated)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/compact-response.png")
             control.extraOccupied=Qt.binding(()=> (ui.scene.extraMonsters || []).some(c=>!!c.instance))
             compare(control.extraOccupied,occupied)
             waitForRendering(stage)
-            mouseClick(decline)
+            mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>client.session.request.serial===undefined)
             waitForRendering(ui.contentItem)
             const chatLayout=boundsOf(item("chatPanel"),ui.contentItem)
@@ -5679,12 +5696,17 @@ Item {
             verifyFieldCenter(popup.background)
             verify(findChild(popup.contentItem,"effectSourceCard").visible)
             compare(findChild(popup.contentItem,"effectAnswer-0").text,"发动效果")
-            compare(findChild(popup.contentItem,"effectAnswer-1").text,"不发动")
+            const noEffect=findChild(popup.contentItem,"effectDeclineHint")
+            compare(noEffect.text,"不发动")
+            verify(noEffect.visible && !noEffect.enabled && findChild(noEffect,"rightClickHint").visible)
+            verify(!findChild(popup.contentItem,"effectAnswer-1"))
             const source=findChild(item("duelField"),"card-"+client.session.request.highlightInstance)
             verify(source && source.effectQuestion && findChild(source,"cardRimLoader").active,
                    "明确询问某张卡时应在原位高亮这个实例")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/trigger-effect.png")
-            mouseClick(findChild(popup.contentItem,"effectAnswer-1"))
+            mouseClick(noEffect)
+            compare(client.session.request.message,12)
+            mouseClick(noEffect,noEffect.width/2,noEffect.height/2,Qt.RightButton)
             tryCompare(popup,"visible",false)
             testDriver.sendFixtureMessage(response+"224899000010000000000000")
             tryCompare(decline,"visible",true)
@@ -5703,7 +5725,7 @@ Item {
             control.cancelOrFinish()
             tryCompare(control.extraDeck,"visible",false)
             compare(client.session.request.message,16)
-            mouseClick(decline)
+            mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>client.session.request.serial===undefined)
             // 同一张墓地卡仍可发动，额外卡组这时才收到特殊召唤指令。
             testDriver.sendFixtureMessage("0b000001a3a95705004000000000012248990000100000000000010100")
@@ -6051,7 +6073,7 @@ Item {
             compare(item("timingEvent").text,"连锁响应")
             verify(Math.abs(cue.x+cue.width/2-stage.width/2)<1)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")
-            mouseClick(decline)
+            mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})
             testDriver.sendFixtureMessage("0d0000000000")
             tryVerify(()=>client.session.request.message===13)

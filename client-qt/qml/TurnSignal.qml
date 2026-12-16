@@ -15,7 +15,7 @@ Item {
     readonly property color ink: theirs ? "#ff97ab" : responding ? "#ffce70" : choosing ? "#9dc5ff" : "#60f6dc"
     readonly property string description: theirs ? "对方正在思考"
         : responding ? (sourceLink ? rank.text+(sourceLink.player ? "对方" : "我方")+sourceName+suffix.text+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
-            + (controller.declineOption ? " · 右键不连锁" : "")
+            + (controller.declineOption ? " · 右键"+declineHint.text : "")
         : controller.commandRequest ? "轮到我方行动" : (controller.request.title || "轮到我方选择")
     readonly property var request: controller.request
     readonly property bool direct: controller.directSelection
@@ -392,7 +392,7 @@ Item {
                 : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
                 id:button
-                // 即使没有先收到悬停事件，按下卡面也不能触发“不连锁”。
+                // 未收到悬停事件时，也让卡面优先接收点击。
                 containmentMask:QtObject {
                     function contains(point:point):bool {
                         return point.x>=0 && point.x<button.width && point.y>=0 && point.y<button.height
@@ -419,37 +419,13 @@ Item {
                     color:button.down ? "#9a27415a" : button.lit ? "#503d6281" : "transparent"
                     border.color:button.activeFocus ? Theme.own : "transparent"
                 }
-                contentItem:Text {
+                contentItem:DuelActionLabel {
                     text:button.text
                     font:button.font
-                    leftPadding:button.showMouse ? 19 : 0
-                    horizontalAlignment:Text.AlignHCenter
-                    verticalAlignment:Text.AlignVCenter
-                    elide:Text.ElideRight
+                    showMouse:button.showMouse
+                    mouseColor:button.primary ? "#95e9f4" : "#ffd47b"
+                    mouseOpacity:cue.response && !button.lit ? 0.82 : 1
                     color:button.lit ? "#fffdf5" : button.primary ? "#a3f1ef" : cue.response ? Theme.secondary : "#f5d699"
-                    style:Text.Raised;styleColor:"#040d1c"
-                    Canvas {
-                        opacity:cue.response && !button.lit ? 0.82 : 1
-                        objectName:"rightClickHint"
-                        visible:button.showMouse
-                        onVisibleChanged:if(visible)requestPaint()
-                        width:14;height:18
-                        anchors.verticalCenter:parent.verticalCenter
-                        x:Math.round((parent.width-parent.contentWidth-19)/2)
-                        onPaint:{
-                            const c=getContext("2d")
-                            c.reset()
-                            c.strokeStyle="#eaf4ff";c.lineWidth=1.25
-                            c.beginPath()
-                            c.roundedRect(1,1,12,16,5.5,5.5)
-                            c.stroke()
-                            c.fillStyle=button.primary ? "#95e9f4" : "#ffd47b";c.beginPath()
-                            c.moveTo(7.5,1);c.quadraticCurveTo(13,1,13,7)
-                            c.lineTo(7.5,7);c.closePath();c.fill()
-                            c.beginPath();c.moveTo(1,7.5);c.lineTo(13,7.5)
-                            c.moveTo(7,1);c.lineTo(7,7.5);c.stroke()
-                        }
-                    }
                 }
             }
             TimingButton {
@@ -458,12 +434,16 @@ Item {
                 primary:true
                 onAccepted:controller.showChoices()
             }
-            TimingButton {
+            DuelActionLabel {
+                id:declineHint
                 objectName:"chainNo"
-                rightClick:true
+                enabled:false
                 text:signalBar.emptyResponse ? "继续" : actions.pair ? "跳过" : signalBar.chain && !signalBar.trigger ? "不连锁" : "不发动"
                 visible:signalBar.responding && !!controller.declineOption
-                onAccepted:controller.declineChain()
+                height:31
+                width:Math.max(implicitWidth+2,actions.pair ? (actions.available-actions.spacing)/2 : Math.min(102,actions.available))
+                font.pixelSize:actions.pair && actions.available<90 ? 12 : 14
+                Accessible.name:"右键"+text
             }
             TimingButton {
                 objectName:"directCancel"
