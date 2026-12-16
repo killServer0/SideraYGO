@@ -28,6 +28,7 @@ public:
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
     QVariantList search(const QString& text, int limit = 100) const;
+    QVariantList cardsMentioning(quint32 code) const;
     QVariantList deckSearch(const QString& text,const QVariantMap& filters) const;
     bool declarable(quint32 code, const QVariantList& opcodes) const;
     QVariantList declarationSearch(const QString& text, const QVariantList& opcodes) const;
@@ -51,6 +52,7 @@ private:
     QString root_, expansionRoot_;
     QHash<quint32, CardRecord> cards_;
     QHash<QString, quint32> cardCodesByName_;
+    QHash<QString, QVector<quint32>> mentionsByName_;
     QVector<quint32> order_;
     QHash<int, QString> strings_;
     QHash<quint16, QString> setNames_;

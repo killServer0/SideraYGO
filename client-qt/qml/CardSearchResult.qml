@@ -9,7 +9,8 @@ AbstractButton {
     required property var modelData
     property bool showCode: true
     property bool selected: false
-    width: ListView.view.width - 12; height: 76
+    width: ListView.view ? ListView.view.width - 12 : implicitWidth
+    implicitHeight: 76
     padding: 6
     hoverEnabled: true
     Accessible.name: modelData.name
@@ -33,10 +34,19 @@ AbstractButton {
                 color: Theme.text; font.pixelSize: 15; font.bold: true
                 wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
             }
-            Label {
-                Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
-                text: CardTypes.describe(result.modelData).label + (result.showCode ? "  ·  " + result.modelData.code : "")
-                color: Theme.muted; font.pixelSize: 13
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    visible: !!result.modelData.mentioned
+                    text: "记述卡名"
+                    color: "#ffbf9f"; font.pixelSize: 13
+                }
+                Label {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
+                    text: CardTypes.describe(result.modelData).label + (result.showCode ? "  ·  " + result.modelData.code : "")
+                    color: Theme.muted; font.pixelSize: 13
+                }
             }
         }
     }

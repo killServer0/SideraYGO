@@ -146,7 +146,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 系列名取自卡库的 `setcode` 和已加载的 `!setname`。成员按 `check_setcode` 匹配，包含下属系列。`detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖、去重和系列筛选。用 `test_seriesLookup` 点击系列按钮和卡文链接，对照 `series-lookup.png` 和 `series-editor.png`，检查独立预览、原卡保留和组卡筛选移除。
 
-卡文链接匹配「」内完整的其他卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。用 `detailResolvesOtherCardNames` 核对同名异画与自身引用，用 `test_cardAndSeriesLinksShareName` 检查混合链接，用 `test_cardReferenceNavigation` 检查连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。
+卡文链接匹配「」内完整的其他卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。`CardCatalog` 在扩展覆盖后按卡名反查记述该名称的卡，同一张卡多次记述只列一次。调整类别词时同步核对 `EffectText.layout`。用 `detailResolvesOtherCardNames` 覆盖同名异画、自身引用、系列排除与截取顺序，用 `test_cardAndSeriesLinksShareName` 检查混合链接。
+
+首页和对局的卡片查询按完整卡名、直接记述、部分卡名、部分卡名对应的记述依次显示，完整卡号直接定位。用 `test_searchAndInspect` 检查部分输入和全名，用 `test_cardReferenceNavigation` 检查记述列表、连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。可用「宿神像 凯尔多」卡文中的「现世与冥界的逆转」和搜索词「现世与」对照两个入口。
 
 用 `test_duelDetailsKeepPositions` 核对卡图、基本信息与卡文视口在切卡时的位置。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。系列换行时可在资料区单独滚动。
 

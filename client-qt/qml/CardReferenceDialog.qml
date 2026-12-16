@@ -10,18 +10,26 @@ AnimatedDialog {
     focus: true
     duelPanel: true
     inlineHeading: true
-    width: Math.min(510, parent.width - 32)
-    height: Math.min(630, parent.height - 32, Math.max(380, 86 + (preview.item?.detailHeight || 0)))
+    width: Math.min(mentions.length ? 840 : 510, parent.width - 32)
+    height: Math.min(630, parent.height - 32, mentions.length ? 580 : Math.max(380, 86 + (preview.item?.detailHeight || 0)))
     rightClickEnabled: true
     onRightClicked: back()
 
     // 所有引用共用一扇预览窗，不改变原卡、场上效果状态或组卡检索结果。
     property Item origin: null
     property var trail: []
+    readonly property var page: trail[trail.length-1]
+    readonly property int targetCode: page?.code || 0
+    readonly property var target: targetCode ? client.cardDetails(targetCode) : ({name:""})
+    readonly property var mentions: targetCode ? client.cardsMentioning(targetCode) : []
+    function select(index) {
+        trail = trail.slice(0,-1).concat([{code:targetCode, selected:index}])
+    }
     function showCard(source, code) {
         if (!visible) origin = source
-        const index = trail.indexOf(code)
-        trail = index < 0 ? trail.concat([code]) : trail.slice(0,index+1)
+        const index = trail.findIndex(entry => entry.code === code)
+        const previous = index < 0 ? trail : trail.slice(0,index)
+        trail = previous.concat([{code, selected:-1}])
         if (!visible) open()
     }
     function back() {
@@ -51,18 +59,55 @@ AnimatedDialog {
             }
             IconAction { symbol: "close"; text: "关闭"; onClicked: dialog.close() }
         }
-        Loader {
-            id: preview
+        RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
-            active: dialog.trail.length > 0
-            sourceComponent: CardInformationPanel {
-                objectName: "referencePreview"
-                inSidebar: true
-                standalone: true
-                card: dialog.trail.length ? client.cardDetails(dialog.trail[dialog.trail.length-1]) : ({})
-                onSeriesRequested: name => {
-                    dialog.origin?.seriesRequested(name)
-                    dialog.close()
+            spacing: 14
+            ColumnLayout {
+                visible: dialog.mentions.length > 0
+                Layout.fillWidth: false
+                Layout.preferredWidth: 342
+                Layout.maximumWidth: 342
+                Layout.fillHeight: true
+                spacing: 10
+                CardSearchResult {
+                    objectName: "referenceTarget"
+                    Layout.fillWidth: true
+                    modelData: dialog.target
+                    selected: dialog.page?.selected === -1
+                    onClicked: dialog.select(-1)
+                }
+                Label {
+                    text: "记述此卡名的卡  ·  " + dialog.mentions.length + " 张"
+                    color: Theme.secondary; font.pixelSize: 14
+                }
+                ListView {
+                    objectName: "referenceMentions"
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    clip: true; spacing: 4
+                    model: dialog.mentions
+                    currentIndex: dialog.page?.selected ?? -1
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: CardSearchResult {
+                        required property int index
+                        selected: dialog.page?.selected === index
+                        onClicked: dialog.select(index)
+                    }
+                }
+            }
+            Loader {
+                id: preview
+                Layout.fillWidth: true; Layout.fillHeight: true
+                active: dialog.trail.length > 0
+                sourceComponent: CardInformationPanel {
+                    objectName: "referencePreview"
+                    inSidebar: true
+                    standalone: !dialog.mentions.length
+                    card: dialog.mentions[dialog.page?.selected] || dialog.target
+                    onSeriesRequested: name => {
+                        dialog.origin?.seriesRequested(name)
+                        dialog.close()
+                    }
                 }
             }
         }

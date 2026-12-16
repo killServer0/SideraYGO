@@ -857,11 +857,16 @@ private slots:
             QSqlQuery q(db);
             QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN alias INTEGER DEFAULT 0"));
             QVERIFY(q.exec("ALTER TABLE datas ADD COLUMN setcode INTEGER DEFAULT 0"));
-            QVERIFY(q.exec("INSERT INTO datas(id,type,alias) VALUES(1,2,2),(2,2,0),(3,2,0)"));
-            QVERIFY(q.exec("INSERT INTO texts(id,name,desc) VALUES(1,'融合',''),(2,'融合','「原卡」'),(3,'融合龙','')"));
+            QVERIFY(q.exec("INSERT INTO datas(id,type,alias) VALUES(1,2,2),(2,2,0),(3,2,0),(4,2,0),(5,2,0)"));
+            QVERIFY(q.exec("INSERT INTO texts(id,name,desc) VALUES(1,'融合',''),(2,'融合','「原卡」'),"
+                           "(3,'融合龙','「融合」'),(4,'系列支援','「融合」魔法卡'),(5,'龙支援','「融合龙」')"));
             QVERIFY(q.exec("UPDATE texts SET desc='「融合」「原卡」「融合」「未收录」「融」' WHERE id=89631139"));
         }
         QSqlDatabase::removeDatabase("card-references");
+        QFile strings(dir.filePath("strings.conf"));
+        QVERIFY(strings.open(QIODevice::WriteOnly));
+        strings.write("!setname 0x46 融合\n");
+        strings.close();
         ClientController c;
         QVERIFY(c.loadData(QUrl::fromLocalFile(dir.path())));
         c.inspectCode(89631139);
@@ -869,6 +874,20 @@ private slots:
         QCOMPARE(c.detail().value("textCards").toMap(),links);
         QCOMPARE(c.search("原卡").first().toMap().value("textCards").toMap(),links);
         QCOMPARE(c.cardDetails(2).value("textCards").toMap().value("原卡").toUInt(),89631139u);
+        const auto codes = [](const QVariantList& rows) {
+            QList<quint32> ids;
+            for(const auto& row : rows) ids.append(row.toMap().value("code").toUInt());
+            return ids;
+        };
+        QCOMPARE(codes(c.search("融合")),QList<quint32>({2,1,3,89631139,5}));
+        QCOMPARE(codes(c.search("原卡")),QList<quint32>({89631139,2}));
+        QCOMPARE(codes(c.cardsMentioning(1)),QList<quint32>({3,89631139}));
+        QCOMPARE(codes(c.cardsMentioning(2)),codes(c.cardsMentioning(1)));
+        CardCatalog catalog;
+        QString error;
+        QVERIFY(catalog.load(dir.path(),&error));
+        QCOMPARE(codes(catalog.search("融合",1)),QList<quint32>({2}));
+        QCOMPARE(codes(catalog.search("原卡",1)),QList<quint32>({89631139}));
         QCOMPARE(c.detail().value("code").toUInt(),89631139u);
     }
     void expansionStringFilesMatchOriginalLoadingRules() {

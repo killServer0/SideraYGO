@@ -65,9 +65,7 @@ AnimatedDialog {
                 }
                 onTextChanged: {
                     const term = text.trim()
-                    const found = term ? client.search(term) : []
-                    // 同名卡及其异画优先，部分匹配沿用卡库顺序。
-                    dialog.matches = found.filter(c => c.name === term).concat(found.filter(c => c.name !== term))
+                    dialog.matches = term ? client.search(term) : []
                     results.currentIndex = dialog.matches.length ? 0 : -1
                     results.positionViewAtBeginning()
                 }

@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -15,10 +16,15 @@
 
 namespace sidera {
 
+// 与 EffectText.layout 的同名系列判断一致。「融合」魔法卡中的「融合」指系列。
+static const QRegularExpression quotedName(QStringLiteral(
+    R"(「([^「」\r\n]+)」(卡|魔法|陷阱|系列|(?:通常|效果|融合|同调|超量|连接|仪式|灵摆)?怪兽)?)"));
+
 bool CardCatalog::load(const QString& root, QString* error, const QString& superPre) {
     root_ = QDir(root).absolutePath();
     cards_.clear();
     cardCodesByName_.clear();
+    mentionsByName_.clear();
     order_.clear();
     strings_.clear();
     setNames_.clear();
@@ -84,6 +90,19 @@ bool CardCatalog::load(const QString& root, QString* error, const QString& super
         const auto previous = cardCodesByName_.value(card.name);
         if(!previous || (!card.alias && cards_.constFind(previous)->alias))
             cardCodesByName_.insert(card.name,code);
+    }
+    // 同名异画共用反查结果。按卡号遍历，同一张卡多次记述只收录一次。
+    for(const auto code : order_) {
+        const auto& card = cards_.constFind(code).value();
+        auto matches = quotedName.globalMatch(card.text);
+        while(matches.hasNext()) {
+            const auto match = matches.next();
+            const auto name = match.captured(1);
+            if(name == card.name || !cardCodesByName_.contains(name)
+               || (match.hasCaptured(2) && seriesCodes_.contains(name))) continue;
+            auto& ids = mentionsByName_[name];
+            if(ids.isEmpty() || ids.last() != code) ids.append(code);
+        }
     }
     return true;
 }
@@ -178,12 +197,11 @@ void CardCatalog::addDetailLinks(QVariantMap& data) const {
     if(!code || !data.value("known",true).toBool() || data.value("kind") == "hidden") return;
     data.insert("series", seriesNames(code));
     // 只匹配完整引文。卡名和系列名可能相同，保留两种候选供卡文按上下文选择。
-    static const QRegularExpression quoted(QStringLiteral(R"(「([^「」\r\n]+)」)"));
     const auto text = data.value("text").toString();
     const auto ownName = data.value("name").toString();
     QStringList references;
     QVariantMap cards;
-    auto matches = quoted.globalMatch(text);
+    auto matches = quotedName.globalMatch(text);
     while(matches.hasNext()) {
         const auto name = matches.next().captured(1);
         if(seriesCodes_.contains(name) && !references.contains(name)) references.append(name);
@@ -350,19 +368,45 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     }
     return result;
 }
+QVariantList CardCatalog::cardsMentioning(quint32 code) const {
+    QVariantList result;
+    for(auto id : mentionsByName_.value(cardName(code))) result.append(cardDetails(id));
+    return result;
+}
+
 QVariantList CardCatalog::search(const QString& text, int limit) const {
     QVariantList result;
     const QString needle = text.trimmed();
     if(limit <= 0) return result;
+    QSet<quint32> seen;
+    const auto append = [&](quint32 id, bool mentioned = false) {
+        if(!id || seen.contains(id) || result.size() >= limit) return;
+        seen.insert(id);
+        auto row = cardDetails(id);
+        if(mentioned) row.insert("mentioned",true);
+        result.append(row);
+    };
     bool isCode = false;
     const auto code = needle.toUInt(&isCode);
-    if(isCode && cards_.contains(code)) result.append(cardDetails(code));
-    for(auto id : order_) {
-        if(result.size() >= limit) break;
-        if(isCode && id == code) continue;
-        const auto& c = cards_[id];
-        if(needle.isEmpty() || c.name.contains(needle, Qt::CaseInsensitive)) result.append(cardDetails(id));
+    if(isCode && cards_.contains(code)) return {cardDetails(code)};
+    // 在截取上限前排好优先级，短卡名也能先看到本卡、异画和直接记述。
+    QVector<quint32> partialNames, exactMentions, partialMentions;
+    for(const auto id : order_) {
+        const auto& name = cards_.constFind(id)->name;
+        if(!name.contains(needle,Qt::CaseInsensitive)) continue;
+        const bool exact = name.compare(needle,Qt::CaseInsensitive) == 0;
+        const auto original = cardCodesByName_.value(name);
+        if(exact) {
+            append(original);
+            append(id);
+        } else partialNames.append(id);
+        if(!needle.isEmpty() && id == original)
+            (exact ? exactMentions : partialMentions).append(mentionsByName_.value(name));
     }
+    for(auto id : exactMentions) append(id,true);
+    for(auto id : partialNames) append(id);
+    std::sort(partialMentions.begin(),partialMentions.end());
+    for(auto id : partialMentions) append(id,true);
     return result;
 }
 
