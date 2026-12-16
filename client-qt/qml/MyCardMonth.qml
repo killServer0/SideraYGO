@@ -11,7 +11,10 @@ Item {
     readonly property int count: games.length
     readonly property bool ready: count > 0 && stats.opening !== undefined
     readonly property var scores: ready ? [stats.opening].concat(games.map(g => g.score)) : []
-    readonly property real latest: count ? games[count - 1].score : rating.points
+    readonly property int offset: account.monthOffset || 0
+    readonly property bool historical: offset < 0
+    readonly property int rank: historical ? (stats.rank || -1) : rating.rank
+    readonly property real latest: count ? games[count - 1].score : historical ? -1 : rating.points
     readonly property real change: ready ? latest - stats.opening : 0
     readonly property real peak: ready ? Math.max(...scores) : 0
     readonly property real low: ready ? Math.min(...scores) : 0
@@ -38,9 +41,35 @@ Item {
     }
 
     Row {
-        spacing: 12
-        Caption { text: "PT 走势"; color: Theme.text; font.bold: true; font.pixelSize: 16 }
-        Caption { text: panel.stats.month || "本月"; anchors.verticalCenter: parent.verticalCenter }
+        y: -4; spacing: 3
+        Caption {
+            text: "PT 走势"; color: Theme.text; font.bold: true; font.pixelSize: 16
+            anchors.verticalCenter: parent.verticalCenter; rightPadding: 10
+        }
+        IconAction {
+            objectName: "monthPrevious"
+            symbol: "back"; text: "上个月"; width: 30; height: 28; iconSize: 16
+            enabled: !!panel.account.hasPreviousMonth
+            onClicked: panel.account.selectMonth(panel.offset - 1)
+        }
+        Caption {
+            objectName: "monthLabel"
+            text: panel.account.monthLabel || "本月"; color: Theme.secondary
+            width: 92; horizontalAlignment: Text.AlignHCenter
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        IconAction {
+            objectName: "monthNext"
+            symbol: "forward"; text: "下个月"; width: 30; height: 28; iconSize: 16
+            enabled: panel.historical
+            onClicked: panel.account.selectMonth(panel.offset + 1)
+        }
+        UiButton {
+            objectName: "monthToday"
+            visible: panel.historical
+            text: "本月"; height: 28; width: 52; font.pixelSize: 12
+            onClicked: panel.account.selectMonth(0)
+        }
     }
     Row {
         y: 26; spacing: 12
@@ -59,8 +88,8 @@ Item {
     }
     Column {
         anchors.right: parent.right; y: 3; spacing: 4
-        Caption { anchors.right: parent.right; text: "当前排名" }
-        NumberText { anchors.right: parent.right; text: rating.rank > 0 ? "#" + rating.rank : "—" }
+        Caption { anchors.right: parent.right; text: panel.historical ? "结算排名" : "当前排名" }
+        NumberText { anchors.right: parent.right; objectName: "monthRank"; text: panel.rank > 0 ? "#" + panel.rank : "—" }
     }
 
     Rectangle {
@@ -73,16 +102,17 @@ Item {
             Caption {
                 objectName: "monthMessage"
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: panel.account.monthLoading ? "正在加载本月走势…"
-                    : !panel.stats.points ? "本月战绩暂时无法加载"
-                    : !panel.count ? "本月暂无计分对局" : "月初分数暂时无法加载"
+                readonly property string period: panel.historical ? "该月" : "本月"
+                text: panel.account.monthLoading ? "正在加载" + period + "走势…"
+                    : !panel.stats.points ? period + "战绩暂时无法加载"
+                    : !panel.count ? period + "暂无计分对局" : "月初分数暂时无法加载"
             }
             UiButton {
                 objectName: "monthRetry"
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !panel.account.monthLoading && (!panel.stats.points || panel.count > 0)
                 text: "重试"
-                onClicked: panel.account.refreshMonth()
+                onClicked: panel.account.selectMonth(panel.offset)
             }
         }
         Item {
@@ -208,15 +238,14 @@ Item {
         spacing: 0
         Repeater {
             model: [
-                ["本月场次", panel.stats.points ? panel.count : "—"],
+                ["计分场次", panel.stats.points ? panel.count : "—"],
                 ["胜场", panel.stats.points ? panel.stats.wins : "—"],
-                ["本月胜率", panel.count ? (100 * panel.stats.wins / panel.count).toFixed(2) + "%" : "—"],
-                ["最低 PT", panel.ready ? panel.low.toFixed(2) : "—"]
+                ["胜率", panel.count ? (100 * panel.stats.wins / panel.count).toFixed(2) + "%" : "—"]
             ]
             Column {
                 required property var modelData
                 required property int index
-                Layout.preferredWidth: panel.width / 4
+                Layout.preferredWidth: panel.width / 3
                 spacing: 4
                 Caption { text: modelData[0] }
                 NumberText { objectName: "monthMetric" + index; text: modelData[1] }

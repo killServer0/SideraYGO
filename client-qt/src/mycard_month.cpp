@@ -73,18 +73,49 @@ std::optional<double> mycard::openingScore(const QDate& month, const QString& pl
     return score <= 1000 ? score : 1000 + (score - 1000) / 2;
 }
 
-void MyCardService::clearMonth() {
+QString MyCardService::monthLabel() const {
+    return currentMonth_.addMonths(monthOffset_).toString(QStringLiteral("yyyy 年 M 月"));
+}
+
+bool MyCardService::hasPreviousMonth() const {
+    return monthPages_ * window < monthTotal_ || monthTotal_ < 0
+        || (!monthRecords_.isEmpty() && monthRecords_.firstKey() < currentMonth_.addMonths(monthOffset_));
+}
+
+void MyCardService::cancelMonthRequest() {
     auto* old = monthReply_.data();
     monthReply_ = nullptr;
     if (old) old->abort();
+}
+
+void MyCardService::clearMonth() {
+    cancelMonthRequest();
     monthStats_.clear();
+    monthRecords_.clear();
+    completedMonths_.clear();
+    monthPages_ = 0;
+    monthTotal_ = -1;
+    currentMonth_ = {};
+    monthOffset_ = 0;
     emit monthStatsChanged();
 }
 
 void MyCardService::refreshMonth() {
     clearMonth();
     if (!loggedIn()) return;
-    loadMonth(QDateTime::currentDateTimeUtc().toTimeZone(beijing).date(), window, 1);
+    const auto today = QDateTime::currentDateTimeUtc().toTimeZone(beijing).date();
+    currentMonth_ = QDate(today.year(), today.month(), 1);
+    selectMonth(0);
+}
+
+void MyCardService::selectMonth(int offset) {
+    if (!loggedIn() || !currentMonth_.isValid() || offset > 0) return;
+    const auto month = currentMonth_.addMonths(offset);
+    if (!month.isValid() || month.year() < 1) return;
+    cancelMonthRequest();
+    monthOffset_ = offset;
+    monthStats_ = completedMonths_.value(month);
+    if (monthStats_.isEmpty()) loadMonth(month);
     emit monthStatsChanged();
 }
 
@@ -108,32 +139,68 @@ void MyCardService::requestMonth(const QUrl& url, std::function<void(int, const 
     });
 }
 
-void MyCardService::loadMonth(const QDate& month, int limit, int attempt) {
-    auto url = endpoint_.resolved(QUrl("ygopro/arena/history"));
-    url.setQuery(QUrlQuery{{"username", username_}, {"type", "1"}, {"page_num", QString::number(limit)}});
-    requestMonth(url, [this, month, limit, attempt](int status, const QByteArray& body) {
-        if (status != 200) return;
-        const auto payload = QJsonDocument::fromJson(body).object();
-        auto rows = payload["data"].toArray();
-        const int total = payload["total"].toInt(-1);
-        if (!payload["data"].isArray() || total < rows.size() || rows.size() > limit || (total && rows.isEmpty())) return;
-        // 官方计数可能包含合并前的重复行。与网站一样，最多补查两次扩大后的前缀。
-        const int missing = std::min(total, window) - int(rows.size());
-        if (missing > 0 && limit < total) {
-            const int next = std::min({total, window * 2, limit + missing});
-            if (attempt < 3 && next > limit) loadMonth(month, next, attempt + 1);
+void MyCardService::loadMonth(const QDate& month, bool restarted) {
+    // 按开局月份分组。只有读到更早月份或末页，才确认目标月没有被分页截断。
+    if (monthTotal_ >= 0 && (monthPages_ * window >= monthTotal_
+        || (!monthRecords_.isEmpty() && monthRecords_.firstKey() < month))) {
+        monthStats_ = mycard::summarizeMonth(monthRecords_.value(month), username_, month);
+        if (monthStats_.isEmpty()) {
+            // 无效记录不能继续留在分页缓存里，否则点重试仍会读到同一批坏数据。
+            monthPages_ = 0;
+            monthTotal_ = -1;
+            monthRecords_.clear();
             return;
         }
-        while (rows.size() > window) rows.removeLast();
-        monthStats_ = mycard::summarizeMonth(rows, username_, month);
-        if (!monthStats_.isEmpty() && !monthStats_["points"].toList().isEmpty()) loadOpeningScore(month);
+        if (monthStats_["points"].toList().isEmpty()) completedMonths_.insert(month, monthStats_);
+        else loadOpeningScore(month);
+        return;
+    }
+    const int page = monthPages_ + 1;
+    auto url = endpoint_.resolved(QUrl("ygopro/arena/history"));
+    url.setQuery(QUrlQuery{{"username", username_}, {"type", "1"}, {"page_num", QString::number(window)},
+                           {"page", QString::number(page)}});
+    requestMonth(url, [this, month, page, restarted](int status, const QByteArray& body) {
+        if (status != 200) return;
+        const auto payload = QJsonDocument::fromJson(body).object();
+        const auto rows = payload["data"].toArray();
+        const int total = payload["total"].toInt(-1);
+        if (!payload["data"].isArray() || total < rows.size() || rows.size() > window) return;
+        // 对局数变化会移动分页边界，重新从第一页读取一次，避免重复或漏计。
+        if (page > 1 && total != monthTotal_) {
+            monthPages_ = 0;
+            monthTotal_ = -1;
+            monthRecords_.clear();
+            completedMonths_.clear();
+            if (!restarted) loadMonth(month, true);
+            return;
+        }
+        if ((total && rows.isEmpty()) || rows.size() > total - (page - 1) * window) return;
+        QMap<QDate, QJsonArray> batch;
+        for (const auto& value : rows) {
+            const auto row = value.toObject();
+            const auto start = QDateTime::fromString(row["start_time"].toString(), Qt::ISODateWithMs);
+            if (!start.isValid() || start.timeSpec() == Qt::LocalTime || row["type"] != "athletic"
+                || (row["usernamea"] != username_ && row["usernameb"] != username_)) return;
+            const auto day = start.toTimeZone(beijing).date();
+            batch[QDate(day.year(), day.month(), 1)].append(row);
+        }
+        for (auto it = batch.cbegin(); it != batch.cend(); ++it) {
+            auto& records = monthRecords_[it.key()];
+            for (const auto& row : it.value()) records.append(row);
+        }
+        monthPages_ = page;
+        monthTotal_ = total;
+        loadMonth(month, restarted);
     });
 }
 
 void MyCardService::loadOpeningScore(const QDate& month) {
     const auto apply = [this, month](int status, const QByteArray& body) {
-        if (const auto score = mycard::openingScore(month, username_, status, body))
+        if (const auto score = mycard::openingScore(month, username_, status, body)) {
             monthStats_.insert("opening", *score);
+            if (month == currentMonth_) completedMonths_.insert(month, monthStats_);
+            else loadMonthRank(month);
+        }
     };
     if (quarterStart(month)) {
         apply(200, {});
@@ -142,5 +209,17 @@ void MyCardService::loadOpeningScore(const QDate& month) {
     auto url = endpoint_.resolved(QUrl("ygopro/arena/historyScore"));
     url.setQuery(QUrlQuery{{"username", username_}, {"season", month.addMonths(-1).toString("yyyy-MM")}});
     requestMonth(url, apply);
+}
+
+void MyCardService::loadMonthRank(const QDate& month) {
+    auto url = endpoint_.resolved(QUrl("ygopro/arena/historyScore"));
+    const auto season = month.toString("yyyy-MM");
+    url.setQuery(QUrlQuery{{"username", username_}, {"season", season}});
+    requestMonth(url, [this, month, season](int status, const QByteArray& body) {
+        const auto row = QJsonDocument::fromJson(body).object();
+        if (status == 200 && row["username"] == username_ && row["season"] == season && row["rank"].toInt() > 0)
+            monthStats_.insert("rank", row["rank"].toInt());
+        if (status == 200 || status == 404) completedMonths_.insert(month, monthStats_);
+    });
 }
 }

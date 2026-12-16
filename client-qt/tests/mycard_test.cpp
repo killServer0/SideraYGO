@@ -132,8 +132,14 @@ private slots:
                 else if(buffer->startsWith("GET /accounts/authUser "))result={{"username","tester"},{"u16Secret",1234}};
                 else if(buffer->startsWith("GET /ygopro/arena/historyScore?")) {
                     QVERIFY(!buffer->contains("Authorization:"));
-                    QCOMPARE(QUrlQuery(QUrl(QString::fromUtf8(buffer->split(' ')[1]))).queryItemValue("season"),season);
-                    result={{"username","tester"},{"season",season},{"pt",1080}};
+                    const auto requested = QUrlQuery(QUrl(QString::fromUtf8(buffer->split(' ')[1]))).queryItemValue("season");
+                    if(responseMode == 6) {
+                        QVERIFY(requested == season || requested == month.addMonths(-2).toString("yyyy-MM"));
+                        result={{"username","tester"},{"season",requested},{"pt",requested == season ? 1080 : 1120},{"rank",321}};
+                    } else {
+                        QCOMPARE(requested,season);
+                        result={{"username","tester"},{"season",season},{"pt",1080}};
+                    }
                 } else {
                     QVERIFY(buffer->startsWith("GET /ygopro/arena/history?"));++historyCalls;
                     lastLimit=QUrlQuery(QUrl(QString::fromUtf8(buffer->split(' ')[1]))).queryItemValue("page_num").toInt();
@@ -143,6 +149,22 @@ private slots:
                         return;
                     }
                     QJsonArray rows;
+                    if(responseMode==6) {
+                        const auto query = QUrlQuery(QUrl(QString::fromUtf8(buffer->split(' ')[1])));
+                        const int page = query.queryItemValue("page").toInt();
+                        QCOMPARE(lastLimit,1000);
+                        QVERIFY(page==1 || page==2);
+                        const auto game = [&](int offset,int i,bool won) {
+                            const auto start=month.addMonths(offset).toString("yyyy-MM-01");
+                            rows.append(QJsonObject{{"type","athletic"},{"usernamea","tester"},{"usernameb",QString::number(i)},
+                                {"winner",won?"tester":"other"},{"start_time",start+"T00:00:00Z"},{"end_time",start+"T00:10:00Z"},
+                                {"pta",won?1080:1060},{"pta_ex",1070}});
+                        };
+                        if(page==1) {
+                            for(int i=0;i<999;++i)game(0,i,true);
+                            game(-1,999,true);
+                        } else game(-1,1000,false);
+                    }
                     if(responseMode==5) {
                         const auto start=month.toString("yyyy-MM-01");
                         rows.append(QJsonObject{{"type","athletic"},{"usernamea","tester"},{"usernameb","first"},{"winner","tester"},
@@ -157,7 +179,7 @@ private slots:
                             {"start_time",QDateTime::fromString("2026-12-10T12:00:00Z",Qt::ISODate).addSecs(-3600*i).toString(Qt::ISODate)},{"pta",1010},{"pta_ex",1000}});
                     }
                     if(responseMode==4 && lastLimit==20)rows.append(rows[0]); // 重叠记录不重复显示。
-                    result=responseMode==2?QJsonObject{{"bad",true}}:QJsonObject{{"data",rows},{"total",responseMode==4?25:rows.size()}};
+                    result=responseMode==2?QJsonObject{{"bad",true}}:QJsonObject{{"data",rows},{"total",responseMode==6?1001:responseMode==4?25:rows.size()}};
                 }
                 const auto body=QJsonDocument(result).toJson(QJsonDocument::Compact);
                 peer->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
@@ -183,6 +205,31 @@ private slots:
         responseMode=5;account.refreshMonth();QTRY_VERIFY(!account.monthLoading());
         QCOMPARE(account.monthStats()["opening"].toDouble(),month.month()%3==1?1000.:1040.);
         QCOMPARE(account.monthStats()["points"].toList().size(),1);
+        responseMode=6;account.refreshMonth();QTRY_VERIFY(!account.monthLoading());
+        QVERIFY(account.hasPreviousMonth());
+        QCOMPARE(account.monthStats()["points"].toList().size(),999);
+        const int firstPageCalls=historyCalls;
+        account.selectMonth(-1);QTRY_VERIFY(!account.monthLoading());
+        QCOMPARE(historyCalls,firstPageCalls+1);
+        QCOMPARE(account.monthOffset(),-1);
+        QCOMPARE(account.monthLabel(),month.addMonths(-1).toString(QStringLiteral("yyyy 年 M 月")));
+        QCOMPARE(account.monthStats()["points"].toList().size(),2);
+        QCOMPARE(account.monthStats()["wins"].toInt(),1);
+        QCOMPARE(account.monthStats()["rank"].toInt(),321);
+        QCOMPARE(account.monthStats()["opening"].toDouble(),month.addMonths(-1).month()%3==1?1000.:1060.);
+        QVERIFY(!account.hasPreviousMonth());
+        account.selectMonth(0);QVERIFY(!account.monthLoading());
+        QCOMPARE(account.monthStats()["points"].toList().size(),999);
+        QVERIFY(!account.monthStats().contains("rank"));
+        account.selectMonth(1);QCOMPARE(account.monthOffset(),0);
+        account.selectMonth(-1);QVERIFY(!account.monthLoading());
+        QCOMPARE(historyCalls,firstPageCalls+1);QCOMPARE(account.history().size(),25);
+        responseMode=3;account.refreshMonth();QTRY_VERIFY(heldMonth);
+        const QPointer<QTcpSocket> cancelled=heldMonth;
+        responseMode=6;account.selectMonth(-1);QTRY_VERIFY(!account.monthLoading());
+        QTRY_VERIFY(cancelled.isNull() || cancelled->state()==QAbstractSocket::UnconnectedState);
+        QCOMPARE(account.monthStats()["rank"].toInt(),321);
+        heldMonth=nullptr;
         responseMode=3;account.refreshMonth();QTRY_VERIFY(heldMonth);account.refreshHistory();QTRY_VERIFY(held);
         QTRY_VERIFY(account.monthLoading() && account.historyLoading());
         account.logout();QVERIFY(!account.monthLoading());QVERIFY(account.monthStats().isEmpty());QVERIFY(!account.historyLoading());QVERIFY(account.history().isEmpty());QVERIFY(!account.historyHasMore());

@@ -60,7 +60,11 @@ Item {
         property var monthStats: ({})
         property bool monthLoading: false
         property int monthCalls: 0
-        function refreshMonth() { ++monthCalls }
+        property int monthOffset: 0
+        property string monthLabel: monthOffset === 0 ? "2026 年 12 月" : "2026 年 " + (12 + monthOffset) + " 月"
+        property bool hasPreviousMonth: monthOffset > -2
+        function selectMonth(offset) { ++monthCalls; monthOffset = offset }
+        function refreshMonth() { selectMonth(0) }
         property int historyCalls:0
         property int historyMoreCalls:0
         property bool historyHasMore:false
@@ -370,11 +374,40 @@ Item {
                     keyClick(Qt.Key_Left)
                     compare(plot.active, 63)
                 }
+                const prev = findChild(dialog,"monthPrevious"), next = findChild(dialog,"monthNext")
+                const today = findChild(dialog,"monthToday")
+                verify(!next.enabled && !today.visible)
+                compare(findChild(dialog.contentItem,"monthMetric3"), null)
+                mouseClick(prev)
+                compare(accountFixture.monthOffset, -1)
+                const previous = points.slice(0, 42).map(p => ({score:p.score + 70, delta:p.delta, time:"11-10 12:00"}))
+                accountFixture.monthStats = {opening:1240, points:previous, wins:previous.filter(p => p.delta > 0).length, rank:178}
+                compare(plot.values.length, 43)
+                compare(findChild(dialog,"monthCurrent").text, previous[41].score.toFixed(2))
+                compare(findChild(dialog.contentItem,"monthMetric0").text, "42")
+                compare(findChild(dialog,"monthLabel").text, "2026 年 11 月")
+                compare(findChild(dialog,"monthRank").text, "#178")
+                verify(next.enabled && today.visible)
+                mouseMove(list,20,20)
+                wait(60)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/mycard-previous.png")
+                mouseClick(prev)
+                verify(!prev.enabled)
+                accountFixture.monthStats = {points:[], wins:0}
+                compare(findChild(dialog,"monthCurrent").text, "—")
+                compare(findChild(dialog,"monthRank").text, "—")
+                compare(findChild(dialog,"monthMessage").text, "该月暂无计分对局")
+                mouseClick(next)
+                compare(accountFixture.monthOffset, -1)
                 accountFixture.monthStats = {points, wins}
                 verify(!plot.visible && findChild(dialog,"monthRetry").visible)
                 compare(findChild(dialog.contentItem,"monthMetric0").text, "64")
                 mouseClick(findChild(dialog,"monthRetry"))
-                compare(accountFixture.monthCalls, 2)
+                compare(accountFixture.monthCalls, 5)
+                compare(accountFixture.monthOffset, -1)
+                mouseClick(today)
+                compare(accountFixture.monthOffset, 0)
+                verify(!next.enabled && !today.visible)
                 compare(list.count, 10)
                 accountFixture.monthStats = {points:[], wins:0}
                 compare(findChild(dialog,"monthMessage").text, "本月暂无计分对局")
