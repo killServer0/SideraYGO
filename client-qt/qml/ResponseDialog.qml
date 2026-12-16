@@ -10,13 +10,20 @@ AnimatedDialog {
     objectName: "responseDialog"
     property var session: client.session
     property bool autoOpen: true
+    property bool docked: false
+    property bool covered: false
+    property real dockWidth: 0
+    readonly property real dockHeight: docked ? parent.height-12 : 0
+    topPadding: docked ? 0 : 12
+    bottomPadding: docked ? 10 : 16
+    exit.enabled: !docked
     readonly property var incomingRequest: session.request
     // 请求发送后仍保留本次展示，避免退出动画中途切成空请求的文字和尺寸。
     property var request: ({})
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
-    inlineHeading: effectQuestion || maskChoice || optionChoice
+    inlineHeading: docked || effectQuestion || maskChoice || optionChoice
     readonly property bool standardEffect: request.message===12
         && (request.effectDescription===0 || request.effectDescription===221) && !!request.effectName
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
@@ -35,16 +42,16 @@ AnimatedDialog {
         && !request.revealedCards?.length && !request.cancelable
     readonly property bool attributes:maskChoice && request.message===141
     readonly property int optionCount:request.options?.length || 0
-    readonly property int columns:Math.max(1,Math.min(optionCount,attributes ? 7 : 4))
-    readonly property int maskHeight:attributes ? 48 : 40
-    readonly property int maskGap:attributes ? 12 : 7
+    readonly property int columns:Math.max(1,Math.min(optionCount,attributes ? 7 : docked ? Math.floor((dockWidth-32)/106) : 4))
+    readonly property int maskHeight:attributes ? 48 : docked ? 33 : 40
+    readonly property int maskGap:attributes ? 12 : docked ? 5 : 7
     FontMetrics {id:optionFont;font.pixelSize:16;font.weight:Font.DemiBold}
     readonly property real widest:optionChoice ? Math.ceil(Math.max(0,...(request.options || []).map(o=>optionFont.advanceWidth(o.label)))) : 0
     readonly property real optionWidth:Math.max(106,widest+38)
     readonly property real rowWidth:optionWidth*optionCount+10*(optionCount-1)
     readonly property bool horizontalChoices:optionChoice && optionCount>0 && optionCount<=4 && rowWidth<=Math.min(510,availableSpace-32)
         && !request.options.some(o=>o.description || /[\r\n]/.test(o.label))
-    readonly property real availableSpace:(parent?.width || 800)-32
+    readonly property real availableSpace:docked ? dockWidth : (parent?.width || 800)-32
     readonly property real panelWidth:maskChoice ? columns*(attributes ? maskHeight : 108)+(columns-1)*maskGap+40
         : horizontalChoices ? rowWidth+32 : Math.min(510,Math.max(312,widest+80))
     readonly property string choiceTitle:request.title==="选择效果或选项" ? "选择一项" : request.title || "请选择"
@@ -59,9 +66,13 @@ AnimatedDialog {
         if(effectQuestion)session.answer(requestSerial,[1])
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
-    width: maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
+    width: docked ? Math.min(dockWidth, maskChoice ? panelWidth : effectQuestion ? 558
+        : turnOrderChoice ? 420 : imageChoice ? optionCount*146+28
+        : horizontalChoices ? Math.max(300,panelWidth) : 640)
+        : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
         : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 456 : 590
-    height: maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
+    height: docked ? (horizontalChoices || (maskChoice && attributes) ? Math.min(116,dockHeight) : dockHeight)
+        : maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
             + (maskChoice ? maskGrid.implicitHeight : horizontalChoices ? 46 : Math.min(348,Math.max(50,choices.contentHeight)))
         : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 220
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
@@ -69,8 +80,8 @@ AnimatedDialog {
         selected = []
         counterAmounts = (incomingRequest.options || []).map(() => 0)
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
-        if(requestSerial >= 0 && autoOpen) { request = incomingRequest; open() }
-        else close()
+        if(requestSerial >= 0 && autoOpen) request = incomingRequest
+        syncVisibility()
         if(requestSerial>=0 && optionChoice)choices.positionViewAtBeginning()
         if(requestSerial >= 0 && autoOpen && declarationChoice) {
             declarationInput.clear()
@@ -78,15 +89,23 @@ AnimatedDialog {
             declarationInput.forceActiveFocus()
         }
     }
+    // 临时查看卡堆只切换可见性，不重置已选种族、宣言输入或滚动位置。
+    function syncVisibility() {
+        if (!covered && autoOpen && requestSerial>=0 && requestSerial===incomingRequest.serial && request.serial===requestSerial)
+            open()
+        else close()
+    }
+    onCoveredChanged: Qt.callLater(syncVisibility)
     onIncomingRequestChanged: Qt.callLater(syncRequest)
     onAutoOpenChanged: Qt.callLater(syncRequest)
     ColumnLayout {
         enabled: dialog.requestSerial >= 0 && dialog.requestSerial === dialog.incomingRequest.serial
         anchors.fill: parent
-        spacing: 10
+        spacing: dialog.docked ? 6 : 10
         RowLayout {
             id:choiceHeading
-            visible:dialog.maskChoice || dialog.optionChoice
+            visible:dialog.maskChoice || dialog.optionChoice || (dialog.docked && !dialog.effectQuestion
+                && !dialog.turnOrderChoice && !dialog.declarationChoice && !dialog.counterChoice)
             Layout.fillWidth:true;Layout.bottomMargin:4;spacing:10
             Rectangle {
                 width:7;height:7;radius:1;rotation:45;color:"#a5edf7"
@@ -95,6 +114,8 @@ AnimatedDialog {
             Text {
                 Layout.fillWidth:true
                 text:dialog.choiceTitle
+                maximumLineCount: dialog.docked ? 2 : 2147483647
+                elide: Text.ElideRight
                 font.pixelSize:16;font.weight:Font.DemiBold;color:"#eaf6ff"
                 wrapMode:Text.Wrap
             }
@@ -124,7 +145,7 @@ AnimatedDialog {
                         Rectangle {anchors.top: parent.top; anchors.horizontalCenter: parent.horizontalCenter; anchors.topMargin: 18; width: 28; height: 3; radius: 1.5; color: Theme.own}
                     }
                     contentItem: Column {
-                        topPadding: 40; spacing: 12
+                        topPadding: dialog.docked ? 26 : 40; spacing: 12
                         Text {width: parent.width; text: turnChoice.modelData.label; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 26; color: Theme.text}
                         Text {width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
                     }
@@ -145,7 +166,7 @@ AnimatedDialog {
                     required property int index
                     objectName: "imageOption-" + index
                     Layout.preferredWidth: 136
-                    Layout.preferredHeight: 168
+                    Layout.preferredHeight: dialog.docked ? 104 : 168
                     Accessible.name: modelData.label
                     focusPolicy: Qt.NoFocus
                     background: Rectangle {
@@ -154,18 +175,18 @@ AnimatedDialog {
                         border.color: imageOption.hovered ? Theme.own : Theme.borderSoft
                     }
                     contentItem: Column {
-                        spacing: 8
+                        spacing: dialog.docked ? 3 : 8
                         Item {
-                            width: parent.width; height: 128
+                            width: parent.width; height: dialog.docked ? 72 : 128
                             HandGesture {
                                 objectName: "gestureImage-" + imageOption.index
-                                anchors.centerIn: parent; width: 116; height: 116
+                                anchors.centerIn: parent; width: dialog.docked ? 70 : 116; height: width
                                 gesture: imageOption.index + 1
                                 visible: dialog.request.mode === "rps"
                             }
                             CardTile {
                                 objectName: "positionCard-" + imageOption.index
-                                anchors.centerIn: parent; width: 82; height: 82*254/177
+                                anchors.centerIn: parent; width: dialog.docked ? 49 : 82; height: width*254/177
                                 visible: dialog.request.mode === "position"
                                 compact: true; enabled: false
                                 rotation: (imageOption.modelData.position & 12) ? -90 : 0
@@ -202,10 +223,12 @@ AnimatedDialog {
             Layout.fillHeight:true
             spacing:18
             CardTile {
+                id: effectArt
                 objectName:"effectSourceCard"
                 visible:dialog.showArt
-                Layout.preferredHeight:158
-                Layout.preferredWidth:110
+                readonly property real artHeight: dialog.docked ? dialog.dockHeight-20 : 158
+                Layout.preferredHeight:artHeight
+                Layout.preferredWidth:Math.round(artHeight*177/254)
                 compact:true
                 cardData:dialog.showArt ? client.cardInfo(dialog.request.effectCode) : ({empty:true})
                 previewByCode: true
@@ -227,7 +250,7 @@ AnimatedDialog {
                     }
                     ColumnLayout {
                         id:questionBody
-                        width:questionScroll.width-8; spacing:6
+                        width:questionScroll.width-8; spacing:dialog.docked ? 2 : 6
                         RowLayout {
                             spacing:8
                             Rectangle {width:7;height:7;rotation:45;radius:1;color:Theme.gold}
@@ -266,7 +289,7 @@ AnimatedDialog {
                     Layout.fillWidth:true
                     // 无卡图时也保持操作行的位置。
                     Layout.alignment: Qt.AlignRight
-                    Layout.maximumWidth: dialog.availableWidth - 110 - 18
+                    Layout.maximumWidth: dialog.availableWidth - effectArt.Layout.preferredWidth - 18
                     Repeater {
                         model:!dialog.effectQuestion ? [] : dialog.standardEffect
                             ? (dialog.request.options || []).slice(0,1) : dialog.request.options || []
@@ -303,67 +326,80 @@ AnimatedDialog {
             }
         }
         Label { visible: !dialog.maskChoice && !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: Theme.own }
-        GridLayout {
-            id:maskGrid
-            visible: dialog.maskChoice; Layout.alignment:Qt.AlignHCenter
-            Layout.fillWidth:!dialog.attributes;columns:dialog.columns
-            rowSpacing:dialog.maskGap;columnSpacing:dialog.maskGap
-            Repeater {
-                model: dialog.maskChoice ? dialog.request.options : []
-                delegate: UiButton {
-                    id:flag
-                    required property var modelData
-                    required property int index
-                    objectName: "maskChoice-" + index
-                    Layout.fillWidth:!dialog.attributes
-                    Layout.preferredWidth:dialog.attributes ? dialog.maskHeight : 108
-                    Layout.preferredHeight:dialog.maskHeight
-                    leftPadding:2;rightPadding:2
-                    text: modelData.label; highlighted: dialog.selected.indexOf(index) >= 0
-                    readonly property color ink:"#98e7f6"
-                    readonly property bool lit:hovered || activeFocus || highlighted
-                    Accessible.name:text
-                    background:Rectangle {
-                        visible:!dialog.attributes
-                        radius:10
-                        color:Qt.tint("#102239",Qt.alpha(flag.ink,flag.highlighted ? 0.36 : flag.lit ? 0.21 : 0.09))
-                        border.width:flag.highlighted ? 2 : 1
-                        border.color:Qt.alpha(flag.ink,flag.lit ? 1 : 0.54)
-                        Behavior on color {ColorAnimation {duration:90}}
-                    }
-                    contentItem:Text {
-                        visible:!dialog.attributes
-                        text:flag.text;color:flag.lit ? "#ffffff" : flag.ink
-                        font.pixelSize:15;font.weight:Font.DemiBold
-                        fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
-                        horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-                    }
-                    Loader {
-                        anchors.fill:parent
-                        active:dialog.attributes
-                        sourceComponent:AttributeBadge {
-                            attribute:1 << flag.modelData.attributeIndex
-                            label:flag.text
-                            selected:flag.highlighted
-                            hovered:flag.hovered || flag.visualFocus
+        Flickable {
+            visible: dialog.maskChoice
+            Layout.fillWidth:true; Layout.fillHeight:true
+            contentWidth:width; contentHeight:maskGrid.implicitHeight
+            clip:true; boundsBehavior:Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            Connections {
+                target:dialog
+                function onRequestSerialChanged(){maskViewport.contentY=0}
+            }
+            id:maskViewport
+            GridLayout {
+                id:maskGrid
+                anchors.horizontalCenter: parent.horizontalCenter
+                width:dialog.attributes ? implicitWidth : maskViewport.width-8
+                columns:dialog.columns
+                rowSpacing:dialog.maskGap;columnSpacing:dialog.maskGap
+                Repeater {
+                    model: dialog.maskChoice ? dialog.request.options : []
+                    delegate: UiButton {
+                        id:flag
+                        required property var modelData
+                        required property int index
+                        objectName: "maskChoice-" + index
+                        Layout.fillWidth:!dialog.attributes
+                        Layout.preferredWidth:dialog.attributes ? dialog.maskHeight : 108
+                        Layout.preferredHeight:dialog.maskHeight
+                        leftPadding:2;rightPadding:2
+                        text: modelData.label; highlighted: dialog.selected.indexOf(index) >= 0
+                        readonly property color ink:"#98e7f6"
+                        readonly property bool lit:hovered || activeFocus || highlighted
+                        Accessible.name:text
+                        background:Rectangle {
+                            visible:!dialog.attributes
+                            radius:10
+                            color:Qt.tint("#102239",Qt.alpha(flag.ink,flag.highlighted ? 0.36 : flag.lit ? 0.21 : 0.09))
+                            border.width:flag.highlighted ? 2 : 1
+                            border.color:Qt.alpha(flag.ink,flag.lit ? 1 : 0.54)
+                            Behavior on color {ColorAnimation {duration:90}}
                         }
-                    }
-                    Rectangle {
-                        visible:!dialog.attributes && flag.highlighted
-                        anchors.right:parent.right;anchors.bottom:parent.bottom
-                        width:17;height:17;radius:9;color:flag.ink;border.color:"#102239"
-                        Text {anchors.centerIn:parent;text:"✓";color:"#081a30";font.bold:true;font.pixelSize:12}
-                    }
-                    property int pressedSerial:-1
-                    onPressed:pressedSerial=dialog.requestSerial
-                    onClicked: {
-                        if(pressedSerial!==dialog.requestSerial || dialog.requestSerial !== dialog.incomingRequest.serial) return
-                        let values = dialog.selected.slice()
-                        const at = values.indexOf(index)
-                        if(at >= 0) values.splice(at, 1)
-                        else if(values.length < dialog.request.max) values.push(index)
-                        dialog.selected = values
-                        if(values.length === dialog.request.max) dialog.session.answer(dialog.requestSerial, values)
+                        contentItem:Text {
+                            visible:!dialog.attributes
+                            text:flag.text;color:flag.lit ? "#ffffff" : flag.ink
+                            font.pixelSize:15;font.weight:Font.DemiBold
+                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
+                            horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                        }
+                        Loader {
+                            anchors.fill:parent
+                            active:dialog.attributes
+                            sourceComponent:AttributeBadge {
+                                attribute:1 << flag.modelData.attributeIndex
+                                label:flag.text
+                                selected:flag.highlighted
+                                hovered:flag.hovered || flag.visualFocus
+                            }
+                        }
+                        Rectangle {
+                            visible:!dialog.attributes && flag.highlighted
+                            anchors.right:parent.right;anchors.bottom:parent.bottom
+                            width:17;height:17;radius:9;color:flag.ink;border.color:"#102239"
+                            Text {anchors.centerIn:parent;text:"✓";color:"#081a30";font.bold:true;font.pixelSize:12}
+                        }
+                        property int pressedSerial:-1
+                        onPressed:pressedSerial=dialog.requestSerial
+                        onClicked: {
+                            if(pressedSerial!==dialog.requestSerial || dialog.requestSerial !== dialog.incomingRequest.serial) return
+                            let values = dialog.selected.slice()
+                            const at = values.indexOf(index)
+                            if(at >= 0) values.splice(at, 1)
+                            else if(values.length < dialog.request.max) values.push(index)
+                            dialog.selected = values
+                            if(values.length === dialog.request.max) dialog.session.answer(dialog.requestSerial, values)
+                        }
                     }
                 }
             }
@@ -448,7 +484,7 @@ AnimatedDialog {
             visible: dialog.declarationChoice; Layout.fillWidth: true
             Layout.preferredHeight: 40; leftPadding: 38; rightPadding: 36
             color: Theme.text; font.pixelSize: 15
-            placeholderText: "输入卡名或完整卡号"
+            placeholderText: dialog.docked ? (dialog.request.title || "宣言卡名") + "　输入卡名或完整卡号" : "输入卡名或完整卡号"
             background: Rectangle {
                 radius: 9; color: Theme.input
                 border.color: declarationInput.activeFocus ? Theme.own : Theme.borderSoft
@@ -492,7 +528,8 @@ AnimatedDialog {
     }
     Label {
         parent: dialog.background
-        anchors.top: parent.bottom; anchors.topMargin: 5; width: parent.width
+        y: dialog.docked ? -height-5 : parent.height+5
+        width: parent.width
         visible: !!text; text: dialog.requestSerial === dialog.incomingRequest.serial ? dialog.session.error : ""
         color: Theme.error; padding: 6; textFormat: Text.PlainText
         wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight

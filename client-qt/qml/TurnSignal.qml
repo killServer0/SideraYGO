@@ -91,7 +91,10 @@ Item {
     Accessible.name:description
     Item {
         id: rail
-        width:parent.width-20;height:4;x:10
+        objectName:"activeTurnRail"
+        parent: controller.edgeHost || signalBar
+        visible: signalBar.visible
+        width:parent.width;height:4
         y:signalBar.theirs?1:parent.height-height-1
         Repeater {
             model:3
@@ -131,13 +134,14 @@ Item {
     }
     // 金色侧光只在等待响应期间出现。光带不接收输入，也不压住手牌和场地。
     Repeater {
+        parent: controller.edgeHost || signalBar
         model: signalBar.visible && signalBar.responding && signalBar.decoration ? 2 : 0
         delegate: Rectangle {
             required property int index
+            objectName: "responseEdge-"+index
             width: Math.min(65,parent.width*0.08)
-            height: parent.height-10
+            height: parent.height-3
             x: index ? parent.width-width : 0
-            y: 5
             rotation: index ? 180 : 0
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -203,13 +207,12 @@ Item {
     Item {
         id: cue
         objectName:"timingCue"
-        // 连锁、自由时点和诱发只需提示，直接选卡、选区仍使用场地中央。
-        readonly property bool docked: response && !!controller.responseHost
+        // 场上保留可选卡和格子的高亮，文字和确认按钮与时点询问共用决斗盘。
+        readonly property bool docked: !!controller.responseHost
         parent: docked ? controller.responseHost : signalBar
         scale: controller.sizes.cue / 100
-        readonly property bool resume:controller.resumeSelection
         readonly property bool response:signalBar.responding
-        readonly property bool yielding:!docked && !resume && (response || signalBar.direct)
+        readonly property bool yielding:!docked && (response || signalBar.direct)
             && (controller.menu.visible || !!controller.playField?.hoveredCenterCard?.visible)
         // 看卡时保留待响应的提示，但立即把鼠标交给卡片。
         readonly property bool dimmed:yielding && response
@@ -218,7 +221,7 @@ Item {
         enabled:!yielding
         Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
-        visible:signalBar.visible && !controller.trayOpen && (response || signalBar.direct || resume)
+        visible:signalBar.visible && !controller.trayOpen && (response || signalBar.direct)
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         TextMetrics {id:detailSize;font:detailLabel.font;text:signalBar.detail}
@@ -234,12 +237,11 @@ Item {
         // 回退字体的汉字可能很窄，按按钮所需宽度保留操作空间。
         readonly property real actionInset:14
         readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
-        readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+28
-            : Math.max(textWidth+2*side,minActionWidth+2*actionInset)
+        readonly property real contentWidth:Math.max(textWidth+2*side,minActionWidth+2*actionInset)
         readonly property real responseLimit:Math.min(440,Math.max(120,
             (docked ? controller.trayHost.width-244 : signalBar.width-24)/scale))
         width:Math.min(Math.ceil(contentWidth),response ? responseLimit : 296)
-        height:resume ? 42 : questionRow.height+contextHeight
+        height:questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
         x:(docked ? parent.width/2 : controller.cueCenter.x)-width/2
         y:(docked ? parent.height/2 : controller.cueCenter.y)-height/2
@@ -250,7 +252,6 @@ Item {
             // 叠加父级的 48% 后，底色仅保留 16%。
             opacity:cue.dimmed ? 1/3 : 1
             Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
-            visible:!cue.resume
             anchors.centerIn:parent
             fadeWidth:cue.response ? 48 : 0
             width:parent.width+(cue.response ? 2*fadeWidth-cue.side : 24)
@@ -272,7 +273,6 @@ Item {
             }
         }
         Column {
-            visible:!cue.resume
             x:cue.side
             width:Math.max(0,parent.width-2*x)
             spacing:3
@@ -362,30 +362,6 @@ Item {
                     color:"#a9def1";style:Text.Raised;styleColor:"#050c1a"
                 }
             }
-        }
-        UiButton {
-            id:resumeButton
-            objectName:"expandGallery"
-            anchors.centerIn:parent
-            width:parent.width
-            height:parent.height
-            visible:cue.resume
-            primary:true
-            font.pixelSize:16
-            leftPadding:3;rightPadding:3
-            text:"继续选卡"+(controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
-            background:DuelPromptFrame {
-                ribbon:true;compact:true
-                width:resumeButton.width+24;x:-12
-                accent:resumeButton.down ? Theme.muted : resumeButton.hovered || resumeButton.activeFocus ? "#ffffff" : Theme.own
-            }
-            contentItem:Text {
-                text:resumeButton.text;font:resumeButton.font;color:"#ccf6ff"
-                horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-            }
-            property int pressedSerial:-1
-            onPressed:pressedSerial=controller.request.serial
-            onClicked:if(cue.resume && pressedSerial===controller.request.serial)controller.gallery.open()
         }
         Row {
             id:actions

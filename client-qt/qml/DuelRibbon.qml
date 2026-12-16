@@ -19,8 +19,10 @@ Item {
     signal phaseStarted(int duration, color tint)
     x: center.x-width/2
     y: center.y-height/2
-    width: Math.min(parent.width-24,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+164))
-    height: Math.max(light ? 68 : subtitle ? 90 : 62,words.height+18)
+    property real maximumWidth: parent.width-24
+    property real maximumHeight: parent.height
+    width: Math.min(maximumWidth,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+164))
+    height: Math.min(maximumHeight,Math.max(light ? 68 : subtitle ? 90 : 62,words.height+18))
     enabled: false
     visible: opacity>0
     opacity: 0
@@ -88,6 +90,9 @@ Item {
             style: Text.Raised
             styleColor: "#050b19"
             wrapMode: Text.Wrap
+            maximumLineCount: Math.max(1,Math.floor((notice.maximumHeight-18-(notice.subtitle ? 20 : 0))/lineMetrics.lineSpacing))
+            elide: Text.ElideRight
+            FontMetrics { id: lineMetrics; font: heading.font }
         }
         Text {
             width: parent.width

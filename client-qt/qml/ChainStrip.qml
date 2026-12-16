@@ -6,6 +6,8 @@ Flickable {
     id: strip
     required property var links
     property bool showing:false
+    property bool canExpand: false
+    signal expansionToggled()
     readonly property int gap: 22
     // 窄栏按最小步长容纳前四环，宽栏保留正常间距。
     readonly property int columns: width + gap < 640 ? Math.max(1, Math.floor((width + gap) / 152))
@@ -245,7 +247,12 @@ Flickable {
                 anchors.horizontalCenter:parent.horizontalCenter
                 text:"原对象已离场";font.pixelSize:12;color:Theme.gold
             }
-            HoverHandler {id:hover}
+            HoverHandler {id:hover;cursorShape:strip.canExpand ? Qt.PointingHandCursor : Qt.ArrowCursor}
+            TapHandler {
+                enabled: strip.canExpand
+                acceptedButtons: Qt.LeftButton
+                onTapped: strip.expansionToggled()
+            }
             CardTile {
                 id: art
                 backIndex: Theme.backIndex(entry.link.player, entry.link.location, cardData)

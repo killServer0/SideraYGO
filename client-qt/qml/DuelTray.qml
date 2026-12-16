@@ -289,18 +289,11 @@ Control {
                 text: tray.counters ? "重置" : tray.request.cancelLabel || "取消"
                 onClicked: if (tray.counters) tray.removals = []; else tray.controller.cancelSelection()
             }
-            Row {
+            IconAction {
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: !tray.browsing && !tray.reveal && !tray.counters
-                IconAction {
-                    visible: tray.selecting && tray.chosenCount > 0
-                    symbol: "reset"; text: "清空"
-                    onClicked: tray.controller.selected = []
-                }
-                IconAction {
-                    objectName: "collapseGallery"
-                    symbol: "close"; text: "收起"; onClicked: tray.close()
-                }
+                visible: tray.selecting && tray.chosenCount > 0
+                symbol: "reset"; text: "清空"
+                onClicked: tray.controller.selected = []
             }
         }
     }

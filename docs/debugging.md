@@ -84,7 +84,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布局尺寸排版，不再单独乘窗口倍率。资源更新窗口按自身默认尺寸 560 × 310 缩放。比较同层间距时统一映射到工作区，检查屏幕占比和越界时将控件两角映射到 `ui.contentItem`，弹窗取实际显示的 `background`。
 
-用 `test_windowSizeProfile` 检查分组倍率与小窗下限。用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、中央询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
+用 `test_windowSizeProfile` 检查分组倍率与小窗下限。用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、底栏询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
 
 场地和底部决斗盘都从常驻详情栏右侧延伸到窗口右沿。我方信息下方是对局记录，对方信息下方是聊天或回放控制。按住 Tab 时两块浮窗分别向外滑出，玩家信息和操作按钮不动。卡垫和手牌始终与决斗盘共用水平中点。用 `test_layout` 检查玩家、记录、聊天、光带和底栏边界，用 `test_spreadUsesRightPanelSpace` 点击延伸至原聊天区的卡片并检查草稿恢复。
 
@@ -94,7 +94,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 `DuelInteraction` 分开管理底栏选卡和临时浏览，两者共用 `DuelTray`，只向服务器提交原始选项索引。`test_trayPreservesPendingChoices` 检查横向滚动、临时浏览后返回、移除指示物和公开确认。`test_extraDeckFitsWithChain` 检查预留连锁后额外 15 张仍按原尺寸叠放、可逐张悬停和点选。`test_zzSearchShowsSharedSummonUse` 在曲奇饼猫按①特殊召唤后检索双方同名卡，核对已用效果的归属和编号。
 
-固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接对局记录，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认中央询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查底栏选卡、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
+固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接对局记录，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认底栏询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查底栏选卡、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响底栏时点询问的 `cue`。
 
 录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。搜索包含显示的卡组名以及完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
 
@@ -154,9 +154,13 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `DeckSearch` 检查先选大类、卡框取并集、特性取交集、等级双向拖选和种族弹层。带本地测试卡库时设置 `YGO_TEST_CAPTURE_DIR`，查看 `effect-levels.png`、`races-1100.png` 和 `filters-1440.png`。在卡库截取前 200 条结果前应用全部条件，避免界面先取结果再过滤时漏卡。
 
-场边光条依据实际请求和等待状态切换。左下角显示阶段和时点。底栏的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用柔边暗底。可选连锁显示发动卡名和对应效果，整行文字不接收悬停和点击，不切换卡片详情。连锁、自由时点、诱发和单卡效果确认用右键跳过。连锁提示在当前环右侧，无连锁时在底栏居中。浏览卡堆和选卡优先占用提示区域，收起后继续等待响应。「不连锁」「不发动」「跳过」和无可发动时的「继续」是纯提示，必须发动时隐藏。独立场地测试没有底栏时，场上「选卡」按钮按卡片实际投影排除重叠部分。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击、卡名与右键提示重叠卡面时的穿透和选卡入口布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、收起后在中央继续选卡及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
+回合、阶段、投掷结果、响应、选项和服务器等待提示共用决斗盘的 `responseDock`。以 `test_duelBannerFollowsDock`、`test_dockChoicesAndResultFit` 和 `test_zLiveLayoutAndGraveRefresh` 核对小窗、缩放和阶段切换，检查新询问出现时旧阶段立即让位。卡片大图仍按投影后的中央格定位。
 
-场上选卡、选素材和选区域共用中央柔边暗影及鼠标避让。逐张选材时直接显示选材提示。右键可以撤回素材时仍在「取消」前显示鼠标图标，右键优先撤回最近一张，点「取消」退出整次选择。收起列表后「继续选卡」保留轮廓。用 `test_materialRightClickUndoesIncompleteSelection`、`test_directSelectionActionsStayOffShelf` 和 `test_zzSynchroWithYummyTuners` 检查。
+场地与决斗盘之间始终保留分界线。我方操作时下沿光条与分界线重合，对方思考时上沿亮起。两侧光效和分界线独立于牌桌的裁剪区。用 `test_tableDividerAndEdgeGlow` 检查两侧贴边、对方思考、关闭装饰光效及窗口缩放。左下角显示阶段和时点。底栏的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用柔边暗底。可选连锁显示发动卡名和对应效果，整行文字不接收悬停和点击，不切换卡片详情。连锁、自由时点、诱发和单卡效果确认用右键跳过。连锁提示在当前环右侧，无连锁时在底栏居中。浏览卡堆和选卡优先占用提示区域，收起后继续等待响应。「不连锁」「不发动」「跳过」和无可发动时的「继续」是纯提示，必须发动时隐藏。独立场地测试没有底栏时，场上「选卡」按钮按卡片实际投影排除重叠部分。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击、卡名与右键提示重叠卡面时的穿透和选卡入口布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、选卡恢复及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
+
+场上选卡、选素材和选区域在底栏显示提示，保留场上的直接点击。逐张选材时直接显示选材提示。右键可以撤回素材时仍在「取消」前显示鼠标图标，右键优先撤回最近一张，点「取消」退出整次选择。用 `test_materialRightClickUndoesIncompleteSelection`、`test_directSelectionActionsStayOffShelf` 和 `test_zzSynchroWithYummyTuners` 检查。
+
+选卡不再单独收起。点击决斗盘左侧连锁卡，临时隐藏列表并展开连锁。右键先退出连锁查看，不向服务器答复。用 `checkChainStrip` 检查返回后的勾选顺序和滚动位置。用 `test_heldTabSpreadsAndReleases` 检查展开按钮和 Tab 的组合操作、按钮位置与快捷键提示。用 `test_spreadActionRequiresMenuConfirmation` 检查 Tab 展开同名墓地卡时仅可操作的实例弹出菜单，点击菜单后才提交，离墓时菜单失效。
 
 两到四个短效果或数值选项在宽度足够时等宽并排，长效果改用纵向列表。属性徽记按实际属性位配色，种族用网格，多选进度放在标题旁。用 `test_compactOptionsFitContent` 和 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查尺寸、撤选和提交。
 

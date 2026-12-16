@@ -11,7 +11,8 @@ Item {
     property var ownExtraCards: []
     property Item trayHost: interaction
     property Item responseHost
-    readonly property real responseWidth: turnSignal.responseWidth
+    property Item edgeHost
+    readonly property real responseWidth: replyWait.visible ? Math.ceil(replyWait.width*replyWait.scale) : turnSignal.responseWidth
     property real chainInset: 0
     property var targetHints: []
     readonly property bool trayOpen: cardGallery.opened || pileTray.opened
@@ -79,6 +80,10 @@ Item {
     property int menuSerial: -1
     property point menuOrigin: Qt.point(0, 0)
     property Item menuAnchor
+    property var menuPile: null
+    readonly property bool menuSourcePresent: !menuPile || pileCards(menuPile.player,menuPile.location)
+        .some(c => c.instance===menuPile.instance)
+    onMenuSourcePresentChanged: if(!menuSourcePresent) cardMenu.close()
     Binding {
         target:interaction.menuAnchor
         property:"actionMenuOpen"
@@ -88,13 +93,14 @@ Item {
     property var galleryOptions: []
     property var gallerySerial
     property string galleryTitle:""
-    readonly property bool resumeSelection: needsGallery && gallerySerial===request.serial && !trayOpen
+    // 展开连锁时仅隐藏列表，候选、勾选顺序、指示物分配和滚动位置都留在原处。
+    property bool chainExpanded: false
+    onTrayOpenChanged: if(!trayOpen) chainExpanded=false
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
     readonly property alias pileView: pileTray
-    // 自由行动不挡住阶段提示，中央格出现 BP / M2 按钮时才让位。
-    readonly property bool centerRequested: replyWait.visible || (request.serial !== undefined
-        && (!commandRequest || phaseOptions.some(o=>o.phase!==512)))
+    // 常驻的阶段切换按钮在场上，不会占用底栏。
+    readonly property bool promptRequested: replyWait.visible || (request.serial !== undefined && !commandRequest)
     readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || pileTray.visible
 
     function selectionNeedsGallery() {
@@ -181,12 +187,28 @@ Item {
     }
     function activateCard(instance, anchor) {
         if(previewing) {pickMaterial(instance);return}
-        if(!actionRequest && !cardRequest) return
-        activateOptions(optionsFor(instance), anchor)
+        if(effectSource(instance)) activateOptions(effectActions(instance),anchor)
+        else if(actionRequest || cardRequest) activateOptions(optionsFor(instance), anchor)
     }
-    function activateOptions(choices, anchor) {
+    function effectSource(instance) {
+        return instance>0 && request.message===12 && request.highlightInstance===instance
+    }
+    function effectActions(instance) {
+        // 单卡询问只给出是/否，第一项就是底栏「发动效果」所提交的响应。
+        return [{index:0,instance,action:"发动效果"}]
+    }
+    function spreadActions(instance) {
+        if(effectSource(instance))return effectActions(instance)
+        return actionRequest ? optionsFor(instance).filter(o=>!o.decline && !o.operationEffect) : []
+    }
+    function activateSpread(player,location,instance,anchor) {
+        const actions=spreadActions(instance)
+        if(actions.length) activateOptions(actions,anchor,{player,location,instance})
+        else browseZone(player,location,instance)
+    }
+    function activateOptions(choices, anchor, pile=null) {
         if(!choices.length) return
-        if(actionRequest || choices.length > 1) {
+        if(actionRequest || request.message===12 || choices.length > 1) {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
             const ordered = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
@@ -199,6 +221,7 @@ Item {
                     ? Object.assign({},option,{description:"选项 "+(peers.indexOf(option)+1)+"（描述未收录）"}) : option
             })
             menuSerial = request.serial
+            menuPile = pile
             menuAnchor=anchor || null
             menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
             cardMenu.open()
@@ -212,6 +235,7 @@ Item {
         return location === 64 ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
     function browseZone(player, location, instance = 0) {
+        chainExpanded=false
         if (pileTray.opened && pileTray.player === player && pileTray.location === location && !instance) {
             pileTray.close()
             return
@@ -262,6 +286,7 @@ Item {
     }
     function cancelOrFinish() {
         if(cardMenu.visible) {cardMenu.close();return}
+        if(chainExpanded) { chainExpanded=false; return }
         if(pileTray.visible) { pileTray.close(); return }
         if (counterRequest) { cardGallery.undoCounter(); return }
         if (revealRequest) { send(0, request.serial); return }
@@ -282,6 +307,7 @@ Item {
         }
     }
     function openGallery(entries,title="") {
+        chainExpanded=false
         galleryTitle=title
         galleryOptions=entries
         gallerySerial=request.serial
@@ -336,11 +362,12 @@ Item {
         id: pileTray
         objectName: "pileTray"
         browsing: true
+        visible: opened && !interaction.chainExpanded
     }
     BottomTray {
         id: cardGallery
         objectName: "cardChoiceGallery"
-        visible: opened && !pileTray.opened
+        visible: opened && !pileTray.opened && !interaction.chainExpanded
     }
     UiButton {
         objectName: "operationEffectsButton"
@@ -355,13 +382,13 @@ Item {
     Label {
         id: replyWait
         objectName: "duelReplyWait"
-        parent: interaction.stage
+        parent: interaction.responseHost || interaction.stage
         z: 20
         readonly property int seconds: interaction.session.replyWaitSeconds ?? -1
-        visible: interaction.showSignal && seconds >= 0 && interaction.request.serial === undefined
+        visible: interaction.showSignal && !interaction.trayOpen && seconds >= 0 && interaction.request.serial === undefined
         scale: interaction.sizes.cue / 100
-        x: interaction.cueCenter.x - width / 2
-        y: interaction.cueCenter.y - height / 2
+        x: (interaction.responseHost ? parent.width/2 : interaction.cueCenter.x) - width/2
+        y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
         text: "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
         color: seconds >= 3 ? "#ffb174" : Theme.gold
         font.pixelSize: 16
@@ -512,9 +539,9 @@ Item {
                     }
                     onClicked: {
                         client.playUiSound("button")
-                        if(interaction.menuSerial !== interaction.request.serial) return
+                        if(interaction.menuSerial !== interaction.request.serial || !interaction.menuSourcePresent) return
                         cardMenu.close()
-                        if(interaction.actionRequest) interaction.send(modelData.index, interaction.menuSerial)
+                        if(interaction.actionRequest || interaction.request.message===12) interaction.send(modelData.index, interaction.menuSerial)
                         else interaction.toggle(modelData.index)
                     }
                 }

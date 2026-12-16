@@ -26,6 +26,9 @@ Item {
             return current?.spread || initial.spread ? (current || initial) : initial
         })
     }
+    property Item noticeHost
+    readonly property real noticeWidth: banner.visible ? Math.ceil(banner.width)
+        : !centerOccupied && flights.some(f=>f.motion==="rps") ? 380 : 0
     property point presentationCenter: Qt.point(width/2, height/2)
     readonly property real showCardHeight:Math.min(300,height*0.36)
     readonly property real handDisplayHeight:Math.min(320,height*0.36)
@@ -773,7 +776,12 @@ Item {
         id: rpsComponent
         Item {
             id: result
+            readonly property string motion: "rps"
+            readonly property bool docked: !!animationSurface.noticeHost
+            parent: animationSurface.noticeHost || animationSurface
             anchors.fill: parent
+            visible: !docked || !animationSurface.centerOccupied
+            enabled: false
             property int instance: 0
             property int own: 0
             property int opponent: 0
@@ -781,22 +789,23 @@ Item {
             property real progress: 0
             readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
             Item {
-                width: 380;height: 252
+                objectName: "gestureResult"
+                width: 380;height: result.docked ? 148 : 252
                 DuelPromptFrame { anchors.fill: parent; accent: Theme.gold }
-                x: animationSurface.presentationCenter.x-width/2
-                y: animationSurface.presentationCenter.y-height/2
+                x: (result.docked ? parent.width/2 : animationSurface.presentationCenter.x)-width/2
+                y: (result.docked ? parent.height/2 : animationSurface.presentationCenter.y)-height/2
                 opacity: Math.min(1,result.progress*10)
                 scale: 0.96+0.04*Math.min(1,result.progress*10)
-                Text {anchors.horizontalCenter: parent.horizontalCenter;y: 18;text: result.outcome;color: Theme.text;font.pixelSize: 24;font.bold: true}
+                Text {anchors.horizontalCenter: parent.horizontalCenter;y: result.docked ? 8 : 18;text: result.outcome;color: Theme.text;font.pixelSize: result.docked ? 20 : 24;font.bold: true}
                 Repeater {
                     model: [result.own,result.opponent]
                     delegate: Item {
                         required property int modelData
                         required property int index
-                        width: 110;height: 140;x: index===0 ? 40 : 230;y: 58
+                        width: 110;height: result.docked ? 78 : 140;x: index===0 ? 40 : 230;y: result.docked ? 35 : 58
                         HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
                         Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: Theme.text;font.pixelSize: 30}
-                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: 150;text: index===0 ? "我方" : "对方";color: Theme.muted;font.pixelSize: 15}
+                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: parent.height+(result.docked ? 4 : 10);text: index===0 ? "我方" : "对方";color: Theme.muted;font.pixelSize: 15}
                     }
                 }
                 Text {anchors.centerIn: parent;text: "VS";color: Theme.gold;font.pixelSize: 20}
@@ -886,7 +895,11 @@ Item {
     DuelRibbon {
         id: banner
         objectName: "duelBanner"
-        center: animationSurface.presentationCenter
+        parent: animationSurface.noticeHost || animationSurface
+        center: animationSurface.noticeHost ? Qt.point(parent.width/2,parent.height/2) : animationSurface.presentationCenter
+        maximumWidth: animationSurface.noticeHost ? Math.max(250,parent.parent.width-244) : animationSurface.width-24
+        maximumHeight: animationSurface.noticeHost ? parent.height-12 : animationSurface.height
+        visible: opacity>0 && (!animationSurface.noticeHost || !occupied)
         occupied: animationSurface.centerOccupied
         onPhaseStarted: (duration,tint) => animationSurface.phaseStarted(duration,tint)
     }

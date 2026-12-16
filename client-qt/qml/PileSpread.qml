@@ -92,7 +92,7 @@ Item {
                 fieldHint: spread.fieldItem.hintFor(layer.card.instance)
                 effectPending: spread.fieldItem.hasPendingEffect(cardData)
                 chosen: !!spread.controller?.chosen(layer.card.instance)
-                activatable: !!spread.controller?.actionRequest && spread.controller.selectable(layer.card.instance)
+                activatable: !!spread.controller && spread.controller.spreadActions(layer.card.instance).length>0
                 Rectangle {
                     anchors.fill: parent; radius: 2
                     opacity: layer.pose ? Math.min(.16,Math.abs(layer.pose.a)*1.65+Math.abs(layer.pose.b)) : 0
@@ -119,7 +119,15 @@ Item {
                         Window.window.previewOnHover(hit,()=>client.hoverCard(instance))
                     } else if (client.hoveredInstance===instance) client.hoveredInstance=0
                 }
-                onClicked: spread.controller.browseZone(spread.player,spread.location,layer.card.instance)
+                // 重排会复用同一层。按下到松开之间换卡或换请求时不能操作新实例。
+                property int pressedInstance: 0
+                property var pressedSerial
+                onPressed: {
+                    pressedInstance=layer.card.instance
+                    pressedSerial=spread.controller.request.serial
+                }
+                onClicked: if(pressedInstance===layer.card.instance && pressedSerial===spread.controller.request.serial)
+                    spread.controller.activateSpread(spread.player,spread.location,pressedInstance,tile)
             }
         }
     }

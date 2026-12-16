@@ -158,7 +158,10 @@ ApplicationWindow {
     readonly property int sidePanelWidth: Math.round(Math.max(replayLayout ? 210 : 186, Math.min(264, workspace.width * 0.118)))
     property bool tabHeld: false
     onActiveChanged: if (!active) tabHeld = false
-    onPreparingPracticeChanged: tabHeld = false
+    onPreparingPracticeChanged: {
+        tabHeld=false
+        spreadButton.checked=false
+    }
 
     component ActionButton: UiButton {
         onPressed: client.playUiSound("button")
@@ -230,7 +233,8 @@ ApplicationWindow {
         // 从投影展开时保留背景，进入编辑后整页替换，避免操作穿透到对局。
         enabled: deckEditorDialog.parent !== editorLayer || !deckEditorDialog.visible
         visible: enabled || deckEditorDialog.reveal < 1
-        anchors.margins: 12
+        readonly property int frameInset: 12
+        anchors.margins: frameInset
         spacing: 10
 
         Rectangle {
@@ -252,13 +256,36 @@ ApplicationWindow {
             readonly property real inset: window.preparingPractice ? 0 : window.sidePanelWidth+10
             // 牌桌底色铺满整个工作区，面板独立浮在桌上。收起右栏不重新计算镜头。
             Rectangle {
-                anchors.fill: parent; anchors.margins: -12
+                anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
                 visible: !window.preparingPractice
                 opacity: homeTransition.panels
                 gradient: Gradient {
                     GradientStop { position: 0; color: Theme.stageTop }
                     GradientStop { position: 0.55; color: Theme.stageMiddle }
                     GradientStop { position: 1; color: Theme.stageBottom }
+                }
+            }
+            // 牌桌本身继续裁剪卡片。边光单独铺到详情栏右边和窗口外沿，不受控件留白影响。
+            Item {
+                id: fieldEdges
+                enabled: false
+                visible: !window.preparingPractice
+                opacity: homeTransition.panels
+                anchors.left: parent.left; anchors.leftMargin: details.width
+                anchors.right: parent.right; anchors.rightMargin: -workspaceLayout.frameInset
+                y: -workspaceLayout.frameInset
+                height: duelStage.height-y
+                Rectangle {
+                    objectName: "duelDivider"
+                    width: parent.width; height: 2; y: parent.height-4
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop {position:0;color:"#43588eb8"}
+                        GradientStop {position:0.18;color:"#8a78b2d5"}
+                        GradientStop {position:0.5;color:"#b19cd8ef"}
+                        GradientStop {position:0.82;color:"#8a78b2d5"}
+                        GradientStop {position:1;color:"#43588eb8"}
+                    }
                 }
             }
             ColumnLayout {
@@ -503,8 +530,8 @@ ApplicationWindow {
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DuelField {
-                            spreadHeld: window.tabHeld && !window.preparingPractice && !homeTransition.moving
-                                && !deckEditorDialog.visible && !responseDialog.visible && !surrenderDialog.visible
+                            spreadHeld: (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
+                                && !deckEditorDialog.visible && (!responseDialog.visible || responseDialog.docked) && !surrenderDialog.visible
                                 && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible
                                 && !cardReference.visible && !exitDialog.visible && !duelAnimations.exitingPractice
                             hintedZones: duelAnimations.hintedZones
@@ -629,12 +656,43 @@ ApplicationWindow {
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
+                    UiButton {
+                        id: spreadButton
+                        objectName: "spreadToggle"
+                        parent: duelStage
+                        z: 6
+                        // 与整理手牌上下对齐，练习时紧邻撤销。展开后按钮留在原位。
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10 + (handTimingControls.visible ? 3*(width+handTimingControls.spacing)
+                            : window.networkDuel && window.session.observer ? 2.5*width+handTimingControls.spacing : 0)
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: handTimingControls.visible ? 16+handTimingControls.height : 8
+                        width: handTimingControls.buttonHeight; height: width
+                        leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
+                        opacity: homeTransition.hands
+                        visible: !window.preparingPractice && !window.session.siding
+                        enabled: !homeTransition.moving && !duelAnimations.exitingPractice
+                        checkable: true
+                        highlighted: window.tabHeld
+                        onVisibleChanged: if(!visible) checked=false
+                        text: checked ? "收回牌堆" : "展开牌堆"
+                        Accessible.name: text
+                        Accessible.description: ToolTip.text
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 300
+                        ToolTip.text: text+"  ·  按住 Tab 也可临时展开"
+                        contentItem: ControlIcon {
+                            kind: "spread"
+                            ink: spreadButton.emphasized ? Theme.primaryInk : Theme.own
+                            scale: 0.69
+                        }
+                    }
                     IconAction {
-                        parent: duelStage; z: 8
+                        id: resumeSideDeck
+                        parent: responseDock; z: 8
                         objectName: "resumeSideDeck"; text: "继续换备"; caption: true; primary: true; symbol: "swap"
-                        visible: window.session.siding && !deckEditorDialog.visible
-                        readonly property point center: duelField.presentationCenterFor(duelStage)
-                        x: center.x - width / 2; y: center.y - height / 2
+                        visible: window.session.siding && !deckEditorDialog.visible && !duelInteraction.trayOpen
+                        anchors.centerIn: parent
                         onClicked: deckEditorDialog.open()
                     }
                     IconAction {
@@ -744,7 +802,11 @@ ApplicationWindow {
                     Item {
                         id: responseDock
                         objectName: "responseDock"
-                        width: duelInteraction.responseWidth
+                        // 询问接替阶段播报，查看卡堆时完整让出可用宽度。
+                        width: duelInteraction.trayOpen ? 0
+                            : responseDialog.docked && responseDialog.visible ? responseDialog.width
+                            : resumeSideDeck.visible ? resumeSideDeck.width
+                            : duelInteraction.responseWidth || duelAnimations.noticeWidth
                         height: parent.height
                         readonly property bool paired: width>0 && chainStrip.showing
                         readonly property real gap: 44
@@ -755,7 +817,10 @@ ApplicationWindow {
                         id: chainStrip
                         objectName: "chainStrip"
                         x: responseDock.paired ? (parent.width-width-responseDock.gap-responseDock.width)/2 : 10
-                        width: duelInteraction.trayOpen ? 144 : responseDock.paired
+                        canExpand: duelInteraction.trayOpen && showing
+                        onExpansionToggled: duelInteraction.chainExpanded=!duelInteraction.chainExpanded
+                        onCanExpandChanged: if(!canExpand) duelInteraction.chainExpanded=false
+                        width: canExpand && !duelInteraction.chainExpanded ? 144 : responseDock.paired
                             ? Math.min(responseDock.capacity,links.length)*166-gap : parent.width - 20
                         anchors.top:parent.top
                         anchors.topMargin:10
@@ -916,7 +981,8 @@ ApplicationWindow {
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
-        centerOccupied: duelInteraction.promptOpen || duelInteraction.centerRequested || responseDialog.visible
+        noticeHost: window.preparingPractice ? null : responseDock
+        centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || resumeSideDeck.visible
             || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
         onPracticeCollected:homeTransition.finishPractice()
@@ -1202,6 +1268,7 @@ ApplicationWindow {
         presentationCenter: workspace.fieldCenter
         trayHost: reserve
         responseHost: responseDock
+        edgeHost: fieldEdges
         chainInset: chainStrip.visible ? chainStrip.width + 20 : 0
         targetHints: duelAnimations.targetHints
         ownExtraCards: window.scene.ownExtra || []
@@ -1218,7 +1285,12 @@ ApplicationWindow {
     }
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest
-        id: responseDialog; presentationCenter: workspace.fieldCenter
+        id: responseDialog
+        docked: !window.preparingPractice
+        covered: docked && duelInteraction.trayOpen
+        parent: docked ? responseDock : workspace
+        dockWidth: reserve.width - (chainStrip.showing ? 228 : 36)
+        presentationCenter: docked ? Qt.point(parent.width/2,parent.height/2) : workspace.fieldCenter
     }
     FolderDialog {
         id: folderDialog
