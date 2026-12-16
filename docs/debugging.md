@@ -70,7 +70,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 对局就近操作
 
-- 在练习中运行 `test_parallelTunerChoicesStayLocal`，点击同调素材和怪兽区，在底部决斗盘悬停「守备」再点击「攻击」，核对预览方向、怪兽实际表示形式及 `summon-position.png`。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放。`test_positionDockPreviewsChosenZone` 检查双方怪兽区、共享额外区、窗口缩放和卡图与文字的点击，`test_faceDownPositionUsesCover` 检查里侧卡背的朝向及提交索引。独立询问沿用同一组底栏按钮，不预览上次的落点。
+- `test_parallelTunerChoicesStayLocal` 分别用攻击和守备完成同调召唤。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放，截图为 `summon-position.png`、`summon-attack.png` 和 `summon-defense.png`。
+- `test_splitPositionFollowsZone` 检查双方怪兽区和共享额外区的斜切选择、缩放、卡图与文字点击、斜线及跨区取消，交换选项顺序后仍提交原始索引。`test_zoneDoubleClickDoesNotChoosePosition` 模拟选区后立刻返回询问，验证双击只选格、下一次单击可直接落牌。`test_splitPositionCoverAndRequestChange` 检查里侧卡背、按下后请求变化及独立询问。`test_positionChoiceAvailability` 检查临时看牌后恢复、落点被占和同方向选表里。`test_positionDockPreviewsChosenZone` 和 `test_faceDownPositionUsesCover` 检查三、四项选择的底栏预览和卡背。
 - 场上、手牌、展开牌堆与底栏多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。「确认」或「完成」可在刚选的卡旁点击。底栏滚动或无法避开相邻候选时保留底栏按钮。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回底栏和逐次选材时的索引重排。
 - 普通选卡请求仅在全部候选来自我方主卡组、卡号已知且位置可区分时按卡号合并。角标分母是请求中该卡号的可选张数，不能据此推断未列出的副本。每次点击依次取一个未选序号，可多选同名卡。用 `test_deckSearchPicksMultipleCopies` 和 `test_zLiveLayoutAndGraveRefresh` 检查，截图为 `deck-choice.png` 和 `grave-choice.png`。
 - 中键锁定左栏当时的详情，悬停仍更新场上关系。再次中键、点击图钉、回到首页或重置录像解除。见 `test_middlePinsDuelDetail`。再次点击当前时点按钮回到默认时点，自动略过部分普通可选窗口。「可用」在有可发动效果时询问。见 `test_timingButtonsIgnoreLetterKeys`。

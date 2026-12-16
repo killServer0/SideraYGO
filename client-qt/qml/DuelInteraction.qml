@@ -48,6 +48,13 @@ Item {
     // 选区答复到下一次询问之间会短暂无请求，只让紧随其后的表示形式使用这次落点。
     property var lastZone: null
     readonly property bool positionRequest: request.mode==="position" && options.length>0
+    // 斜切格的两侧只表达方向。独立询问或同一方向还要区分表里时，底栏列出全部选项。
+    readonly property var splitPositions: {
+        if(!positionRequest || options.length!==2 || !playField?.positionCell)return null
+        const attack=options.find(o=>o.position===1 || o.position===2)
+        const defense=options.find(o=>o.position===4 || o.position===8)
+        return attack && defense ? [attack,defense] : null
+    }
     readonly property var positionPreview: positions.visible && lastZone && positions.hoveredOption?.hovered
         ? positions.hoveredOption : null
     readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
@@ -166,6 +173,10 @@ Item {
         return selected.indexOf(placeOption(relativePlayer, location, sequence)) >= 0
     }
     function send(index, serial) { return session.answer(serial, [index]) }
+    function positionCard(option) {
+        return (option.position & 10) ? {kind:"hidden",known:false,faceDown:true,relativePlayer:lastZone?.player ?? 0}
+            : client.cardInfo(option.code || 0)
+    }
     function choosePosition(index,serial) {
         if(positionRequest && serial===request.serial && send(index,serial))lastZone=null
     }
@@ -535,12 +546,12 @@ Item {
         parent: interaction.responseHost || interaction
         anchors.horizontalCenter: parent.horizontalCenter
         y: interaction.responseHost ? (parent.height-height)/2 : parent.height-height-10
-        visible: interaction.positionRequest && !interaction.trayOpen
+        visible: interaction.positionRequest && !interaction.splitPositions && !interaction.trayOpen
         z: 25
         spacing: 14
         property Item hoveredOption: null
         Repeater {
-            model: interaction.positionRequest ? interaction.options : []
+            model: interaction.positionRequest && !interaction.splitPositions ? interaction.options : []
             delegate: AbstractButton {
                 id: positionOption
                 required property var modelData
@@ -548,8 +559,7 @@ Item {
                 readonly property bool defense: !!(modelData.position & 12)
                 readonly property bool faceDown: !!(modelData.position & 10)
                 readonly property color accent: defense ? Theme.own : Theme.gold
-                readonly property var previewCard: faceDown ? {kind:"hidden",known:false,faceDown:true,
-                    relativePlayer:interaction.lastZone?.player ?? 0} : client.cardInfo(modelData.code || 0)
+                readonly property var previewCard: interaction.positionCard(modelData)
                 property int pressedSerial: -1
                 width: 120; height: 144
                 padding: 0

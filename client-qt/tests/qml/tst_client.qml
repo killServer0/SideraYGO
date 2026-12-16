@@ -4900,12 +4900,144 @@ Item {
                 compare(board.control.gallery.visible,false,"普通指令和场上选卡保留原交互")
             }
         }
+        function test_splitPositionFollowsZone() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const options=[{index:7,position:4,label:"表侧守备",code:89631139},
+                           {index:3,position:1,label:"表侧攻击",code:89631139}]
+            for(const [p,s] of [[0,0],[1,0],[0,5],[1,5]]) {
+                testSession.request={serial:811,message:18,min:1,max:1,options:[{index:0,relativePlayer:p,location:4,sequence:s}]}
+                waitForRendering(board)
+                const cell=findChild(board,s===5?"fieldSlot-extra-"+p:"fieldSlot-"+p+"-4-"+s)
+                mouseClick(cell)
+                compare(testSession.answeredSerial,811)
+                testSession.request={serial:812,message:19,mode:"position",options:options}
+                waitForRendering(board)
+                const split=findChild(cell,"diagonalChoice")
+                verify(!!split && split.visible)
+                verify(!findChild(board,"positionChoices").visible)
+                const attack=findChild(split,"sliceArt-1"),defense=findChild(split,"sliceArt-4")
+                tryCompare(attack,"artworkReady",true)
+                tryCompare(defense,"artworkReady",true)
+                compare(attack.parent.rotation,0)
+                compare(defense.parent.rotation,-90)
+                compare(attack.cardData.code,89631139)
+                compare(defense.cardData.code,89631139)
+                for(const [w,h] of [[710,360],[900,440]]) {
+                    board.field.width=w;board.field.height=h
+                    waitForRendering(board)
+                    for(const [x,y] of [[0,0],[128,0],[0,128],[128,128]])
+                        compare(split.mapToItem(board,x,y),cell.mapToItem(board,x,y))
+                    mouseMove(split,70,22)
+                    tryCompare(split,"hoveredSide",0)
+                    mouseMove(split,105,58)
+                    tryCompare(split,"hoveredSide",1)
+                    mouseMove(split,64,64)
+                    tryCompare(split,"hoveredSide",-1)
+                }
+                for(const [x,y] of [[28,100],[64,64],[104,24]])mouseClick(split,x,y)
+                mousePress(split,28,40)
+                mouseMove(split,90,99)
+                mouseRelease(split,90,99)
+                mousePress(split,28,40)
+                mouseMove(split,90,99)
+                mouseMove(split,28,40)
+                compare(split.hoveredSide,-1)
+                mouseRelease(split,28,40)
+                compare(testSession.answeredSerial,811)
+                if(s===5)mouseClick(split,p?105:70,p?58:22)
+                else mouseClick(split,p?89:29,p?99:39)
+                compare(testSession.answeredSerial,812)
+                compare(testSession.answeredChoices,[p?7:3])
+                compare(board.control.lastZone,null)
+                tryVerify(()=>!findChild(board,"diagonalChoice"))
+            }
+        }
+        function test_zoneDoubleClickDoesNotChoosePosition() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cell=findChild(board,"fieldSlot-0-4-0")
+            testSession.request={serial:813,message:18,min:1,max:1,
+                options:[{index:0,relativePlayer:0,location:4,sequence:0,label:"我方怪兽区"}]}
+            waitForRendering(board)
+            // 第一击放开时立即返回表示形式，第二击已经命中新的控件。
+            function reply() {
+                if(testSession.request.serial===undefined && testSession.answeredSerial===813)
+                    testSession.request={serial:814,message:19,mode:"position",options:[
+                        {index:0,position:1,label:"表侧攻击",code:89631139},
+                        {index:1,position:4,label:"表侧守备",code:89631139}]}
+            }
+            testSession.requestChanged.connect(reply)
+            try {
+                mouseDoubleClickSequence(cell,29,39)
+            } finally {
+                testSession.requestChanged.disconnect(reply)
+            }
+            compare(testSession.answerCount,1)
+            compare(testSession.request.serial,814)
+            const split=findChild(cell,"diagonalChoice")
+            verify(!!split && split.visible)
+            mouseClick(split,89,99)
+            compare(testSession.answeredSerial,814)
+            compare(testSession.answeredChoices,[1])
+        }
+        function test_splitPositionCoverAndRequestChange() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const options=[{index:0,position:1,label:"表侧攻击",code:89631139},
+                           {index:1,position:8,label:"里侧守备",code:89631139}]
+            board.control.lastZone={player:0,location:4,sequence:2}
+            testSession.request={serial:815,message:19,mode:"position",options:options}
+            waitForRendering(board)
+            const split=findChild(board,"diagonalChoice")
+            const cover=findChild(split,"sliceArt-8")
+            verify(cover.concealed && !cover.cardData.image)
+            const count=testSession.answerCount
+            mousePress(split,89,99)
+            testSession.request={serial:816,message:19,mode:"position",options:options}
+            mouseRelease(split,89,99)
+            compare(testSession.answerCount,count)
+            mouseClick(split,89,99)
+            compare(testSession.answeredSerial,816)
+            compare(testSession.answeredChoices,[1])
+            testSession.request={serial:817,message:19,mode:"position",options:options}
+            waitForRendering(board)
+            verify(!findChild(board,"diagonalChoice"))
+            verify(findChild(board,"positionChoices").visible)
+            mouseClick(findChild(board,"positionChoice-1"))
+            compare(testSession.answeredSerial,817)
+        }
+        function test_positionChoiceAvailability() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const ctl=board.control
+            const attack={index:0,position:1,label:"表侧攻击",code:89631139}
+            const defend={index:1,position:4,label:"表侧守备",code:89631139}
+            const set={index:2,position:8,label:"里侧守备",code:89631139}
+            ctl.lastZone={player:0,location:4,sequence:1}
+            testSession.request={serial:820,message:19,mode:"position",options:[attack,defend]}
+            waitForRendering(board)
+            verify(!findChild(board,"fieldSlot-0-4-1").modelData.empty)
+            verify(!findChild(board,"diagonalChoice") && findChild(board,"positionChoices").visible)
+            ctl.lastZone={player:0,location:4,sequence:0}
+            tryVerify(()=>!!findChild(board,"diagonalChoice"))
+            ctl.browseZone(0,64)
+            tryCompare(ctl.pileView,"opened",true)
+            tryVerify(()=>!findChild(board,"diagonalChoice"))
+            ctl.pileView.close()
+            tryVerify(()=>!!findChild(board,"diagonalChoice"))
+            compare(testSession.request.serial,820)
+            testSession.request={serial:821,message:19,mode:"position",options:[defend,set]}
+            waitForRendering(board)
+            verify(!findChild(board,"diagonalChoice"))
+            verify(findChild(board,"positionChoice-4").visible && findChild(board,"positionChoice-8").visible)
+            mouseClick(findChild(board,"positionChoice-8"))
+            compare(testSession.answeredChoices,[2])
+            compare(testSession.answeredSerial,821)
+        }
         function test_positionDockPreviewsChosenZone() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const dock=Qt.createQmlObject('import QtQuick; Item { x:60; y:594; width:980; height:166; z:100 }',board)
             board.control.responseHost=dock
             const positions=[{index:0,position:1,label:"表侧攻击",code:89631139},
-                             {index:1,position:4,label:"表侧守备",code:89631139}]
+                             {index:1,position:4,label:"表侧守备",code:89631139},
+                             {index:2,position:8,label:"里侧守备",code:89631139}]
             for (const [p,s] of [[0,0],[1,0],[0,5]]) {
                 testSession.request={serial:800,message:18,min:1,max:1,options:[{index:0,relativePlayer:p,location:4,sequence:s}]}
                 waitForRendering(board)

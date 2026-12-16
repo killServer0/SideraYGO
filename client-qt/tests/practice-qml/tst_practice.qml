@@ -996,7 +996,10 @@ Item {
             item("mycardDialog").close()
             client.engine.stopPractice()
         }
-        function test_parallelTunerChoicesStayLocal() {
+        function test_parallelTunerChoicesStayLocal_data() {
+            return [{tag:"attack",defense:false},{tag:"defense",defense:true}]
+        }
+        function test_parallelTunerChoicesStayLocal(data) {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
@@ -1043,28 +1046,33 @@ Item {
             mouseClick(cell)
             tryVerify(()=>session.request.message===19,8000)
             waitForRendering(ui.contentItem)
-            const attack=item("positionChoice-1")
-            verify(attack.visible && item("positionChoice-4").visible && !item("responseDialog").visible)
-            const preview=item("positionArt-1")
+            const split=item("diagonalChoice")
+            verify(split.visible && !item("positionChoices").visible && !item("responseDialog").visible)
+            const preview=item("sliceArt-1")
             compare(preview.cardData.code,90953320)
-            const choices=item("positionChoices"),dock=item("responseDock")
-            compare(choices.parent,dock)
-            verify(choices.y>=0 && choices.y+choices.height<=dock.height)
-            const defend=item("positionChoice-4")
-            mouseMove(defend,defend.width/2,defend.height/2)
-            tryVerify(()=>!!findChild(cell,"positionPreview"))
-            compare(item("positionPreview").rotation,-90)
-            compare(item("positionPreview").cardData.code,90953320)
+            compare(item("sliceArt-4").cardData.code,90953320)
+            verify(findChild(cell,"diagonalChoice")===split)
+            mouseMove(split,89,99)
+            tryCompare(split,"hoveredSide",1)
             compare(session.request.message,19)
             if(captureDirectory) {
                 if(preview.cardData.image)tryCompare(preview,"artworkReady",true)
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                mouseMove(split,-12,-12)
+                mouseMove(ui.contentItem,20,20)
+                tryCompare(split,"hoveredSide",-1)
+                wait(120)
                 waitForRendering(ui.contentItem)
                 grabImage(ui.contentItem).save(captureDirectory+"/summon-position.png")
+                mouseMove(split,data.defense?89:29,data.defense?99:39)
+                tryCompare(split,"hoveredSide",data.defense?1:0)
+                wait(120)
+                grabImage(ui.contentItem).save(captureDirectory+"/summon-"+data.tag+".png")
             }
-            mouseClick(attack)
+            mouseClick(split,data.defense?89:29,data.defense?99:39)
             tryVerify(()=>ui.scene.ownExtra.length===0 && ui.scene.ownGrave.length===3,10000)
             verify(ui.scene.ownMonsters.some(c=>c.instance===a[0]))
-            verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===90953320 && !c.defensePosition))
+            verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===90953320 && !!c.defensePosition===data.defense))
             verify(ui.scene.ownGrave.some(c=>c.instance===b[0]))
             client.engine.stopPractice()
         }
