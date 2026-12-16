@@ -67,14 +67,18 @@ AnimatedDialog {
 
     Flickable {
         id: view
+        // 借用弹窗内边距显示最外圈波纹，不挤动卡片，也不增加滚动距离。
+        readonly property real bleed: dialog.topPadding
         anchors.fill: parent
+        anchors.margins: -bleed
         clip: true
-        contentHeight: stack.height
+        contentHeight: stack.height + 2 * bleed
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         Column {
             id: stack
-            width: parent.width
+            x: view.bleed; y: view.bleed
+            width: view.width - 2 * view.bleed
             Repeater {
                 model: dialog.groups
                 delegate: Column {
@@ -91,6 +95,8 @@ AnimatedDialog {
                     }
                     Grid {
                         columns: dialog.columns
+                        // 零尺寸层不占网格位置。波纹在所有卡图下方扩散，邻卡会自然遮住越界部分。
+                        Item { id: waves; z: -1; enabled: false }
                         Repeater {
                             model: section.modelData.entries
                             delegate: Item {
@@ -100,8 +106,13 @@ AnimatedDialog {
                                 readonly property var info: modelData.card
                                 width: dialog.cellWidth
                                 height: dialog.rowStep
-                                // 波纹只占用卡片自身和一半间距，避免覆盖邻卡。
                                 clip: true
+                                Item {
+                                    id: waveSlot
+                                    parent: waves
+                                    x: entry.x + tile.x; y: entry.y + tile.y
+                                    width: tile.width; height: tile.height
+                                }
                                 HoverHandler {
                                     id: entryHover
                                     cursorShape: entry.playable ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -121,6 +132,7 @@ AnimatedDialog {
                                     knownBackAmount: 0
                                     effectActive: false
                                     activatable: entry.playable
+                                    waveSurface: waveSlot
                                     compact: true
                                     cardData: entry.info
                                     onClicked: dialog.chosen(entry.modelData.actions, tile)

@@ -95,6 +95,8 @@ Item {
             }
         }
         Rectangle {
+            objectName:"turnRailSweep"
+            visible:signalBar.decoration
             y:0;width:parent.width*0.18;height:3;radius:2
             gradient:Gradient {
                 orientation:Gradient.Horizontal
@@ -112,7 +114,7 @@ Item {
     }
     // 金色侧光只在等待响应期间出现。光带不接收输入，也不压住手牌和场地。
     Repeater {
-        model: signalBar.responding && signalBar.decoration ? 2 : 0
+        model: signalBar.visible && signalBar.responding && signalBar.decoration ? 2 : 0
         delegate: Rectangle {
             required property int index
             width: Math.min(65,parent.width*0.08)

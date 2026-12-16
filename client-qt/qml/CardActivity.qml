@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: activity
     property bool effectActive: false
+    property Item waveSurface: null
     readonly property color accent: effectActive ? Theme.active : Theme.available
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
     property real displayProgress: -1
@@ -15,7 +16,10 @@ Item {
     property real progress: 0
     property real waveProgress: 0
     NumberAnimation on progress { from: 0; to: 1; duration: 1900; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
-    NumberAnimation on waveProgress { from: 0; to: 1; duration: 1800; loops: Animation.Infinite; running: activity.visible && !activity.effectActive }
+    NumberAnimation on waveProgress {
+        objectName: "waveTimeline"
+        from: 0; to: 1; duration: 1800; loops: Animation.Infinite; running: activity.visible && !activity.effectActive
+    }
     Rectangle {
         visible: activity.effectActive
         anchors.fill: parent; color: "transparent"; radius: 2*activity.unitScale
@@ -30,6 +34,7 @@ Item {
     }
     Canvas {
         id: trail
+        parent: !activity.effectActive && activity.waveSurface ? activity.waveSurface : activity
         anchors.fill: parent; antialiasing: true
         // 给卡边外的光波留出绘制空间，不扩大卡片本身的点击范围。
         anchors.margins: -activity.wavePadding

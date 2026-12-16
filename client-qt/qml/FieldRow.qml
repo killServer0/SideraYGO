@@ -43,6 +43,7 @@ Item {
     signal cardActivated(int instance,var anchor)
     implicitHeight: 100
     Item {
+        id: handLayer
         anchors.fill: parent
         Repeater {
             id:handTiles
@@ -77,7 +78,18 @@ Item {
                 chosen: row.selectedInstances.indexOf(modelData.instance)>=0 || (!!row.interaction && row.interaction.chosen(modelData.instance))
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
-                transform: Translate { y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
+                transform: Translate { id: hoverLift; y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
+                // 手牌展开时左右邻卡都应挡住越界的波纹。叠放时保留可见侧边，便于分辨具体哪张可用。
+                waveSurface: row.stepFor(row.cards.length) >= width ? handWave : null
+                Item {
+                    id: handWave
+                    parent: handLayer
+                    enabled: false; z: -1
+                    x: handCard.x; y: handCard.y + hoverLift.y
+                    width: handCard.width; height: handCard.height
+                    transformOrigin: Item.Bottom
+                    scale: handCard.scale; opacity: handCard.opacity
+                }
                 z: hovered ? row.cards.length+1 : announcing || showingTarget || gleam>0 || (effectActive && (!row.opponentHand || modelData.publicHand)) ? row.cards.length : index
                 onClicked: row.cardActivated(modelData.instance,this)
             }

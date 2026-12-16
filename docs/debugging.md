@@ -156,6 +156,10 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 牌桌动效回归
 
+手牌、场上和额外卡组共用 `CardActivity`。额外卡组的黄色波纹在网格底层绘制，滚动视口借用弹窗内边距，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查弹窗外沿、行列间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
+
+用 `test_handWaveStaysBelowNeighbor` 检查展开手牌的黄光不会压住邻卡，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。关闭「星光装饰」后场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
+
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
 
 星光从卡图朝向底栏的下沿出发。场上发动按投影和表示形式定位，双方墓地发动从场地上对应墓地牌堆的下沿偏外侧起飞，侧栏仍标出实际发动的实例。除外区沿用侧栏卡面，实例不可见时从区域图标引出。手牌发动保留中央展示，星光从实际手牌下沿出发。对方未公开手牌及找不到可见实例的中央展示改用大图下沿，普通展示不会生成连锁。星光沿左右外侧向下收弧，中间位置近似直落，抵达底栏时才显出本环。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。快速处理完毕的连锁仅保留不可交互的收尾画面，新组连锁与录像跳转会清除旧轨迹。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、手牌发动、落点与连锁按钮，`test_chainTrailBendsOutwardAndSurvivesFastResolution` 检查两侧方向和即时处理，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。

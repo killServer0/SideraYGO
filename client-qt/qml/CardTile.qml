@@ -11,6 +11,7 @@ AbstractButton {
     property bool chosen: false
     property bool selectable: false
     property bool activatable: false
+    property Item waveSurface: null
     property bool muted: false
     property bool counterHovered: false
     property bool grayscale: false
@@ -234,7 +235,7 @@ AbstractButton {
         objectName: "cardActivityLoader"
         anchors.fill: parent
         active: tile.visible && (tile.effectActive || (tile.activatable && !tile.chosen))
-        sourceComponent: CardActivity { effectActive: tile.effectActive }
+        sourceComponent: CardActivity { effectActive: tile.effectActive; waveSurface: tile.waveSurface }
     }
     // 蓝色流光和选择框都在卡外。洋红色角光始终贴着同一条内缘，只有主动悬停才收放。
     Loader {

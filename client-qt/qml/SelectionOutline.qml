@@ -24,18 +24,23 @@ Canvas {
             d-=h;if(d<w)return[inset+w-d,inset+h]
             return[inset,inset+h-(d-w)]
         }
-        const step=Math.max(10,Math.min(width,height)*0.18)
-        ctx.strokeStyle=accent;ctx.lineWidth=lineWidth
-        for(let d=-step;d<length+step;d+=step) {
-            ctx.beginPath()
-            for(let j=0;j<=8;++j) {
-                const p=point(d+phase*step+j*step*0.6/8)
-                if(j===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1])
-            }
-            ctx.strokeStyle=Theme.outlineShadow;ctx.lineWidth=lineWidth+1
-            ctx.stroke()
-            ctx.strokeStyle=accent;ctx.lineWidth=lineWidth
-            ctx.stroke()
+        // 沿周长排整数段，首尾间距一致。跨角时经过顶点，不在接缝处重复描边。
+        const count=Math.max(1,Math.round(length/Math.max(10,Math.min(width,height)*0.18)))
+        const step=length/count
+        ctx.beginPath()
+        for(let i=0;i<count;++i) {
+            const start=(i+phase)%count*step, end=start+step*0.6
+            const a=point(start), b=point(end)
+            ctx.moveTo(a[0],a[1])
+            if(start<w && end>w)ctx.lineTo(inset+w,inset)
+            if(start<w+h && end>w+h)ctx.lineTo(inset+w,inset+h)
+            if(start<2*w+h && end>2*w+h)ctx.lineTo(inset,inset+h)
+            if(end>length)ctx.lineTo(inset,inset)
+            ctx.lineTo(b[0],b[1])
         }
+        ctx.strokeStyle=Theme.outlineShadow;ctx.lineWidth=lineWidth+1
+        ctx.stroke()
+        ctx.strokeStyle=accent;ctx.lineWidth=lineWidth
+        ctx.stroke()
     }
 }
