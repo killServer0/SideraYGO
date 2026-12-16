@@ -2988,6 +2988,9 @@ Item {
             try {
                 for(const [message,mode,title,labels,prefix] of [
                     [14,"single","选择效果或选项",["加入手卡","特殊召唤"],"responseOption"],
+                    [0,"turnOrder","选择先后攻",["先攻","后攻"],"turnOrderChoice"],
+                    [132,"rps","选择猜拳",["剪刀","石头","布"],"imageOption"],
+                    [143,"single","选择一项",["从手卡选择一只怪兽送去墓地，然后从卡组将一张同名卡加入手卡。","从墓地特殊召唤"],"responseOption"],
                     [19,"position","选择表示形式",["表侧攻击","里侧攻击","表侧守备","里侧守备"],"imageOption"],
                     [141,"mask","宣言属性",Array.from("地水炎风光暗神"),"maskChoice"],
                     [140,"mask","宣言种族",Array.from({length:26},(_,i)=>"种族"+i),"maskChoice"]
@@ -2996,7 +2999,13 @@ Item {
                         options:labels.map((label,i)=>({label,position:1<<i,code:89631139,attributeIndex:i}))}
                     tryCompare(dialog,"opened",true)
                     verifyDockCenter(dialog.background)
+                    const heading=findChild(dialog.contentItem,"dockChoiceTitle")
+                    verify(heading.visible && !heading.truncated,title)
                     const action=findChild(dialog.contentItem,prefix+"-0")
+                    const last=findChild(dialog.contentItem,prefix+"-"+(labels.length-1))
+                    const end=last.mapToItem(dialog.contentItem,last.width,last.height)
+                    verify(end.y<=dialog.contentItem.height+1 && end.x<=dialog.contentItem.width+1,title+" "+end)
+                    verify(heading.mapToItem(action,heading.width,0).x<0,title)
                     const p=action.mapToItem(dialog.contentItem,0,0)
                     verify(p.x>=-1 && p.y>=-1 && p.y+action.height<=dialog.contentItem.height+1,title)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-"+message+".png")
@@ -3008,6 +3017,7 @@ Item {
                 const result=item("gestureResult")
                 tryCompare(result,"opacity",1)
                 verifyDockCenter(result)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-result.png")
             } finally {
                 animation.clear()
                 testSession.request=({})
@@ -6796,7 +6806,14 @@ Item {
             verify(!shuffle.enabled)
             const replyWait=item("duelReplyWait")
             verify(!replyWait.visible)
+            const surface=item("dockSurface")
+            tryCompare(item("responseDock"),"width",0)
+            verify(surface.visible && surface.opacity===1)
+            const idleBounds=boundsOf(surface,ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-idle.png")
             tryCompare(replyWait,"visible",true,1800)
+            verify(surface.visible && surface.opacity===1)
+            compare(boundsOf(surface,ui.contentItem),idleBounds)
             verifyDockCenter(replyWait)
             tryVerify(()=>replyWait.text.includes("1 秒"))
             const sendTip=item("sendTipButton")
@@ -6959,6 +6976,7 @@ Item {
             const search=findChild(declaration.contentItem,"declarationInput")
             search.text="89631139"
             tryVerify(()=>findChild(declaration.contentItem,"declareCard-89631139")!==null)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-declare.png")
             mouseClick(findChild(declaration.contentItem,"declareCard-89631139"))
             tryVerify(()=>client.session.request.serial===undefined)
             checkTimingTransition()

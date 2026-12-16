@@ -238,9 +238,9 @@ Item {
         readonly property real actionInset:14
         readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
         readonly property real contentWidth:Math.max(textWidth+2*side,minActionWidth+2*actionInset)
-        readonly property real responseLimit:Math.min(440,Math.max(120,
+        readonly property real responseLimit:Math.min(docked ? 620 : 440,Math.max(120,
             (docked ? controller.trayHost.width-244 : signalBar.width-24)/scale))
-        width:Math.min(Math.ceil(contentWidth),response ? responseLimit : 296)
+        width:Math.min(Math.ceil(contentWidth),docked || response ? responseLimit : 296)
         height:questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
         x:(docked ? parent.width/2 : controller.cueCenter.x)-width/2
@@ -248,6 +248,7 @@ Item {
         // 标题和背景不接收点击，按钮继续按相邻卡片的实际范围避让。
         DuelPromptFrame {
             id:backdrop
+            visible: !cue.docked
             objectName:"timingShadow"
             // 叠加父级的 48% 后，底色仅保留 16%。
             opacity:cue.dimmed ? 1/3 : 1
@@ -271,6 +272,14 @@ Item {
                 id:spread;target:stretch;property:"xScale"
                 from:Math.max(0.76,cue.width/backdrop.width);to:1;duration:145;easing.type:Easing.OutCubic
             }
+        }
+        DockAccent {
+            visible: cue.docked
+            anchors.centerIn: parent
+            width: parent.width
+            reach: controller.chainInset ? 28 : 92
+            progress: stretch.xScale
+            ink: cue.response ? Theme.gold : Theme.own
         }
         Column {
             x:cue.side
@@ -310,7 +319,7 @@ Item {
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     maximumLineCount:1;elide:Text.ElideRight
                     horizontalAlignment:Text.AlignHCenter
-                    font.pixelSize:20;font.bold:true
+                    font.pixelSize:cue.docked ? 22 : 20;font.bold:true
                     color:sourceLine.ink
                 }
                 Text {
@@ -329,8 +338,8 @@ Item {
                 objectName:"timingContext"
                 visible:text.length>0 && !signalBar.sourceLink
                 text:signalBar.context
-                color:"#bed6ee"
-                font.pixelSize:14
+                color:cue.docked ? Theme.own : "#bed6ee"
+                font.pixelSize:cue.docked ? 16 : 14
                 style:Text.Raised;styleColor:"#050c1a"
                 horizontalAlignment:Text.AlignHCenter
                 elide:Text.ElideRight
@@ -347,7 +356,7 @@ Item {
                     x:Math.max(0,(width-questionSize.advanceWidth)/2)
                     anchors.verticalCenter:parent.verticalCenter
                     text:signalBar.question
-                    font.pixelSize:cue.response ? 19 : 18;font.weight:Font.DemiBold
+                    font.pixelSize:cue.docked ? 21 : cue.response ? 19 : 18;font.weight:Font.DemiBold
                     color:cue.response ? "#fff4db" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     elide:Text.ElideRight
@@ -358,8 +367,8 @@ Item {
                     anchors.baseline:questionLabel.baseline
                     x:questionLabel.x+Math.min(questionLabel.width,questionSize.advanceWidth)+10
                     text:signalBar.detail
-                    font.pixelSize:15;font.weight:Font.DemiBold
-                    color:"#a9def1";style:Text.Raised;styleColor:"#050c1a"
+                    font.pixelSize:cue.docked ? 18 : 15;font.weight:Font.DemiBold
+                    color:Theme.own;style:Text.Raised;styleColor:"#050c1a"
                 }
             }
         }
@@ -398,9 +407,16 @@ Item {
                 readonly property bool lit:hovered || activeFocus
                 Accessible.description:rightClickUndo ? "右键撤回上一张素材" : rightClick ? "右键"+text : ""
                 background:Rectangle {
+                    visible: !cue.docked
                     radius:height/2
                     color:button.down ? "#9a27415a" : button.lit ? "#503d6281" : "transparent"
                     border.color:button.activeFocus ? Theme.own : "transparent"
+                }
+                DockFace {
+                    anchors.fill: parent; z: -1
+                    visible: cue.docked
+                    ink: button.primary ? Theme.own : Theme.gold
+                    primary: button.primary
                 }
                 contentItem:DuelActionLabel {
                     text:button.text
@@ -408,7 +424,7 @@ Item {
                     showMouse:button.showMouse
                     mouseColor:button.primary ? "#95e9f4" : "#ffd47b"
                     mouseOpacity:cue.response && !button.lit ? 0.82 : 1
-                    color:button.lit ? "#fffdf5" : button.primary ? "#a3f1ef" : cue.response ? Theme.secondary : "#f5d699"
+                    color:cue.docked && button.primary ? Theme.primaryInk : button.lit ? "#fffdf5" : button.primary ? "#a3f1ef" : cue.response ? Theme.secondary : "#f5d699"
                 }
             }
             TimingButton {

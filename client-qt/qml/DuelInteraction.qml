@@ -425,7 +425,7 @@ Item {
         y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
         text: "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
         color: seconds >= 3 ? "#ffb174" : Theme.gold
-        font.pixelSize: 16
+        font.pixelSize: interaction.responseHost ? 18 : 16
         font.weight: Font.DemiBold
         leftPadding: 42; rightPadding: tip.visible ? tip.width + 30 : 16
         topPadding: 9; bottomPadding: 9
@@ -435,7 +435,8 @@ Item {
             visible: replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
             anchors.right: parent.right; anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            height: 30; iconSize: 16; caption: true
+            height: 34; iconSize: 16; caption: true
+            background: DockFace { ink: replyWait.color }
             symbol: sent.running ? "confirm" : "send"
             text: "发送 /tip"
             hint: "操作后一直没有响应时，可向房间发送 /tip"
@@ -448,7 +449,13 @@ Item {
                 width: 1; height: 16; color: Qt.alpha(replyWait.color, 0.5)
             }
         }
-        background: DuelPromptFrame { accent: replyWait.color; compact: true }
+        background: DuelPromptFrame { visible: !interaction.responseHost; accent: replyWait.color; compact: true }
+        DockAccent {
+            visible: !!interaction.responseHost
+            anchors.fill: parent
+            ink: replyWait.color
+            reach: interaction.chainInset ? 26 : 88
+        }
         Row {
             x: 14; anchors.verticalCenter: parent.verticalCenter
             spacing: 3
@@ -456,7 +463,7 @@ Item {
                 model: 3
                 Rectangle {
                     required property int index
-                    width: 5; height: 5; radius: 3
+                    width: 4; height: 12; radius: 1; rotation: 20
                     color: replyWait.color
                     SequentialAnimation on opacity {
                         running: replyWait.visible

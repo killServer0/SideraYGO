@@ -4,6 +4,7 @@ import "Theme.js" as Theme
 Item {
     id: notice
     property point center
+    property bool docked: false
     property bool occupied: false
     property string text: ""
     property string subtitle: ""
@@ -21,7 +22,7 @@ Item {
     y: center.y-height/2
     property real maximumWidth: parent.width-24
     property real maximumHeight: parent.height
-    width: Math.min(maximumWidth,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+164))
+    width: Math.min(maximumWidth,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+(docked ? 280 : 164)))
     height: Math.min(maximumHeight,Math.max(light ? 68 : subtitle ? 90 : 62,words.height+18))
     enabled: false
     visible: opacity>0
@@ -61,7 +62,17 @@ Item {
         }
         timeline.start()
     }
+    DockAccent {
+        visible: notice.docked
+        anchors.centerIn: parent
+        width: Math.max(heading.contentWidth,caption.contentWidth)+48
+        ink: notice.accent
+        reach: Math.max(12,(notice.width-width)/2)
+        progress: 1-notice.slide*0.88
+        opacity: notice.light ? 0.65 : 1
+    }
     DuelPromptFrame {
+        visible: !notice.docked
         anchors.fill: parent
         accent: notice.accent
         ribbon: true
@@ -74,8 +85,8 @@ Item {
     Column {
         id: words
         anchors.centerIn: parent
-        width: Math.max(0,parent.width-160)
-        spacing: 1
+        width: Math.max(0,parent.width-(notice.docked ? 90 : 160))
+        spacing: notice.docked ? 5 : 1
         Text {
             id: heading
             objectName: "duelBannerTitle"
@@ -83,9 +94,10 @@ Item {
             text: notice.text
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: notice.light ? 24 : notice.subtitle ? 32 : 23
+            font.pixelSize: notice.docked ? (notice.light ? 28 : notice.subtitle ? 36 : 26)
+                : notice.light ? 24 : notice.subtitle ? 32 : 23
             font.weight: Font.ExtraBold
-            font.letterSpacing: notice.subtitle ? 2 : 1
+            font.letterSpacing: notice.subtitle ? (notice.docked ? 4 : 2) : 1
             color: "#f8fcff"
             style: Text.Raised
             styleColor: "#050b19"
@@ -96,10 +108,11 @@ Item {
         }
         Text {
             width: parent.width
+            id: caption
             visible: text.length>0
             text: notice.subtitle
             font.family: numbers.name
-            font.pixelSize: notice.light ? 11 : 13
+            font.pixelSize: notice.docked ? (notice.light ? 13 : 15) : notice.light ? 11 : 13
             font.letterSpacing: 3
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter

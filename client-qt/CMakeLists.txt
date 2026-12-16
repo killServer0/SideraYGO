@@ -43,7 +43,7 @@ qt_add_qml_module(SideraYGO
     qml/Theme.js qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/AttributeArt.js qml/CardInformationPanel.qml qml/CardFacts.qml qml/CardSearchResult.qml qml/SeriesDialog.qml qml/CardReferenceDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/DuelTray.qml qml/DuelHistory.qml qml/PileSpread.qml qml/PileLayout.js qml/ReplayLibrary.qml qml/ReplaySaveDialog.qml qml/ReplayPanel.qml
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml qml/DuelResultDialog.qml
-    qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
+    qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/DockAccent.qml qml/DockFace.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
     qml/art/sidera.ico qml/art/stardust.png
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)

@@ -791,24 +791,38 @@ Item {
             Item {
                 objectName: "gestureResult"
                 width: 380;height: result.docked ? 148 : 252
-                DuelPromptFrame { anchors.fill: parent; accent: Theme.gold }
+                DuelPromptFrame { visible: !result.docked; anchors.fill: parent; accent: Theme.gold }
+                DockAccent {
+                    visible: result.docked
+                    anchors.centerIn: parent
+                    width: 340; reach: 20
+                    ink: Theme.gold
+                }
                 x: (result.docked ? parent.width/2 : animationSurface.presentationCenter.x)-width/2
                 y: (result.docked ? parent.height/2 : animationSurface.presentationCenter.y)-height/2
                 opacity: Math.min(1,result.progress*10)
                 scale: 0.96+0.04*Math.min(1,result.progress*10)
-                Text {anchors.horizontalCenter: parent.horizontalCenter;y: result.docked ? 8 : 18;text: result.outcome;color: Theme.text;font.pixelSize: result.docked ? 20 : 24;font.bold: true}
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: result.docked ? (parent.height-height)/2 : 18
+                    text: result.outcome
+                    color: result.docked ? Theme.gold : Theme.text
+                    font.pixelSize: result.docked ? 19 : 24; font.bold: true
+                }
                 Repeater {
                     model: [result.own,result.opponent]
                     delegate: Item {
                         required property int modelData
                         required property int index
-                        width: 110;height: result.docked ? 78 : 140;x: index===0 ? 40 : 230;y: result.docked ? 35 : 58
+                        width: result.docked ? 80 : 110; height: result.docked ? 80 : 140
+                        x: result.docked ? (index ? 274 : 26) : (index ? 40 : 230)
+                        y: result.docked ? 20 : 58
                         HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
                         Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: Theme.text;font.pixelSize: 30}
-                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: parent.height+(result.docked ? 4 : 10);text: index===0 ? "我方" : "对方";color: Theme.muted;font.pixelSize: 15}
+                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: parent.height+(result.docked ? 4 : 10);text: index===0 ? "我方" : "对方";color: result.docked ? (index ? Theme.opponent : Theme.own) : Theme.muted;font.pixelSize: 15}
                     }
                 }
-                Text {anchors.centerIn: parent;text: "VS";color: Theme.gold;font.pixelSize: 20}
+                Text {visible: !result.docked;anchors.centerIn: parent;text: "VS";color: Theme.gold;font.pixelSize: 20}
             }
             NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
         }
@@ -896,6 +910,7 @@ Item {
         id: banner
         objectName: "duelBanner"
         parent: animationSurface.noticeHost || animationSurface
+        docked: !!animationSurface.noticeHost
         center: animationSurface.noticeHost ? Qt.point(parent.width/2,parent.height/2) : animationSurface.presentationCenter
         maximumWidth: animationSurface.noticeHost ? Math.max(250,parent.parent.width-244) : animationSurface.width-24
         maximumHeight: animationSurface.noticeHost ? parent.height-12 : animationSurface.height

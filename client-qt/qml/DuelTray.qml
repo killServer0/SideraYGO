@@ -84,7 +84,10 @@ Control {
     }
     visible: opened
     padding: 0
-    background: Item { Rectangle { width: 1; height: parent.height; color: Theme.borderSoft } }
+    background: null
+    // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
+    readonly property real naturalWidth: entries.length * (counters ? 136 : tileWidth + Geometry.handGap)
+    readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
         requestSerial = request.serial
         removals = []
@@ -129,12 +132,13 @@ Control {
         Column {
             id: prompt
             width: tray.browsing && tray.fitExtra ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
+            x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 7
+            spacing: 6
             Label {
                 width: parent.width - 12; x: 6
-                text: tray.title; color: tray.accent
-                font.pixelSize: 16; font.bold: true
+                text: tray.title; color: Theme.text
+                font.pixelSize: parent.width<130 ? 16 : 18; font.bold: true
                 wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
@@ -146,7 +150,7 @@ Control {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: tray.selecting || tray.counters ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
-                color: tray.accent; font.pixelSize: 16; font.bold: true
+                color: tray.accent; font.pixelSize: 22; font.bold: true
             }
             Label {
                 width: parent.width - 12; x: 6
@@ -167,13 +171,22 @@ Control {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 4
                 Repeater {
-                    model: (tray.selecting || tray.counters) && tray.limit <= 6 ? tray.limit : 0
+                    model: (tray.selecting || tray.counters) && tray.limit > 1 && tray.limit <= 6 ? tray.limit : 0
                     Rectangle {
                         required property int index
                         width: 13; height: 3; radius: 1
                         color: index < tray.chosenCount ? tray.accent : Theme.border
                     }
                 }
+            }
+        }
+        Rectangle {
+            anchors.left: prompt.right; anchors.verticalCenter: parent.verticalCenter
+            width: 1; height: parent.height*0.72
+            gradient: Gradient {
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.5; color: tray.accent }
+                GradientStop { position: 1; color: "transparent" }
             }
         }
         Flickable {
@@ -209,7 +222,7 @@ Control {
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
-                    x: 10 + index * tray.stride
+                    x: Math.max(10,(rail.width-tray.naturalWidth)/2) + index * tray.stride
                     y: tray.counters ? 12 : (rail.height - height) / 2 - 2
                     width: tray.counters ? tray.stride : tray.tileWidth
                     height: tray.tileHeight
@@ -279,13 +292,19 @@ Control {
                         anchors.top: tile.bottom; anchors.topMargin: 6
                         anchors.horizontalCenter: parent.horizontalCenter
                         readonly property int amount: tray.removals.filter(i => i===slot.index).length
-                        UiButton { width: 32; height: 30; text: "−"; enabled: parent.amount>0; onClicked: tray.adjust(slot.index,-1) }
+                        UiButton {
+                            width: 32; height: 30; text: "−"
+                            background: DockFace {}
+                            enabled: parent.amount>0
+                            onClicked: tray.adjust(slot.index,-1)
+                        }
                         Label {
                             width: 58; height: 30; text: parent.amount + "/" + (slot.entry.available || 0)
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         }
                         UiButton {
                             objectName: tray.counters ? "counterPlus-"+slot.index : ""; width: 32; height: 30; text: "+"
+                            background: DockFace {}
                             enabled: parent.amount < slot.entry.available
                             onClicked: tray.adjust(slot.index,1)
                         }
@@ -296,11 +315,15 @@ Control {
         Column {
             id: actions
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 108
+            anchors.rightMargin: tray.controller.chainInset ? tray.spare : tray.spare/2
+            width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 116
             spacing: 7
             UiButton {
                 objectName: "trayPrimary"
-                width: actions.width - 12; height: 36; primary: true
+                width: actions.width - 12; height: 39
+                font.pixelSize: 16; font.weight: Font.DemiBold
+                primary: !tray.browsing && !tray.counters && !tray.sortRequest
+                background: DockFace { primary: parent.primary }
                 visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
                     && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
                 enabled: tray.browsing || tray.reveal || (tray.counters || tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
@@ -316,7 +339,9 @@ Control {
                 }
             }
             UiButton {
-                width: 96; height: 36
+                width: actions.width - 12; height: 36
+                font.pixelSize: 15
+                background: DockFace {}
                 visible: tray.selecting && tray.request.cancelable === true || tray.counters
                 enabled: !tray.counters || !!tray.chosenCount
                 text: tray.counters ? "重置" : tray.request.cancelLabel || "取消"

@@ -141,7 +141,7 @@ Flickable {
             y: 2
             width: strip.step - strip.gap
             height: strip.height - 10
-            radius: 13
+            radius: 6
             readonly property bool hovered: enabled && hover.hovered
             readonly property bool focused: hovered || activeFocus
             onFocusedChanged:{
@@ -152,16 +152,21 @@ Flickable {
                 }else if(strip.hoveredNumber===link.number)strip.hoveredNumber=0
             }
             // 处理状态独立于玩家归属，编号和玩家名仍沿用各自的颜色。
-            color: resolving ? "#11243d" : focused ? Theme.buttonHover : negated ? "#1f243d"
-                : strip.current===index ? "#253e60" : "#15243f"
-            border.color: resolving ? (focused ? "#fff2cd" : "#dfebca8c")
-                : focused ? Theme.own : negated ? "#613a51" : strip.current===index ? "#7399bddc" : "#293d5b"
+            color: Qt.tint("#101e36",Qt.alpha(side,focused ? 0.20 : finished ? 0.025 : strip.current===index ? 0.12 : 0.055))
+            border.color: resolving ? Theme.gold : Qt.alpha(side,focused ? 0.92 : finished ? 0.18 : 0.4)
+            border.width: resolving ? 2 : 1
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width-24; height: 2
+                color: entry.resolving ? Theme.gold : entry.side
+                opacity: entry.finished ? 0.22 : 0.85
+            }
             Rectangle {
                 anchors.fill:parent;anchors.margins:1
                 visible:entry.resolving
                 radius:entry.radius-1
                 gradient:Gradient {
-                    GradientStop {position:0;color:entry.focused ? "#78477797" : "#59477797"}
+                    GradientStop {position:0;color:entry.focused ? "#49574934" : "#33574934"}
                     GradientStop {position:1;color:"#0022435d"}
                 }
             }
@@ -220,20 +225,11 @@ Flickable {
                 visible:entry.index>0
                 width:strip.gap;x:-width;y:parent.height/2
                 Rectangle {width:parent.width*entry.arrival;height:1;color:"#729bc2"}
-                Canvas {
-                    anchors.centerIn:parent;width:32;height:32
-                    visible:strip.Window.window?.appearance?.light ?? true
-                    scale:entry.arrival*(entry.pulsing?1+0.44*Math.sin(strip.progress*Math.PI):1)
-                    rotation:(entry.arrival-1)*22
-                    onPaint:{
-                        const c=getContext("2d");c.reset();c.translate(16,16)
-                        const glow=c.createRadialGradient(0,0,0,0,0,16)
-                        glow.addColorStop(0,"#c5edff");glow.addColorStop(0.36,"#536eceff");glow.addColorStop(1,"transparent")
-                        c.fillStyle=glow;c.fillRect(-16,-16,32,32)
-                        c.beginPath();c.moveTo(0,-9)
-                        for(let i=0;i<4;++i){c.quadraticCurveTo(1,-1,9,0);c.rotate(Math.PI/2)}
-                        c.fillStyle="#e3fdff";c.fill()
-                    }
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: strip.Window.window?.appearance?.light ?? true
+                    width: 4; height: 4; rotation: 45
+                    color: entry.side; scale: entry.arrival
                 }
                 Rectangle {
                     visible:entry.pulsing
@@ -257,7 +253,7 @@ Flickable {
                 id: art
                 backIndex: Theme.backIndex(entry.link.player, entry.link.location, cardData)
                 x: 7
-                y: Math.round((entry.height - 32 - height) / 2)
+                y: Math.round((entry.height - 29 - height) / 2)
                 width: Math.min(entry.width - badge.width - 20, Math.round((entry.height - 42) * 177 / 254))
                 height: Math.round(width * 254 / 177)
                 enabled: false
@@ -269,7 +265,7 @@ Flickable {
             Column {
                 x: art.x + art.width
                 width: entry.width - x - 3
-                y: Math.round((entry.height - 32 - height) / 2)
+                y: Math.round((entry.height - 29 - height) / 2)
                 spacing: 3
                 DuelNumber {
                     id: badge
@@ -320,7 +316,7 @@ Flickable {
             }
             Text {
                 x: 7; width: parent.width - 14
-                anchors.bottom: parent.bottom; anchors.bottomMargin: entry.link.lostTarget?18:8
+                anchors.bottom: parent.bottom; anchors.bottomMargin: entry.link.lostTarget?18:6
                 text: entry.card.name || "#" + entry.code
                 font.pixelSize: 14; font.bold: true
                 color: entry.finished ? "#b2c3da" : Theme.text

@@ -738,6 +738,8 @@ ApplicationWindow {
                     IconAction {
                         id: resumeSideDeck
                         parent: responseDock; z: 8
+                        height: 44; font.pixelSize: 17; iconSize: 21
+                        background: DockFace { primary: true }
                         objectName: "resumeSideDeck"; text: "继续换备"; caption: true; primary: true; symbol: "swap"
                         visible: window.session.siding && !deckEditorDialog.visible && !duelInteraction.trayOpen
                         anchors.centerIn: parent
@@ -812,37 +814,41 @@ ApplicationWindow {
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
                     color: "transparent"
-                    // 固定预留操作高度，只在有内容时浮现决斗盘。两翼沿牌桌的横向边缘收口。
+                    // 整条决斗盘共用一层常驻底板。两端的切角留在内容边距内。
                     Canvas {
+                        objectName: "dockSurface"
                         anchors.fill: parent
+                        enabled: false
                         readonly property color surface: sky.surface
                         onSurfaceChanged: requestPaint()
-                        opacity: duelInteraction.trayOpen || chainStrip.visible || responseDock.width>0 ? 1 : 0
-                        visible: opacity>0
-                        Behavior on opacity { NumberAnimation { duration: 90 } }
+                        onWidthChanged: requestPaint()
+                        onHeightChanged: requestPaint()
                         onPaint: {
                             const c=getContext("2d"), w=width, h=height
                             c.reset()
                             c.beginPath()
-                            c.moveTo(1,23); c.lineTo(23,1); c.lineTo(w-23,1); c.lineTo(w-1,23)
-                            c.lineTo(w-1,h-12); c.lineTo(w-12,h-1); c.lineTo(12,h-1); c.lineTo(1,h-12)
+                            c.moveTo(1,13); c.lineTo(13,1); c.lineTo(w-13,1); c.lineTo(w-1,13)
+                            c.lineTo(w-1,h-13); c.lineTo(w-13,h-1); c.lineTo(13,h-1); c.lineTo(1,h-13)
                             c.closePath()
                             const base=c.createLinearGradient(0,0,0,h)
-                            base.addColorStop(0,Qt.lighter(surface,1.32))
-                            base.addColorStop(.2,surface)
-                            base.addColorStop(1,Qt.darker(surface,1.16))
+                            base.addColorStop(0,Qt.lighter(surface,1.12))
+                            base.addColorStop(0.48,Qt.darker(surface,1.13))
+                            base.addColorStop(1,Qt.darker(surface,1.38))
                             c.fillStyle=base; c.fill()
-                            c.lineWidth=1.5; c.strokeStyle=Theme.border; c.stroke()
-                            const rail=c.createLinearGradient(0,0,w,0)
-                            rail.addColorStop(0,Theme.own); rail.addColorStop(.33,"#385686aa")
-                            rail.addColorStop(.67,"#385686aa"); rail.addColorStop(1,Theme.opponent)
-                            c.lineWidth=2; c.strokeStyle=rail
-                            c.beginPath()
-                            c.moveTo(2,46); c.lineTo(2,23); c.lineTo(23,2)
-                            c.lineTo(w-23,2); c.lineTo(w-2,23); c.lineTo(w-2,46)
-                            c.stroke()
-                            for(const x of [28,w-128]) {
-                                c.beginPath(); c.moveTo(x,7); c.lineTo(x+100,7); c.stroke()
+                            c.lineWidth=1; c.strokeStyle="#655e86b3"; c.stroke()
+                            // 只照亮两端，不在场地分界线下方再叠一道亮边。
+                            for(let i=0;i<2;++i) {
+                                c.save()
+                                if(i) { c.translate(w,0); c.scale(-1,1) }
+                                const edge=c.createLinearGradient(0,0,Math.min(w/4,220),0)
+                                edge.addColorStop(0,"#9494d8f5")
+                                edge.addColorStop(1,"#0094d8f5")
+                                c.strokeStyle=edge; c.lineWidth=1.5
+                                c.beginPath()
+                                c.moveTo(220,1); c.lineTo(13,1); c.lineTo(1,13)
+                                c.lineTo(1,h-13); c.lineTo(13,h-1); c.lineTo(220,h-1)
+                                c.stroke()
+                                c.restore()
                             }
                         }
                     }
