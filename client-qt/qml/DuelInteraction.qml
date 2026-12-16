@@ -10,6 +10,8 @@ Item {
     property var session: client.session
     property var ownExtraCards: []
     property Item trayHost: interaction
+    property Item responseHost
+    readonly property real responseWidth: turnSignal.responseWidth
     property real chainInset: 0
     property var targetHints: []
     readonly property bool trayOpen: cardGallery.opened || pileTray.opened
@@ -408,6 +410,7 @@ Item {
         }
     }
     TurnSignal {
+        id: turnSignal
         parent:interaction.stage
         anchors.fill:parent;z:20
         controller:interaction

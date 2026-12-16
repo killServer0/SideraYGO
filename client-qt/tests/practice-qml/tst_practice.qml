@@ -825,8 +825,10 @@ Item {
                 // 首页使用独立账号卡，对局玩家面板在不同窗口保持内部比例。
                 const ratio=actual.height/expected.height
                 fuzzyCompare(actual.height,target*80/87,0.01)
-                for(const key of Object.keys(expected))fuzzyCompare(actual[key],expected[key]*ratio,
-                    key==="font"?1:0.01,"玩家面板保持内部比例 "+key)
+                // 字号是整数。直接从设计字号换算，避免把小窗的取整误差再乘进大窗。
+                compare(actual.font,Math.round(28*target/87),"玩家面板 LP 字号按原比例取整")
+                for(const key of ["width","height","avatar","score"])
+                    fuzzyCompare(actual[key],expected[key]*ratio,0.01,"玩家面板保持内部比例 "+key)
             }
             verify(!prep.visible);const undo=item("homeUndo"),timing=item("handTimingControls"),stage=item("duelStage")
             compare(undo.text,"撤销上一步");verify(undo.visible)
@@ -1156,7 +1158,8 @@ Item {
                 tryCompare(item("homeTransition"),"entering",false)
                 waitForRendering(ui.contentItem)
                 const first=client.scene.ownGrave[0].instance
-                const source=item("spreadCard-"+first)
+                const originalTop=item("cardPile-0-16").topCard.instance
+                verify(originalTop!==first)
                 function graveEdge(player){
                     const pile=item("cardPile-"+player+"-16")
                     const lift=pile.topLift
@@ -1178,7 +1181,9 @@ Item {
                 guide.pause()
                 const trail=item("chainTrail-1")
                 compare(entry.link.instance,first)
-                verify(source.effectActive && item("cardPile-0-16").topCard.instance!==first)
+                verify(item("spreadCard-"+first).effectActive)
+                compare(item("cardPile-0-16").topCard.instance,first)
+                compare(client.scene.ownGrave[0].instance,first)
                 fuzzyCompare(trail.origin.x,edge.x,1)
                 fuzzyCompare(trail.origin.y,edge.y,1)
                 verify(!layer.presentationBusy && !layer.transitionBusy && !trail.enabled)
@@ -1249,6 +1254,13 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/second-chain.png")
                 mouseClick(name,name.width/2,name.height/2,Qt.RightButton)
                 tryVerify(()=>session.request.serial===undefined)
+                send("4802");send("4902")
+                send("4801")
+                tryVerify(()=>session.info.chainLinks[0]?.resolving)
+                compare(item("cardPile-0-16").topCard.instance,first)
+                send("4901")
+                tryVerify(()=>item("cardPile-0-16").topCard.instance===originalTop)
+                send("4a")
             } finally {
                 session.chainMode=oldMode
                 session.leave()
@@ -1512,6 +1524,41 @@ Item {
                 mouseClick(tile(1))
                 tryVerify(()=>session.request.serial===undefined)
                 pick([1,2],[0],"")
+            } finally {session.leave()}
+        }
+        function test_zzSearchShowsSharedSummonUse() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,ctl=item("duelInteraction"),panel=item("cardInformationPanel")
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                // 曲奇饼猫按①从手卡特殊召唤成功，本回合再检索双方卡组里的同名卡。
+                for(const msg of ["040005401f0000401f000028000f0028000f00","2800","290400","5a0001c3f61904",
+                    "32c3f619040002000a0004000100080000","3ec3f6190400040001","3f",
+                    "0f0001010102c3f6190400010000c3f6190401010000"])testDriver.sendFixtureMessage(msg)
+                tryCompare(ctl.gallery,"opened",true,8000)
+                tryCompare(item("homeTransition"),"moving",false)
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                waitForRendering(ui.contentItem)
+                const hover=i=>{
+                    const tile=findChild(ctl.gallery,"galleryCard-"+i)
+                    mouseMove(tile,tile.width/3,tile.height/2)
+                    tryVerify(()=>client.detail.code===68810435 && client.detail.effectPlayer===i)
+                }
+                hover(0)
+                tryVerify(()=>panel.visibleUsedSpans.length===1)
+                verify(panel.visibleUsedSpans[0].text.startsWith("①"))
+                const mark="usedEffect-"+panel.plainText.indexOf("①：")
+                tryVerify(()=>!!findChild(panel,mark))
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/cookie-search.png")
+                hover(1)
+                compare(panel.visibleUsedSpans.length,0)
+                tryVerify(()=>!findChild(panel,mark))
+                hover(0)
+                tryVerify(()=>!!findChild(panel,mark))
             } finally {session.leave()}
         }
         function test_zzSynchroWithYummyTuners() {

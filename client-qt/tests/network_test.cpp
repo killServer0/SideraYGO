@@ -1039,6 +1039,27 @@ private slots:
         QTRY_VERIFY(!s.request().isEmpty());QVERIFY(s.active());
         s.leave();QVERIFY(!s.active());
     }
+    void graveChainDoesNotPromoteReturningCard() {
+        DuelState s;s.apply(start());
+        s.apply(move(0,0,0,0,16,0,1,100));
+        s.apply(move(0,0,0,0,16,1,1,100));
+        const int first=s.instanceAt(0,16,0);
+        QByteArray chain(1,char(70));wire::u32(chain,100);
+        chain+=QByteArray::fromHex("00100000001000");wire::u32(chain,0);wire::u8(chain,1);
+        s.apply(chain);
+        const auto link=[&]{return s.info()["chainLinks"].toList().first().toMap();};
+        QCOMPARE(link()["traceInstance"].toInt(),first);
+        QVERIFY(!link()["leftGrave"].toBool());
+        s.apply(move(0,16,1,0,32,0,1,100));
+        QVERIFY(!link()["leftGrave"].toBool());
+        s.apply(move(0,16,0,0,32,1,1,100));
+        s.apply(move(0,32,1,0,16,0,1,100));
+        QCOMPARE(link()["traceInstance"].toInt(),first);
+        QVERIFY(link()["leftGrave"].toBool());
+        s.apply(QByteArray::fromHex("4a"));
+        s.apply(chain);
+        QVERIFY(!link()["leftGrave"].toBool());
+    }
     void legacyRelationsFollowInstancesAndClearAtEnd() {
         DuelState s;s.apply(start());s.apply(move(0,0,0,0,8,0,1,100));s.apply(move(1,0,0,1,4,1,1,200));
         const int source=s.instanceAt(0,8,0),target=s.instanceAt(1,4,1);

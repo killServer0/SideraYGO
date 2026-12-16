@@ -9,6 +9,7 @@ Item {
     required property var controller
     property bool waiting: false
     readonly property bool responding: controller.chainRequest
+    readonly property real responseWidth: cue.docked && cue.visible ? Math.ceil(cue.width*cue.scale) : 0
     readonly property bool choosing: controller.placeRequest || controller.cardRequest
     readonly property bool mine: controller.request.serial !== undefined
     readonly property bool theirs: !mine && waiting
@@ -118,10 +119,12 @@ Item {
                 GradientStop {position:0.5;color:"#cbffffff"}
                 GradientStop {position:1;color:"transparent"}
             }
-            SequentialAnimation on x {
+            property real progress: 0
+            x: progress*(rail.width-width)
+            SequentialAnimation on progress {
                 running:signalBar.visible && signalBar.decoration
                 loops:Animation.Infinite
-                NumberAnimation {from:0;to:rail.width*0.82;duration:1800;easing.type:Easing.InOutSine}
+                NumberAnimation {from:0;to:1;duration:1800;easing.type:Easing.InOutSine}
                 NumberAnimation {to:0;duration:1800;easing.type:Easing.InOutSine}
             }
         }
@@ -200,10 +203,13 @@ Item {
     Item {
         id: cue
         objectName:"timingCue"
+        // 连锁、自由时点和诱发只需提示，直接选卡、选区仍使用场地中央。
+        readonly property bool docked: response && !!controller.responseHost
+        parent: docked ? controller.responseHost : signalBar
         scale: controller.sizes.cue / 100
         readonly property bool resume:controller.resumeSelection
         readonly property bool response:signalBar.responding
-        readonly property bool yielding:!resume && (response || signalBar.direct)
+        readonly property bool yielding:!docked && !resume && (response || signalBar.direct)
             && (controller.menu.visible || !!controller.playField?.hoveredCenterCard?.visible)
         // 看卡时保留待响应的提示，但立即把鼠标交给卡片。
         readonly property bool dimmed:yielding && response
@@ -212,7 +218,7 @@ Item {
         enabled:!yielding
         Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
-        visible:!controller.trayOpen && (response || signalBar.direct || resume)
+        visible:signalBar.visible && !controller.trayOpen && (response || signalBar.direct || resume)
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         TextMetrics {id:detailSize;font:detailLabel.font;text:signalBar.detail}
@@ -230,12 +236,13 @@ Item {
         readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
         readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+28
             : Math.max(textWidth+2*side,minActionWidth+2*actionInset)
-        readonly property real responseLimit:Math.min(440,(signalBar.width-24)/scale)
+        readonly property real responseLimit:Math.min(440,Math.max(120,
+            (docked ? controller.trayHost.width-244 : signalBar.width-24)/scale))
         width:Math.min(Math.ceil(contentWidth),response ? responseLimit : 296)
         height:resume ? 42 : questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
-        x:controller.cueCenter.x-width/2
-        y:controller.cueCenter.y-height/2
+        x:(docked ? parent.width/2 : controller.cueCenter.x)-width/2
+        y:(docked ? parent.height/2 : controller.cueCenter.y)-height/2
         // 标题和背景不接收点击，按钮继续按相邻卡片的实际范围避让。
         DuelPromptFrame {
             id:backdrop
@@ -385,8 +392,8 @@ Item {
             x:(parent.width-width)/2
             // 空间紧张时只收紧按钮的点击范围，文字和外框不随格子缩小。
             readonly property real available:Math.max(0,Math.min(parent.width-2*cue.actionInset,
-                controller.narrowCue ? (controller.cellWidth-4)/cue.scale : Infinity))
-            y:Math.min(parent.height-height-cue.bottomPad,parent.height/2+controller.cellWidth*0.46/cue.scale-height)
+                !cue.docked && controller.narrowCue ? (controller.cellWidth-4)/cue.scale : Infinity))
+            y:Math.min(parent.height-height-cue.bottomPad, cue.docked ? Infinity : parent.height/2+controller.cellWidth*0.46/cue.scale-height)
             spacing:actions.pair && actions.available<90 ? 3 : 6
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
                 : controller.request.cancelable===true && controller.canConfirm
@@ -396,7 +403,7 @@ Item {
                 containmentMask:QtObject {
                     function contains(point:point):bool {
                         return point.x>=0 && point.x<button.width && point.y>=0 && point.y<button.height
-                            && !controller.playField?.overCenterMonster(button,point)
+                            && (cue.docked || !controller.playField?.overCenterMonster(button,point))
                     }
                 }
                 height:31

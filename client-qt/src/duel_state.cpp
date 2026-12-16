@@ -417,6 +417,12 @@ void DuelState::apply(const QByteArray& b) {
 }
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
+    // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
+    const auto leaveGrave = [this](int id) {
+        for(auto& link : chainLinks_)
+            if(link.value("location").toInt()==16 && link.value("instance").toInt()==id)
+                link["leftGrave"]=true;
+    };
     switch(msg) {
     case 4: {
         const auto types=cardType;
@@ -451,6 +457,7 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
+        if(l==16 && (nl!=16 || p!=np || s!=ns)) leaveGrave(c.id);
         if(c.id==summonAttempt_.instance || !summonAttempt_.announced) summonAttempt_={};
         // 对手和录像没有本地选择。可能是灵摆召唤时，仅接受明确选中的手卡特召指令。
         if((l==2 || l==16) && nl==4 && p==np && p==turnPlayer && (phase==4 || phase==256)
@@ -524,6 +531,8 @@ void DuelState::parse(Reader& r) {
         auto code2=r.u32(); int p2=r.u8(),l2=r.u8(),s2=r.u8(),pos2=r.u8();
         auto& a=at(p1,l1,s1); auto& b=at(p2,l2,s2);
         reveal(p1,a,code1); reveal(p2,b,code2);
+        if(l1==16) leaveGrave(a.id);
+        if(l2==16) leaveGrave(b.id);
         a.position=pos1; b.position=pos2; std::swap(a,b); break;
     }
     case 90: {
@@ -552,6 +561,7 @@ void DuelState::parse(Reader& r) {
     }
     case 35: {
         const int p=r.u8();auto& deck=zone(p,1);auto& grave=zone(p,16);auto& extra=zone(p,64);
+        for(const auto& c:std::as_const(grave)) leaveGrave(c.id);
         deck.swap(grave);
         for(auto it=deck.begin();it!=deck.end();) {
             const auto type=it->values.contains("type")?it->values.value("type").toUInt():cardType?cardType(it->code):0;

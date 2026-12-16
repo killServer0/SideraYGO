@@ -21,9 +21,19 @@ Item {
     property bool homeMode: false
     property bool spreadHeld: false
     readonly property bool showPiles: spreadHeld && !homeMode && !collectingPractice
-    property real spreadProgress: showPiles ? 1 : 0
-    Behavior on spreadProgress {
-        NumberAnimation { duration: field.showPiles ? 196 : 134 }
+    property real spreadProgress: 0
+    // 收放都从当前位置立即出发，短按按剩余距离缩短用时。
+    onShowPilesChanged: {
+        spreadMotion.stop()
+        spreadMotion.to = showPiles ? 1 : 0
+        spreadMotion.duration = Math.round(168 * Math.abs(spreadMotion.to-spreadProgress))
+        spreadMotion.start()
+    }
+    NumberAnimation {
+        id: spreadMotion
+        objectName: "spreadMotion"
+        target: field; property: "spreadProgress"
+        easing.type: Easing.OutQuad
     }
     property real entryProgress: 1
     property real duelCardOpacity: 1
@@ -42,6 +52,18 @@ Item {
     function hasPendingEffect(card) {
         return !!card.instance && chainLinks.some(link => link.traceInstance === card.instance
             && !link.solved && !link.negated && !link.resolving)
+    }
+    // 只改变桌面上的叠放。连锁按环号递增，同一卡多次发动以最后一个未结算的环为准。
+    function graveDisplay(cards,player) {
+        if (!chainLinks.length || cards.length<2) return cards
+        const order=cards.slice()
+        for (const link of chainLinks) {
+            if (link.player!==player || link.location!==16 || !link.traceInstance
+                || link.leftGrave || link.solved || link.negated) continue
+            const index=order.findIndex(c=>c.instance===link.traceInstance)
+            if (index>=0) order.push(order.splice(index,1)[0])
+        }
+        return order
     }
     function hintFor(instance) {
         return fieldHints.find(hint => hint.instance === instance) || null
@@ -121,7 +143,20 @@ Item {
             return {x:(500-centerX)*scale,y:(360+cameraDistance*Math.sin(tilt)-centerY)*scale,
                     z:cameraDistance*Math.cos(tilt)*scale}
         }
-        const result = project(angle)
+        let result = project(angle)
+        // 动画层与桌面卡共用四角。移出的牌按移动前的数量和序号定位。
+        if (spreadProgress>0 && !overlay && (l===16 || l===32 || (l===64 && p===1))) {
+            for (let i=0;i<pileZones.count;++i) {
+                const zone=pileZones.itemAt(i)
+                if(!zone || !zone.matches(location))continue
+                const pose=zone.spread.poseFor(location)
+                if (pose) {
+                    result=Geometry.pose(pose.corners.map(c=>plane.mapToItem(target,c.x,c.y)),pose.rotation)
+                    result.spread=true
+                }
+                break
+            }
+        }
         if(!isPile && !overlay) {
             // 翻开时在桌面坐标里转向。相机相对卡心的位置换算到 177 × 254 的卡图单位。
             result.table = {project:project, camera:cameraAt(cx,cy,h)}
@@ -399,6 +434,7 @@ Item {
                     }
                 }
                 Repeater {
+                    id: pileZones
                     model: [
                         {x: 52, y: 40, player: 1, location: 1, key: "opponentDeck"},
                         {x: 820, y: 40, player: 1, location: 64, key: "opponentExtra"},
@@ -414,7 +450,9 @@ Item {
                         id: pileSlot
                         z: field.spreadProgress > 0 && modelData.location === 1 ? 31 : 0
                         // 区域实体固定，场面快照只更新内容，不重新创建边缘画布与顶牌。
-                        readonly property var cards:field.scene[modelData.key] || []
+                        readonly property var sourceCards: field.scene[modelData.key] || []
+                        readonly property var cards: modelData.location===16
+                            ? field.graveDisplay(sourceCards,modelData.player) : sourceCards
                         function matches(zone) {return zone.player===modelData.player && zone.location===modelData.location}
                         readonly property var departures:field.pileMoves.filter(f=>matches(f.sourceLocation))
                         readonly property var arrivals:field.pileMoves.filter(f=>matches(f.destinationLocation))
@@ -444,13 +482,15 @@ Item {
                         readonly property bool browsable: !!field.interaction && modelData.location !== 1
                             && field.interaction.pileCards(modelData.player, modelData.location).length > 0
                             && !field.collectingPractice
-                        readonly property bool spreadable: browsable && modelData.key !== "ownExtra"
+                        readonly property bool spreadable: modelData.location!==1 && modelData.key!=="ownExtra"
                         readonly property var exposed: !spreadable ? [] : modelData.location === 64
-                            ? restingCards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)
-                            : restingCards
+                            ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)
+                            : cards
                         readonly property bool spreading: field.spreadProgress > 0 && exposed.length > 0
-                        readonly property int covered: restingCards.length - exposed.length
+                        readonly property int covered: cards.length - exposed.length
+                        readonly property alias spread: fan
                         PileSpread {
+                            id: fan
                             parent: plane
                             z: 30
                             objectName: "spread-" + modelData.player + "-" + modelData.location

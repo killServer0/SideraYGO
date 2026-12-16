@@ -246,16 +246,29 @@ ApplicationWindow {
             }
         }
 
-        RowLayout {
+        Item {
             id: duelBody
-            Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
+            Layout.fillWidth: true; Layout.fillHeight: true
+            readonly property real inset: window.preparingPractice ? 0 : window.sidePanelWidth+10
+            // 牌桌底色铺满整个工作区，面板独立浮在桌上。收起右栏不重新计算镜头。
+            Rectangle {
+                anchors.fill: parent; anchors.margins: -12
+                visible: !window.preparingPractice
+                opacity: homeTransition.panels
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Theme.stageTop }
+                    GradientStop { position: 0.55; color: Theme.stageMiddle }
+                    GradientStop { position: 1; color: Theme.stageBottom }
+                }
+            }
             ColumnLayout {
+                id: details
+                anchors.left: parent.left; anchors.top: parent.top
+                width: window.sidePanelWidth; height: parent.height
+                z: 2
                 visible: !window.preparingPractice
                 opacity: homeTransition.panels
                 transform: Translate { x: -120 * (1 - homeTransition.panels) }
-                Layout.minimumWidth: window.sidePanelWidth
-                Layout.maximumWidth: window.sidePanelWidth
-                Layout.fillHeight: true; spacing: 6
                 CardInformationPanel {
                     objectName: "cardInformationPanel"
                     showSearch: true
@@ -273,7 +286,9 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
+                anchors.fill: parent
+                anchors.leftMargin: duelBody.inset
+                spacing: 10
                 Item {
                     id: duelStage
                     objectName: "duelStage"
@@ -299,23 +314,15 @@ ApplicationWindow {
                     function heightScaleFor(h) { return (h - 12 - topSpace(h)) / scaleHeight }
                     readonly property real heightScale: heightScaleFor(height)
                     function scaleFor(w, h) { return Math.min((w - 12) / 1000, heightScaleFor(h)) }
-                    readonly property real sceneScale: scaleFor(width, height)
+                    // 卡垫、双方手牌和决斗盘共用场地中线。窄窗先给两侧浮窗留出可读宽度。
+                    readonly property real minimumPanel: window.replayLayout ? 210 : 158
+                    readonly property real sceneScale: scaleFor(window.preparingPractice ? width
+                        : width-2*(minimumPanel+32), height)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
                     readonly property real playHeight:height-window.reserveHeight-10
                     readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
                         (playHeight-36-Math.max(24,Math.min(48,playHeight*0.055)))/scaleHeight)
-                    Rectangle {
-                        anchors.fill: parent
-                        visible: !window.preparingPractice
-                        opacity: homeTransition.panels
-                        radius: 16; border.color: Theme.border
-                        gradient: Gradient {
-                            GradientStop { position: 0; color: Theme.stageTop }
-                            GradientStop { position: 0.55; color: Theme.stageMiddle }
-                            GradientStop { position: 1; color: Theme.stageBottom }
-                        }
-                    }
-                    // 首页开盒和进退场时，放大的牌桌要延伸到窗口边缘，不能被布局留白截断。
+                    // 右侧玩家、操作和时点光带沿整张牌桌排布，卡片可铺到浮窗下方。
                     clip: !window.preparingPractice && !homeTransition.moving
                     HomeHeader {
                         id: homeHeader
@@ -466,6 +473,7 @@ ApplicationWindow {
                             Qt.callLater(practiceDeckPicker.updateProjection)
                         transform:Translate {
                             id: tableTranslation
+                            x: -duelBody.inset/2 * tabletopRig.blend
                             y: tabletopRig.blend > 0
                                 ? (tabletopRig.homeCenterY/window.uiScale - pileCounterLayer.stageOrigin.y - tabletopRig.y - tabletopRig.height/2) * tabletopRig.blend
                                 : -(window.preparingPractice ? tabletopRig.homeLift*duelStage.sceneScale*(1-practiceDeckPicker.zoom) : 0)
@@ -697,12 +705,58 @@ ApplicationWindow {
                     Layout.preferredHeight: window.reserveHeight
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
-                    color: sky.surface; radius: 16; border.color: Theme.border
+                    color: "transparent"
+                    // 固定预留操作高度，只在有内容时浮现决斗盘。两翼沿牌桌的横向边缘收口。
+                    Canvas {
+                        anchors.fill: parent
+                        readonly property color surface: sky.surface
+                        onSurfaceChanged: requestPaint()
+                        opacity: duelInteraction.trayOpen || chainStrip.visible || responseDock.width>0 ? 1 : 0
+                        visible: opacity>0
+                        Behavior on opacity { NumberAnimation { duration: 90 } }
+                        onPaint: {
+                            const c=getContext("2d"), w=width, h=height
+                            c.reset()
+                            c.beginPath()
+                            c.moveTo(1,23); c.lineTo(23,1); c.lineTo(w-23,1); c.lineTo(w-1,23)
+                            c.lineTo(w-1,h-12); c.lineTo(w-12,h-1); c.lineTo(12,h-1); c.lineTo(1,h-12)
+                            c.closePath()
+                            const base=c.createLinearGradient(0,0,0,h)
+                            base.addColorStop(0,Qt.lighter(surface,1.32))
+                            base.addColorStop(.2,surface)
+                            base.addColorStop(1,Qt.darker(surface,1.16))
+                            c.fillStyle=base; c.fill()
+                            c.lineWidth=1.5; c.strokeStyle=Theme.border; c.stroke()
+                            const rail=c.createLinearGradient(0,0,w,0)
+                            rail.addColorStop(0,Theme.own); rail.addColorStop(.33,"#385686aa")
+                            rail.addColorStop(.67,"#385686aa"); rail.addColorStop(1,Theme.opponent)
+                            c.lineWidth=2; c.strokeStyle=rail
+                            c.beginPath()
+                            c.moveTo(2,46); c.lineTo(2,23); c.lineTo(23,2)
+                            c.lineTo(w-23,2); c.lineTo(w-2,23); c.lineTo(w-2,46)
+                            c.stroke()
+                            for(const x of [28,w-128]) {
+                                c.beginPath(); c.moveTo(x,7); c.lineTo(x+100,7); c.stroke()
+                            }
+                        }
+                    }
+                    // 提示紧跟最新环。留足完整的连锁格，过长的连锁仍可横滚。
+                    Item {
+                        id: responseDock
+                        objectName: "responseDock"
+                        width: duelInteraction.responseWidth
+                        height: parent.height
+                        readonly property bool paired: width>0 && chainStrip.showing
+                        readonly property real gap: 44
+                        readonly property int capacity: Math.max(1,Math.floor((parent.width-width-gap-20+chainStrip.gap)/166))
+                        x: paired ? chainStrip.x+chainStrip.width+gap : (parent.width-width)/2
+                    }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
-                        x:10
-                        width: duelInteraction.trayOpen ? 144 : parent.width - 20
+                        x: responseDock.paired ? (parent.width-width-responseDock.gap-responseDock.width)/2 : 10
+                        width: duelInteraction.trayOpen ? 144 : responseDock.paired
+                            ? Math.min(responseDock.capacity,links.length)*166-gap : parent.width - 20
                         anchors.top:parent.top
                         anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10
@@ -738,103 +792,117 @@ ApplicationWindow {
                     }
                 }
             }
-            ColumnLayout {
-                visible: !window.preparingPractice
-                opacity: homeTransition.panels
-                transform: Translate { x: 120 * (1 - homeTransition.panels) }
-                Layout.preferredWidth: window.sidePanelWidth
-                Layout.minimumWidth: window.sidePanelWidth; Layout.maximumWidth: window.sidePanelWidth
-                Layout.fillHeight: true; spacing: 6
+            // 窗口只占用玩家信息和时点之间的空隙，左右各留一条可见的光带。
+            Item {
+                id: activityPanel
+                parent: duelStage
+                z: 7
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 28; anchors.rightMargin: 28
+                y: fieldStatus.y + fieldStatus.height + 14
+                // 固定留出阶段和可换行的时点文字，切换询问不能挤动记录。
+                height: Math.max(0, Math.min(duelStage.height-118,
+                    window.practiceLayout ? practiceControls.y-14 : handTimingControls.y-14) - y)
+                readonly property real panelWidth: Math.floor(Math.min(window.replayLayout ? Math.max(240,window.sidePanelWidth) : window.sidePanelWidth,
+                    Math.max(duelStage.minimumPanel, (width-1000*duelStage.sceneScale)/2-10)))
+                readonly property real slide: 120*(1-homeTransition.panels)+(panelWidth+30)*duelField.spreadProgress
+                visible: !window.preparingPractice && duelField.spreadProgress<1
+                    && !deckEditorDialog.visible
+                enabled: duelField.spreadProgress===0
+                opacity: homeTransition.panels*(1-duelField.spreadProgress)
                 ColumnLayout {
-                    objectName: "duelInformationPanel"
-                    visible: !client.liveMode && !window.replayLayout
-                    Layout.fillWidth: true
-                    Layout.fillHeight: false
-                    Layout.maximumHeight: implicitHeight
-                    spacing: 3
-                    RowLayout {
-                        objectName: "duelActionRow"
-                        parent: duelStage
-                        visible: !window.preparingPractice && (client.liveMode || window.replayLayout)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 8
-                        height: 32
-                        width: Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
-                        z: 6
-                        spacing: 4
-                        Label {
-                            objectName: "duelStatusText"
-                            visible: text.length > 0
-                            Layout.fillWidth: true; Layout.minimumWidth: 0
-                            readonly property string failure: client.error || client.engine.error
-                                || (window.session.inDuel || window.session.replayMode ? window.session.error : "")
-                            text: failure
-                            color: Theme.error
-                            textFormat: Text.PlainText; font.pixelSize: 12
-                            elide: Text.ElideRight; maximumLineCount: 1
-                            HoverHandler { id: statusHover }
-                            ToolTip.visible: truncated && statusHover.hovered
-                            ToolTip.text: text
-                        }
-                    }
-                    Label { visible: !client.liveMode && !client.homeMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
-                    Label {
+                    x: -activityPanel.slide
+                    width: activityPanel.panelWidth; height: parent.height
+                    spacing: 6
+                    ColumnLayout {
+                        objectName: "duelInformationPanel"
+                        visible: !client.liveMode && !window.replayLayout
                         Layout.fillWidth: true
-                        visible: !client.liveMode && !client.homeMode
-                        text: client.error || client.engine.error || client.feedback
-                        maximumLineCount: 1; elide: Text.ElideRight
-                        wrapMode: Text.Wrap
-                        color: Theme.secondary
-                        font.pixelSize: 12
+                        Layout.fillHeight: false
+                        Layout.maximumHeight: implicitHeight
+                        spacing: 3
+                        RowLayout {
+                            objectName: "duelActionRow"
+                            parent: duelStage
+                            visible: !window.preparingPractice && (client.liveMode || window.replayLayout)
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: 8
+                            height: 32
+                            width: Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
+                            z: 6
+                            spacing: 4
+                            Label {
+                                objectName: "duelStatusText"
+                                visible: text.length > 0
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                readonly property string failure: client.error || client.engine.error
+                                    || (window.session.inDuel || window.session.replayMode ? window.session.error : "")
+                                text: failure
+                                color: Theme.error
+                                textFormat: Text.PlainText; font.pixelSize: 12
+                                elide: Text.ElideRight; maximumLineCount: 1
+                                HoverHandler { id: statusHover }
+                                ToolTip.visible: truncated && statusHover.hovered
+                                ToolTip.text: text
+                            }
+                        }
+                        Label { visible: !client.liveMode && !client.homeMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: !client.liveMode && !client.homeMode
+                            text: client.error || client.engine.error || client.feedback
+                            maximumLineCount: 1; elide: Text.ElideRight
+                            wrapMode: Text.Wrap
+                            color: Theme.secondary
+                            font.pixelSize: 12
+                        }
+                        Flow {
+                            Layout.fillWidth: true; spacing: 4
+                            visible: !client.liveMode && !client.homeMode
+                            OperationButton {
+                                objectName: "beginSelectionButton"
+                                visible: !client.selecting
+                                text: "体验选卡"; primary: true
+                                enabled: client.cardCount > 0
+                                onClicked: client.beginSelection()
+                            }
+                            OperationButton {
+                                objectName: "confirmSelectionButton"
+                                visible: client.selecting
+                                text: "确认选择"; primary: true
+                                enabled: client.canConfirm
+                                onClicked: client.confirmSelection()
+                            }
+                            OperationButton {
+                                visible: client.selecting
+                                text: "取消"
+                                onClicked: client.cancelSelection()
+                            }
+                        }
                     }
-                    Flow {
-                        Layout.fillWidth: true; spacing: 4
-                        visible: !client.liveMode && !client.homeMode
-                        OperationButton {
-                            objectName: "beginSelectionButton"
-                            visible: !client.selecting
-                            text: "体验选卡"; primary: true
-                            enabled: client.cardCount > 0
-                            onClicked: client.beginSelection()
-                        }
-                        OperationButton {
-                            objectName: "confirmSelectionButton"
-                            visible: client.selecting
-                            text: "确认选择"; primary: true
-                            enabled: client.canConfirm
-                            onClicked: client.confirmSelection()
-                        }
-                        OperationButton {
-                            visible: client.selecting
-                            text: "取消"
-                            onClicked: client.cancelSelection()
-                        }
+                    DuelHistory {
+                        objectName: "duelHistory"
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        messages: window.session.messages
+                        onExpand: duelLogDialog.open()
                     }
                 }
-                DuelHistory {
-                    objectName: "duelHistory"
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    Layout.preferredHeight: workspaceLayout.height * 0.56
-                    messages: window.session.messages
-                    onExpand: duelLogDialog.open()
-                }
-                ReplayPanel {
-                    objectName: "replayPanel"
-                    Layout.minimumHeight: 320
-                    Layout.preferredHeight: workspaceLayout.height * 0.42
-                    visible: window.replayLayout
-                    session: window.session
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-                ChatPanel {
-                    objectName: "chatPanel"
-                    Layout.preferredHeight: workspaceLayout.height * 0.36
-                    visible: !window.replayLayout
-                    contentScale: window.sizes.chat / 100
-                    Layout.fillWidth: true; Layout.minimumHeight: 130
-                    Layout.fillHeight: true
-                    session: window.session
+                Item {
+                    x: parent.width-width+activityPanel.slide
+                    width: activityPanel.panelWidth; height: parent.height
+                    ReplayPanel {
+                        objectName: "replayPanel"
+                        anchors.fill: parent
+                        visible: window.replayLayout
+                        session: window.session
+                    }
+                    ChatPanel {
+                        objectName: "chatPanel"
+                        anchors.fill: parent
+                        visible: !window.replayLayout
+                        contentScale: window.sizes.chat / 100
+                        session: window.session
+                    }
                 }
             }
         }
@@ -875,7 +943,7 @@ ApplicationWindow {
                 x:tabletopRig.x; y:tabletopRig.y
                 width:tabletopRig.width; height:tabletopRig.height
                 scale:tabletopRig.scale
-                transform:Translate {y:tableTranslation.y}
+                transform:Translate {x:tableTranslation.x; y:tableTranslation.y}
                 Item {
                     id: counterSurface
                     x:duelField.x; y:duelField.y
@@ -1133,6 +1201,7 @@ ApplicationWindow {
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter
         trayHost: reserve
+        responseHost: responseDock
         chainInset: chainStrip.visible ? chainStrip.width + 20 : 0
         targetHints: duelAnimations.targetHints
         ownExtraCards: window.scene.ownExtra || []

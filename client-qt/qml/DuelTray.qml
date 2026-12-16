@@ -56,11 +56,19 @@ Control {
     readonly property int limit: counters ? request.counterRequired || 0 : request.max || 0
     readonly property color accent: browsing && player ? Theme.opponent : Theme.own
     readonly property bool pending: browsing && controller.gallery.opened
+    // 额外卡组保留原卡尺寸。先给末张留出整张宽度，其余牌只占各自露出的部分。
+    readonly property bool fitExtra: entries.length > 0 && entries.length <= 15 && !counters
+        && (browsing ? location === 64 : entries.every(e => e.location === 64))
     readonly property real tileHeight: extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
     readonly property real tileWidth: tileHeight * 177 / 254
-    readonly property real stride: counters ? 136 : extra && (entries.length - 1) * (tileWidth + Geometry.handGap) <= rail.width
-        ? tileWidth + Geometry.handGap : Math.min(tileWidth + Geometry.handGap,
-        Math.max(tileWidth * (browsing && !extra ? 0.52 : 0.62), (rail.width - 20 - tileWidth) / Math.max(1, entries.length-1)))
+    readonly property real stride: {
+        if (counters) return 136
+        const natural = tileWidth + Geometry.handGap
+        if (entries.length < 2) return natural
+        const available = (rail.width - 20 - tileWidth) / (entries.length - 1)
+        const minimum = fitExtra ? 1 : tileWidth * (browsing && !extra ? 0.52 : 0.62)
+        return Math.min(natural, Math.max(minimum, available))
+    }
     visible: opened
     padding: 0
     background: Item { Rectangle { width: 1; height: parent.height; color: Theme.borderSoft } }
@@ -101,7 +109,7 @@ Control {
     contentItem: Item {
         Column {
             id: prompt
-            width: Math.min(178, Math.max(114, tray.width * 0.108))
+            width: tray.browsing && tray.fitExtra ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
             anchors.verticalCenter: parent.verticalCenter
             spacing: 7
             Label {
@@ -155,7 +163,7 @@ Control {
             anchors.left: prompt.right; anchors.right: actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
+            contentWidth: tray.fitExtra ? width : Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
             contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -209,6 +217,9 @@ Control {
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra
+                        previewContext: tray.extra ? {player:tray.player, instance:cardData.instance || 0}
+                            : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
+                            ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null
                         ToolTip.text: slot.entry.description || slot.entry.label || cardData.name || ""
                         containmentMask: QtObject {
                             function contains(point: point): bool {
@@ -252,10 +263,11 @@ Control {
         Column {
             id: actions
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-            width: 108; spacing: 7
+            width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 108
+            spacing: 7
             UiButton {
                 objectName: "trayPrimary"
-                width: 96; height: 36; primary: true
+                width: actions.width - 12; height: 36; primary: true
                 visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
                     && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
                 enabled: tray.browsing || tray.reveal || (tray.counters || tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)

@@ -12,7 +12,49 @@ Item {
     required property var cards
     required property int covered
     readonly property var plan: Layout.layout(fieldItem,player,location,cards.length,covered,originX,originY)
-    readonly property var poses: visible ? Layout.frame(plan,fieldItem.spreadProgress) : []
+    // 同一批飞牌先预留各自的终点，原有卡片只按实例平移到新位置。
+    readonly property var order: cards.map(c=>c.instance)
+    property var lastOrder: []
+    property var previous: []
+    property var departures: []
+    property real amount: 1
+    NumberAnimation { id: settle; target: spread; property: "amount"; from: 0; to: 1; duration: Math.round(115 / spread.fieldItem.playbackRate); easing.type: Easing.OutQuad }
+    onOrderChanged: {
+        if (!fieldItem || !order || order.join("/")===lastOrder.join("/"))return
+        const open=fieldItem.spreadProgress===1 && lastOrder.length>0
+        const before=open ? Layout.layout(fieldItem,player,location,lastOrder.length,covered,originX,originY) : null
+        const slots=open ? Layout.frame(before,1,previous,amount) : []
+        // 发动卡临时在堆顶，离墓时协议序号仍是原位。保留移出前的展示位置。
+        if (location===16 && order.length<lastOrder.length) {
+            departures=lastOrder.map((id,i)=>({id,index:i,count:lastOrder.length,pose:slots[i]}))
+                .filter(d=>!order.includes(d.id))
+        }
+        if (open && order.length) {
+            previous=order.map(id=>slots[lastOrder.indexOf(id)])
+            settle.restart()
+        } else previous=[]
+        lastOrder=order
+    }
+    readonly property var poses: visible ? Layout.frame(plan,fieldItem.spreadProgress,
+        fieldItem.spreadProgress===1 ? previous : null,amount) : []
+    function poseFor(spot) {
+        const card=spot.spreadCard
+        const index=card?.instance ? cards.findIndex(c=>c.instance===card.instance) : -1
+        if(index>=0)return poses[index]
+        const left=departures.find(d=>d.id===card?.instance)
+        if (left) {
+            if (left.pose && fieldItem.spreadProgress===1) return left.pose
+            const old=Layout.layout(fieldItem,player,location,left.count,covered,originX,originY)
+            return Layout.frame(old,fieldItem.spreadProgress)[left.index]
+        }
+        if(location===64 && (card?.faceDown || card?.viewLocked || !card?.known))return null
+        const count=(spot.count ?? cards.length+covered)-covered
+        const seq=(spot.sequence ?? count+covered-1)-covered
+        if(seq<0 || seq>=count)return null
+        if(count===cards.length)return poses[seq]
+        const before=Layout.layout(fieldItem,player,location,count,covered,originX,originY)
+        return Layout.frame(before,fieldItem.spreadProgress)[seq]
+    }
     visible: cards.length > 0 && fieldItem.spreadProgress > 0
     readonly property var controller: fieldItem.interaction
     Repeater {
@@ -24,7 +66,7 @@ Item {
             readonly property var pose: spread.poses[index]
             width: height * 177 / 254; height: 113
             z: tile.detailHovered ? 500 : tile.related || tile.effectActive ? 200 + index : index
-            visible: !!pose
+            visible: !!pose && !spread.fieldItem.movingInstances.includes(card.instance)
             transform: Matrix4x4 {
                 id: projection
                 matrix: layer.pose ? Geometry.matrix(layer.pose.corners,layer.width,layer.height) : Qt.matrix4x4()
@@ -47,7 +89,8 @@ Item {
                 edgeColor: "#a4adba"
                 hoverEnabled: false
                 detailHovered: hit.containsMouse
-                targetHint: spread.controller?.targetHints?.find(h=>h.instance===layer.card.instance) || null
+                fieldHint: spread.fieldItem.hintFor(layer.card.instance)
+                effectPending: spread.fieldItem.hasPendingEffect(cardData)
                 chosen: !!spread.controller?.chosen(layer.card.instance)
                 activatable: !!spread.controller?.actionRequest && spread.controller.selectable(layer.card.instance)
                 Rectangle {
@@ -66,7 +109,7 @@ Item {
                 z: 1000 + layer.index
                 width: layer.width; height: layer.height
                 transform: Matrix4x4 { matrix: projection.matrix }
-                enabled: spread.fieldItem.spreadProgress === 1
+                enabled: layer.visible && !!spread.controller && spread.fieldItem.spreadProgress === 1
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onContainsMouseChanged: {

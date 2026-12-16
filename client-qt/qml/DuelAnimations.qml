@@ -17,13 +17,22 @@ Item {
             return current ? Geometry.normalized(current) : initial
         })
     }
+    // 延迟出发、飞行途中收放 Tab 和连续进墓时，按实例重新定位，不锁死在首帧堆顶。
+    function pilePoint(spot,card,initial) {
+        if(![16,32,64].includes(spot.location) || exitingPractice)return initial
+        const location=Object.assign({},spot,{spreadCard:card})
+        return Qt.binding(()=>{
+            const current=animationSurface.locate(location)
+            return current?.spread || initial.spread ? (current || initial) : initial
+        })
+    }
     property point presentationCenter: Qt.point(width/2, height/2)
     readonly property real showCardHeight:Math.min(300,height*0.36)
     readonly property real handDisplayHeight:Math.min(320,height*0.36)
     // 按屏幕方向取朝下的边，兼容对方倒置卡、横置守备和有厚度的墓地牌堆。
     function activationEdge(from,card) {
         const spot=card.defensePosition ? Object.assign({},from,{position:4}) : from
-        const corners=locate(spot)?.corners
+        const corners=locate(Object.assign({},spot,{spreadCard:card}))?.corners
         if(!corners)return null
         const [a,b]=corners.slice().sort((p,q)=>q.y-p.y)
         // 墓地起点沿下沿稍微偏向场外，仍与卡面相接。
@@ -213,7 +222,7 @@ Item {
         // 批量刷新只保留有限的短动画，避免观战快进产生积压。
         while(flights.length >= 256) finish(flights[0])
         // 取对象只传时间进度，直接点亮实体卡，避免飞行副本覆盖攻守或牌堆。
-        if (event.kind==="target" || (event.kind==="highlight" && [4,8].includes(event.from.location) && instance)) {
+        if (event.kind==="target" || (event.kind==="highlight" && ([4,8].includes(event.from.location) || from.spread) && instance)) {
             const hint=fieldHintComponent.createObject(animationSurface,{
                 instance:instance,sourceLocation:event.from,motion:event.kind,duration:event.duration || 167,delay:event.delay || 0,rate:rate})
             flights=flights.concat([hint])
@@ -230,8 +239,8 @@ Item {
         const tableMove=move && !exitingPractice && !!from.slot && !!to.slot
         const entryDraw = entryProgress < 1 && move && event.from.location===1 && event.to.location===2
         const flight = cardComponent.createObject(animationSurface, {
-            from: entryDraw ? entryPoint(event.from, from) : from,
-            to: entryDraw ? entryPoint(event.to, to) : to, instance: instance,
+            from: entryDraw ? entryPoint(event.from, from) : pilePoint(event.from,event.fromCard,from),
+            to: entryDraw ? entryPoint(event.to, to) : pilePoint(event.to,event.card,to), instance: instance,
             sourceLocation:event.from, destinationLocation:event.to,
             initialCard: displayCard(event.fromCard), finalCard: displayCard(event.card),
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
@@ -493,7 +502,15 @@ Item {
                     return Geometry.interpolate(progress<0.5 ? from : to,display,displayLift)
                 }
                 if(tableMove) {
-                    const placed=from.placement(to,travelProgress,progress,tableTurn,flip)
+                    let placed=from.placement(to,travelProgress,progress,tableTurn,flip)
+                    if(from.spread || to.spread) {
+                        // 铺开的四角已经含卡片厚度和倾角，仅补弧线离桌高度，不能再叠加整垛高度。
+                        const projected=Geometry.interpolate(from,to,travelProgress)
+                        projected.camera=placed.camera
+                        const lift=(flip ? 88 : 40)*arc
+                        projected.clearance=Math.max(0,lift-177/2*Math.sin(Math.PI*tableTurn))
+                        placed=projected
+                    }
                     if(departure==="destroy" && progress<0.25){
                         const jolt=Math.sin(progress*8*Math.PI)*3
                         placed.corners=placed.corners.map(c=>({x:c.x+jolt,y:c.y}))
