@@ -62,8 +62,10 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         }
     });
     connect(&deckEditor_,&DeckDocument::changed,this,[this]{
-        if(homeEnabled_ && !deckEditor_.hasUnsavedDraft() && !deckEditor_.draftFile().isEmpty())
-            QSettings().setValue("home/deck",deckEditor_.draftFile());
+        if(homeEnabled_ && !deckEditor_.hasUnsavedDraft()) {
+            if(deckEditor_.draftFile().isEmpty())QSettings().remove("home/deck");
+            else QSettings().setValue("home/deck",deckEditor_.draftFile());
+        }
         if(homeMode() && !session_.practiceMode())emit sceneChanged();
     });
     deckEditor_.cardInfo=[this](quint32 code){return catalog_.card(code);};
@@ -141,7 +143,7 @@ void ClientController::setManagedUserRoot(const QString& root) {
         if(mode!="original")soundMode_=mode=="star" && hasStar_ ? "star" : "voice";
     }
     emit soundModeChanged();
-    deckEditor_.setLibraryDirectory(root.isEmpty()?QString():deckDirectory().toLocalFile());
+    deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),!root.isEmpty());
 }
 
 void ClientController::setSoundMode(const QString& mode) {
@@ -215,7 +217,7 @@ QObject* ClientController::openReplayDeck(int row,int seat) {
     if(deck.zones[0].isEmpty() && deck.zones[1].isEmpty())return nullptr;
     // 录像使用独立编辑稿，保存时也不切换首页卡组或清空原稿的撤销记录。
     replayDeck_.cardInfo=deckEditor_.cardInfo;
-    replayDeck_.setLibraryDirectory(userRoot_.isEmpty()?QString():deckDirectory().toLocalFile());
+    replayDeck_.setLibraryDirectory(deckDirectory().toLocalFile(),!userRoot_.isEmpty());
     replayDeck_.setBanlists(deckEditor_.banlists());
     replayDeck_.setBanlistIndex(deckEditor_.banlistIndex());
     replayDeck_.openSnapshot(deck);
@@ -326,6 +328,7 @@ bool ClientController::applyResourceUpdate() {
     // 不重新打开首页卡组，保留编辑中的草稿、撤销记录和玩家选择的禁限表。
     auto next=std::move(pendingResources_);
     root_=next->root;
+    if(userRoot_.isEmpty())deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),false);
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
@@ -356,6 +359,7 @@ bool ClientController::loadData(const QUrl& directory) {
 bool ClientController::loadResources(const QUrl& directory,const QString& superPre,const QString& replayScripts) {
     superPreRoot_=superPre;
     root_ = QDir(directory.isLocalFile() ? directory.toLocalFile() : directory.toString()).absolutePath();
+    if(userRoot_.isEmpty())deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),false);
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPre,replayScripts);
     session_.setProbeDataRoot(root_,superPre);

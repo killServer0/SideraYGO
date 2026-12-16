@@ -48,8 +48,10 @@ FocusScope {
     }
     NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
     NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
+    // 列表中的 URL 可能带百分号编码，统一按 url 比较中文、空格等字符。
+    function isCurrentFile(file) { return Qt.url(file).toString() === Qt.url(editor.file).toString() }
     function syncDeckSelection() {
-        deckList.currentIndex=deckList.model.findIndex(d=>String(d.file)===String(editor.file))
+        deckList.currentIndex=deckList.model.findIndex(d=>isCurrentFile(d.file))
         listedFile=String(editor.file)+":"+String(editor.fileTimes.modifiedAt || 0)
     }
     Connections {
@@ -64,7 +66,7 @@ FocusScope {
         else action()
     }
     onVisibleChanged: {
-        if(!visible){closed();return}
+        if(!visible){libraryDialog.close();closed();return}
         if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
         if(!fromReplay){files=client.deckFiles();syncDeckSelection()}
         filters.search()
@@ -148,7 +150,7 @@ FocusScope {
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: dialog.visible && dialog.enabled && dialog.editor.canUndo
-                 && !(dialog.Window.window.activeFocusItem instanceof TextInput) && !discardDialog.visible
+                 && !(dialog.Window.window.activeFocusItem instanceof TextInput) && !discardDialog.visible && !libraryDialog.visible
         onActivated: dialog.editor.undo()
     }
     ColumnLayout {
@@ -263,7 +265,7 @@ FocusScope {
                     id: entry
                     width: deckList.popup.availableWidth; height: 44
                     leftPadding: 10; rightPadding: 16
-                    readonly property bool current: String(modelData.file) === String(dialog.editor.file)
+                    readonly property bool current: dialog.isCurrentFile(modelData.file)
                     highlighted: deckList.highlightedIndex === index
                     Accessible.name: modelData.name
                     hoverEnabled: true
@@ -320,8 +322,15 @@ FocusScope {
             IconAction { symbol: "sort"; text: "排序"; caption: true; onClicked: dialog.editor.sort() }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction { visible: !dialog.fromReplay; symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
+            IconAction {
+                objectName: "deleteDeckButton"
+                visible: !dialog.fromReplay
+                symbol: "delete"; caption: true; text: "删除"; hint: "删除当前卡组"; dangerous: true
+                enabled: dialog.files.some(d => dialog.isCurrentFile(d.file))
+                onClicked: libraryDialog.show(true)
+            }
             IconAction { visible: !dialog.fromReplay; symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            IconAction { visible: !dialog.fromReplay || !!String(dialog.editor.file); symbol: "save-as"; caption: true; text: "另存为"; onClicked: saveFile.open() }
+            IconAction { symbol: "export"; caption: true; text: "导出"; hint: "导出 YDK 文件"; onClicked: exportFile.open() }
             IconAction {
                 objectName: "copyDeckLink"
                 symbol: copied.running ? "confirm" : "link"; caption: true; text: "复制链接"; hint: "复制卡组链接"
@@ -336,9 +345,15 @@ FocusScope {
                 Timer { id: copied; interval: 1200 }
             }
             IconAction {
+                objectName: "saveDeckAsButton"
+                visible: !dialog.fromReplay || !!String(dialog.editor.file)
+                symbol: "save-as"; caption: true; text: "另存为"; hint: "另存为新卡组"
+                onClicked: libraryDialog.show(false)
+            }
+            IconAction {
                 objectName: "saveDeckButton"
                 text: "保存"; symbol: "save"; caption: true; primary: true
-                onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else saveFile.open()
+                onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else libraryDialog.show(false)
             }
             IconAction { visible: !dialog.fromReplay; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
@@ -519,7 +534,102 @@ FocusScope {
         }
     }
     FileDialog {id:openFile;title:"导入卡组到本地";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
-    FileDialog {id:saveFile;title:"保存卡组";currentFolder:client.deckDirectory;fileMode:FileDialog.SaveFile;defaultSuffix:"ydk";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:{if(dialog.editor.save(selectedFile))dialog.files=client.deckFiles()}}
+    FileDialog {
+        id: exportFile
+        title: "导出卡组"; fileMode: FileDialog.SaveFile
+        defaultSuffix: "ydk"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
+        onAccepted: if (dialog.editor.exportFile(selectedFile) && !dialog.fromReplay) {
+            dialog.files=client.deckFiles()
+            dialog.syncDeckSelection()
+        }
+    }
+    AnimatedDialog {
+        id: libraryDialog
+        objectName: "deckLibraryDialog"
+        width: 420; modal: true; focus: true
+        title: deleting ? "删除卡组？" : "另存为新卡组"
+        rightClickEnabled: true
+        onRightClicked: close()
+        property bool deleting: false
+        property url source
+        property string sourceName
+        property string problem
+        function show(remove) {
+            deleting = remove
+            source = dialog.editor.file
+            sourceName = dialog.files.find(d => dialog.isCurrentFile(d.file))?.name || dialog.editor.title
+            deckName.text = remove ? "" : dialog.editor.suggestedCopyName()
+            problem = ""
+            open()
+        }
+        onOpened: if (!deleting) {
+            deckName.forceActiveFocus()
+            deckName.selectAll()
+        }
+        function submit() {
+            if (!opened || !confirmDeck.enabled) return
+            problem = deleting ? dialog.editor.recycleDeck(source) : dialog.editor.saveAs(deckName.text)
+            if (problem) {
+                if (!deleting) deckName.forceActiveFocus()
+                return
+            }
+            if (deleting) {
+                // 删除会先同步列表。跳过读不了的文件，库空时保留干净的空白页。
+                for (const entry of dialog.files) {
+                    if (dialog.editor.open(entry.file)) break
+                }
+                dialog.preview = dialog.editor.sections[0].cards[0] || dialog.matches[0] || ({})
+            }
+            close()
+        }
+        ColumnLayout {
+            width: parent.width; spacing: 14
+            Label {
+                visible: libraryDialog.deleting
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: "将「" + libraryDialog.sourceName + "」移到系统回收站。"
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                color: Theme.text; font.pixelSize: 15
+            }
+            Label {
+                visible: libraryDialog.deleting && dialog.editor.dirty
+                text: "未保存的修改将丢失。"; color: Theme.error
+            }
+            TextField {
+                id: deckName
+                objectName: "newDeckName"
+                visible: !libraryDialog.deleting
+                Layout.fillWidth: true; Layout.preferredHeight: 42
+                leftPadding: 12; rightPadding: 12
+                placeholderText: "卡组名称"; placeholderTextColor: Theme.muted
+                color: Theme.text; font.pixelSize: 16; selectByMouse: true
+                background: Rectangle {
+                    radius: 9; color: Theme.input
+                    border.color: libraryDialog.problem ? Theme.error : deckName.activeFocus ? Theme.own : Theme.borderSoft
+                }
+                onTextEdited: libraryDialog.problem = ""
+                onAccepted: libraryDialog.submit()
+            }
+            Label {
+                visible: !!text; text: libraryDialog.problem
+                Layout.fillWidth: true; wrapMode: Text.Wrap; color: Theme.error
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 10
+                Item { Layout.fillWidth: true }
+                UiButton { objectName: "cancelDeckAction"; text: "取消"; implicitWidth: 76; implicitHeight: 36; onClicked: libraryDialog.close() }
+                UiButton {
+                    id: confirmDeck
+                    objectName: "confirmDeckAction"
+                    text: libraryDialog.deleting ? "移到回收站" : "保存"
+                    primary: !libraryDialog.deleting; dangerous: libraryDialog.deleting
+                    implicitWidth: 108; implicitHeight: 36
+                    enabled: libraryDialog.deleting || deckName.text.trim().length > 0
+                    onClicked: libraryDialog.submit()
+                }
+            }
+        }
+    }
     AnimatedDialog {
         id: discardDialog
         objectName: "discardDeckChanges"

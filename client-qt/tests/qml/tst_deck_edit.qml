@@ -27,6 +27,67 @@ Item {
             item("deckEditorDialog").close()
             client.deckEditor.clear()
         }
+        function test_saveAsAndDeleteDeck() {
+            const editor=client.deckEditor, list=item("editorDeckList")
+            const popup=item("deckLibraryDialog"), remove=item("deleteDeckButton")
+            const initial=list.count
+            verify(!remove.enabled)
+            mouseClick(item("saveDeckButton"))
+            tryCompare(popup,"opened",true)
+            const input=findChild(popup.contentItem,"newDeckName")
+            const confirm=findChild(popup.contentItem,"confirmDeckAction")
+            verify(!confirm.enabled)
+            input.text="青眼"
+            mouseClick(confirm);tryCompare(popup,"visible",false)
+            compare(list.count,initial+1);compare(editor.title,"青眼")
+            verify(remove.enabled);compare(list.currentValue,editor.file)
+            const source=editor.file
+            verify(editor.add(89631139,2))
+            mouseClick(item("saveDeckAsButton"));tryCompare(popup,"opened",true)
+            compare(input.selectedText,"青眼 - 副本")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-save-as.png")
+            input.text="青眼";mouseClick(confirm)
+            verify(!!popup.problem);verify(editor.dirty);compare(editor.file,source)
+            input.text="青眼 先攻";keyClick(Qt.Key_Return)
+            tryCompare(popup,"visible",false)
+            compare(editor.title,"青眼 先攻");compare(editor.data.side.length,1)
+            compare(list.count,initial+2);compare(list.currentValue,editor.file)
+            verify(editor.remove(0,0))
+            mouseClick(remove);tryCompare(popup,"opened",true)
+            compare(popup.sourceName,"青眼 先攻")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-delete.png")
+            mouseClick(findChild(popup.contentItem,"cancelDeckAction"));tryCompare(popup,"visible",false)
+            verify(editor.dirty);compare(list.count,initial+2)
+            mouseClick(remove);tryCompare(popup,"opened",true)
+            mouseClick(confirm);tryCompare(popup,"visible",false)
+            compare(list.count,initial+1);compare(list.currentValue,editor.file)
+            verify(editor.open(source));compare(editor.data.side.length,0);compare(editor.data.main.length,1)
+            mouseClick(remove);tryCompare(popup,"opened",true)
+            mouseClick(confirm);tryCompare(popup,"visible",false)
+            compare(list.count,initial)
+        }
+        function test_deleteLastDeck() {
+            const dialog=item("deckEditorDialog"), editor=client.deckEditor
+            dialog.close()
+            testDriver.useTemporaryReplayLibrary(true)
+            try {
+                dialog.open()
+                const list=item("editorDeckList")
+                compare(list.count,0)
+                compare(editor.saveAs("最后一组 #1"),"")
+                compare(list.count,1);compare(list.currentValue,editor.file)
+                const popup=item("deckLibraryDialog")
+                mouseClick(item("deleteDeckButton"));tryCompare(popup,"opened",true)
+                mouseClick(findChild(popup.contentItem,"confirmDeckAction"));tryCompare(popup,"visible",false)
+                compare(list.count,0);compare(list.currentIndex,-1)
+                verify(!item("deleteDeckButton").enabled)
+                compare(editor.data,{main:[],extra:[],side:[]})
+                verify(!editor.hasUnsavedDraft && !editor.canUndo)
+            } finally {
+                dialog.close()
+                testDriver.useTemporaryReplayLibrary(false)
+            }
+        }
         function test_copyDeckLink() {
             const button=item("copyDeckLink")
             verify(button.enabled)

@@ -8,9 +8,9 @@
 #include <QRegularExpression>
 
 namespace sidera {
-QString replayBaseName(QString name) {
+QString playerFileBaseName(QString name, const QString& extension) {
     name=name.trimmed();
-    if(name.endsWith(".yrp",Qt::CaseInsensitive))name.chop(4);
+    if(name.endsWith(extension,Qt::CaseInsensitive))name.chop(extension.size());
     name=name.trimmed();
     static const QRegularExpression forbidden(R"([\\/:*?"<>|\x00-\x1f])");
     static const QRegularExpression device(R"(^(?:con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$))",
@@ -20,12 +20,12 @@ QString replayBaseName(QString name) {
     return name;
 }
 
-bool writeNewReplay(const QUrl& target, const QByteArray& bytes) {
+bool writeNewPlayerFile(const QUrl& target, const QByteArray& bytes) {
     if(!target.isLocalFile() || bytes.isEmpty())return false;
     const QFileInfo info(target.toLocalFile());
     if(info.exists() || info.isSymLink() || info.isJunction())return false;
     // 先在同一目录完整写入，最后改名。即使重名检查后又出现同名文件也不覆盖。
-    QTemporaryFile temp(info.dir().filePath(".replay-XXXXXX"));
+    QTemporaryFile temp(info.dir().filePath(".player-XXXXXX"));
     if(!temp.open() || temp.write(bytes)!=bytes.size() || !temp.flush() || !temp.rename(info.filePath()))return false;
     temp.setAutoRemove(false);
     return true;

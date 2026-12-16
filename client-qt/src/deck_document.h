@@ -11,6 +11,7 @@ struct DeckList {
     QVariantMap data() const;
     static bool fromData(const QVariantMap& data, DeckList& result, QString& error);
     static bool read(const QUrl& file, DeckList& result, QString& error);
+    QByteArray toYdk() const;
     bool write(const QUrl& file, QString& error) const;
     QString validate(const DeckList* original=nullptr) const;
     QString boxKind(const std::function<quint32(quint32)>& typeOf) const;
@@ -37,11 +38,19 @@ class DeckDocument : public QObject {
 public:
     explicit DeckDocument(QObject* parent=nullptr):QObject(parent){}
     std::function<QVariantMap(quint32)> cardInfo;
-    void setLibraryDirectory(const QString& directory) { libraryDirectory_ = directory; }
+    void setLibraryDirectory(const QString& directory, bool importExternal=true) {
+        libraryDirectory_ = directory;
+        importExternal_ = importExternal;
+    }
+    void setRecycler(std::function<bool(const QString&)> recycler) { recycler_=std::move(recycler); }
     Q_INVOKABLE bool open(const QUrl& file);
     void openSnapshot(const DeckList& deck);
     Q_INVOKABLE QString deckLink() const;
     Q_INVOKABLE bool save(const QUrl& file);
+    Q_INVOKABLE bool exportFile(const QUrl& file);
+    Q_INVOKABLE QString suggestedCopyName() const;
+    Q_INVOKABLE QString saveAs(const QString& name);
+    Q_INVOKABLE QString recycleDeck(const QUrl& expected);
     Q_INVOKABLE bool saveDraft(const QUrl& file);
     Q_INVOKABLE void clear();
     Q_INVOKABLE bool add(quint32 code, int zone=-1);
@@ -79,6 +88,9 @@ private:
     bool accepts(quint32 code,int zone) const;
     bool writeLocal(const DeckList& deck, const QUrl& target, QUrl& current);
     QString libraryDirectory_;
+    bool importExternal_=true;
+    QString saveDirectory() const;
+    std::function<bool(const QString&)> recycler_;
     void edited(const DeckList& previous);
     DeckList deck_,baseline_,draft_;
     QVector<DeckList> history_;

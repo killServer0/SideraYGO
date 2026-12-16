@@ -251,6 +251,9 @@ public slots:
         QDir(directory_.path()).mkpath("deck");
         QDir(directory_.path()).mkpath("replay/2026");
         // 只在临时目录模拟系统回收，避免向玩家回收站写入测试文件。
+        static_cast<sidera::DeckDocument*>(controller_.deckEditor())->setRecycler([this](const QString& path){
+            return QFile::rename(path,directory_.filePath("recycled-"+QFileInfo(path).fileName()));
+        });
         static_cast<sidera::ReplayIndex*>(controller_.replayIndex())->setRecycler([this](const QString& path){
             return QFile::rename(path,directory_.filePath("recycled.yrp"));
         });

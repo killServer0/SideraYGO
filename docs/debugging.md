@@ -126,6 +126,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 组卡工具栏使用 `DeckDocument::deckLink` 将当前草稿三部分和名称交给原有 OURYGO 编码器，复制操作不发起网络请求。用 `shareEditedDeck` 与 `test_copyDeckLink` 检查链接内容、撤销与离屏剪贴板。
 
+组卡器的「另存为」把当前草稿按原顺序写入新卡组，沿用库内原文件夹。写入完成后切到副本并清空撤销记录，重名时保留原稿。「导出」只写所选 YDK，不切换当前卡组。删除前核对库内路径和上次保存的牌表，确认后移到系统回收站，失败时保留原稿。用 `saveDeckCopyAndRecycle` 和 `test_saveAsAndDeleteDeck` 检查重名、草稿、副本独立性和删除后的选中项。测试在临时目录模拟回收，截图为 `deck-save-as.png` 和 `deck-delete.png`。
+
 卡组编辑的 `DeckEditing` 测试覆盖「？」快捷键说明、中键在原卡后复制一张、Shift + 左键在副卡组与主卡组或额外卡组之间转移、右键移除以及撤销。中键复制按三个区域合计同名卡，最多三张，同时遵循区域容量，禁限表沿用普通加卡的提示规则。每次复制可单独撤销。撤销保留当前编辑稿最近 100 步，新建或打开卡组时清空，换备时隔离。拖动测试同时检查主卡组高度、副卡组位置与实际落点，防止浮动卡片被纵向布局当成新的一行。
 
 详情、检索和对局宣言共用 `AttributeBadge.qml`。用 `test_monsterMultiSelection` 检查类型、特性和属性能连续点选及独立取消，用 `test_maskChoicesFitAndSubmitAtRequiredCount` 检查对局勾选和提交数量。设置截图目录后可查看 `deck-shortcuts.png` 和 `duel-attributes.png`。若升级后仍是单选，先对照运行进程所在版本目录和启动器的 `current.txt`，已打开的窗口会继续运行原版本。

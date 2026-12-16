@@ -322,6 +322,55 @@ private slots:
             QCOMPARE(QSettings().value("home/deck").toUrl(),local);
         }
     }
+    void saveDeckCopyAndRecycle() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto library=dir.filePath("deck");
+        QVERIFY(QDir().mkpath(library+"/比赛"));
+        const auto source=QUrl::fromLocalFile(library+"/比赛/青眼.ydk");
+        DeckList original;QString error;
+        original.zones[0]={89631139,53129443,89631139};
+        original.zones[1]={23995346,84013237};
+        original.zones[2]={14558127,10045474};
+        QVERIFY(original.write(source,error));
+        DeckDocument doc;doc.setLibraryDirectory(library);
+        QVERIFY(doc.open(source));QVERIFY(doc.remove(0,0));
+        const auto draft=doc.data();
+        for(const auto& name:QStringList{"","青眼.ydk","../other","A:B","NUL","a/b",QString(252,'a')}) {
+            QVERIFY(!doc.saveAs(name).isEmpty());
+            QCOMPARE(doc.file(),source);QVERIFY(doc.dirty());QVERIFY(doc.canUndo());
+        }
+        const auto exported=QUrl::fromLocalFile(dir.filePath("export.ydk"));
+        QVERIFY(doc.exportFile(exported));QCOMPARE(doc.file(),source);QVERIFY(doc.dirty());
+        DeckList read;QVERIFY(DeckList::read(exported,read,error));QCOMPARE(read.data(),draft);
+        QVERIFY(!doc.exportFile(source));
+        const auto name=doc.suggestedCopyName();
+        QVERIFY(doc.saveAs(name+".YDK").isEmpty());
+        const auto copy=QUrl::fromLocalFile(library+"/比赛/青眼 - 副本.ydk");
+        QCOMPARE(doc.file(),copy);QCOMPARE(doc.data(),draft);QVERIFY(!doc.dirty());QVERIFY(!doc.canUndo());
+        QVERIFY(DeckList::read(copy,read,error));QCOMPARE(read.data(),draft);
+        QVERIFY(doc.remove(1,0));QVERIFY(doc.save(doc.file()));
+        QVERIFY(doc.open(source));QCOMPARE(doc.data(),original.data());
+        QVERIFY(doc.suggestedCopyName()!=name);
+        QVERIFY(doc.open(copy));QCOMPARE(doc.data()["extra"].toList().size(),1);
+        int attempts=0;
+        doc.setRecycler([&](const QString& path){
+            return ++attempts>1 && QFile::rename(path,dir.filePath("recycled.ydk"));
+        });
+        doc.beginSide(original);
+        QVERIFY(!doc.saveAs("side").isEmpty());QVERIFY(!doc.recycleDeck(copy).isEmpty());
+        doc.endSide();QVERIFY(doc.remove(2,0));
+        QVERIFY(!doc.recycleDeck(source).isEmpty());
+        QVERIFY(original.write(copy,error));
+        QVERIFY(!doc.recycleDeck(copy).isEmpty());QCOMPARE(attempts,0);
+        QVERIFY(doc.open(copy));QVERIFY(doc.remove(2,0));
+        QVERIFY(!doc.recycleDeck(copy).isEmpty());QCOMPARE(attempts,1);
+        QVERIFY(doc.dirty());QVERIFY(doc.canUndo());QCOMPARE(doc.file(),copy);QVERIFY(QFile::exists(copy.toLocalFile()));
+        QVERIFY(doc.recycleDeck(copy).isEmpty());QVERIFY(!QFile::exists(copy.toLocalFile()));
+        QVERIFY(doc.file().isEmpty());QVERIFY(!doc.dirty());QVERIFY(!doc.canUndo());
+        QVERIFY(DeckList::read(source,read,error));QCOMPARE(read.data(),original.data());
+        doc.setLibraryDirectory(library,false);
+        QVERIFY(doc.open(exported));QVERIFY(!doc.recycleDeck(exported).isEmpty());QCOMPARE(attempts,2);
+    }
     void localSaveAsAndReplayLibrary() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         const auto root=dir.filePath("user");

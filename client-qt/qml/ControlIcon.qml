@@ -56,9 +56,10 @@ Canvas {
                 ctx.arc(7,0,4,-Math.PI/2,Math.PI/2);ctx.lineTo(2,4);ctx.stroke()
                 ctx.rotate(Math.PI)
             }
-        } else if(kind==="folder" || kind==="import") {
+        } else if(kind==="folder" || kind==="import" || kind==="export") {
             stroke(3,19,3,5,10,5,12,8,21,8,21,19,3,19)
             if(kind==="import"){stroke(12,10,12,16);stroke(9,13,12,16,15,13)}
+            if(kind==="export"){stroke(12,16,12,10);stroke(9,13,12,10,15,13)}
         } else if(kind==="delete") {
             stroke(3,6,21,6);stroke(9,6,9,3,15,3,15,6)
             stroke(6,6,7,21,17,21,18,6);stroke(10,10,10,17);stroke(14,10,14,17)

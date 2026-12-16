@@ -2,6 +2,8 @@
 #include "../../gframe/deck_share.h"
 #include "deck_document.h"
 #include "player_files.h"
+#include "resource_update.h"
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -84,12 +86,16 @@ bool DeckList::read(const QUrl& url,DeckList& result,QString& error) {
     }
     result=next;error.clear();return true;
 }
+QByteArray DeckList::toYdk() const {
+    QByteArray bytes="#created by Sidera YGO\n";
+    for(int z=0;z<3;++z) {bytes+=(z==0?"#main\n":z==1?"#extra\n":"!side\n");for(auto id:zones[z])bytes+=QByteArray::number(id)+'\n';}
+    return bytes;
+}
 bool DeckList::write(const QUrl& url,QString& error) const {
     if(!url.isLocalFile()) {error=QStringLiteral("请选择本地保存位置");return false;}
     QSaveFile file(url.toLocalFile());
     if(!file.open(QIODevice::WriteOnly)) {error=QStringLiteral("无法保存卡组：%1").arg(file.errorString());return false;}
-    QByteArray bytes="#created by Sidera YGO\n";
-    for(int z=0;z<3;++z) {bytes+=(z==0?"#main\n":z==1?"#extra\n":"!side\n");for(auto id:zones[z])bytes+=QByteArray::number(id)+'\n';}
+    const auto bytes=toYdk();
     if(file.write(bytes)!=bytes.size() || !file.commit()) {error=QStringLiteral("保存失败，原文件未替换");return false;}
     error.clear();return true;
 }
@@ -171,7 +177,7 @@ bool DeckDocument::undo() {
 bool DeckDocument::open(const QUrl& file) {
     if(siding_) return false;
     DeckList next;if(!DeckList::read(file,next,error_)) {emit changed();return false;}
-    const auto local=keepPlayerFile(libraryDirectory_,file,"ydk",error_);
+    const auto local=importExternal_?keepPlayerFile(libraryDirectory_,file,"ydk",error_):file;
     if(local.isEmpty()) {emit changed();return false;}
     deck_=next;file_=local;dirty_=false;saved_=deck_;history_.clear();
     const auto modified=QFileInfo(file.toLocalFile()).lastModified().date();QDate best;int selected=-1;
@@ -184,7 +190,7 @@ bool DeckDocument::open(const QUrl& file) {
 }
 bool DeckDocument::writeLocal(const DeckList& deck,const QUrl& target,QUrl& current) {
     if(!deck.write(target,error_)) return false;
-    const auto local=keepPlayerFile(libraryDirectory_,target,"ydk",error_);
+    const auto local=importExternal_?keepPlayerFile(libraryDirectory_,target,"ydk",error_):target;
     if(local.isEmpty()) {
         error_=QStringLiteral("已保存到所选位置。")+error_;
         return false;
@@ -196,6 +202,60 @@ bool DeckDocument::save(const QUrl& file) {
     if(siding_) return false;
     if(!writeLocal(deck_,file,file_)) {emit changed();return false;}
     saved_=deck_;dirty_=false;emit changed();return true;
+}
+bool DeckDocument::exportFile(const QUrl& file) {
+    if(siding_)return false;
+    if(!file_.isEmpty() && QFileInfo(file.toLocalFile())==QFileInfo(file_.toLocalFile())) {
+        error_=QStringLiteral("请选择其他文件，或直接保存当前卡组。");
+        emit changed();return false;
+    }
+    const bool ok=deck_.write(file,error_);
+    emit changed();return ok;
+}
+QString DeckDocument::saveDirectory() const {
+    // 库内的卡组沿用原文件夹，外部文件和未命名的牌表存到库根目录。
+    return inPlayerDirectory(libraryDirectory_,file_)?QFileInfo(file_.toLocalFile()).absolutePath():libraryDirectory_;
+}
+QString DeckDocument::suggestedCopyName() const {
+    if(file_.isEmpty() || libraryDirectory_.isEmpty())return {};
+    const QDir folder(saveDirectory());
+    const auto base=title()+QStringLiteral(" - 副本");
+    auto name=base;
+    for(int n=2;folder.exists(name+".ydk");++n)name=base+QString(" (%1)").arg(n);
+    return name;
+}
+QString DeckDocument::saveAs(const QString& name) {
+    if(siding_ || libraryDirectory_.isEmpty())return QStringLiteral("暂时无法保存到卡组库。");
+    const auto base=playerFileBaseName(name,".ydk");
+    if(base.isEmpty())return QStringLiteral("请输入有效的卡组名，不能包含路径或保留字符。");
+    if(base.size()>251)return QStringLiteral("卡组名过长，请缩短后再保存。");
+    const QDir folder(saveDirectory());
+    const auto path=folder.filePath(base+".ydk");
+    try {validateResourceLocation(path);}
+    catch(const std::exception&){return QStringLiteral("不能保存到链接目录或链接文件。");}
+    if(QFileInfo::exists(path))return QStringLiteral("已有同名卡组，请换一个名字。");
+    const auto target=QUrl::fromLocalFile(path);
+    if(!folder.mkpath(".") || !writeNewPlayerFile(target,deck_.toYdk()))
+        return QStringLiteral("无法新建卡组，请检查名称和目录权限。");
+    file_=target;saved_=deck_;dirty_=false;history_.clear();error_.clear();
+    emit changed();return {};
+}
+QString DeckDocument::recycleDeck(const QUrl& expected) {
+    const QFileInfo info(file_.toLocalFile());
+    if(siding_ || file_!=expected || !saved_ || info.suffix().compare("ydk",Qt::CaseInsensitive)
+       || !inPlayerDirectory(libraryDirectory_,file_) || !info.isFile())
+        return QStringLiteral("只能删除当前卡组库中的卡组。");
+    const auto path=info.absoluteFilePath();
+    try {validateResourceLocation(path);}
+    catch(const std::exception&){return QStringLiteral("不能删除链接文件或链接目录中的卡组。");}
+    // 核对打开或保存时的牌表，避免把其他窗口刚写入的版本移走。
+    DeckList disk;QString error;
+    if(!DeckList::read(file_,disk,error) || !sameDeck(disk,*saved_))
+        return QStringLiteral("卡组文件已变动，请重新打开后再试。");
+    if(!(recycler_?recycler_(path):QFile::moveToTrash(path)))
+        return QStringLiteral("无法移到回收站，请检查卡组文件是否被占用。");
+    openSnapshot({});
+    return {};
 }
 bool DeckDocument::saveDraft(const QUrl& file) {
     if(!siding_)return save(file);
