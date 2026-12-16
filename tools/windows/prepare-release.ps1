@@ -21,8 +21,9 @@ $version = [guid]::NewGuid().ToString('N')
 $install = "$output\portable\build\sideraygo-portable"
 $program = "$install\versions\$version"
 $assets = "$output\assets"
+$componentsPath = "$assets\win-$BuildNumber"
 [IO.Directory]::CreateDirectory($program) | Out-Null
-[IO.Directory]::CreateDirectory($assets) | Out-Null
+[IO.Directory]::CreateDirectory($componentsPath) | Out-Null
 Copy-Item -LiteralPath $Launcher -Destination "$output\portable\SideraYGO.exe"
 [IO.File]::WriteAllText("$install\current.txt", $version + [Environment]::NewLine)
 # 只取 Package 产物。程序目录误放资源、账号或玩家文件时中止。
@@ -40,14 +41,15 @@ foreach ($script in @('update-runtime.ps1','publish-runtime.ps1','cleanup-runtim
 }
 $state = @{ build=$BuildNumber; publicKey=$SigningKey.ToXmlString($false) } | ConvertTo-Json -Compress
 $files = Get-ChildItem -LiteralPath $program -File -Recurse | Group-Object {
-    switch ($_.Name) {
+    switch -Wildcard ($_.Name) {
         'SideraYGO.exe' { 'client' }
         'SideraEngine.exe' { 'engine' }
-        default { if ($_.Extension -eq '.ps1') { 'updater' } else { 'runtime' } }
+        '*.ps1' { 'updater' }
+        default { 'runtime' }
     }
 }
 $components = foreach ($group in $files) {
-    $archive = "$assets\$($group.Name).zip"
+    $archive = "$componentsPath\$($group.Name).zip"
     $zip = [IO.Compression.ZipFile]::Open($archive, 'Create')
     try {
         $entries = foreach ($file in $group.Group) {
@@ -66,4 +68,8 @@ $envelope = @{ manifest=[Convert]::ToBase64String($bytes); signature=[Convert]::
 [IO.File]::WriteAllText("$program\release.json",$state)
 # 不将开发机路径等本地日志信息带入发行目录。
 [IO.File]::WriteAllText("$program\deployment-smoke.log",$smoke.Value)
-Write-Output "本地生成完成。发行标签为 win-$BuildNumber，未上传或发布。"
+# 首装包只能从 portable 创建，永远放在更新源目录之外。
+$installer = "$output\SideraYGO-win-x64-$BuildNumber.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory("$output\portable",$installer)
+Write-Output "首装包 $installer"
+Write-Output "更新文件 $assets （仅本地生成，未上传或发布）"

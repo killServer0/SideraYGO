@@ -14,18 +14,24 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 程序打包先在新的暂存目录部署、验证，再安装到独立的 `versions/<程序版本>/`，原子切换 `current.txt`。旧版程序及其 DLL 不覆盖，当前窗口继续运行旧版；正常退出后从主目录启动器打开新版。每次发布成功后清理多余程序版本，保留当前版和上一已通过打包启动验证的版本；仍运行或被占用的更老版本额外保留。同一资源目录仍只允许一个客户端会话。没有指针的旧运行包仍可由启动器兼容打开；迁移后安装目录顶层旧 EXE 属于旧版，请使用项目主目录启动器。
 
-### GitHub Releases 客户端增量更新
+### 客户端增量更新
+
+群内私发和以后公开下载使用同一份首装 ZIP。所有发行包都从同一个 HTTPS 地址检查程序更新。内测只限制首装包的分发范围，不写入渠道标记，也无需登录、激活或在公开时重装。更新源没有访问鉴权，拿到地址的人仍可读取组件。
 
 普通 `Package` 是本地开发包，不带发布公钥和构建号，不会被线上版本替换。仅已配置 `release.json` 的 Windows 发行包在普通启动首帧后启动隐藏的系统 Windows PowerShell 5.1 助手。`--offline`、`--data-root`、自定义 `--resource-home`、维护命令、连接检查和离屏自检均不会触发客户端更新。系统策略不允许执行脚本时保留原版，不修改执行策略。助手独立于资源下载，关闭客户端后仍可完成本次程序更新。
 
-1. 从 [GitHub 最新发行附件](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) 读取 `srds-labs/SideraYGO/releases/latest/download/sidera-win-x64.json`。用安装包携带的 RSA 公钥验证清单签名，只接受更大的整数构建号。相同或更旧版本不扫描程序文件。
-2. 新版本逐文件比较 SHA-256，复用匹配的文件，只从 `releases/download/win-<构建号>/` 下载有差异的组件。`client.zip`、`engine.zip`、`runtime.zip`、`updater.zip` 分别包含主程序、引擎、Qt 等运行文件和维护脚本。按组件增量下载，组件内部不做二进制差分。
+1. 读取 `https://ygo.xyk.one/sidera/updates/sidera-win-x64.json`。首次私发可以暂不上传任何文件，服务端返回 HTTP 204 表示暂无更新。收到清单后用安装包携带的 RSA 公钥验证签名，只接受更大的整数构建号。相同或更旧版本不扫描程序文件。
+2. 新版本逐文件比较 SHA-256，复用匹配的文件，只从清单同级的 `win-<构建号>/` 下载有差异的组件。`client.zip`、`engine.zip`、`runtime.zip`、`updater.zip` 分别包含主程序、引擎、Qt 等运行文件和维护脚本。按组件增量下载，组件内部不做二进制差分。请求不跟随重定向。
 3. 校验压缩包和落盘文件，在独立的 `.package-<GUID>` 目录运行隔离的离屏首页自检。成功后在维护锁内再次确认原版本仍为当前版本，再复用本地发布与清理流程。网络、签名、校验或自检失败均保留当前程序。下次从主目录启动时使用已就绪的新版本。外层启动器不在线替换。
 4. 回退时先关闭客户端，确认没有更新或打包任务，核对 `.previous-<当前程序版本>` 指向的目录和启动检查日志，再把 `current.txt` 恢复为该版本号。回退后可用 `--offline` 暂停本次检查。资源快照单独由 `resources/active.json` 控制。
 
-需要制作发行材料时，用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。每次使用同一发布密钥和递增的正整数构建号。输出的 `portable/` 用于首次安装，`assets/` 为标签 `win-<构建号>` 的更新附件。脚本只生成本地文件，不上传、不发布。正式发行前仍需核实资源许可与对应源码，完成真实下载与系统策略验收。
+用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。从首次私发起保管好同一发布密钥，每次构建使用严格递增的正整数。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
 
-运行 `pwsh -NoProfile -File tests/client_release_test.ps1` 对当前运行包做隔离验证。测试使用一次性签名，在临时副本中模拟附件响应，由 Windows PowerShell 执行签名拒绝、损坏包拒绝、启动失败、单组件增量、真实离屏启动、回退指针及无更新检查。测试不需要 GitHub 凭据或已发布版本。
+- 脚本只在本地生成文件。`SideraYGO-win-x64-<构建号>.zip` 是供玩家解压的首装包，内容来自 `portable/`。私发时不创建 GitHub Release。以后可直接公开同一份 ZIP，或提供更新构建的首装包。
+- 更新源只接收 `assets/` 下的组件和签名清单。先上传完整的 `win-<构建号>/`，经公网下载核对各组件的大小和 SHA-256，再将暂存清单原子替换为 `sidera-win-x64.json`。保留旧组件和上一份清单，不复用构建号。不要把整个输出目录部署到站点。
+- 服务端禁用目录索引和清单缓存，仅提供清单和版本目录下指定的 ZIP。发布异常时恢复上一份清单可阻止继续升级，已安装的客户端需用更高构建号发布修正版。
+
+运行 `pwsh -NoProfile -File tests/client_release_test.ps1` 对当前运行包做隔离验证。测试使用一次性签名，检查更新目录的文件范围，解压首装 ZIP 后模拟服务器响应。由 Windows PowerShell 验证暂无更新、断网、拒绝降级、签名错误、损坏包、启动失败、主程序或更新器单独升级、真实离屏启动和回退指针。测试不需要已发布版本。
 
 ### 程序版本保留与清理
 

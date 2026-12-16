@@ -4,39 +4,34 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 
 function Read-ReleaseAsset([string]$Relative,[long]$Limit) {
-    $uri = [uri]("https://github.com/srds-labs/SideraYGO/releases/" + $Relative)
-    $elapsed = [Diagnostics.Stopwatch]::StartNew()
-    $timeout = if ($Relative -like 'latest/*') { 15000 } else { 300000 }
-    for ($i=0; $i -lt 5; $i++) {
-        if ($uri.Scheme -ne 'https' -or $uri.Port -ne 443 -or $uri.UserInfo -or
-            $uri.Host -notin @('github.com','release-assets.githubusercontent.com','objects.githubusercontent.com')) {
-            throw '更新地址不受支持'
-        }
-        $request = [Net.HttpWebRequest]::Create($uri)
-        $request.AllowAutoRedirect = $false
-        $request.UserAgent = 'SideraYGO-Windows'
-        $request.Timeout = 10000
-        $request.ReadWriteTimeout = 15000
-        $response = $request.GetResponse()
-        try {
-            if ([int]$response.StatusCode -in @(301,302,303,307,308)) {
-                $uri = [uri]::new($uri,$response.Headers['Location'])
-                continue
-            }
-            if ([int]$response.StatusCode -ne 200 -or $response.ContentLength -gt $Limit) { throw '更新响应异常' }
-            $stream = $response.GetResponseStream()
-            $data = [IO.MemoryStream]::new()
-            try {
-                $buffer = [byte[]]::new(65536)
-                while (($count = $stream.Read($buffer,0,$buffer.Length)) -gt 0) {
-                    if ($data.Length + $count -gt $Limit -or $elapsed.ElapsedMilliseconds -gt $timeout) { throw '下载超时或超过大小限制' }
-                    $data.Write($buffer,0,$count)
-                }
-                return ,$data.ToArray()
-            } finally { $data.Dispose(); $stream.Dispose() }
-        } finally { $response.Dispose() }
+    # 只认固定源。首装包由群文件还是 GitHub 分发，不影响检查地址。
+    $manifest = $Relative -ceq 'sidera-win-x64.json'
+    if (-not $manifest -and $Relative -cnotmatch '\Awin-[1-9][0-9]*/(client|engine|runtime|updater)\.zip\z') {
+        throw '不支持的程序更新文件'
     }
-    throw '下载重定向次数过多'
+    $uri = [uri]("https://ygo.xyk.one/sidera/updates/" + $Relative)
+    $elapsed = [Diagnostics.Stopwatch]::StartNew()
+    $timeout = if ($manifest) { 15000 } else { 300000 }
+    $request = [Net.HttpWebRequest]::Create($uri)
+    $request.AllowAutoRedirect = $false
+    $request.UserAgent = 'SideraYGO-Windows'
+    $request.Timeout = 10000
+    $request.ReadWriteTimeout = 15000
+    $response = $request.GetResponse()
+    try {
+        if ($manifest -and [int]$response.StatusCode -eq 204) { return }
+        if ([int]$response.StatusCode -ne 200 -or $response.ContentLength -gt $Limit) { throw '更新响应异常' }
+        $stream = $response.GetResponseStream()
+        $data = [IO.MemoryStream]::new()
+        try {
+            $buffer = [byte[]]::new(65536)
+            while (($count = $stream.Read($buffer,0,$buffer.Length)) -gt 0) {
+                if ($data.Length + $count -gt $Limit -or $elapsed.ElapsedMilliseconds -gt $timeout) { throw '下载超时或超过大小限制' }
+                $data.Write($buffer,0,$count)
+            }
+            return ,$data.ToArray()
+        } finally { $data.Dispose(); $stream.Dispose() }
+    } finally { $response.Dispose() }
 }
 
 function Test-ReleaseStartup([string]$Program) {
@@ -86,7 +81,7 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
                 [IO.File]::Copy($source,$target)
             } else {
                 if (-not $archive) {
-                    $bytes = Read-ReleaseAsset "download/win-$Build/$($Component.name).zip" $Component.size
+                    $bytes = Read-ReleaseAsset "win-$Build/$($Component.name).zip" $Component.size
                     $hash = [Security.Cryptography.SHA256]::Create()
                     try { $sum = [BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-','') }
                     finally { $hash.Dispose() }
@@ -125,7 +120,9 @@ function Install-ClientRelease([string]$Program) {
         if ([IO.File]::ReadAllText("$install\current.txt").Trim() -cne $version) { return }
         $state = [IO.File]::ReadAllText("$Program\release.json") | ConvertFrom-Json
         if ([int]$state.build -lt 1) { throw '本地发行版本无效' }
-        $envelope = [Text.Encoding]::UTF8.GetString((Read-ReleaseAsset 'latest/download/sidera-win-x64.json' 2MB)) | ConvertFrom-Json
+        $response = Read-ReleaseAsset 'sidera-win-x64.json' 2MB
+        if ($null -eq $response) { return }
+        $envelope = [Text.Encoding]::UTF8.GetString($response) | ConvertFrom-Json
         $bytes = [Convert]::FromBase64String($envelope.manifest)
         $signature = [Convert]::FromBase64String($envelope.signature)
         $key = [Security.Cryptography.RSA]::Create()

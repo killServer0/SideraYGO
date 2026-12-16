@@ -11,6 +11,16 @@ if (-not $Fixture) {
     $signer = [Security.Cryptography.RSA]::Create(2048)
     try {
         & "$repo\tools\windows\prepare-release.ps1" -PackageDirectory "$install\versions\$version" -OutputDirectory $fixture -BuildNumber 2 -SigningKey $signer
+        $assets = "$fixture\assets"
+        $published = Get-ChildItem -LiteralPath $assets -File -Recurse -Force | ForEach-Object {
+            [IO.Path]::GetRelativePath($assets,$_.FullName).Replace('\','/')
+        }
+        if ((($published | Sort-Object) -join ',') -cne 'sidera-win-x64.json,win-2/client.zip,win-2/engine.zip,win-2/runtime.zip,win-2/updater.zip') {
+            throw "更新目录只能包含清单和四个组件：$published"
+        }
+        [IO.Compression.ZipFile]::ExtractToDirectory("$fixture\SideraYGO-win-x64-2.zip","$fixture\unpacked")
+        if (-not [IO.File]::Exists("$fixture\unpacked\SideraYGO.exe")) { throw '首装包缺少启动器' }
+        Write-Output 'PASS: portable ZIP isolated from published assets'
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File $PSCommandPath -Fixture $fixture
         if ($LASTEXITCODE) { throw '发行包本地更新验证失败' }
     } finally {
@@ -23,7 +33,7 @@ if (-not $Fixture) {
 }
 if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($fixture)) -ne "$repo\build" -or
     [IO.Path]::GetFileName($fixture) -cnotmatch '^release-test-[0-9a-f]{32}$') { throw '需要隔离测试目录' }
-$install = "$fixture\portable\build\sideraygo-portable"
+$install = "$fixture\unpacked\build\sideraygo-portable"
 function Get-TestVersion { [IO.File]::ReadAllText("$install\current.txt").Trim() }
 $old = Get-TestVersion
 $program = "$install\versions\$old"
@@ -31,7 +41,9 @@ $program = "$install\versions\$old"
 $requests = [Collections.Generic.List[string]]::new()
 function Read-ReleaseAsset([string]$Relative,[long]$Limit) {
     $requests.Add($Relative)
-    $bytes = [IO.File]::ReadAllBytes("$fixture\assets\" + [IO.Path]::GetFileName($Relative))
+    if ($fault -eq 'empty') { return }
+    if ($fault -eq 'offline') { throw 'simulated network failure' }
+    $bytes = [IO.File]::ReadAllBytes("$fixture\assets\$Relative")
     if ($bytes.Length -gt $Limit) { throw '超出读取限制' }
     if ($fault -eq 'signature' -and $Relative -like '*.json') {
         $wrapper = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
@@ -44,6 +56,18 @@ function Read-ReleaseAsset([string]$Relative,[long]$Limit) {
     return ,$bytes
 }
 $state = [IO.File]::ReadAllText("$program\release.json") | ConvertFrom-Json
+if ($state.build -ne 2 -or $state.publicKey -match '<D>') { throw '首装包版本或公钥无效' }
+$fault = 'empty'
+Install-ClientRelease $program
+if ((Get-TestVersion) -ne $old -or ($requests -join ',') -cne 'sidera-win-x64.json') { throw '首发尚无更新时错误切换版本' }
+Write-Output 'PASS: no update published yet'
+$fault = ''
+$requests.Clear()
+$state.build = 3
+[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
+Install-ClientRelease $program
+if ((Get-TestVersion) -ne $old -or ($requests -join ',') -cne 'sidera-win-x64.json') { throw '回退的清单触发降级' }
+Write-Output 'PASS: older manifest cannot downgrade the installed build'
 $state.build = 1
 [IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
 $expected = (Get-FileHash -LiteralPath "$program\SideraYGO.exe").Hash
@@ -53,7 +77,7 @@ function Test-ReleaseStartup([string]$Directory) {
     if ($fault -eq 'startup') { throw 'simulated startup failure' }
     & $realProbe $Directory
 }
-foreach ($fault in @('signature','archive','startup')) {
+foreach ($fault in @('offline','signature','archive','startup')) {
     $requests.Clear()
     $rejected = $false
     try { Install-ClientRelease $program } catch {
@@ -62,7 +86,7 @@ foreach ($fault in @('signature','archive','startup')) {
     }
     if (-not $rejected -or (Get-TestVersion) -ne $old -or (Get-ChildItem -LiteralPath $install -Filter '.package-*')) { throw "未安全拒绝 $fault" }
     if ($fault -eq 'signature' -and $requests.Count -ne 1) { throw '验签失败后继续下载' }
-    if ($fault -eq 'archive' -and $requests -notcontains 'download/win-2/client.zip') { throw '未验证损坏的程序包' }
+    if ($fault -eq 'archive' -and $requests -notcontains 'win-2/client.zip') { throw '未验证损坏的程序包' }
     Write-Output "PASS: rejected $fault"
 }
 $fault = ''
@@ -73,10 +97,23 @@ if ($new -eq $old -or [IO.File]::ReadAllText("$install\.previous-$new").Trim() -
     [IO.File]::ReadAllText("$program\SideraYGO.exe") -ne 'old fixture' -or
     (Get-FileHash -LiteralPath "$install\versions\$new\SideraYGO.exe").Hash -ne $expected -or
     [IO.File]::ReadAllText("$install\versions\$new\deployment-smoke.log") -notmatch 'Home first frame: PASS' -or
-    ($requests -join ',') -ne 'latest/download/sidera-win-x64.json,download/win-2/client.zip') { throw '未正确复用本地程序组件或切换版本' }
+    ($requests -join ',') -ne 'sidera-win-x64.json,win-2/client.zip') { throw '未正确复用本地程序组件或切换版本' }
 Write-Output 'PASS: only client.zip downloaded, isolated home smoke passed, old version retained'
 $requests.Clear()
 Install-ClientRelease "$install\versions\$new"
 Install-ClientRelease $program
 if ($requests.Count -ne 1 -or (Get-TestVersion) -ne $new) { throw '已是最新或已退出使用的包重复下载' }
 Write-Output 'PASS: current version skips downloads and old version cannot overwrite it'
+
+# 用同一份发行材料里的另一份安装，验证只有维护脚本变更时无需下载运行库。
+$install = "$fixture\portable\build\sideraygo-portable"
+$program = "$install\versions\$(Get-TestVersion)"
+[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
+[IO.File]::AppendAllText("$program\update-runtime.ps1", "`n# previous build")
+$requests.Clear()
+Install-ClientRelease $program
+$updated = "$install\versions\$(Get-TestVersion)"
+$installed = [IO.File]::ReadAllText("$updated\release.json") | ConvertFrom-Json
+if ($installed.build -ne 2 -or $installed.publicKey -cne $state.publicKey -or
+    ($requests -join ',') -cne 'sidera-win-x64.json,win-2/updater.zip') { throw '维护脚本变更未按组件更新或发布公钥发生变化' }
+Write-Output 'PASS: only updater.zip downloaded, signing key preserved'
