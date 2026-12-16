@@ -165,13 +165,14 @@ bool MyCardService::match(const QVariantMap& data) {
 void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();error_.clear();status_=QStringLiteral("已取消");emit changed();}
 void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();clearSavedSession();status_.clear();error_.clear();clearHistory();emit changed();}
 
-void MyCardService::clearHistory() {
+void MyCardService::clearHistory(bool resetMonth) {
+    if(resetMonth)clearMonth();
     ++historyGeneration_;
     if(historyReply_){historyReply_->abort();historyReply_=nullptr;}
     history_.clear();historyError_.clear();historyLoading_=false;historyHasMore_=false;historyRequested_=0;emit historyChanged();
 }
 void MyCardService::refreshHistory() {
-    clearHistory();
+    clearHistory(false);
     if(loggedIn())loadHistory(10);
 }
 void MyCardService::loadMoreHistory() {

@@ -13,6 +13,8 @@ class MyCardService : public QObject {
     Q_PROPERTY(QString username READ username NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QVariantMap monthStats READ monthStats NOTIFY monthStatsChanged)
+    Q_PROPERTY(bool monthLoading READ monthLoading NOTIFY monthStatsChanged)
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyChanged)
     Q_PROPERTY(QString historyError READ historyError NOTIFY historyChanged)
@@ -29,6 +31,9 @@ public:
     bool historyLoading() const{return historyLoading_;}
     QString historyError() const{return historyError_;}
     bool historyHasMore() const{return historyHasMore_;}
+    QVariantMap monthStats() const { return monthStats_; }
+    bool monthLoading() const { return !monthReply_.isNull(); }
+    Q_INVOKABLE void refreshMonth();
     Q_INVOKABLE void refreshHistory();
     Q_INVOKABLE void loadMoreHistory();
     Q_INVOKABLE void login(const QString& account,const QString& password);
@@ -37,6 +42,7 @@ public:
     Q_INVOKABLE void logout();
 signals:
     void changed();
+    void monthStatsChanged();
     void historyChanged();
     void loginSucceeded();
 private:
@@ -44,7 +50,13 @@ private:
     bool saveSession() const;
     void clearSavedSession();
     QString sessionFile_;
-    void clearHistory();
+    void clearHistory(bool resetMonth = true);
+    void clearMonth();
+    void loadMonth(const QDate& month, int limit, int attempt);
+    void loadOpeningScore(const QDate& month);
+    void requestMonth(const QUrl& url, std::function<void(int, const QByteArray&)> done);
+    QPointer<QNetworkReply> monthReply_;
+    QVariantMap monthStats_;
     void loadHistory(int limit);
     void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);
     void fail(const QString& error);

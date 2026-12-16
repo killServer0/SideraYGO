@@ -20,7 +20,7 @@ AnimatedDialog {
     function openProfile() {profileMode=true;open()}
     function openMatch() {profileMode=false;open()}
     title: showingHistory ? "最近战绩" : account.loggedIn ? "竞技匹配" : "登录 MyCard"
-    width: Math.min(showingHistory?620:420,parent.width-32)
+    width: Math.min(showingHistory?1024:420,parent.width-32)
     height: Math.min(content.implicitHeight+header.implicitHeight+topPadding+bottomPadding,parent.height-24)
     padding:24;topPadding:showingHistory?12:20
     modal: true; closePolicy: Popup.NoAutoClose
@@ -28,7 +28,7 @@ AnimatedDialog {
     onOpened: {
         awaitingLogin=!account.loggedIn
         if(awaitingLogin)username.forceActiveFocus()
-        else if(profileMode){historyList.restoreY=-1;account.refreshHistory()}
+        else if(profileMode){historyList.restoreY=-1;account.refreshHistory();account.refreshMonth()}
     }
     onAboutToHide: if (switching && (account.busy || account.error)) account.cancel()
     onClosed: { finishSwitch(); awaitingLogin = false }
@@ -133,75 +133,91 @@ AnimatedDialog {
             }
         }
         RowLayout {
-            visible:dialog.showingHistory;Layout.fillWidth:true;Layout.rightMargin:12;Layout.leftMargin:10;spacing:8
-            Label {text:"时间";color:Theme.muted;Layout.preferredWidth:116}
-            Label {text:"对手";color:Theme.muted;Layout.fillWidth:true}
-            Label {text:"结果";color:Theme.muted;Layout.preferredWidth:42}
-            Label {text:"D.P 变动";color:Theme.muted;Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight}
-        }
-        ListView {
-            id:historyList;objectName:"mycardHistoryList"
-            visible:dialog.showingHistory;Layout.fillWidth:true
-            Layout.preferredHeight:Math.max(80,Math.min(318,dialog.parent.height-220))
-            clip:true;spacing:2;boundsBehavior:Flickable.StopAtBounds
-            property real restoreY:-1
-            function fetchMore() {
-                if(!dialog.showingHistory || dialog.account.historyLoading || !dialog.account.historyHasMore)return
-                restoreY=contentY;dialog.account.loadMoreHistory()
+            visible: dialog.showingHistory
+            Layout.fillWidth: true
+            spacing: 20
+            MyCardMonth {
+                Layout.preferredWidth: 476
+                Layout.fillHeight: true
+                account: dialog.account
+                lookupEnabled: dialog.avatarLookupEnabled && dialog.opened && dialog.showingHistory
             }
-            onMovementEnded:if(atYEnd)fetchMore()
-            WheelHandler {
-                target:null
-                onWheel:event=>{
-                    const delta=event.pixelDelta.y || event.angleDelta.y/120*90
-                    historyList.contentY=Math.max(historyList.originY,Math.min(historyList.originY+Math.max(0,historyList.contentHeight-historyList.height),historyList.contentY-delta))
-                    if(delta<0 && historyList.atYEnd)historyList.fetchMore()
-                    event.accepted=true
-                }
-            }
-            model:dialog.showingHistory?dialog.account.history:[]
-            ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
-            delegate:Rectangle {
-                required property var modelData
-                readonly property color resultInk: modelData.result === "胜利" ? Theme.own
-                    : modelData.result === "败北" ? Theme.opponent : Theme.secondary
-                width:historyList.width-12;height:30;radius:6;color:Qt.alpha(resultInk,0.055)
+            Rectangle { implicitWidth: 1; Layout.fillHeight: true; color: Theme.borderSoft }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
                 RowLayout {
-                    anchors.fill:parent;anchors.leftMargin:10;spacing:8
-                    Label {text:modelData.time;color:Theme.secondary;font.pixelSize:11;Layout.preferredWidth:116}
-                    Label {text:modelData.opponent;textFormat:Text.PlainText;color:Theme.text;font.pixelSize:13;Layout.fillWidth:true;elide:Text.ElideRight}
-                    Rectangle {
-                        Layout.preferredWidth: 42; implicitHeight: 22; radius: 6
-                        color: Qt.alpha(resultInk, 0.14)
-                        Label { anchors.centerIn: parent; text: modelData.result; color: resultInk; font.pixelSize: 13; font.bold: true }
+                    Layout.fillWidth:true;Layout.rightMargin:12;Layout.leftMargin:10;spacing:8
+                    Label {text:"时间";color:Theme.muted;Layout.preferredWidth:116}
+                    Label {text:"对手";color:Theme.muted;Layout.fillWidth:true}
+                    Label {text:"结果";color:Theme.muted;Layout.preferredWidth:42}
+                    Label {text:"PT 变动";color:Theme.muted;Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight}
+                }
+                ListView {
+                    id:historyList;objectName:"mycardHistoryList"
+                    Layout.fillWidth:true
+                    Layout.preferredHeight:Math.max(80,Math.min(318,dialog.parent.height-220))
+                    clip:true;spacing:2;boundsBehavior:Flickable.StopAtBounds
+                    property real restoreY:-1
+                    function fetchMore() {
+                        if(!dialog.showingHistory || dialog.account.historyLoading || !dialog.account.historyHasMore)return
+                        restoreY=contentY;dialog.account.loadMoreHistory()
                     }
-                    Label {text:modelData.hasDelta?(modelData.delta>0?"+":"")+modelData.delta.toFixed(2):"—";color:modelData.delta>0?Theme.own:modelData.delta<0?Theme.opponent:Theme.secondary;font.pixelSize:14;font.bold:true;font.family:"Microsoft YaHei UI";Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight;rightPadding:6}
+                    onMovementEnded:if(atYEnd)fetchMore()
+                    WheelHandler {
+                        target:null
+                        onWheel:event=>{
+                            const delta=event.pixelDelta.y || event.angleDelta.y/120*90
+                            historyList.contentY=Math.max(historyList.originY,Math.min(historyList.originY+Math.max(0,historyList.contentHeight-historyList.height),historyList.contentY-delta))
+                            if(delta<0 && historyList.atYEnd)historyList.fetchMore()
+                            event.accepted=true
+                        }
+                    }
+                    model:dialog.showingHistory?dialog.account.history:[]
+                    ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
+                    delegate:Rectangle {
+                        required property var modelData
+                        readonly property color resultInk: modelData.result === "胜利" ? Theme.own
+                            : modelData.result === "败北" ? Theme.opponent : Theme.secondary
+                        width:historyList.width-12;height:30;radius:6;color:Qt.alpha(resultInk,0.055)
+                        RowLayout {
+                            anchors.fill:parent;anchors.leftMargin:10;spacing:8
+                            Label {text:modelData.time;color:Theme.secondary;font.pixelSize:11;Layout.preferredWidth:116}
+                            Label {text:modelData.opponent;textFormat:Text.PlainText;color:Theme.text;font.pixelSize:13;Layout.fillWidth:true;elide:Text.ElideRight}
+                            Rectangle {
+                                Layout.preferredWidth: 42; implicitHeight: 22; radius: 6
+                                color: Qt.alpha(resultInk, 0.14)
+                                Label { anchors.centerIn: parent; text: modelData.result; color: resultInk; font.pixelSize: 13; font.bold: true }
+                            }
+                            Label {text:modelData.hasDelta?(modelData.delta>0?"+":"")+modelData.delta.toFixed(2):"—";color:modelData.delta>0?Theme.own:modelData.delta<0?Theme.opponent:Theme.secondary;font.pixelSize:14;font.bold:true;font.family:"Microsoft YaHei UI";Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight;rightPadding:6}
+                        }
+                    }
+                    Label {
+                        anchors.centerIn:parent;visible:historyList.count===0
+                        text:dialog.account.historyLoading?"正在加载…":dialog.account.historyError || "暂无对局记录"
+                        color:dialog.account.historyError?Theme.error:Theme.muted
+                    }
+                    UiButton {
+                        objectName:"mycardHistoryRetry";visible:historyList.count===0 && !!dialog.account.historyError && !dialog.account.historyLoading
+                        anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom
+                        text:"重试";onClicked:dialog.account.refreshHistory()
+                    }
+                }
+                RowLayout {
+                    objectName:"mycardHistoryLoadingRow"
+                    opacity:historyList.count>0?1:0;enabled:historyList.count>0;Layout.fillWidth:true;Layout.preferredHeight:24;spacing:6
+                    Item {Layout.fillWidth:true}
+                    BusyIndicator {visible:dialog.account.historyLoading;running:visible;Layout.preferredWidth:18;Layout.preferredHeight:18}
+                    Label {objectName:"mycardHistoryProgress";visible:dialog.account.historyLoading || !dialog.account.historyHasMore;text:dialog.account.historyLoading?"正在加载更早战绩…":"已显示全部战绩";color:Theme.muted;font.pixelSize:12}
+                    AbstractButton {
+                        objectName:"mycardHistoryMore";visible:!dialog.account.historyLoading && dialog.account.historyHasMore
+                        text:dialog.account.historyError?"加载失败，点击重试":"加载更早战绩 ↓";hoverEnabled:true
+                        contentItem:Text {text:parent.text;color:parent.hovered?Theme.own:Theme.muted;font.pixelSize:12}
+                        onClicked:historyList.fetchMore()
+                    }
+                    Item {Layout.fillWidth:true}
                 }
             }
-            Label {
-                anchors.centerIn:parent;visible:historyList.count===0
-                text:dialog.account.historyLoading?"正在加载…":dialog.account.historyError || "暂无对局记录"
-                color:dialog.account.historyError?Theme.error:Theme.muted
-            }
-            UiButton {
-                objectName:"mycardHistoryRetry";visible:historyList.count===0 && !!dialog.account.historyError && !dialog.account.historyLoading
-                anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom
-                text:"重试";onClicked:dialog.account.refreshHistory()
-            }
-        }
-        RowLayout {
-            objectName:"mycardHistoryLoadingRow"
-            visible:dialog.showingHistory && historyList.count>0;Layout.fillWidth:true;Layout.preferredHeight:24;spacing:6
-            Item {Layout.fillWidth:true}
-            BusyIndicator {visible:dialog.account.historyLoading;running:visible;Layout.preferredWidth:18;Layout.preferredHeight:18}
-            Label {objectName:"mycardHistoryProgress";visible:dialog.account.historyLoading || !dialog.account.historyHasMore;text:dialog.account.historyLoading?"正在加载更早战绩…":"已显示全部战绩";color:Theme.muted;font.pixelSize:12}
-            AbstractButton {
-                objectName:"mycardHistoryMore";visible:!dialog.account.historyLoading && dialog.account.historyHasMore
-                text:dialog.account.historyError?"加载失败，点击重试":"加载更早战绩 ↓";hoverEnabled:true
-                contentItem:Text {text:parent.text;color:parent.hovered?Theme.own:Theme.muted;font.pixelSize:12}
-                onClicked:historyList.fetchMore()
-            }
-            Item {Layout.fillWidth:true}
         }
         Label {visible:!dialog.showingHistory && (!!dialog.account.error || dialog.account.busy);Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.account.error || dialog.account.status;color:dialog.account.error?Theme.error:Theme.own;textFormat:Text.PlainText}
         RowLayout {

@@ -70,6 +70,10 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 星海界面和交互检查
 
+首页展开 MyCard 账号时，月度统计与最近战绩分别请求公开竞技历史。右侧从十场开始加载，左侧与前排卡组网站一样取最近 1000 场，按北京时间的开局月份筛选，排除 PT 无变化的场次。胜率用胜场除以计分场次。曲线从月初重置分开始，后续按结算时间逐场绘制。季度首月从 1000 起算，其他月份只将上月结算分超出 1000 的部分减半。明确没有上月快照时按 1000 处理，请求失败时保留场次和胜率，允许单独重试。
+
+用 `monthlyTrendMatchesWebsite` 和 `recentHistoryIsIndependentAndUsesOwnSide` 检查跨月、计分、加载和退出登录。用 `test_accountMonthTrend` 检查悬停、键盘选点和重试，离屏截图为 `mycard-1100.png` 和 `mycard-2560.png`。Windows 离屏截图时可在测试进程中设置 `QT_QPA_FONTDIR` 指向系统 Fonts 目录以显示中文。
+
 联机结算由 `DuelSession::resultPending` 保留到玩家确认。若连接关闭时队列里已有胜负或结束消息，先按原顺序处理完。等待确认时保留最后的场面，比赛局间的确认不离房。用 `disconnectedResultWaitsForConfirmation` 检查断线、动画积压和只有结束通知的情况，用 `matchSideDeckingKeepsConnectionAndValidatesEntireDeck` 核对换备与整场结束，用 `test_returnFromDuel` 检查弹窗、牌桌和退场时机，截图为 `duel-result-disconnected.png`。
 
 加入或创建房间成功后，联机弹窗收起，首页底部显示双方座位和房间操作。点「准备」依次发送当前卡盒的数据和准备请求，等待回执或已经准备时锁定卡盒和编辑入口。取消准备得到确认后可重新换组。单局与比赛房间由服务器分配空位，观战者在有空位时可转回决斗者。MyCard 竞技匹配保留自动准备，局间换备仍使用已提交的卡组。

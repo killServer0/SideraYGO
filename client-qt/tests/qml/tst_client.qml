@@ -57,6 +57,10 @@ Item {
         property bool historyLoading:false
         property string historyError:""
         property var history:[]
+        property var monthStats: ({})
+        property bool monthLoading: false
+        property int monthCalls: 0
+        function refreshMonth() { ++monthCalls }
         property int historyCalls:0
         property int historyMoreCalls:0
         property bool historyHasMore:false
@@ -313,6 +317,85 @@ Item {
                 accountFixture.loggedIn=true;accountFixture.changed()
                 tryCompare(dialog,"visible",false);compare(password.text,"")
             } finally {dialog.close();wait(200);accountFixture.error="";dialog.account=Qt.binding(()=>client.mycard)}
+        }
+        function test_accountMonthTrend() {
+            const dialog = item("mycardDialog")
+            dialog.account = accountFixture
+            try {
+                accountFixture.loggedIn = true
+                accountFixture.historyLoading = false
+                accountFixture.historyHasMore = true
+                accountFixture.monthCalls = 0
+                const points = [], rows = []
+                let score = 1170, wins = 0
+                for (let i = 0; i < 64; ++i) {
+                    const won = ((i * i * 7 + i * 41 + 12) % 101) < 54
+                    const delta = won ? 11.25 : -8
+                    if (won) ++wins
+                    score += delta
+                    points.push({score, delta, time:"12-10 12:00"})
+                    rows.unshift({time:"2026-12-10 12:00", opponent:"对手 " + i,
+                                  result:won ? "胜利" : "败北", delta, hasDelta:true})
+                }
+                accountFixture.history = rows.slice(0, 10)
+                accountFixture.monthStats = {month:"2026 年 12 月", opening:1170, points, wins}
+                dialog.openProfile()
+                tryCompare(dialog, "opened", true)
+                compare(accountFixture.monthCalls, 1)
+                const plot = findChild(dialog, "monthPlot")
+                const detail = findChild(dialog, "monthDetail")
+                const list = findChild(dialog, "mycardHistoryList")
+                findChild(dialog,"monthRating").rank = 352
+                compare(plot.values.length, 65)
+                compare(findChild(dialog.contentItem,"monthMetric0").text, "64")
+                compare(findChild(dialog.contentItem,"monthMetric2").text, (100 * wins / 64).toFixed(2) + "%")
+                compare(findChild(dialog,"monthCurrent").text, score.toFixed(2))
+                for (const size of [[1100,760], [2560,1377]]) {
+                    ui.width = size[0]; ui.height = size[1]
+                    waitForRendering(ui.contentItem)
+                    verify(plot.visible && plot.width > 300 && plot.height > 100)
+                    verify(list.height >= list.contentHeight && list.count === 10)
+                    verify(plot.mapToItem(list, plot.width, 0).x < 0)
+                    mouseMove(list, 20, 20)
+                    wait(60)
+                    if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/mycard-" + size[0] + ".png")
+                    mouseMove(plot, plot.width / 2, 40)
+                    tryCompare(plot, "active", 32)
+                    verify(detail.text.includes(points[31].score.toFixed(2)))
+                    ui.requestActivate()
+                    mouseClick(plot, plot.width / 2, 40)
+                    tryCompare(plot, "activeFocus", true)
+                    keyClick(Qt.Key_End)
+                    compare(plot.active, 64)
+                    keyClick(Qt.Key_Left)
+                    compare(plot.active, 63)
+                }
+                accountFixture.monthStats = {points, wins}
+                verify(!plot.visible && findChild(dialog,"monthRetry").visible)
+                compare(findChild(dialog.contentItem,"monthMetric0").text, "64")
+                mouseClick(findChild(dialog,"monthRetry"))
+                compare(accountFixture.monthCalls, 2)
+                compare(list.count, 10)
+                accountFixture.monthStats = {points:[], wins:0}
+                compare(findChild(dialog,"monthMessage").text, "本月暂无计分对局")
+                verify(!findChild(dialog,"monthRetry").visible)
+                accountFixture.monthStats = {opening:1200, points:[{score:1192, delta:-8, time:"12-11 11:11"}], wins:0}
+                compare(plot.values.length, 2)
+                compare(findChild(dialog.contentItem, "monthMetric2").text, "0.00%")
+                mouseMove(plot, plot.width - 1, 40)
+                tryCompare(plot, "active", 1)
+                verify(detail.text.includes("-8.00"))
+                accountFixture.monthLoading = true
+                accountFixture.monthStats = ({})
+                verify(!plot.visible && !findChild(dialog,"monthRetry").visible)
+                compare(findChild(dialog,"monthMessage").text, "正在加载本月走势…")
+                compare(list.count, 10)
+            } finally {
+                dialog.close(); wait(200)
+                accountFixture.monthLoading = false
+                accountFixture.monthStats = ({})
+                dialog.account = Qt.binding(() => client.mycard)
+            }
         }
         function test_accountLoginReturnsHomeAndProfileShowsHistory() {
             const dialog=item("mycardDialog")
