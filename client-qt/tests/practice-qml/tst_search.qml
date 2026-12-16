@@ -131,7 +131,9 @@ Item {
             verify(item("deckType-0").selected)
             verify(!item("deckSubtypes").visible && !item("deckLevel-8").visible)
             if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/search-all.png")
-            for (const [type, subtypes] of [[1, [0x10, 0x2000, 0x80]], [2, [0x80, 0x20000, 0]], [4, [0x20000, 0, 0x100000]]]) {
+            for (const [type, subtypes] of [[1, [0x10, 0x2000, 0x80]],
+                                             [2, [0x10000, 0x20000, 0x40000, 0x80000, 0x80, 0]],
+                                             [4, [0x100000, 0x20000, 0]]]) {
                 choose("deckType-" + type)
                 waitForRendering(ui.contentItem)
                 verify(item("deckSubtypes").visible)
@@ -145,7 +147,17 @@ Item {
                 }
                 for (const subtype of subtypes) {
                     const button = "deckSubtype-" + type + "-" + subtype
+                    const badge = findChild(item(button), "spellTrapBadge")
+                    compare(badge.visible, type !== 1 && subtype !== 0, button)
                     choose(button)
+                    if (captureDirectory && type !== 1 && subtype === subtypes[0]) {
+                        waitForRendering(ui.contentItem)
+                        let saved = false
+                        verify(item("deckSubtypes").grabToImage(image => {
+                            saved = image.saveToFile(captureDirectory + "/subtypes-" + type + ".png")
+                        }))
+                        tryVerify(() => saved)
+                    }
                     if (testDriver.practiceDataRoot()) verify(dialog.matches.length > 0, button)
                     verify(dialog.matches.every(card => (card.type & type)
                         && (subtype ? (card.type & subtype) : card.type === type)))

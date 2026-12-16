@@ -99,6 +99,57 @@ ColumnLayout {
             verticalAlignment: Text.AlignVCenter
         }
     }
+    component SpellTrapBadge: Rectangle {
+        id: badge
+        required property int subtype
+        required property color ink
+        objectName: "spellTrapBadge"
+        width: 20; height: width; radius: width / 2
+        color: Theme.canvas
+        border.color: ink
+        // 用同一套 24 格轮廓绘制两类卡的标志，永续魔法和永续陷阱共用字形。
+        readonly property string glyph: {
+            switch (subtype) {
+            case 0x10000: // 速攻
+                return "M13 2 L6 13 H11 L9 22 L18 10 H13 L17 2 Z"
+            case 0x20000: // 永续
+                return "M7 7.5 C1.5 7.5 1.5 16.5 7 16.5 C10.5 16.5 13.5 7.5 17 7.5 "
+                     + "C22.5 7.5 22.5 16.5 17 16.5 C13.5 16.5 10.5 7.5 7 7.5 Z"
+            case 0x40000: // 装备
+                return "M10 3 H14 V10 H21 V14 H14 V21 H10 V14 H3 V10 H10 Z"
+            case 0x80000: // 场地
+                return "M12 1 L14.6 9.4 L23 12 L14.6 14.6 L12 23 L9.4 14.6 L1 12 L9.4 9.4 Z "
+                     + "M12 9 L9 12 L12 15 L15 12 Z"
+            case 0x80: // 仪式
+                return "M11 2 C16 5 17 9 16 12 Q19 10 18 7 C24 15 17 21 13 21 Q16 17 12 13 "
+                     + "Q12 16 10 17 Q9 19 11 21 C4 20 3 13 6 9 Q6 12 8 13 C7 8 13 7 11 2 Z"
+            case 0x100000: // 反击
+                return "M2 11 L11 4 V8 Q22 7 20 15 Q19 20 9 19 Q18 16 16 13 Q15 11 11 12 V16 Z"
+            default: return ""
+            }
+        }
+        visible: glyph !== ""
+        Canvas {
+            anchors.centerIn: parent
+            width: 3 * (badge.width - 2); height: width
+            scale: 1 / 3
+            smooth: true
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.scale(width / 24, height / 24)
+                ctx.path = badge.glyph
+                if (badge.subtype === 0x20000) {
+                    ctx.strokeStyle = badge.ink
+                    ctx.lineWidth = 2.5
+                    ctx.stroke()
+                } else {
+                    ctx.fillStyle = badge.ink
+                    ctx.fill()
+                }
+            }
+        }
+    }
     component SearchField: TextField {
         id: field
         Layout.fillWidth: true
@@ -257,7 +308,13 @@ ColumnLayout {
                                 color: frame.modelData[1] === 0x1000000 ? "#1db785" : "#88ffffff"
                             }
                         }
+                        SpellTrapBadge {
+                            anchors.verticalCenter: parent.verticalCenter
+                            subtype: frame.monster ? 0 : frame.modelData[1]
+                            ink: frame.accent
+                        }
                         Text {
+                            anchors.verticalCenter: parent.verticalCenter
                             text: frame.text
                             color: frame.selected ? Theme.primaryInk : frame.accent
                             font.pixelSize: 14; font.weight: Font.DemiBold
