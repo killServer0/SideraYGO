@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE bool exportFile(const QUrl& file);
     Q_INVOKABLE QString suggestedCopyName() const;
     Q_INVOKABLE QString saveAs(const QString& name);
+    Q_INVOKABLE QString renameDeck(const QUrl& expected, const QString& name);
     Q_INVOKABLE QString recycleDeck(const QUrl& expected);
     Q_INVOKABLE bool saveDraft(const QUrl& file);
     Q_INVOKABLE void clear();
@@ -90,6 +91,7 @@ private:
     QString libraryDirectory_;
     bool importExternal_=true;
     QString saveDirectory() const;
+    QString checkLibraryFile(const QUrl& expected) const;
     std::function<bool(const QString&)> recycler_;
     void edited(const DeckList& previous);
     DeckList deck_,baseline_,draft_;

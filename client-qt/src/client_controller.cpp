@@ -61,10 +61,13 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
             lastActive=active;lastPractice=practice;lastLobby=lobby;emit sceneChanged();
         }
     });
-    connect(&deckEditor_,&DeckDocument::changed,this,[this]{
-        if(homeEnabled_ && !deckEditor_.hasUnsavedDraft()) {
-            if(deckEditor_.draftFile().isEmpty())QSettings().remove("home/deck");
-            else QSettings().setValue("home/deck",deckEditor_.draftFile());
+    connect(&deckEditor_,&DeckDocument::changed,this,[this,lastFile=QUrl()]() mutable {
+        const auto file=deckEditor_.draftFile();
+        // 卡组有未保存的修改时也可以改名。只在文件切换时记录路径。
+        if(homeEnabled_ && file!=lastFile && (!file.isEmpty() || !deckEditor_.hasUnsavedDraft())) {
+            if(!file.isEmpty())QSettings().setValue("home/deck",file);
+            else QSettings().remove("home/deck");
+            lastFile=file;
         }
         if(homeMode() && !session_.practiceMode())emit sceneChanged();
     });

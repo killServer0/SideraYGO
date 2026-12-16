@@ -27,6 +27,33 @@ Item {
             item("deckEditorDialog").close()
             client.deckEditor.clear()
         }
+        function test_renameCurrentDeck() {
+            const editor=client.deckEditor, list=item("editorDeckList")
+            const popup=item("deckLibraryDialog"), rename=item("renameDeckButton")
+            verify(!rename.enabled)
+            compare(editor.saveAs("白龙 测试"),"")
+            const original=editor.file, count=list.count
+            verify(editor.add(89631139,2))
+            mouseClick(rename);tryCompare(popup,"opened",true)
+            const input=findChild(popup.contentItem,"newDeckName")
+            const confirm=findChild(popup.contentItem,"confirmDeckAction")
+            compare(input.selectedText,"白龙 测试");compare(confirm.text,"重命名")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-rename.png")
+            input.text="不改名";mouseClick(findChild(popup.contentItem,"cancelDeckAction"))
+            tryCompare(popup,"visible",false);compare(editor.file,original)
+            mouseClick(rename);tryCompare(popup,"opened",true)
+            input.text="test-0";mouseClick(confirm)
+            verify(!!popup.problem);compare(editor.file,original)
+            input.text="白龙 先攻 #2";keyClick(Qt.Key_Return)
+            tryCompare(popup,"visible",false)
+            compare(editor.title,"白龙 先攻 #2");compare(list.count,count)
+            compare(list.currentValue,editor.file);verify(rename.enabled)
+            compare(editor.data.side.length,1);verify(editor.dirty && editor.canUndo)
+            mouseClick(item("undoDeckEdit"))
+            compare(editor.data.side.length,0);verify(!editor.dirty)
+            compare(editor.title,"白龙 先攻 #2")
+            compare(editor.recycleDeck(editor.file),"")
+        }
         function test_saveAsAndDeleteDeck() {
             const editor=client.deckEditor, list=item("editorDeckList")
             const popup=item("deckLibraryDialog"), remove=item("deleteDeckButton")

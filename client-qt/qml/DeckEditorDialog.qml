@@ -50,6 +50,7 @@ FocusScope {
     NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
     // 列表中的 URL 可能带百分号编码，统一按 url 比较中文、空格等字符。
     function isCurrentFile(file) { return Qt.url(file).toString() === Qt.url(editor.file).toString() }
+    readonly property var currentEntry: files.find(d => isCurrentFile(d.file))
     function syncDeckSelection() {
         deckList.currentIndex=deckList.model.findIndex(d=>isCurrentFile(d.file))
         listedFile=String(editor.file)+":"+String(editor.fileTimes.modifiedAt || 0)
@@ -166,7 +167,7 @@ FocusScope {
             visible: !dialog.editor.siding
             Layout.fillWidth: true
             objectName: "editorToolbar"
-            spacing: 4
+            spacing: width < 1300 ? 2 : 4
             Loader {
                 active: dialog.fromReplay
                 visible: active
@@ -323,11 +324,18 @@ FocusScope {
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction { visible: !dialog.fromReplay; symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
             IconAction {
+                objectName: "renameDeckButton"
+                visible: !dialog.fromReplay
+                symbol: "edit"; caption: true; text: "重命名"; hint: "重命名当前卡组"
+                enabled: !!dialog.currentEntry
+                onClicked: libraryDialog.show("rename")
+            }
+            IconAction {
                 objectName: "deleteDeckButton"
                 visible: !dialog.fromReplay
                 symbol: "delete"; caption: true; text: "删除"; hint: "删除当前卡组"; dangerous: true
-                enabled: dialog.files.some(d => dialog.isCurrentFile(d.file))
-                onClicked: libraryDialog.show(true)
+                enabled: !!dialog.currentEntry
+                onClicked: libraryDialog.show("delete")
             }
             IconAction { visible: !dialog.fromReplay; symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
             IconAction { symbol: "export"; caption: true; text: "导出"; hint: "导出 YDK 文件"; onClicked: exportFile.open() }
@@ -348,12 +356,12 @@ FocusScope {
                 objectName: "saveDeckAsButton"
                 visible: !dialog.fromReplay || !!String(dialog.editor.file)
                 symbol: "save-as"; caption: true; text: "另存为"; hint: "另存为新卡组"
-                onClicked: libraryDialog.show(false)
+                onClicked: libraryDialog.show("copy")
             }
             IconAction {
                 objectName: "saveDeckButton"
                 text: "保存"; symbol: "save"; caption: true; primary: true
-                onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else libraryDialog.show(false)
+                onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else libraryDialog.show("copy")
             }
             IconAction { visible: !dialog.fromReplay; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
@@ -547,18 +555,20 @@ FocusScope {
         id: libraryDialog
         objectName: "deckLibraryDialog"
         width: 420; modal: true; focus: true
-        title: deleting ? "删除卡组？" : "另存为新卡组"
+        title: deleting ? "删除卡组？" : renaming ? "重命名卡组" : "另存为新卡组"
         rightClickEnabled: true
         onRightClicked: close()
-        property bool deleting: false
+        property string operation
+        readonly property bool deleting: operation === "delete"
+        readonly property bool renaming: operation === "rename"
         property url source
         property string sourceName
         property string problem
-        function show(remove) {
-            deleting = remove
+        function show(action) {
+            operation = action
             source = dialog.editor.file
-            sourceName = dialog.files.find(d => dialog.isCurrentFile(d.file))?.name || dialog.editor.title
-            deckName.text = remove ? "" : dialog.editor.suggestedCopyName()
+            sourceName = dialog.currentEntry?.name || dialog.editor.title
+            deckName.text = deleting ? "" : renaming ? dialog.editor.title : dialog.editor.suggestedCopyName()
             problem = ""
             open()
         }
@@ -568,7 +578,9 @@ FocusScope {
         }
         function submit() {
             if (!opened || !confirmDeck.enabled) return
-            problem = deleting ? dialog.editor.recycleDeck(source) : dialog.editor.saveAs(deckName.text)
+            if (deleting) problem = dialog.editor.recycleDeck(source)
+            else if (renaming) problem = dialog.editor.renameDeck(source, deckName.text)
+            else problem = dialog.editor.saveAs(deckName.text)
             if (problem) {
                 if (!deleting) deckName.forceActiveFocus()
                 return
@@ -621,7 +633,7 @@ FocusScope {
                 UiButton {
                     id: confirmDeck
                     objectName: "confirmDeckAction"
-                    text: libraryDialog.deleting ? "移到回收站" : "保存"
+                    text: libraryDialog.deleting ? "移到回收站" : libraryDialog.renaming ? "重命名" : "保存"
                     primary: !libraryDialog.deleting; dangerous: libraryDialog.deleting
                     implicitWidth: 108; implicitHeight: 36
                     enabled: libraryDialog.deleting || deckName.text.trim().length > 0

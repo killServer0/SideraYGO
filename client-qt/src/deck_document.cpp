@@ -224,11 +224,15 @@ QString DeckDocument::suggestedCopyName() const {
     for(int n=2;folder.exists(name+".ydk");++n)name=base+QString(" (%1)").arg(n);
     return name;
 }
+static QString deckNameError(const QString& base) {
+    if(base.isEmpty())return QStringLiteral("请输入有效的卡组名，不能包含路径或保留字符。");
+    if(base.size()>251)return QStringLiteral("卡组名过长，请缩短后再试。");
+    return {};
+}
 QString DeckDocument::saveAs(const QString& name) {
     if(siding_ || libraryDirectory_.isEmpty())return QStringLiteral("暂时无法保存到卡组库。");
     const auto base=playerFileBaseName(name,".ydk");
-    if(base.isEmpty())return QStringLiteral("请输入有效的卡组名，不能包含路径或保留字符。");
-    if(base.size()>251)return QStringLiteral("卡组名过长，请缩短后再保存。");
+    if(const auto problem=deckNameError(base);!problem.isEmpty())return problem;
     const QDir folder(saveDirectory());
     const auto path=folder.filePath(base+".ydk");
     try {validateResourceLocation(path);}
@@ -240,18 +244,38 @@ QString DeckDocument::saveAs(const QString& name) {
     file_=target;saved_=deck_;dirty_=false;history_.clear();error_.clear();
     emit changed();return {};
 }
-QString DeckDocument::recycleDeck(const QUrl& expected) {
+QString DeckDocument::checkLibraryFile(const QUrl& expected) const {
     const QFileInfo info(file_.toLocalFile());
     if(siding_ || file_!=expected || !saved_ || info.suffix().compare("ydk",Qt::CaseInsensitive)
        || !inPlayerDirectory(libraryDirectory_,file_) || !info.isFile())
-        return QStringLiteral("只能删除当前卡组库中的卡组。");
+        return QStringLiteral("只能操作当前卡组库中的卡组。");
     const auto path=info.absoluteFilePath();
     try {validateResourceLocation(path);}
-    catch(const std::exception&){return QStringLiteral("不能删除链接文件或链接目录中的卡组。");}
-    // 核对打开或保存时的牌表，避免把其他窗口刚写入的版本移走。
+    catch(const std::exception&){return QStringLiteral("不能操作链接文件或链接目录中的卡组。");}
+    // 核对上次打开或保存的牌表，避免移动其他窗口刚写入的版本。
     DeckList disk;QString error;
     if(!DeckList::read(file_,disk,error) || !sameDeck(disk,*saved_))
         return QStringLiteral("卡组文件已变动，请重新打开后再试。");
+    return {};
+}
+QString DeckDocument::renameDeck(const QUrl& expected,const QString& name) {
+    if(const auto problem=checkLibraryFile(expected);!problem.isEmpty())return problem;
+    const auto base=playerFileBaseName(name,".ydk");
+    if(const auto problem=deckNameError(base);!problem.isEmpty())return problem;
+    const QFileInfo source(file_.toLocalFile());
+    if(base==source.completeBaseName())return {};
+    const QFileInfo target(source.dir(),base+"."+source.suffix());
+    if(target.isSymLink() || target.isJunction() || (target.exists() && target!=source))
+        return QStringLiteral("已有同名卡组，请换一个名字。");
+    if(!QFile::rename(source.absoluteFilePath(),target.absoluteFilePath()))
+        return QStringLiteral("无法重命名，请检查文件名或卡组是否被占用。");
+    // 只更新文件位置，保留尚未保存的编辑、撤销记录和原来的保存点。
+    file_=QUrl::fromLocalFile(target.absoluteFilePath());
+    error_.clear();emit changed();return {};
+}
+QString DeckDocument::recycleDeck(const QUrl& expected) {
+    if(const auto problem=checkLibraryFile(expected);!problem.isEmpty())return problem;
+    const auto path=QFileInfo(file_.toLocalFile()).absoluteFilePath();
     if(!(recycler_?recycler_(path):QFile::moveToTrash(path)))
         return QStringLiteral("无法移到回收站，请检查卡组文件是否被占用。");
     openSnapshot({});

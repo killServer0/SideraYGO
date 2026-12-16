@@ -322,6 +322,50 @@ private slots:
             QCOMPARE(QSettings().value("home/deck").toUrl(),local);
         }
     }
+    void renameDeckKeepsDraftAndSelection() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QCoreApplication::setOrganizationName("SRDS.Tests");
+        QCoreApplication::setApplicationName("RenameDeck");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        const auto user=dir.filePath("user");
+        const auto folder=user+"/deck/比赛";
+        QVERIFY(QDir().mkpath(folder));
+        const auto source=QUrl::fromLocalFile(folder+"/原名.ydk");
+        const auto target=QUrl::fromLocalFile(folder+"/青眼 A #1.ydk");
+        const auto other=QUrl::fromLocalFile(folder+"/另一个.ydk");
+        const QByteArray bytes="#created by test\n#main\n89631139\n53129443\n#extra\n23995346\n!side\n14558127\n";
+        QFile original(source.toLocalFile());QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write(bytes),bytes.size());original.close();
+        DeckList empty;QString error;QVERIFY(empty.write(other,error));
+        ClientController client;client.setManagedUserRoot(user);client.enableHome();
+        auto* doc=qobject_cast<DeckDocument*>(client.deckEditor());
+        QVERIFY(doc->open(source));
+        const auto saved=doc->data();
+        QVERIFY(doc->remove(0,0));
+        const auto draft=doc->data();
+        QVERIFY(!doc->renameDeck(other,"新名").isEmpty());
+        for(const auto& name:QStringList{"", "另一个", "../other", "NUL", "a/b"}) {
+            QVERIFY(!doc->renameDeck(source,name).isEmpty());
+            QCOMPARE(doc->file(),source);QCOMPARE(doc->data(),draft);
+        }
+        doc->beginSide(empty);QVERIFY(!doc->renameDeck(source,"换备").isEmpty());doc->endSide();
+        QCOMPARE(doc->renameDeck(source,"原名"),QString());
+        QCOMPARE(doc->renameDeck(source,"青眼 A #1.ydk"),QString());
+        QCOMPARE(doc->file(),target);QCOMPARE(client.deckFiles().size(),2);
+        QVERIFY(!original.exists());
+        QFile renamed(target.toLocalFile());QVERIFY(renamed.open(QIODevice::ReadOnly));
+        QCOMPARE(renamed.readAll(),bytes);renamed.close();
+        QCOMPARE(doc->data(),draft);QVERIFY(doc->dirty());QVERIFY(doc->canUndo());
+        QCOMPARE(QSettings().value("home/deck").toUrl(),target);
+        ClientController restored;restored.setManagedUserRoot(user);restored.enableHome();
+        QCOMPARE(qobject_cast<DeckDocument*>(restored.deckEditor())->file(),target);
+        QVERIFY(doc->undo());QCOMPARE(doc->data(),saved);QVERIFY(!doc->dirty());
+        QVERIFY(doc->remove(2,0));QVERIFY(doc->save(doc->file()));QVERIFY(!original.exists());
+        DeckList read;QVERIFY(DeckList::read(target,read,error));QCOMPARE(read.data(),doc->data());
+        QVERIFY(empty.write(target,error));QVERIFY(!doc->renameDeck(target,"已变动").isEmpty());
+        QCOMPARE(doc->file(),target);QVERIFY(renamed.exists());
+    }
     void saveDeckCopyAndRecycle() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         const auto library=dir.filePath("deck");

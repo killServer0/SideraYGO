@@ -653,7 +653,7 @@ Item {
             verify(!input.visible)
             const bar=item("editorToolbar")
             const buttons=Array.from(bar.children).filter(c=>c.caption)
-            compare(buttons.map(c=>c.text),["撤销","排序","新建","删除","导入","导出","复制链接","另存为","保存"])
+            compare(buttons.map(c=>c.text),["撤销","排序","新建","重命名","删除","导入","导出","复制链接","另存为","保存"])
             for(const button of buttons) {
                 verify(button.visible && button.width>=button.implicitWidth-1,button.text)
                 verify(button.x+button.width<=bar.width,button.text)
