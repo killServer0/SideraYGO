@@ -142,6 +142,7 @@ int main(int argc, char* argv[]) {
     bool qmlWarning = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });
     engine.rootContext()->setContextProperty("client", &controller);
+    engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)}});
     engine.loadFromModule("Sidera.Client", "Main");
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
@@ -255,7 +256,8 @@ int main(int argc, char* argv[]) {
         QObject::connect(window,&QQuickWindow::frameSwapped,&app,[&,checked]{
             if(*checked)return;*checked=true;
             const auto scene=controller.scene();
-            bool ok=controller.homeMode() && !controller.duelSession().active() && !qmlWarning
+            bool ok=window->visibility() == QWindow::Maximized
+                && controller.homeMode() && !controller.duelSession().active() && !qmlWarning
                 && scene.value("ownHand").toList().isEmpty() && scene.value("ownMonsters").toList().isEmpty()
                 && scene.value("opponentHand").toList().isEmpty();
             if(parser.isSet("capture"))ok=window->grabWindow().save(parser.value("capture")) && ok;
