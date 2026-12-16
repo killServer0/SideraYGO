@@ -225,6 +225,7 @@ ApplicationWindow {
     readonly property point dialogCenter: window.preparingPractice || deckEditorDialog.visible
         ? Qt.point(overlayRoot.width / 2, overlayRoot.height / 2) : fieldCenter
     ColumnLayout {
+        id: workspaceLayout
         anchors.fill: parent
         // 从投影展开时保留背景，进入编辑后整页替换，避免操作穿透到对局。
         enabled: deckEditorDialog.parent !== editorLayer || !deckEditorDialog.visible
@@ -813,14 +814,14 @@ ApplicationWindow {
                 DuelHistory {
                     objectName: "duelHistory"
                     Layout.fillWidth: true; Layout.fillHeight: true
-                    Layout.preferredHeight: duelBody.height * 0.56
+                    Layout.preferredHeight: workspaceLayout.height * 0.56
                     messages: window.session.messages
                     onExpand: duelLogDialog.open()
                 }
                 ReplayPanel {
                     objectName: "replayPanel"
                     Layout.minimumHeight: 320
-                    Layout.preferredHeight: duelBody.height * 0.42
+                    Layout.preferredHeight: workspaceLayout.height * 0.42
                     visible: window.replayLayout
                     session: window.session
                     Layout.fillWidth: true
@@ -828,7 +829,7 @@ ApplicationWindow {
                 }
                 ChatPanel {
                     objectName: "chatPanel"
-                    Layout.preferredHeight: duelBody.height * 0.36
+                    Layout.preferredHeight: workspaceLayout.height * 0.36
                     visible: !window.replayLayout
                     contentScale: window.sizes.chat / 100
                     Layout.fillWidth: true; Layout.minimumHeight: 130
