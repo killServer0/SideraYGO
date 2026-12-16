@@ -36,7 +36,7 @@ ColumnLayout {
         delay.stop()
         const options = {type: category, subtypes, requiredTraits, attribute, race, series,
                          levelMin: minLevel, levelMax: maxLevel,
-                         scale: scaleFilter.value, effects: effects.checked}
+                         scale: scaleFilter.value, effects: true}
         for (const [key, field] of [["attackMin", attackMin], ["attackMax", attackMax],
                                     ["defenseMin", defenseMin], ["defenseMax", defenseMax]]) {
             if (field.text === "?") options[key.startsWith("attack") ? "attackUnknown" : "defenseUnknown"] = true
@@ -62,7 +62,6 @@ ColumnLayout {
     function reset(name = "") {
         series = name
         query.clear()
-        effects.checked = false
         currentType = types[0]
         subtypes = []
         requiredTraits = 0
@@ -143,7 +142,7 @@ ColumnLayout {
             font.pixelSize: 12
         }
         IconAction {
-            symbol: "filter"; caption: true; iconSize: 16; implicitWidth: 94
+            symbol: "filter"; caption: true; iconSize: 16; implicitWidth: 65
             id: advanced
             objectName: "advancedDeckFilters"
             visible: filters.category === 0 || filters.category === 1
@@ -151,7 +150,8 @@ ColumnLayout {
             Layout.preferredHeight: 27
             readonly property bool filtered: scaleFilter.value >= 0
                 || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text
-            text: checked ? "收起筛选" : "进阶筛选"
+            text: checked ? "收起" : "进阶"
+            hint: checked ? "收起筛选" : "进阶筛选"
             Rectangle { visible: advanced.filtered; width: 6; height: 6; radius: 3; color: Theme.gold; x: parent.width - 7; y: 2 }
         }
         IconAction {
@@ -175,7 +175,7 @@ ColumnLayout {
         SearchField {
             id: query
             objectName: "deckSearchInput"
-            placeholderText: effects.checked ? "卡名、卡号或效果文本" : "输入卡名或卡号"
+            placeholderText: "卡名、卡号或效果文本"
             leftPadding: 32; rightPadding: 30
             ControlIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 16; height: width; kind: "search"; ink: Theme.muted }
             onTextChanged: delay.restart()
@@ -189,17 +189,6 @@ ColumnLayout {
                 Accessible.name: "清空关键词"
                 onClicked: { query.clear(); query.forceActiveFocus(); filters.search() }
             }
-        }
-        Option {
-            id: effects
-            objectName: "deckSearchEffects"
-            Layout.fillWidth: false
-            Layout.preferredWidth: 76
-            Layout.preferredHeight: 32
-            text: "含卡文"
-            checkable: true
-            selected: checked
-            onClicked: filters.search()
         }
     }
 

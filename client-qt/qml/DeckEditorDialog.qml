@@ -276,13 +276,9 @@ FocusScope {
             Choice {
                 objectName: "editorBanlist"
                 Layout.preferredWidth: 212; Layout.maximumWidth: 242; Layout.minimumWidth: 176
-                leftPadding: 78
-                ControlIcon {
-                    x: 9; anchors.verticalCenter: parent.verticalCenter
-                    width: 18; height: 18; kind: "shield"; ink: Theme.own
-                }
+                leftPadding: 60
                 Label {
-                    x: 30; anchors.verticalCenter: parent.verticalCenter
+                    x: 11; anchors.verticalCenter: parent.verticalCenter
                     text: "禁限表"; font.pixelSize: 13; color: Theme.secondary
                 }
                 Accessible.name: "禁限表"

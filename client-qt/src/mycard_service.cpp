@@ -109,7 +109,7 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
                 else fail(QStringLiteral("登录请求被服务器拒绝（400），请重试"));
                 return;
             }
-            if(code==401 || code==403){token_.clear();username_.clear();secret_.clear();clearSavedSession();clearHistory();}
+            if(matching_ && (code==401 || code==403)){token_.clear();username_.clear();secret_.clear();clearSavedSession();clearHistory();}
             fail(code==409?QStringLiteral("账号已在其他客户端匹配，请先退出那边的匹配"):
                  code==401 || code==403?QStringLiteral("登录失效或账号密码不正确，请重新登录"):
                  code?QStringLiteral("MyCard 请求失败（%1），请稍后重试").arg(code):transportError(reply->error()));return;
@@ -119,24 +119,31 @@ void MyCardService::request(const QString& path,const QByteArray& body,const QBy
         done(document.object());
     });
 }
-void MyCardService::authenticate(std::function<void()> done) {
-    request("accounts/authUser",{},"Bearer "+token_.toUtf8(),false,[this,done](const QJsonObject& user){
+void MyCardService::authenticate(const QString& candidate,std::function<void()> done) {
+    // 切换账号时先验证新身份，失败或取消不改变原来的登录和战绩。
+    request("accounts/authUser",{},"Bearer "+candidate.toUtf8(),false,[this,candidate,done](const QJsonObject& user){
         const auto name=user["username"].toString();const auto value=user["u16Secret"];
         const double secret=value.toDouble(-1);
         if(name.isEmpty() || !value.isDouble() || secret<0 || secret>9007199254740991.0 || std::floor(secret)!=secret) {
-            token_.clear();username_.clear();clearSavedSession();fail(QStringLiteral("MyCard 未返回有效的对战身份"));return;
+            if(matching_){token_.clear();username_.clear();secret_.clear();clearSavedSession();clearHistory();}
+            fail(QStringLiteral("MyCard 未返回有效的对战身份"));return;
         }
-        username_=name;secret_=QString::number(qulonglong(secret));done();
+        token_=candidate;username_=name;secret_=QString::number(qulonglong(secret));done();
     });
 }
 void MyCardService::login(const QString& account,const QString& password) {
     if(busy_ || joining_ || account.trimmed().isEmpty() || password.isEmpty())return;
-    clearHistory();
     ++generation_;busy_=true;error_.clear();status_=QStringLiteral("正在登录…");emit changed();
     request("accounts/signin",QJsonDocument(QJsonObject{{"account",account.trimmed()},{"password",password}}).toJson(QJsonDocument::Compact),{},true,[this](const QJsonObject& result){
-        token_=result["token"].toString();
-        if(token_.isEmpty()){fail(QStringLiteral("此账号需要额外验证，暂时无法完成客户端登录"));return;}
-        authenticate([this]{busy_=false;status_=saveSession()?QStringLiteral("已登录"):QStringLiteral("已登录，但本机无法保存登录状态");emit changed();});
+        const auto candidate=result["token"].toString();
+        if(candidate.isEmpty()){fail(QStringLiteral("此账号需要额外验证，暂时无法完成客户端登录"));return;}
+        authenticate(candidate,[this]{
+            clearHistory();busy_=false;
+            const bool saved=saveSession();
+            if(!saved)clearSavedSession();
+            status_=saved?QStringLiteral("已登录"):QStringLiteral("已登录，但本机无法保存登录状态");
+            emit changed();emit loginSucceeded();
+        });
     });
 }
 bool MyCardService::match(const QVariantMap& data) {
@@ -144,7 +151,7 @@ bool MyCardService::match(const QVariantMap& data) {
     DeckList deck;QString error;
     if(!DeckList::fromData(data,deck,error) || !(error=deck.validate()).isEmpty() || deck.zones[0].size()<40){fail(QStringLiteral("竞技匹配需要有效的 40–60 张主卡组"));return false;}
     deck_=data;++generation_;busy_=matching_=true;error_.clear();status_=QStringLiteral("正在匹配对手…");emit changed();
-    authenticate([this]{
+    authenticate(token_,[this]{
         const auto auth="Basic "+(username_+":"+secret_).toUtf8().toBase64();
         request("ygopro/match?arena=athletic&locale=zh-CN","null",auth,true,[this](const QJsonObject& result){
             const auto address=result["address"].toString(),password=result["password"].toString();const int port=result["port"].toInt();
@@ -155,7 +162,7 @@ bool MyCardService::match(const QVariantMap& data) {
         },true);
     });return true;
 }
-void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();status_=QStringLiteral("已取消");emit changed();}
+void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();error_.clear();status_=QStringLiteral("已取消");emit changed();}
 void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();clearSavedSession();status_.clear();error_.clear();clearHistory();emit changed();}
 
 void MyCardService::clearHistory() {

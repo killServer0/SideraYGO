@@ -18,7 +18,7 @@ AnimatedDialog {
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
     }
     component FieldLabel: Label {
-        Layout.preferredWidth: 76; color: Theme.secondary; font.pixelSize: 14
+        Layout.preferredWidth: dialog.creating ? 76 : 46; color: Theme.secondary; font.pixelSize: 14
     }
     component Fields: GridLayout {
         enabled: !dialog.session.active && !client.engine.busy
@@ -73,6 +73,9 @@ AnimatedDialog {
         text: "关闭"; symbol: "close"; onClicked: dialog.close()
     }
     property var session: client.session
+    property var account: client.mycard
+    readonly property string accountName: account.loggedIn ? account.username.trim() : ""
+    property string lastAccountName: ""
     property var lists: []
     readonly property bool localRoom: creating && localHost.currentIndex === 0
     readonly property bool playing: session.inDuel || session.siding
@@ -83,6 +86,11 @@ AnimatedDialog {
     onLocalRoomChanged: attempted=false
     onAboutToShow: {
         attempted=false
+        if (!nickname.text.trim() || lastAccountName !== accountName) {
+            // 协议昵称最多 19 个 UTF-16 单元，避免截断末尾的代理对。
+            nickname.text = accountName.slice(0, nickname.maximumLength).replace(/[\uD800-\uDBFF]$/, "") || "Player"
+            lastAccountName = accountName
+        }
         showSession=session.joined
         if (!showSession) lists=client.banlists()
     }
@@ -122,7 +130,7 @@ AnimatedDialog {
             Field { id: nickname; objectName: "playerNickname"; maximumLength: 19; text: "Player"; Layout.preferredWidth: 180; Layout.columnSpan: dialog.creating ? 3 : 1 }
             FieldLabel { visible: dialog.creating; text: "房间名称" }
             Field { id: roomName; visible: dialog.creating; maximumLength: 19; text: "我的房间"; Layout.preferredWidth: 180 }
-            FieldLabel { text: "房间密码" }
+            FieldLabel { text: dialog.creating ? "房间密码" : "密码" }
             Field { id: password; maximumLength: 19; placeholderText: dialog.creating ? "可留空" : "房间名或入房参数"; Layout.preferredWidth: 180 }
             Toggle { id: spectate; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
         }
@@ -131,7 +139,7 @@ AnimatedDialog {
             visible: dialog.creating && !dialog.showSession
             FieldLabel { text: "对战模式" }
             Segment {
-                id: mode; objectName: "roomMode"; Layout.columnSpan: 3
+                id: mode; objectName: "roomMode"; Layout.columnSpan: 3; currentIndex: 1
                 labels: ["单局","比赛 · 三局两胜"]; symbols: ["play","turn-next"]
             }
             FieldLabel { text: "禁限卡表" }
@@ -159,8 +167,11 @@ AnimatedDialog {
             FieldLabel { text: "时限（秒）" }
             NumberStepper { id: time; objectName: "roomTime"; from: 0; to: 9999; value: 180; editable: true }
             Item { Layout.columnSpan: 2; Layout.fillWidth: true }
-            Toggle { id: noCheck; text: "不检查卡组"; Layout.columnSpan: 2 }
-            Toggle { id: noShuffle; text: "不洗切卡组"; Layout.columnSpan: 2 }
+            RowLayout {
+                Layout.columnSpan: 4; spacing: 24
+                Toggle { id: noCheck; text: "不检查卡组" }
+                Toggle { id: noShuffle; text: "不洗切卡组" }
+            }
         }
         Item { Layout.fillHeight: true; visible: !dialog.showSession; implicitHeight: 2 }
         Label {

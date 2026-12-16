@@ -18,7 +18,7 @@ private slots:
         QSKIP("Windows 登录凭据保护测试");
 #else
         QTemporaryDir directory;QVERIFY(directory.isValid());const auto path=directory.filePath("session.bin");
-        QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));int authStatus=200,signins=0;
+        QTcpServer http;QVERIFY(http.listen(QHostAddress::LocalHost));int authStatus=200,signins=0;QString identity="saved-tester";
         connect(&http,&QTcpServer::newConnection,this,[&]{
             auto* peer=http.nextPendingConnection();auto buffer=std::make_shared<QByteArray>();
             connect(peer,&QTcpSocket::disconnected,peer,&QObject::deleteLater);
@@ -26,7 +26,7 @@ private slots:
                 *buffer+=peer->readAll();if(!buffer->contains("\r\n\r\n"))return;
                 const bool signin=buffer->startsWith("POST /accounts/signin ");if(signin)++signins;
                 const int status=signin?200:authStatus;
-                const auto body=QJsonDocument(signin?QJsonObject{{"token","fixture-persisted-token"}}:QJsonObject{{"username","saved-tester"},{"u16Secret",123}}).toJson(QJsonDocument::Compact);
+                const auto body=QJsonDocument(signin?QJsonObject{{"token","fixture-persisted-token"}}:QJsonObject{{"username",identity},{"u16Secret",123}}).toJson(QJsonDocument::Compact);
                 peer->write("HTTP/1.1 "+QByteArray::number(status)+" Result\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
             });
         });
@@ -37,6 +37,22 @@ private slots:
         DeckList deck;deck.zones[0].fill(89631139,40);
         {MyCardService restored(session,nullptr,endpoint,path);QVERIFY(restored.loggedIn());QCOMPARE(restored.username(),QString("saved-tester"));QCOMPARE(signins,1);
             authStatus=503;QVERIFY(restored.match(deck.data()));QTRY_VERIFY(!restored.busy());QVERIFY(restored.loggedIn());QVERIFY(QFile::exists(path));}
+        {
+            MyCardService active(session,nullptr,endpoint,path);
+            QSignalSpy switched(&active,&MyCardService::loginSucceeded);
+            authStatus=401;
+            active.login("second","fixture");QTRY_VERIFY(!active.busy());
+            QVERIFY(!active.error().isEmpty());QVERIFY(active.loggedIn());
+            QCOMPARE(active.username(),QString("saved-tester"));QCOMPARE(switched.count(),0);
+            active.login("second","fixture");active.cancel();
+            QVERIFY(active.loggedIn());QCOMPARE(active.username(),QString("saved-tester"));
+            QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),encrypted);saved.close();
+            identity="second";authStatus=200;
+            active.login("second","fixture");QTRY_COMPARE(switched.count(),1);
+            QCOMPARE(active.username(),identity);
+            MyCardService restored(session,nullptr,endpoint,path);
+            QCOMPARE(restored.username(),identity);
+        }
         {MyCardService wrongEndpoint(session,nullptr,QUrl("http://127.0.0.1:1/"),path);QVERIFY(!wrongEndpoint.loggedIn());}
         {MyCardService restored(session,nullptr,endpoint,path);QVERIFY(restored.loggedIn());authStatus=401;QVERIFY(restored.match(deck.data()));QTRY_VERIFY(!restored.busy());QVERIFY(!restored.loggedIn());QVERIFY(!QFile::exists(path));}
         {MyCardService account(session,nullptr,endpoint,path);authStatus=200;account.login("saved-tester","fixture-password");QTRY_VERIFY(!account.busy());QVERIFY(QFile::exists(path));account.logout();QVERIFY(!QFile::exists(path));}

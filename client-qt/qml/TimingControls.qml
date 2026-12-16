@@ -57,10 +57,10 @@ Grid {
                     objectName: "timingCaption-" + button.modelData.mode
                     visible: button.timing
                     anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-                    anchors.bottomMargin: controls.buttonHeight * 0.05
+                    anchors.bottomMargin: controls.buttonHeight * 0.07
                     text: button.modelData.label.slice(0, 2)
-                    font.pixelSize: Math.round(controls.buttonHeight * 0.35)
-                    font.weight: Font.DemiBold
+                    font.pixelSize: Math.round(controls.buttonHeight * 0.30)
+                    font.weight: Font.Medium
                     color: button.highlighted ? Theme.primaryInk : Theme.secondary
                 }
                 ControlIcon {

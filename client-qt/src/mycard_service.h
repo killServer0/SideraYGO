@@ -38,6 +38,7 @@ public:
 signals:
     void changed();
     void historyChanged();
+    void loginSucceeded();
 private:
     void restoreSession();
     bool saveSession() const;
@@ -47,7 +48,7 @@ private:
     void loadHistory(int limit);
     void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);
     void fail(const QString& error);
-    void authenticate(std::function<void()> done);
+    void authenticate(const QString& candidate,std::function<void()> done);
     DuelSession& session_;
     QNetworkAccessManager network_;
     QPointer<QNetworkReply> reply_;

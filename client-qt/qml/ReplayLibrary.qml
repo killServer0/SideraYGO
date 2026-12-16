@@ -502,21 +502,20 @@ AnimatedDialog {
                     HoverHandler { id: rowHover }
                     Column {
                         id: actions
-                        readonly property bool reveal: rowHover.hovered || row.hovered || row.activeFocus || activeFocus
+                        opacity: rowHover.hovered || row.hovered || row.activeFocus ? 1 : 0
+                        enabled: opacity > 0
+                        Behavior on opacity { NumberAnimation { duration: 90 } }
                         anchors.right: parent.right; anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         RowAction {
                             objectName: "replayRename"
-                            text: "编辑备注"; symbol: "edit"; hint: "重命名录像或编辑备注"
-                            opacity: actions.reveal ? 1 : 0.68
+                            text: "重命名"; symbol: "edit"
                             onClicked: edit.show(row.record)
                         }
                         RowAction {
                             objectName: "replayDelete"
                             text: "删除"; symbol: "delete"; dangerous: true
-                            opacity: actions.reveal ? 1 : 0; enabled: actions.reveal
-                            Behavior on opacity { NumberAnimation { duration: 90 } }
                             onClicked: library.deleteError = library.catalog.deleteReplay(row.record.file)
                         }
                     }

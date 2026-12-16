@@ -61,6 +61,7 @@ Item {
         property int historyMoreCalls:0
         property bool historyHasMore:false
         signal changed()
+        signal loginSucceeded()
         function refreshHistory(){++historyCalls}
         function loadMoreHistory(){++historyMoreCalls;historyLoading=true;historyChanged()}
         function cancel(){}
@@ -357,10 +358,27 @@ Item {
                 mouseClick(findChild(dialog,"mycardHeaderClose"));tryCompare(dialog,"visible",false)
                 dialog.openMatch();tryCompare(dialog,"opened",true)
                 verify(findChild(dialog,"mycardStartMatch").visible);verify(!list.visible)
-                const logout=findChild(dialog,"matchLogout")
-                verify(logout.visible && logout.caption)
-                compare(logout.text,findChild(dialog,"mycardHeaderLogout").text)
+                const change=findChild(dialog,"matchSwitchAccount")
+                verify(change.visible && change.caption)
+                compare(change.text,"切换账号")
+                compare(findChild(dialog,"mycardHeaderLogout").text,"退出登录")
+                mouseClick(change)
+                const name=findChild(dialog,"mycardAccount"),password=findChild(dialog,"mycardPassword")
+                tryVerify(()=>name.visible && password.visible)
+                waitForRendering(ui.contentItem)
+                name.text="another";password.text="fixture"
+                mouseClick(findChild(dialog,"mycardLogin"))
+                compare(accountFixture.error,"密码不正确")
+                verify(dialog.opened && dialog.switching && accountFixture.loggedIn)
+                mouseClick(findChild(dialog,"cancelAccountSwitch"))
+                verify(!dialog.switching && accountFixture.loggedIn)
+                compare(password.text,"")
+                waitForRendering(ui.contentItem);mouseClick(change)
+                tryCompare(dialog,"switching",true)
+                accountFixture.error="";accountFixture.loginSucceeded()
+                verify(!dialog.switching && dialog.opened && findChild(dialog,"mycardStartMatch").visible)
             } finally {
+                accountFixture.error=""
                 dialog.close();wait(200);dialog.account=Qt.binding(()=>client.mycard)
             }
         }
@@ -525,7 +543,13 @@ Item {
                 verify(button.x+button.width<=bar.width,button.text)
             }
             verify(advanced.caption && item("resetDeckFilters").caption)
-            compare(advanced.text,"进阶筛选")
+            compare(advanced.text,"进阶")
+            compare(findChild(dialog,"deckSearchEffects"),null)
+            const query=item("deckSearchInput")
+            query.text="把1张「神艺」卡加入手卡"
+            tryCompare(results,"count",1)
+            compare(dialog.matches[0].code,53129443)
+            query.clear()
             mouseClick(advanced);tryCompare(input,"visible",true)
             const scale=item("scaleFilter")
             waitForRendering(scale)
@@ -587,6 +611,27 @@ Item {
             tryCompare(list,"count",files.length)
             dialog.close();client.deckEditor.clear()
         }
+        function test_roomNicknameTracksAccount() {
+            const dialog=item("connectionDialog")
+            const nickname=findChild(dialog.contentItem,"playerNickname")
+            const original=accountFixture.loggedIn
+            dialog.account=accountFixture
+            function show(){dialog.open();tryCompare(dialog,"opened",true)}
+            function hide(){dialog.close();tryCompare(dialog,"visible",false)}
+            try {
+                accountFixture.loggedIn=false
+                show();compare(nickname.text,"Player");hide()
+                accountFixture.loggedIn=true
+                show();compare(nickname.text,accountFixture.username)
+                nickname.text="自定义昵称";hide()
+                show();compare(nickname.text,"自定义昵称");hide()
+                accountFixture.loggedIn=false
+                show();compare(nickname.text,"Player")
+            } finally {
+                hide();dialog.account=Qt.binding(()=>client.mycard)
+                accountFixture.loggedIn=original
+            }
+        }
         function test_roomDialogFitsBothModes() {
             const dialog=item("connectionDialog")
             dialog.open();tryCompare(dialog,"opened",true)
@@ -599,6 +644,7 @@ Item {
             verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height)
             wait(120)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/create-room.png")
+            compare(findChild(dialog.contentItem,"roomMode").currentIndex,1)
             const advanced = findChild(dialog.contentItem, "roomAdvanced")
             mouseClick(advanced)
             findChild(dialog.contentItem,"roomLocation").currentIndex = 1
@@ -1929,6 +1975,7 @@ Item {
                 session.playReplay(false)
                 tryCompare(panel,"visible",true)
                 verify(item("replaySwap").caption && item("replayExit").caption)
+                verify(!item("replayPreviousTurn").iconAfter && item("replayNextTurn").iconAfter)
                 verify(!item("chatPanel").visible && !item("chatInput").visible)
                 for(const size of test_layout_data()) {
                     ui.width=size.w; ui.height=size.h
@@ -4761,6 +4808,9 @@ Item {
             compare(reserve.width,stage.width)
             const strip=item("chainStrip")
             verify(strip.x+strip.width<=reserve.width && strip.y+strip.height<=reserve.height)
+            const log=item("duelLogButton")
+            compare(log.parent,reserve)
+            verify(log.x>=strip.x+strip.width && log.x+log.width<=reserve.width)
             compare(duelInfo.parent.scale,1)
             compare(item("cardEffectText").font.pixelSize,16)
             for(let player=0;player<2;++player) {

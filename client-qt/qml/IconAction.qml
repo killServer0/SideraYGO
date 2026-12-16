@@ -6,6 +6,7 @@ AbstractButton {
     id: action
     required property string symbol
     property bool caption: false
+    property bool iconAfter: false
     property bool primary: false
     property bool dangerous: false
     property string hint: text
@@ -33,6 +34,7 @@ AbstractButton {
         Row {
             anchors.centerIn: parent
             spacing: 7
+            layoutDirection: action.iconAfter ? Qt.RightToLeft : Qt.LeftToRight
             ControlIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 width: action.iconSize; height: width

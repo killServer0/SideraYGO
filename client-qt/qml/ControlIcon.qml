@@ -26,7 +26,8 @@ Canvas {
         }
         if(kind==="close") {
             stroke(5,5,19,19);stroke(19,5,5,19)
-        } else if(kind==="back") {
+        } else if(kind==="back" || kind==="forward") {
+            if(kind==="forward"){ctx.translate(24,0);ctx.scale(-1,1)}
             stroke(11,4,3,12,11,20);stroke(4,12,21,12)
         } else if(kind==="latest") {
             stroke(5,5,12,12,19,5);stroke(5,12,12,19,19,12)
@@ -128,9 +129,6 @@ Canvas {
             ctx.beginPath();ctx.moveTo(6,21);ctx.lineTo(6,3);ctx.stroke()
             ctx.beginPath();ctx.moveTo(6,4);ctx.bezierCurveTo(11,1,14,7,20,4)
             ctx.lineTo(20,14);ctx.bezierCurveTo(14,17,11,11,6,14);ctx.closePath();ctx.fill()
-        } else if(kind==="shield") {
-            stroke(12,2,21,5,21,11,19,16,16,19,12,22,8,19,5,16,3,11,3,5,12,2)
-            stroke(8,11,11,14,16,9)
         } else if(kind==="shuffle") {
             // 展开的手牌与整理方向。
             stroke(6,19,2,7,6,6);stroke(18,19,22,7,18,6)

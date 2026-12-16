@@ -8,6 +8,13 @@ AnimatedDialog {
     objectName: "mycardDialog"
     property bool profileMode: false
     property bool awaitingLogin: false
+    property bool switching: false
+    readonly property bool loginForm: !account.loggedIn || switching
+    function finishSwitch() {
+        password.clear()
+        username.clear()
+        switching = false
+    }
     property bool avatarLookupEnabled:true
     readonly property bool showingHistory: profileMode && account.loggedIn
     function openProfile() {profileMode=true;open()}
@@ -23,11 +30,15 @@ AnimatedDialog {
         if(awaitingLogin)username.forceActiveFocus()
         else if(profileMode){historyList.restoreY=-1;account.refreshHistory()}
     }
-    onClosed: {password.clear();awaitingLogin=false}
+    onAboutToHide: if (switching && (account.busy || account.error)) account.cancel()
+    onClosed: { finishSwitch(); awaitingLogin = false }
     Connections {
         target:dialog.account
         function onChanged() {
             if(dialog.opened && dialog.awaitingLogin && dialog.account.loggedIn)dialog.close()
+        }
+        function onLoginSucceeded() {
+            if (dialog.switching) dialog.finishSwitch()
         }
         function onHistoryChanged() {
             if(!dialog.account.historyLoading && historyList.restoreY>=0)Qt.callLater(function(){
@@ -55,7 +66,7 @@ AnimatedDialog {
             source:"art/mycard-icon.png";sourceSize:Qt.size(84,84);fillMode:Image.PreserveAspectFit
         }
         Text {x:dialog.showingHistory?66:80;y:dialog.showingHistory?9:22;text:"MyCard";color:Theme.text;font.pixelSize:dialog.showingHistory?20:24;font.weight:Font.DemiBold}
-        Text {objectName:"mycardSubtitle";x:dialog.showingHistory?67:81;y:dialog.showingHistory?35:53;text:dialog.showingHistory?"最近战绩":dialog.account.loggedIn?"竞技匹配":"账号登录";color:Theme.muted;font.pixelSize:12}
+        Text {objectName:"mycardSubtitle";x:dialog.showingHistory?67:81;y:dialog.showingHistory?35:53;text:dialog.showingHistory?"最近战绩":dialog.switching?"切换账号":dialog.account.loggedIn?"竞技匹配":"账号登录";color:Theme.muted;font.pixelSize:12}
         RowLayout {
             visible:dialog.showingHistory;x:190;y:16;width:parent.width-x-24;spacing:8
             Item {Layout.fillWidth:true}
@@ -64,21 +75,16 @@ AnimatedDialog {
                 objectName:"mycardProfileName";text:dialog.account.username;textFormat:Text.PlainText;elide:Text.ElideRight
                 Layout.maximumWidth:Math.max(30,parent.width-206);color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14
             }
-            LogoutAction { objectName: "mycardHeaderLogout" }
+            IconAction {
+                objectName: "mycardHeaderLogout"; symbol: "exit-practice"; text: "退出登录"
+                caption: true; dangerous: true; iconSize: 16; font.pixelSize: 13
+                enabled: !dialog.account.busy && !client.session.active
+                onClicked: { dialog.account.logout(); dialog.close() }
+            }
             Rectangle { implicitWidth: 1; implicitHeight: 18; color: Theme.border }
             IconAction { objectName: "mycardHeaderClose"; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
         Rectangle {x:24;y:parent.height-1;width:parent.width-48;height:1;color:Theme.borderSoft}
-    }
-    component LogoutAction: IconAction {
-        symbol: "exit-practice"; text: "退出登录"; caption: true; dangerous: true
-        iconSize: 16; font.pixelSize: 13
-        enabled: !dialog.account.busy && !client.session.active
-        onClicked: {
-            const closeProfile = dialog.showingHistory
-            dialog.account.logout()
-            if (closeProfile) dialog.close()
-        }
     }
     component AccountInput: TextField {
         implicitHeight:44
@@ -94,22 +100,31 @@ AnimatedDialog {
     }
     ColumnLayout {
         id: content; width: parent.width; spacing: dialog.showingHistory?8:12
-        Label {visible:!dialog.account.loggedIn;text:"用户名 / 邮箱";color:Theme.secondary;font.pixelSize:12}
-        AccountInput {id:username;objectName:"mycardAccount";visible:!dialog.account.loggedIn;enabled:!dialog.account.busy;Layout.fillWidth:true;placeholderText:"输入 MyCard 账号";onAccepted:password.forceActiveFocus()}
-        Label {visible:!dialog.account.loggedIn;text:"密码";color:Theme.secondary;font.pixelSize:12}
-        AccountInput {id:password;objectName:"mycardPassword";visible:!dialog.account.loggedIn;enabled:!dialog.account.busy;Layout.fillWidth:true;echoMode:TextInput.Password;placeholderText:"输入密码";onAccepted:loginButton.clicked()}
+        Label {visible:dialog.loginForm;text:"用户名 / 邮箱";color:Theme.secondary;font.pixelSize:12}
+        AccountInput {id:username;objectName:"mycardAccount";visible:dialog.loginForm;enabled:!dialog.account.busy;Layout.fillWidth:true;placeholderText:"输入 MyCard 账号";onAccepted:password.forceActiveFocus()}
+        Label {visible:dialog.loginForm;text:"密码";color:Theme.secondary;font.pixelSize:12}
+        AccountInput {id:password;objectName:"mycardPassword";visible:dialog.loginForm;enabled:!dialog.account.busy;Layout.fillWidth:true;echoMode:TextInput.Password;placeholderText:"输入密码";onAccepted:loginButton.clicked()}
         RowLayout {
-            visible:dialog.account.loggedIn && !dialog.profileMode;Layout.fillWidth:true;spacing:12
+            visible:!dialog.loginForm && !dialog.profileMode;Layout.fillWidth:true;spacing:12
             AccountAvatar {Layout.preferredWidth:48;Layout.preferredHeight:48;accountName:dialog.account.username;lookupEnabled:dialog.avatarLookupEnabled && dialog.account.loggedIn && !dialog.profileMode}
             ColumnLayout {
                 Layout.fillWidth:true;spacing:4
                 Label {text:dialog.account.username;color:Theme.text;font.pixelSize:18;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight}
                 Label {text:"已登录";color:Theme.own;font.pixelSize:12}
             }
-            LogoutAction { objectName: "matchLogout" }
+            IconAction {
+                objectName: "matchSwitchAccount"; text: "切换账号"; symbol: "swap"; caption: true
+                iconSize: 16; font.pixelSize: 13
+                enabled: !dialog.account.busy && !client.session.active
+                onClicked: {
+                    if (dialog.account.error) dialog.account.cancel()
+                    dialog.switching = true
+                    username.forceActiveFocus()
+                }
+            }
         }
         Rectangle {
-            visible:dialog.account.loggedIn && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
+            visible:!dialog.loginForm && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
             color:Theme.input;radius:6
             Column {
                 x:14;y:10;width:parent.width-28;spacing:5
@@ -189,8 +204,28 @@ AnimatedDialog {
             Item {Layout.fillWidth:true}
         }
         Label {visible:!dialog.showingHistory && (!!dialog.account.error || dialog.account.busy);Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.account.error || dialog.account.status;color:dialog.account.error?Theme.error:Theme.own;textFormat:Text.PlainText}
-        UiButton {id:loginButton;objectName:"mycardLogin";visible:!dialog.account.loggedIn;text:dialog.account.busy?"正在登录…":"登录";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && username.text.trim().length>0 && password.text.length>0;onClicked:{if(enabled){dialog.awaitingLogin=true;dialog.account.login(username.text,password.text)}}}
-        UiButton {objectName:"mycardStartMatch";visible:dialog.account.loggedIn && !dialog.profileMode && !dialog.account.matching;text:"开始竞技匹配";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.match(client.deckEditor.data)}
+        RowLayout {
+            visible: dialog.loginForm; Layout.fillWidth: true
+            IconAction {
+                objectName: "cancelAccountSwitch"; visible: dialog.switching
+                symbol: "back"; caption: true; text: "返回"
+                onClicked: {
+                    if (dialog.account.busy || dialog.account.error) dialog.account.cancel()
+                    dialog.finishSwitch()
+                }
+            }
+            UiButton {
+                id: loginButton; objectName: "mycardLogin"
+                text: dialog.account.busy ? "正在登录…" : dialog.switching ? "登录并切换" : "登录"
+                primary: true; Layout.fillWidth: true; implicitHeight: 42
+                enabled: !dialog.account.busy && username.text.trim().length > 0 && password.text.length > 0
+                onClicked: if (enabled) {
+                    dialog.awaitingLogin = !dialog.switching
+                    dialog.account.login(username.text, password.text)
+                }
+            }
+        }
+        UiButton {objectName:"mycardStartMatch";visible:!dialog.loginForm && !dialog.profileMode && !dialog.account.matching;text:"开始竞技匹配";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.match(client.deckEditor.data)}
         UiButton {visible:!dialog.profileMode && dialog.account.matching;text:"取消匹配";Layout.fillWidth:true;onClicked:dialog.account.cancel()}
     }
 }

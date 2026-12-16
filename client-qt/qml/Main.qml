@@ -645,28 +645,15 @@ ApplicationWindow {
                         x: center.x - width / 2; y: center.y - height / 2
                         onClicked: deckEditorDialog.open()
                     }
-                    Row {
-                        parent: duelStage
-                        z: 6; opacity: homeTransition.hands
-                        visible: !window.preparingPractice
-                        anchors.right: practiceControls.visible ? practiceControls.left : parent.right
-                        anchors.rightMargin: practiceControls.visible ? handTimingControls.spacing : 10
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: handTimingControls.visible ? 16 + handTimingControls.height : 8
-                        spacing: handTimingControls.spacing
-                        IconAction {
-                            objectName: "duelLogButton"; symbol: "log"; text: "记录"; caption: true; hint: "对局记录"
-                            height: handTimingControls.buttonHeight; width: height * 1.84
-                            font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
-                            onClicked: duelLogDialog.open()
-                        }
-                        IconAction {
-                            visible: window.networkDuel && window.session.observer
-                            symbol: "exit-practice"; text: "退出观战"; caption: true
-                            height: handTimingControls.buttonHeight; width: height * 2.5
-                            font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
-                            onClicked: window.session.leave()
-                        }
+                    IconAction {
+                        parent: duelStage; z: 6; opacity: homeTransition.hands
+                        anchors.right: parent.right; anchors.rightMargin: 10
+                        anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                        visible: window.networkDuel && window.session.observer
+                        symbol: "exit-practice"; text: "退出观战"; caption: true
+                        onClicked: window.session.leave()
+                        height: handTimingControls.buttonHeight; width: height * 2.5
+                        font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
                     }
                     Row {
                         id: practiceControls
@@ -689,9 +676,7 @@ ApplicationWindow {
                                 objectName:modelData.name;text:modelData.label
                                 readonly property color accent:modelData.icon==="undo"?Theme.link:modelData.icon==="replay-save"?Theme.own:Theme.opponent
                                 readonly property bool available:modelData.icon==="undo"?client.engine.hasPracticeUndo:modelData.icon==="replay-save"?client.engine.hasPracticeReplay:true
-                                padding: 0
-                                height:handTimingControls.buttonHeight
-                                width:height*(modelData.icon==="replay-save" ? 1.44 : 0.78)
+                                width:handTimingControls.buttonHeight;height:width
                                 Accessible.name:modelData.label
                                 enabled:!duelAnimations.exitingPractice && (modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
                                     : modelData.icon==="replay-save" ? client.engine.canSavePractice && !duelAnimations.presentationBusy
@@ -703,17 +688,9 @@ ApplicationWindow {
                                 }
                                 contentItem:Item {
                                     ControlIcon {
-                                        anchors.horizontalCenter:parent.horizontalCenter;y:parent.height*0.05
-                                        width:parent.height*0.47;height:width
+                                        anchors.centerIn:parent;width:practiceButton.width*0.62;height:width
                                         kind:practiceButton.modelData.icon;ink:practiceButton.accent
                                         opacity:practiceButton.available?1:0.45
-                                    }
-                                    Text {
-                                        anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom
-                                        anchors.bottomMargin:parent.height*0.04
-                                        text:practiceButton.modelData.icon==="replay-save" ? "保存录像" : practiceButton.text.slice(0,2)
-                                        font.pixelSize:Math.round(parent.height*0.34)
-                                        color:practiceButton.available ? Theme.text : Theme.disabledText
                                     }
                                 }
                                 ToolTip.visible:hovered;ToolTip.text:modelData.label
@@ -737,11 +714,35 @@ ApplicationWindow {
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
                     color: sky.surface; radius: 16; border.color: Theme.border
+                    IconAction {
+                        id: logAction
+                        objectName: "duelLogButton"; symbol: "log"; text: "记录"; hint: "对局记录"
+                        anchors.right: parent.right; anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 56; height: 62
+                        contentItem: Column {
+                            spacing: 4; topPadding: 7
+                            ControlIcon {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                kind: logAction.symbol; ink: logAction.ink; width: 24; height: 24
+                            }
+                            Text {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: logAction.text; color: logAction.ink; font.pixelSize: 14
+                            }
+                        }
+                        onClicked: duelLogDialog.open()
+                    }
+                    Rectangle {
+                        anchors.right: logAction.left; anchors.rightMargin: 6
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1; height: 50; color: Theme.borderSoft
+                    }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
                         x:10
-                        width:parent.width-20
+                        width:logAction.x - x - 16
                         anchors.top:parent.top
                         anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10

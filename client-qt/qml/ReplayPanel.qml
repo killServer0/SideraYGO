@@ -146,12 +146,12 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             PairButton {
-                objectName: "replayPreviousTurn"; text: "上一回合"; symbol: "turn-prev"; caption: true
+                objectName: "replayPreviousTurn"; text: "上一回合"; symbol: "back"; caption: true
                 enabled: panel.session.info.turn > 1
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn - 1)
             }
             PairButton {
-                objectName: "replayNextTurn"; text: "下一回合"; symbol: "turn-next"; caption: true
+                objectName: "replayNextTurn"; text: "下一回合"; symbol: "forward"; caption: true; iconAfter: true
                 enabled: panel.session.info.turn < panel.session.replayTurnCount
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn + 1)
             }
