@@ -233,7 +233,19 @@ Item {
                     verify(dialog.height * ui.uiScale<=ui.height-24,"所有卡片和按钮应在窗口内")
                     const button=findChild(dialog.contentItem,"practiceOpeningConfirm"),point=button.mapToItem(dialog.contentItem,0,0)
                     verify(point.y+button.height<=dialog.contentItem.height+1)
+                    dialog.toggle(0,0);dialog.toggle(0,count-1)
+                    for(const index of [0,count-1]) {
+                        const tile=findChild(dialog.contentItem,"openingTile-0-"+index)
+                        const outline=findChild(tile,"cardSelectionOutline")
+                        verify(outline.visible)
+                        const bounds=main.clip ? main : main.parent
+                        const start=outline.mapToItem(bounds,0,0),end=outline.mapToItem(bounds,outline.width,outline.height)
+                        verify(start.x>=0 && start.y>=0 && end.x<=bounds.width && end.y<=bounds.height,
+                               "主卡组首尾卡片的选中框应完整显示")
+                    }
+                    waitForRendering(ui.contentItem)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/custom-"+count+"-"+size[0]+".png")
+                    dialog.selected=[]
                     if(count===60){
                         mouseClick(card(0,false),5,5,Qt.RightButton);tryVerify(()=>dialog.cards.length===59);tryCompare(dialog,"movingId","")
                         compare(dialog.sideCards.length,16)

@@ -130,7 +130,8 @@ Item {
                 height: cellHeight * (section.index === 0 ? 4 : 1) - grid.rowGap
                 x: Math.round((parent.width + grid.rail - width) / 2)
                 y: grid.heading + Math.max(0, Math.floor((parent.height - grid.heading - grid.bottomInset - height) / 2))
-                clip: true
+                // 自定义起手的主卡始终排在四行内，选中框可伸入四周留白。
+                clip: !grid.opening || section.index !== 0
                 contentWidth: width
                 contentHeight: Math.max(0, Math.ceil(tiles.count / columns) * cellHeight - grid.rowGap)
                 boundsBehavior: Flickable.StopAtBounds
