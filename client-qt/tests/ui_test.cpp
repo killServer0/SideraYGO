@@ -1,5 +1,6 @@
 #include "client_controller.h"
 #include "card_tone_provider.h"
+#include "tab_focus_filter.h"
 #include <QtQuickTest/quicktest.h>
 #include <QQmlEngine>
 #include <QQmlContext>
@@ -200,6 +201,7 @@ public slots:
         QTest::keyClick(item->window(), Qt::Key_Escape);
     }
     void applicationAvailable() {
+        new sidera::TabFocusFilter(qApp);
         QQuickStyle::setStyle("Basic");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", "ui-fixture");

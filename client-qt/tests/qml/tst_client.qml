@@ -4845,6 +4845,35 @@ Item {
             compare(client.detail.image, "")
             compare(item("detailName").text, "未公开卡片")
         }
+        function test_tabKeepsFocus() {
+            ui.requestActivate()
+            tryCompare(ui, "active", true)
+            function checkFocus(control) {
+                control.forceActiveFocus()
+                tryCompare(control, "activeFocus", true)
+                keyClick(Qt.Key_Tab)
+                verify(control.activeFocus, "Tab 不切换焦点")
+                keyClick(Qt.Key_Tab, Qt.ShiftModifier)
+                verify(control.activeFocus, "Shift+Tab 不切换焦点")
+                keyClick(Qt.Key_Backtab)
+                verify(control.activeFocus, "Backtab 不切换焦点")
+            }
+            checkFocus(item("beginSelectionButton"))
+            const library = item("replayLibrary")
+            library.open()
+            try {
+                tryCompare(library, "opened", true)
+                const search = findChild(library.contentItem, "replayFilter")
+                search.clear()
+                checkFocus(search)
+                keyClick(Qt.Key_A)
+                compare(search.text, "a")
+                search.clear()
+            } finally {
+                library.close()
+                tryCompare(library, "visible", false)
+            }
+        }
         function test_keyboardActivation() {
             ui.requestActivate()
             tryCompare(ui, "active", true)

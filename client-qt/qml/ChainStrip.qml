@@ -140,7 +140,6 @@ Flickable {
             radius: 13
             readonly property bool hovered: enabled && hover.hovered
             readonly property bool focused: hovered || activeFocus
-            activeFocusOnTab:true
             onFocusedChanged:{
                 if(focused && code){
                     strip.hoveredNumber=link.number

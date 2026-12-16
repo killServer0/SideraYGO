@@ -5,6 +5,7 @@
 #include "resource_startup.h"
 #include "client_release.h"
 #include "resource_update.h"
+#include "tab_focus_filter.h"
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFileInfo>
@@ -34,6 +35,7 @@ int main(int argc, char* argv[]) {
         std::fflush(stderr);
     });
     QGuiApplication app(argc, argv);
+    sidera::TabFocusFilter tabFocusFilter(&app);
     QGuiApplication::setApplicationDisplayName("Sidera YGO");
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Sidera/Client/qml/art/sidera.ico")));
     QQuickStyle::setStyle("Basic");

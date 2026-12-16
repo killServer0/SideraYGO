@@ -220,7 +220,6 @@ Item {
                 onExited: plot.selected = -1
                 onClicked: plot.forceActiveFocus()
             }
-            activeFocusOnTab: true
             Keys.onLeftPressed: selected = Math.max(0, (active < 0 ? panel.count : active) - 1)
             Keys.onRightPressed: selected = active < 0 ? panel.count : Math.min(panel.count, active + 1)
             Keys.onPressed: event => {
