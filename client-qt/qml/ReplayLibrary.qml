@@ -475,8 +475,7 @@ AnimatedDialog {
             Layout.fillHeight: true
             clip: true
             spacing: 6
-            readonly property int rows: Math.max(1, Math.floor((height + spacing) / 88))
-            snapMode: ListView.SnapToItem
+            snapMode: ListView.NoSnap
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             model: library.catalog
@@ -487,7 +486,7 @@ AnimatedDialog {
                 required property var record
                 readonly property string time: record.started || record.modified
                 width: list.width - 12
-                height: (list.height + list.spacing) / list.rows - list.spacing
+                height: 86
                 padding: 0
                 hoverEnabled: true
                 Accessible.name: "播放 " + record.name

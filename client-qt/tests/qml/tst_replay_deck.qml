@@ -4,9 +4,49 @@ import "../../qml" as App
 
 Item {
     App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
+    ListModel { id: records; dynamicRoles: true }
     TestCase {
         name: "ReplayDeck"
         when: windowShown && ui.visible
+        function test_freeScroll() {
+            const library=findChild(ui,"replayLibrary")
+            const list=findChild(library.contentItem,"localReplayList")
+            library.open()
+            tryCompare(library,"opened",true)
+            tryCompare(library.catalog,"busy",false)
+            const record=library.catalog.get(0)
+            for(let i=0;i<24;++i)records.append({record:record})
+            list.model=records
+            try {
+                list.forceLayout()
+                list.positionViewAtIndex(8,ListView.Beginning)
+                waitForRendering(ui.contentItem)
+                const start=list.contentY
+                const y=Math.round(list.height/2)
+                // 短拖后停住再松手，排除快速甩动产生的惯性。
+                mousePress(list,80,y)
+                for(let step=1;step<=5;++step)mouseMove(list,80,y-8*step,25,Qt.LeftButton)
+                waitForRendering(ui.contentItem)
+                const held=list.contentY
+                mouseRelease(list,80,y-40,Qt.LeftButton,Qt.NoModifier,250)
+                tryCompare(list,"moving",false)
+                verify(held>start && held<start+45)
+                fuzzyCompare(list.contentY,held,1)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-scroll.png")
+                mouseWheel(list,80,y,0,-120)
+                tryVerify(()=>list.contentY>held+1)
+                tryCompare(list,"moving",false)
+                const down=list.contentY
+                mouseWheel(list,80,y,0,120)
+                tryVerify(()=>list.contentY<down-1)
+                tryCompare(list,"moving",false)
+            } finally {
+                list.model=Qt.binding(()=>library.catalog)
+                records.clear()
+                library.close()
+                tryCompare(library,"visible",false)
+            }
+        }
         function test_openBothPlayersAndReturn() {
             const library=findChild(ui,"replayLibrary")
             const editor=findChild(ui,"deckEditorDialog")
