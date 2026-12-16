@@ -4,7 +4,6 @@
 #include <QCryptographicHash>
 #include <QDirIterator>
 #include <QFile>
-#include <QSettings>
 #include <QThreadPool>
 #include <QSet>
 
@@ -18,6 +17,10 @@ bool safe(const QString& path) {
 bool within(const QString& root,const QString& path) {
     const auto relative=QDir(root).relativeFilePath(path);
     return !QDir::isAbsolutePath(relative) && relative!=".." && !relative.startsWith("../");
+}
+
+QDirIterator playerFiles(const QString& folder,const QString& area) {
+    return QDirIterator(folder,{area=="deck"?"*.ydk":"*.yrp"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
 }
 
 QByteArray fingerprint(const QFileInfo& info,int limit) {
@@ -38,7 +41,6 @@ LegacyImport::LegacyImport(QObject* parent):QObject(parent) {
         plan_=watcher_.result();
         copying_=busy_=false;
         pending_=automatic_ && !plan_.fingerprints.isEmpty();
-        if((copied && plan_.message.isEmpty()) || (automatic_ && !pending_ && plan_.message.isEmpty()))remember();
         emit changed();
         if(copied)emit completed(plan_.firstDeck);
     });
@@ -58,22 +60,15 @@ void LegacyImport::configure(const QString& userRoot,const QString& library) {
     plan_={};
     emit changed();
 }
-void LegacyImport::remember() {
-    const auto path=user_+"/import.ini";
-    if(available() && safe(path))QSettings(path,QSettings::IniFormat).setValue("ygopro/offered",true);
-}
 void LegacyImport::dismiss() {
     if(copying_)return;
-    if(pending_)remember();
     if(busy_)watcher_.cancel();
     pending_=automatic_=busy_=false;
     plan_={};
     emit changed();
 }
 void LegacyImport::discover() {
-    const auto path=user_+"/import.ini";
-    if(!available() || busy_ || library_.isEmpty() || !safe(path) ||
-       QSettings(path,QSettings::IniFormat).value("ygopro/offered").toBool())return;
+    if(!available() || busy_ || library_.isEmpty())return;
     start({library_+"/ygopro",library_+"/ygopro2"},true);
 }
 void LegacyImport::preview(const QUrl& directory) {
@@ -95,12 +90,20 @@ void LegacyImport::start(QStringList folders,bool automatic) {
     QPromise<Plan> task;
     task.start();
     watcher_.setFuture(task.future());
-    QThreadPool::globalInstance()->start([user=user_,folders,task=std::move(task)]() mutable {
+    QThreadPool::globalInstance()->start([user=user_,folders,automatic,task=std::move(task)]() mutable {
+        QStringList areas{"deck","replay"};
+        if(automatic) {
+            // 本地找到一份就跳过整类，两个库都有内容时不访问外部目录。
+            areas.removeIf([&](const QString& area) {
+                const auto target=user+"/"+area;
+                return !safe(target) || playerFiles(target,area).hasNext();
+            });
+        }
         Plan best;
-        best.message=QStringLiteral("请选择 YGOPro 目录。");
+        if(!automatic)best.message=QStringLiteral("请选择 YGOPro 目录。");
         for(const auto& folder:folders) {
-            if(task.isCanceled())break;
-            auto result=scan(folder,user,task);
+            if(areas.isEmpty() || task.isCanceled())break;
+            auto result=scan(folder,user,areas,task);
             if(result.folder.isEmpty())continue;
             if(best.folder.isEmpty() || !result.fingerprints.isEmpty())best=std::move(result);
             if(!best.fingerprints.isEmpty())break;
@@ -109,19 +112,19 @@ void LegacyImport::start(QStringList folders,bool automatic) {
         task.finish();
     });
 }
-LegacyImport::Plan LegacyImport::scan(const QString& root,const QString& user,QPromise<Plan>& task) {
+LegacyImport::Plan LegacyImport::scan(const QString& root,const QString& user,const QStringList& areas,QPromise<Plan>& task) {
     Plan result;
     if(!safe(root) || !safe(user) || within(user,root) || within(root,user))return result;
     int skipped=0;
-    for(const bool deck:{true,false}) {
-        const QString area=deck?"deck":"replay",suffix=deck?"ydk":"yrp";
+    for(const auto& area:areas) {
+        const bool deck=area=="deck";
         const int limit=deck?65536:2*1024*1024;
         const auto source=root+"/"+area,target=user+"/"+area;
         if(!QFileInfo(source).isDir() || !safe(source) || !safe(target))continue;
         result.folder=root;
         QSet<QByteArray> known;
         for(const auto& folder:{target,source}) {
-            QDirIterator files(folder,{"*."+suffix},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
+            auto files=playerFiles(folder,area);
             while(files.hasNext()) {
                 if(task.isCanceled())return {};
                 const auto info=files.nextFileInfo();

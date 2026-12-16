@@ -73,6 +73,7 @@ AnimatedDialog {
         property var selection: []
         readonly property int count: selection.filter(flag=>flag).length
         readonly property bool unfolded: dialog.expanded === category
+        visible: dialog.manual || names.length>0
         Layout.fillWidth: true
         spacing: 4
         function selectAll(value) { selection = Array(names.length).fill(value) }

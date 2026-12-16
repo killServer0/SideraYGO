@@ -177,6 +177,37 @@ private slots:
         session.seekReplay(9);QCOMPARE(uses().size(),1);
         session.seekReplay(4);QVERIFY(uses().isEmpty());
     }
+    void legacyImportEmptyLibraries() {
+        QTemporaryDir temp;QVERIFY(temp.isValid());
+        const auto user=temp.filePath("user"),lib=temp.filePath("MyCardLibrary"),src=lib+"/ygopro";
+        auto write=[](const QString& path,const QByteArray& data) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(data),data.size());
+        };
+        const auto deck=user+"/deck/sub/local.ydk",replay=user+"/replay/sub/local.yrp";
+        write(user+"/deck/readme.txt","deck");write(user+"/replay/other.zip","zip");
+        QSettings(user+"/import.ini",QSettings::IniFormat).setValue("ygopro/offered",true);
+        auto check=[&](bool decks,bool replays) {
+            LegacyImport migration;migration.configure(user,lib);
+            migration.discover();QTRY_VERIFY(!migration.busy());
+            QCOMPARE(migration.pending(),decks || replays);
+            QCOMPARE(migration.decks(),decks?QStringList{"old.ydk"}:QStringList{});
+            QCOMPARE(migration.replays(),replays?QStringList{"old.yrp"}:QStringList{});
+            if(!decks && !replays)QVERIFY(migration.folder().isEmpty());
+            migration.dismiss();
+        };
+        check(false,false);
+        write(src+"/deck/old.ydk","#main\n123\n");write(src+"/replay/old.yrp","yrp1old");
+        check(true,true);
+        write(deck,"#main\n456\n");
+        check(false,true);
+        write(replay,"yrp1local");
+        check(false,false);
+        QVERIFY(QFile::rename(deck,deck+".bak"));
+        check(true,false);
+        QVERIFY(QFile::rename(replay,replay+".bak"));
+        check(true,true);
+    }
     void legacyImportPreviewAndSelectiveCopy() {
         QTemporaryDir temp;QVERIFY(temp.isValid());
         const auto user=temp.filePath("user"),lib=temp.filePath("MyCardLibrary"),src=lib+"/ygopro";
@@ -193,11 +224,12 @@ private slots:
         write(src+"/replay/repeat.yrp","yrp1first");write(user+"/replay/renamed.yrp","yrp1first");
         write(src+"/replay/no.zip","zip");write(src+"/system.conf","ignore");
         LegacyImport migration;migration.configure(user,lib);
-        migration.discover();QTRY_VERIFY(!migration.busy());QVERIFY(migration.pending());
+        migration.preview();QTRY_VERIFY(!migration.busy());QVERIFY(!migration.pending());
         QCOMPARE(migration.decks(),QStringList{deck.mid(6)});
         QCOMPARE(migration.replays(),QStringList{"b.yrp"});
         QVERIFY(!QFileInfo::exists(user+"/replay/b.yrp"));
-        migration.dismiss();migration.discover();QVERIFY(!migration.busy());QVERIFY(!migration.pending());
+        migration.dismiss();migration.discover();QTRY_VERIFY(!migration.busy());QVERIFY(!migration.pending());
+        QVERIFY(migration.folder().isEmpty());
         migration.preview(QUrl::fromLocalFile(src+"/deck"));QTRY_VERIFY(!migration.busy());
         migration.confirm({0,0,-1,20},{});QTRY_VERIFY(!migration.busy());
         const auto target=user+QStringLiteral("/deck/比赛/决赛 (2).ydk");

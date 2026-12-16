@@ -46,9 +46,8 @@ private:
         QHash<QString,QByteArray> fingerprints;
         QUrl firstDeck;
     };
-    static Plan scan(const QString& root,const QString& user,QPromise<Plan>& task);
+    static Plan scan(const QString& root,const QString& user,const QStringList& areas,QPromise<Plan>& task);
     void start(QStringList folders,bool automatic);
-    void remember();
     QString user_,library_;
     QFutureWatcher<Plan> watcher_;
     Plan plan_;
