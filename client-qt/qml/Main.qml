@@ -499,7 +499,8 @@ ApplicationWindow {
                         }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
-                        anchors.verticalCenterOffset: duelStage.handTopSpace / 2
+                        // 只平移对局端点，保留首页相机以及双方手牌相对场地的位置。
+                        anchors.verticalCenterOffset: duelStage.handTopSpace / 2 - (window.preparingPractice ? 0 : 12)
                         FieldRow {
                             id: opponentHand; objectName: "opponentHandRow"
                             parent: window.practiceLayout ? practiceHands : tabletopRig

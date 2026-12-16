@@ -160,9 +160,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 牌桌动效回归
 
-手牌、场上和额外卡组共用 `CardActivity`。额外卡组的黄色波纹在网格底层绘制，滚动视口借用弹窗内边距，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查弹窗外沿、行列间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
+`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上和额外卡组共用这套动画。额外卡组的黄色波纹在网格上方绘制，滚动视口借用弹窗内边距，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查弹窗外沿、行列间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
 
-用 `test_handWaveStaysBelowNeighbor` 检查展开手牌的黄光不会压住邻卡，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。关闭「星光装饰」后场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
+用 `test_layout` 核对局内场地与双方手牌的共同容器上移 12 个设计像素。用 `test_handWaveOverNeighbor` 检查手牌黄光可以覆盖邻卡边缘且不拦截点击，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。关闭「星光装饰」后场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
 

@@ -1,5 +1,6 @@
 import "Theme.js" as Theme
 import QtQuick
+import "CardRim.js" as Rim
 
 Item {
     id: activity
@@ -9,28 +10,16 @@ Item {
     // 以 80 像素宽卡图为基准；场地透视会继续等比变换整张卡及其动画。
     property real displayProgress: -1
     readonly property real unitScale: displayProgress>=0 ? 0.93 : Math.min(width/80, height/(80*254/177))
-    readonly property real strokeWidth: 4.2*unitScale
-    readonly property real trackOffset: 2.5*unitScale
-    readonly property real wavePadding: 12*unitScale
-    readonly property real waveSpread: (1.5+9*waveProgress)*unitScale
+    readonly property real strokeWidth: 4.1*unitScale
+    readonly property real trackOffset: 2.4*unitScale
+    readonly property real wavePadding: 15*unitScale
+    readonly property real waveSpread: Rim.spread(waveProgress)*unitScale
     property real progress: 0
     property real waveProgress: 0
-    NumberAnimation on progress { from: 0; to: 1; duration: 1900; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
+    NumberAnimation on progress { from: 0; to: 1; duration: 2250; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
     NumberAnimation on waveProgress {
         objectName: "waveTimeline"
         from: 0; to: 1; duration: 1800; loops: Animation.Infinite; running: activity.visible && !activity.effectActive
-    }
-    Rectangle {
-        visible: activity.effectActive
-        anchors.fill: parent; color: "transparent"; radius: 2*activity.unitScale
-        anchors.margins: -5*activity.unitScale
-        border.color: activity.accent; border.width: 5*activity.unitScale
-        opacity: 0.28
-    }
-    Rectangle {
-        visible: activity.effectActive
-        anchors.fill: parent; anchors.margins: -activity.trackOffset-border.width/2; color: "transparent"; radius: activity.unitScale
-        border.color: activity.accent; border.width: 2.2*activity.unitScale; opacity: 0.9
     }
     Canvas {
         id: trail
@@ -48,44 +37,22 @@ Item {
             function onUnitScaleChanged() { trail.requestPaint() }
         }
         onPaint: {
-            const ctx=getContext("2d"), inset=activity.wavePadding-activity.trackOffset
-            const w=width-2*inset, h=height-2*inset, perimeter=2*(w+h)
-            ctx.clearRect(0,0,width,height)
-            if(w<=0 || h<=0) return
-            if(!activity.effectActive) {
-                ctx.lineJoin="round"
-                for(let i=0;i<2;++i) {
-                    const phase=(activity.waveProgress+i*0.5)%1
-                    const spread=(1.5+9*phase)*activity.unitScale
-                    const alpha=Math.min(0.98,Math.sin(Math.PI*phase)*(1-phase)*2.3)
-                    ctx.strokeStyle=Qt.rgba(0.08,0.13,0.16,alpha*0.65)
-                    ctx.lineWidth=(5.0-1.0*phase)*activity.unitScale
-                    ctx.strokeRect(activity.wavePadding-spread,activity.wavePadding-spread,
-                                   activity.width+spread*2,activity.height+spread*2)
-                    ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,alpha)
-                    ctx.lineWidth=(3.5-1.0*phase)*activity.unitScale
-                    ctx.strokeRect(activity.wavePadding-spread,activity.wavePadding-spread,
-                                   activity.width+spread*2,activity.height+spread*2)
-                }
-                return
-            }
-            function point(distance) {
-                let d=((distance%perimeter)+perimeter)%perimeter
-                if(d<w) return [inset+d,inset]
-                d-=w
-                if(d<h) return [inset+w,inset+d]
-                d-=h
-                if(d<w) return [inset+w-d,inset+h]
-                return [inset,inset+h-(d-w)]
-            }
-            ctx.lineWidth=activity.strokeWidth;ctx.lineCap="round"
-            const phase=activity.displayProgress>=0 ? activity.displayProgress*0.58 : activity.progress
-            const span=activity.displayProgress>=0 ? 0.15 : 0.25
-            for(let head=0;head<2;++head) for(let i=0;i<28;++i) {
-                const a=point((phase+head*0.5-span+i/28*span)*perimeter)
-                const b=point((phase+head*0.5-span+(i+1)/28*span)*perimeter)
-                ctx.strokeStyle=Qt.rgba(activity.accent.r,activity.accent.g,activity.accent.b,0.24+0.76*i/27)
-                ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()
+            const ctx = getContext("2d")
+            ctx.reset()
+            const unit = activity.unitScale
+            if (unit <= 0 || activity.width <= 0 || activity.height <= 0) return
+            ctx.translate(activity.wavePadding, activity.wavePadding)
+            ctx.scale(unit, unit)
+            ctx.lineJoin = "round"
+            const w = activity.width / unit, h = activity.height / unit
+            if (activity.effectActive) {
+                // 飞出的手牌跟随原有展示进度，常驻卡片使用独立的绕边周期。
+                const presenting = activity.displayProgress >= 0
+                const phase = presenting ? activity.displayProgress * 0.58 : activity.progress
+                Rim.trail(ctx, w, h, activity.trackOffset / unit, activity.strokeWidth / unit,
+                          phase + 0.075, presenting ? 0.15 : 0.247, activity.accent)
+            } else {
+                Rim.waves(ctx, w, h, activity.waveProgress, activity.accent)
             }
         }
     }

@@ -95,8 +95,8 @@ AnimatedDialog {
                     }
                     Grid {
                         columns: dialog.columns
-                        // 零尺寸层不占网格位置。波纹在所有卡图下方扩散，邻卡会自然遮住越界部分。
-                        Item { id: waves; z: -1; enabled: false }
+                        // 零尺寸层不占格子，统一把可操作卡的波纹画在相邻卡图上方。
+                        Item { id: waves; z: 1; enabled: false }
                         Repeater {
                             model: section.modelData.entries
                             delegate: Item {

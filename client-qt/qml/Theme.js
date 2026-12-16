@@ -82,7 +82,7 @@ function showsKnownBack(card, opponentHand) {
     return opponentHand ? !card.publicHand : card.faceDown === true
 }
 var selected = "#adffe2"
-var operable = "#dbd39a"
+var operable = "#ffd360"
 var outlineShadow = "#c01b2930"
 
 // 窗口外的独立组件（如资源更新器）沿用默认星海色。

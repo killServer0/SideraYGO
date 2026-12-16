@@ -2520,7 +2520,25 @@ Item {
                 verify(ratio > 0.68 && ratio < 0.95, "30° 下的卡面比例应符合透视：" + ratio)
             }
         }
-        function test_handWaveStaysBelowNeighbor() {
+        function test_handRimFollowsState() {
+            const hand=createTemporaryObject(handComponent,ui.contentItem,{x:12,y:30,z:300,width:300,height:146,
+                cards:[Object.assign({},client.cardInfo(89631139),{instance:901})]})
+            const card=findChild(hand,"card-901")
+            const rim=findChild(card,"cardRimLoader"), activity=findChild(card,"cardActivityLoader")
+            mouseMove(card,card.width/2,card.height/2)
+            tryVerify(()=>card.hovered && rim.item && !rim.item.inset)
+            card.selectable=true
+            verify(card.operable && rim.item.inset && !activity.active,"悬停白光收进普通操作金边")
+            card.activatable=true
+            verify(!card.operable && rim.item.inset && activity.active,"可响应时仅显示一套黄色提示")
+            mouseMove(hand,5,5)
+            tryVerify(()=>!rim.active && activity.active)
+            card.activatable=false
+            verify(rim.active && !activity.active)
+            card.selectable=false
+            verify(!rim.active)
+        }
+        function test_handWaveOverNeighbor() {
             const hand=createTemporaryObject(handComponent,ui.contentItem,{x:12,y:30,z:300,width:300,height:146,
                 cards:[901,902].map(instance=>Object.assign({},client.cardInfo(89631139),{instance}))})
             const left=findChild(hand,"card-901"), right=findChild(hand,"card-902")
@@ -2533,16 +2551,20 @@ Item {
             waitForRendering(ui.contentItem)
             const after=grabImage(ui.contentItem)
             const scale=ui.screen.devicePixelRatio
-            for(const inset of [1,2,3]) {
+            let covered=false
+            for(const inset of [1,2,3,4,12]) {
                 const p=left.mapToItem(ui.contentItem,left.width-inset,left.height/2)
                 const x=Math.round(p.x*scale), y=Math.round(p.y*scale)
-                compare(after.pixel(x,y),before.pixel(x,y),"右边手牌的黄光不得扫过左邻卡")
+                if(inset===12)compare(after.pixel(x,y),before.pixel(x,y),"邻卡内部应保留原卡图")
+                else if(!Qt.colorEqual(after.pixel(x,y),before.pixel(x,y)))covered=true
             }
+            verify(covered,"右边手牌的黄光应覆盖左邻卡边缘")
             mouseMove(right,right.width/2,right.height/2)
             tryVerify(()=>right.hovered && right.waveSurface.y<right.y)
             fuzzyCompare(right.waveSurface.mapToItem(right,0,0).y,0,0.01)
             hand.width=160
-            verify(hand.stepFor(2)<right.width && !right.waveSurface && wave.visible,"叠放时保留侧边提示")
+            verify(hand.stepFor(2)<right.width && right.waveSurface.z>right.z && wave.visible,"手牌叠放时波纹仍在卡面上方")
+            verify(!right.waveSurface.enabled,"波纹不能抢占邻卡点击")
         }
         function test_handOverlapKeepsCardSize() {
             const hand=createTemporaryObject(handComponent,ui.contentItem)
@@ -4393,19 +4415,28 @@ Item {
             }
             function yellow(color) { return color.r>0.72 && color.g>0.65 && color.g-color.b>0.17 }
             // 同一帧检查弹窗边缘和行列间隙，避免只验证动画在跑，漏掉实际画面被裁切。
-            const a=tile(0), b=tile(1), d=Geometry.handGap/2+1.5
+            const a=tile(0), b=tile(1)
+            // 沿外法线取样，覆盖变细的波峰及分数缩放后的像素对齐误差。
+            function beyondGap(card,x,y,dx,dy) {
+                for(let d=Geometry.handGap/2+1;d<Geometry.handGap;d+=0.5)
+                    if(yellow(pixel(frame,card,x+dx*d,y+dy*d)))return true
+                return false
+            }
             if(captureDirectory)frame.save(captureDirectory+"/extra-deck-wave.png")
-            verify(yellow(pixel(frame,a,-d,a.height/2)) && yellow(pixel(frame,a,a.width/2,-d)),
+            verify(beyondGap(a,0,a.height/2,-1,0) && beyondGap(a,a.width/2,0,0,-1),
                 "特召波纹在弹窗外沿也应完整显示")
-            verify(yellow(pixel(frame,b,b.width+d,b.height/2)) && yellow(pixel(frame,b,b.width/2,b.height+d)),
+            verify(beyondGap(b,b.width,b.height/2,1,0) && beyondGap(b,b.width/2,b.height,0,1),
                 "发动波纹应扩散到行列间距的一半以外")
             const neighbor=tile(2)
             other.waveProgress=0.8
             waitForRendering(ui.contentItem)
             const outer=grabImage(ui.contentItem)
-            for(const x of [0,1,2])
-                compare(pixel(outer,neighbor,x,neighbor.height/2),pixel(frame,neighbor,x,neighbor.height/2),
-                    "光波不能盖住相邻卡图")
+            function covered(card,x,y) {
+                return !Qt.colorEqual(pixel(outer,card,x,y),pixel(frame,card,x,y))
+            }
+            verify([0,1,2].some(x=>covered(neighbor,x,neighbor.height/2)),"黄光应盖过右邻卡边缘")
+            verify([0,1,2].some(y=>covered(tile(6),tile(6).width/2,y)),"黄光应盖过下方卡片边缘")
+            verify(!covered(neighbor,8,neighbor.height/2),"相邻卡片的内部不应被染色")
             popup.close()
         }
         function test_extraDeckChainKeepsOriginalResponseIndex() {
@@ -4951,6 +4982,7 @@ Item {
             if(!client.liveMode && !ui.replayLayout)
                 verify(dp.x===rt.x && dp.y>=rb.y+rightBottom.height,"选卡体验操作位于我方墓地下方")
             const stage=item("duelStage"), hud=item("fieldStatusPanel")
+            compare(item("tabletopCameraRig").anchors.verticalCenterOffset,stage.handTopSpace/2-12)
             const hudPoint=hud.mapToItem(stage,0,0)
             compare(hudPoint.x,10);compare(hudPoint.y,8)
             const ownHud=item("playerFrame-0"), opponentHud=item("playerFrame-1")
@@ -5336,6 +5368,9 @@ Item {
             verify(findChild(popup.contentItem,"effectSourceCard").visible)
             compare(findChild(popup.contentItem,"effectAnswer-0").text,"发动效果")
             compare(findChild(popup.contentItem,"effectAnswer-1").text,"不发动")
+            const source=findChild(item("duelField"),"card-"+client.session.request.highlightInstance)
+            verify(source && source.effectQuestion && findChild(source,"cardRimLoader").active,
+                   "明确询问某张卡时应在原位高亮这个实例")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/trigger-effect.png")
             mouseClick(findChild(popup.contentItem,"effectAnswer-1"))
             tryCompare(popup,"visible",false)

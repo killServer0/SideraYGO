@@ -1,4 +1,5 @@
 import "Theme.js" as Theme
+import "CardRim.js" as Rim
 import QtQuick
 import QtQuick.Controls
 
@@ -42,7 +43,8 @@ AbstractButton {
         : fieldHint?.motion === "highlight" || (cardData.effectActive === true && client.session.active)
     property color edgeColor: "#354254"
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
-    readonly property color operableColor: Theme.operable
+    readonly property bool operable: selectable && !chosen && !activatable && !selectingCandidate
+    readonly property bool hoverRim: detailHovered && !emptySlot && (!!cardData.instance || !!waveSurface)
     readonly property bool artworkReady: artwork.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
@@ -111,7 +113,7 @@ AbstractButton {
         radius: tile.stardustBack ? width * 0.04 : 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: 1
-        border.color: tile.hovered ? "#8b9db1" : tile.stardustBack ? "#484854" : tile.edgeColor
+        border.color: tile.hovered && !tile.hoverRim ? "#8b9db1" : tile.stardustBack ? "#484854" : tile.edgeColor
     }
     contentItem: Item {
         clip: true
@@ -217,19 +219,49 @@ AbstractButton {
         objectName: "cardSelectionOutline"
         anchors.fill: parent; color: "transparent"; radius: 2
         anchors.margins: -border.width - 0.6*tile.markerScale
-        visible: tile.chosen || (tile.selectable && !tile.activatable && !tile.selectingCandidate)
-        border.width: tile.chosen ? 3.2*tile.markerScale : 1.6*tile.markerScale
-        border.color: tile.chosen ? Theme.selected : tile.operableColor
+        visible: tile.chosen
+        border.width: 3.2*tile.markerScale
+        border.color: Theme.selected
     }
     SelectionOutline {
         objectName: "cardCandidateOutline"
         anchors.fill: parent; anchors.margins: -lineWidth - 0.8*tile.markerScale
         visible: tile.selectingCandidate; accent: Theme.available; lineWidth: 2.8*tile.markerScale
     }
-    Rectangle {
-        anchors.fill: parent; color: "transparent"; radius: 2
-        visible: tile.effectQuestion
-        border.color: Theme.active; border.width: 3.5*tile.markerScale
+    Loader {
+        objectName: "cardRimLoader"
+        anchors.fill: parent
+        anchors.margins: -7 * tile.markerScale
+        enabled: false
+        z: 1
+        active: tile.visible && (tile.hoverRim || tile.operable || tile.effectQuestion)
+        sourceComponent: Canvas {
+            id: rimCanvas
+            antialiasing: true
+            // 同一张卡切换询问、可操作和悬停状态时刷新一次，不逐帧重画静态框。
+            readonly property bool inset: tile.operable || tile.activatable || tile.effectActive
+                || tile.effectQuestion || tile.chosen || tile.selectingCandidate || tile.related
+            onInsetChanged: requestPaint()
+            Connections {
+                target: tile
+                function onHoverRimChanged() { rimCanvas.requestPaint() }
+                function onOperableChanged() { rimCanvas.requestPaint() }
+                function onEffectQuestionChanged() { rimCanvas.requestPaint() }
+            }
+            onPaint: {
+                const ctx = getContext("2d"), unit = tile.markerScale
+                ctx.reset()
+                if (unit <= 0) return
+                ctx.scale(unit, unit)
+                ctx.translate(7, 7)
+                ctx.lineJoin = "round"
+                ctx.lineCap = "round"
+                const w = tile.width / unit, h = tile.height / unit
+                if (tile.effectQuestion) Rim.question(ctx, w, h)
+                else if (tile.operable) Rim.operable(ctx, w, h, Theme.operable)
+                if (tile.hoverRim) Rim.hover(ctx, w, h, inset ? 2.5 : 0)
+            }
+        }
     }
     Loader {
         objectName: "cardActivityLoader"

@@ -79,12 +79,12 @@ Item {
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
                 transform: Translate { id: hoverLift; y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
-                // 手牌展开时左右邻卡都应挡住越界的波纹。叠放时保留可见侧边，便于分辨具体哪张可用。
-                waveSurface: row.stepFor(row.cards.length) >= width ? handWave : null
+                // 波纹独立置顶，始终跟随卡面抬起，点击仍由原来的卡片接收。
+                waveSurface: handWave
                 Item {
                     id: handWave
                     parent: handLayer
-                    enabled: false; z: -1
+                    enabled: false; z: row.cards.length + 2
                     x: handCard.x; y: handCard.y + hoverLift.y
                     width: handCard.width; height: handCard.height
                     transformOrigin: Item.Bottom
