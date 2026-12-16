@@ -1,4 +1,5 @@
 #pragma once
+#include "deck_document.h"
 #include <QAbstractListModel>
 #include <QFutureWatcher>
 #include <QVariantMap>
@@ -23,6 +24,7 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void filter(const QString& text);
     Q_INVOKABLE QVariantMap get(int row) const;
+    DeckList deck(int row,int seat) const;
     bool busy() const {return watcher_!=nullptr;}
     int scanned() const {return int(entries_.size());}
     int rowCount(const QModelIndex& parent={}) const override {return parent.isValid()?0:int(visible_.size());}
@@ -31,7 +33,7 @@ public:
 signals:
     void progressChanged();
 private:
-    struct Entry {QVariantMap record;QString keywords;};
+    struct Entry {QVariantMap record;QString keywords;DeckList decks[2];};
     using Batch=QList<Entry>;
     void append(const Batch& batch);
     bool matches(const Entry& entry) const;

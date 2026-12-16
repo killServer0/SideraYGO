@@ -39,6 +39,7 @@ public:
     std::function<QVariantMap(quint32)> cardInfo;
     void setLibraryDirectory(const QString& directory) { libraryDirectory_ = directory; }
     Q_INVOKABLE bool open(const QUrl& file);
+    void openSnapshot(const DeckList& deck);
     Q_INVOKABLE QString deckLink() const;
     Q_INVOKABLE bool save(const QUrl& file);
     Q_INVOKABLE bool saveDraft(const QUrl& file);
@@ -74,6 +75,7 @@ public:
 signals:
     void changed();
 private:
+    void sortCards();
     bool accepts(quint32 code,int zone) const;
     bool writeLocal(const DeckList& deck, const QUrl& target, QUrl& current);
     QString libraryDirectory_;

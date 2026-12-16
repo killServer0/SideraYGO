@@ -157,7 +157,9 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
         Batch batch;
         for(const auto& file:listReplayFiles(directory)) {
             if(work.isCanceled())break;
-            auto record=file.toMap();
+            Entry entry;
+            auto& record=entry.record;
+            record=file.toMap();
             QStringList keywords{record["modified"].toString()};
             try {
                 auto setup=readReplaySetup(record["file"].toUrl().toLocalFile());
@@ -170,10 +172,14 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
                 }
                 record.insert("first",summarizePlayer(setup,0,catalog,naming,keywords));
                 record.insert("second",summarizePlayer(setup,1,catalog,naming,keywords));
+                // 留下和起手、卡组名相同的修复后牌表，不缓存录像响应，也不传给每个列表项。
+                for(int seat=0;seat<2;++seat)for(int zone=0;zone<2;++zone)
+                    entry.decks[seat].zones[zone]=std::move(setup.decks[seat][zone]);
             } catch(const wire::Error& e) {
                 record.insert("problem",QString::fromUtf8(e.what()));
             }
-            batch.append({record,keywords.join('\n').toLower()});
+            entry.keywords=keywords.join('\n').toLower();
+            batch.append(std::move(entry));
             if(batch.size()==64) {
                 work.addResult(std::move(batch));
                 batch.clear();
@@ -278,6 +284,11 @@ void ReplayIndex::filter(const QString& text) {
 
 QVariantMap ReplayIndex::get(int row) const {
     return row>=0 && row<rowCount()?entries_.at(visible_.at(row)).record:QVariantMap{};
+}
+
+DeckList ReplayIndex::deck(int row,int seat) const {
+    if(row<0 || row>=rowCount() || seat<0 || seat>1)return {};
+    return entries_.at(visible_.at(row)).decks[seat];
 }
 
 QVariant ReplayIndex::data(const QModelIndex& index,int role) const {

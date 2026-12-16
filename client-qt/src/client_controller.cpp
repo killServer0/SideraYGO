@@ -210,6 +210,18 @@ void ClientController::enableHome() {
 }
 bool ClientController::restartPractice(){return engine_.startPractice(deckEditor_.data());}
 
+QObject* ClientController::openReplayDeck(int row,int seat) {
+    const auto deck=replayIndex_.deck(row,seat);
+    if(deck.zones[0].isEmpty() && deck.zones[1].isEmpty())return nullptr;
+    // 录像使用独立编辑稿，保存时也不切换首页卡组或清空原稿的撤销记录。
+    replayDeck_.cardInfo=deckEditor_.cardInfo;
+    replayDeck_.setLibraryDirectory(userRoot_.isEmpty()?QString():deckDirectory().toLocalFile());
+    replayDeck_.setBanlists(deckEditor_.banlists());
+    replayDeck_.setBanlistIndex(deckEditor_.banlistIndex());
+    replayDeck_.openSnapshot(deck);
+    return &replayDeck_;
+}
+
 QVariantList ClientController::deckFiles() const {
     QVariantList result;const QDir folder(deckDirectory().toLocalFile());QHash<quint32,quint32> types;
     QDirIterator files(folder.path(),{"*.ydk"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);

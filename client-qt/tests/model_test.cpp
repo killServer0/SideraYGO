@@ -414,6 +414,18 @@ private slots:
         index.scan(dir.filePath("replay"),catalog);QTRY_VERIFY(!index.busy());
         index.filter(QStringLiteral("青眼白龙 101000001 89631139"));QCOMPARE(index.rowCount(),1);
         QCOMPARE(index.get(0)["first"].toMap()["opening"].toList().first().toUInt(),89631139u);
+        QCOMPARE(index.deck(0,0).zones[0],QVector<quint32>{89631139});
+        QCOMPARE(index.deck(0,1).zones[1],QVector<quint32>{89631139});
+        QVERIFY(index.deck(0,0).zones[2].isEmpty());
+        QVERIFY(index.deck(0,2).zones[0].isEmpty());
+        QVERIFY(index.deck(-1,0).zones[0].isEmpty());
+        DeckDocument copy;copy.openSnapshot(index.deck(0,0));
+        QVERIFY(!copy.dirty() && !copy.canUndo() && copy.file().isEmpty());
+        QVERIFY(copy.remove(0,0));QVERIFY(copy.dirty());QVERIFY(copy.undo());QVERIFY(!copy.dirty());
+        const auto saved=QUrl::fromLocalFile(dir.filePath("copy.ydk"));
+        QVERIFY(copy.save(saved));
+        DeckList restored;QString readError;QVERIFY(DeckList::read(saved,restored,readError));
+        QCOMPARE(restored.data(),index.deck(0,0).data());
         QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
     }
     void replayRenameAndSystemRecycle() {

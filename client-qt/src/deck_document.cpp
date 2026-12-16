@@ -252,7 +252,18 @@ bool DeckDocument::move(int from,int index,int to,int before) {
     if(before<0 || before>deck_.zones[to].size())before=int(deck_.zones[to].size());
     deck_.zones[to].insert(before,id);edited(previous);return true;
 }
+void DeckDocument::openSnapshot(const DeckList& deck) {
+    deck_=deck;
+    sortCards();
+    file_={};saved_=deck_;dirty_=false;
+    history_.clear();error_.clear();emit changed();
+}
 void DeckDocument::sort() {
+    const auto previous=deck_;
+    sortCards();
+    edited(previous);
+}
+void DeckDocument::sortCards() {
     QMap<quint32,QVariantMap> cards;
     for(const auto& zone:deck_.zones)for(auto id:zone)if(!cards.contains(id))cards[id]=cardInfo?cardInfo(id):QVariantMap{};
     // 与原版 DataManager::deck_sort_lv 一致：类型、等级、攻守，最后卡号。
@@ -267,9 +278,7 @@ void DeckDocument::sort() {
         } else if((x&0xfffffff8)!=(y&0xfffffff8))return (x&0xfffffff8)<(y&0xfffffff8);
         return a<b;
     };
-    const auto previous=deck_;
     for(auto& zone:deck_.zones)std::stable_sort(zone.begin(),zone.end(),less);
-    edited(previous);
 }
 void DeckDocument::beginSide(const DeckList& deck) {
     // 换备是本场比赛的临时副本，保留玩家可能尚未保存的编辑稿。

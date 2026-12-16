@@ -15,6 +15,19 @@ AnimatedDialog {
     rightClickEnabled: true
     onRightClicked: close()
     signal saveRequested()
+    signal deckRequested()
+    property var deckDocument: null
+    property string deckTitle: ""
+    function showDeck(row,seat,info) {
+        if (loading || deckDocument) return
+        deckDocument = client.openReplayDeck(row,seat)
+        if (!deckDocument) return
+        deckTitle = (info.name || (seat ? "后攻" : "先攻")) + " · " + (seriesName(info) || "录像卡组")
+        close()
+    }
+    function seriesName(info) {
+        return info.series === "未识别" ? "" : info.series
+    }
 
     readonly property var catalog: client.replayIndex
     readonly property color accent: Theme.accent(Window.window)
@@ -25,6 +38,10 @@ AnimatedDialog {
     property bool loading: false
     property string playbackName: ""
     onAboutToShow: {
+        if (deckDocument) {
+            deckDocument = null
+            return
+        }
         deleteError = ""
         search.clear()
         client.refreshReplays()
@@ -39,7 +56,8 @@ AnimatedDialog {
         edit.close()
     }
     onClosed: {
-        catalog.clear()
+        if (deckDocument) deckRequested()
+        else catalog.clear()
     }
     Connections {
         target: client.session
@@ -275,6 +293,8 @@ AnimatedDialog {
         id: player
         required property var info
         required property color ink
+        required property int seat
+        required property int rowIndex
         width: library.playerWidth
         height: 82
         Column {
@@ -287,10 +307,33 @@ AnimatedDialog {
                 font.pixelSize: 17; font.bold: true
                 color: Theme.text
             }
-            Line {
+            AbstractButton {
+                id: deckButton
+                objectName: "replayDeck-" + player.seat
                 width: parent.width
-                text: player.info.series || "—"
-                color: player.ink; font.pixelSize: 14
+                height: 22
+                enabled: player.info.mainCount > 0 || player.info.extraCount > 0
+                hoverEnabled: true
+                Accessible.name: "打开" + (player.info.name || (player.seat ? "后攻" : "先攻")) + "的卡组"
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: Rectangle {
+                    radius: 5; color: player.ink
+                    opacity: deckButton.down ? 0.25 : deckButton.hovered || deckButton.visualFocus ? 0.13 : 0
+                }
+                contentItem: Item {
+                    HomeIcon {
+                        glyph: 0; ink: player.ink; width: 17
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Line {
+                        x: 21; width: parent.width - x
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: library.seriesName(player.info) || (deckButton.enabled ? "查看卡组" : "—")
+                        color: player.ink; font.pixelSize: 14
+                        font.underline: deckButton.hovered || deckButton.visualFocus
+                    }
+                }
+                onClicked: library.showDeck(player.rowIndex,player.seat,player.info)
             }
             Line {
                 width: parent.width
@@ -440,6 +483,7 @@ AnimatedDialog {
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
                 id: row
+                required property int index
                 required property var record
                 readonly property string time: record.started || record.modified
                 width: list.width - 12
@@ -478,13 +522,13 @@ AnimatedDialog {
                         x: library.timeWidth + 30
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !row.record.problem
-                        Player { info: row.record.first || ({"opening":[]}); ink: Theme.own }
+                        Player { info: row.record.first || ({"opening":[]}); ink: Theme.own; rowIndex: row.index; seat: 0 }
                         Line {
                             width: 48; height: 82; text: "VS"; color: Theme.muted
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                             font.pixelSize: 14; font.italic: true; font.bold: true
                         }
-                        Player { info: row.record.second || ({"opening":[]}); ink: Theme.gold }
+                        Player { info: row.record.second || ({"opening":[]}); ink: Theme.gold; rowIndex: row.index; seat: 1 }
                     }
                     Column {
                         x: library.timeWidth + 30

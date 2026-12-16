@@ -70,6 +70,7 @@ public:
     LegacyImport* legacyImport() {return &legacyImport_;}
     QAbstractItemModel* replayIndex() {return &replayIndex_;}
     Q_INVOKABLE void refreshReplays() {replayIndex_.scan(replayDirectory().toLocalFile(),catalog_);}
+    Q_INVOKABLE QObject* openReplayDeck(int row,int seat);
     Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
@@ -146,6 +147,7 @@ private:
     EngineService engine_{session_,this};
     MyCardService mycard_{session_,this};
     DeckDocument deckEditor_;
+    DeckDocument replayDeck_{this};
     bool liveMode_ = false;
     bool homeEnabled_ = false;
     int hoveredInstance_ = 0;

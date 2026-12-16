@@ -51,6 +51,7 @@ ApplicationWindow {
     signal installResources()
     property bool avatarLookupEnabled: true
     property bool exitApproved: false
+    readonly property var exitDeck: replayLibrary.deckDocument?.dirty ? replayLibrary.deckDocument : client.deckEditor
     readonly property bool preparingPractice: !homeTransition.departing
         && (homeTransition.staged || homeTransition.retracting || session.inLobby || (client.homeMode && !session.active))
     readonly property real homeOpacity: (1 - practiceDeckPicker.zoom) * (homeTransition.moving ? homeTransition.header : 1)
@@ -72,7 +73,7 @@ ApplicationWindow {
     }
     readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode && (session.siding || (session.inDuel && !session.info.finished))
     onClosing: event => {
-        if(!exitApproved && (client.deckEditor.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel)) {
+        if(!exitApproved && (exitDeck.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel)) {
             event.accepted=false
             exitDialog.open()
         }
@@ -190,7 +191,7 @@ ApplicationWindow {
     readonly property bool resourceHomeIdle: client.homeMode && !session.active && !homeTransition.moving
         && !client.engine.busy && !client.engine.hosting && !client.mycard.busy && !client.mycard.matching
         && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
-        && !replayLibrary.visible && !replayDialog.visible && !connectionDialog.visible
+        && !replayLibrary.visible && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible
         && !homeCardSearch.visible && !seriesDialog.visible && !cardReference.visible && !folderDialog.visible
         && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
     LegacyImportDialog {
@@ -1071,6 +1072,7 @@ ApplicationWindow {
         id: replayLibrary
         presentationCenter: workspace.dialogCenter
         onSaveRequested: replayDialog.show(false)
+        onDeckRequested: deckEditorDialog.open()
     }
     Connections {
         target: client
@@ -1096,6 +1098,9 @@ ApplicationWindow {
     }
     DeckEditorDialog {
         id: deckEditorDialog
+        editor: replayLibrary.deckDocument || client.deckEditor
+        replayTitle: replayLibrary.deckDocument ? replayLibrary.deckTitle : ""
+        onClosed: if (replayLibrary.deckDocument) replayLibrary.open()
         parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110
     }
@@ -1120,16 +1125,18 @@ ApplicationWindow {
         ColumnLayout {
             width: parent.width; spacing: 12
             Label { text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
-            Label { text: "卡组有未保存的修改。"; visible: client.deckEditor.hasUnsavedDraft; color: Theme.text }
+            Label { text: window.exitDeck === client.deckEditor ? "卡组有未保存的修改。"
+                        : client.deckEditor.hasUnsavedDraft ? "录像卡组和当前卡组均有未保存的修改。" : "录像卡组有未保存的修改。"
+                    visible: window.exitDeck.hasUnsavedDraft; color: Theme.text }
             Label { text: window.session.unsavedReplayCount+" 份录像尚未保存。"; visible: window.session.unsavedReplayCount>0; color: Theme.text }
-            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !client.deckEditor.hasUnsavedDraft && !window.session.unsavedReplayCount; color: Theme.text }
-            Label { text: client.deckEditor.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount; color: Theme.text }
+            Label { text: window.exitDeck.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 UiButton {
-                    text: "保存卡组"; visible: client.deckEditor.hasUnsavedDraft
+                    text: window.exitDeck === client.deckEditor ? "保存卡组" : "保存录像卡组"; visible: window.exitDeck.hasUnsavedDraft
                     onClicked: {
-                        if(String(client.deckEditor.draftFile).length)client.deckEditor.saveDraft(client.deckEditor.draftFile)
+                        if(String(window.exitDeck.draftFile).length)window.exitDeck.saveDraft(window.exitDeck.draftFile)
                         else exitDeckSaveFile.open()
                     }
                 }
@@ -1145,7 +1152,7 @@ ApplicationWindow {
     }
     FileDialog {
         id: exitDeckSaveFile; title: "保存卡组"; currentFolder:client.deckDirectory; fileMode: FileDialog.SaveFile; defaultSuffix: "ydk"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
-        onAccepted: client.deckEditor.saveDraft(selectedFile)
+        onAccepted: window.exitDeck.saveDraft(selectedFile)
     }
     ReplaySaveDialog {
         id: replayDialog

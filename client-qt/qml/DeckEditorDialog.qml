@@ -15,7 +15,9 @@ FocusScope {
     property var files: []
     property string listedFile: ""
     property var pendingAction: null
-    property string title: editor.title + (editor.dirty ? " *" : "")
+    property string replayTitle: ""
+    readonly property bool fromReplay: !!replayTitle
+    property string title: (fromReplay && !String(editor.file) ? replayTitle : editor.title) + (editor.dirty ? " *" : "")
     readonly property bool opened: visible
     property alias contentItem: editorContent
     signal closed()
@@ -40,7 +42,8 @@ FocusScope {
         fromProjection=true;reveal=0;visible=true;forceActiveFocus();projectionExpand.start()
     }
     function close(){
-        if(fromProjection && visible){projectionExpand.stop();projectionCollapse.start()}
+        if(fromReplay && visible)withSavedDraft(()=>{dialog.visible=false})
+        else if(fromProjection && visible){projectionExpand.stop();projectionCollapse.start()}
         else visible=false
     }
     NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
@@ -53,7 +56,7 @@ FocusScope {
         target: dialog.editor
         function onChanged() {
             const key=String(dialog.editor.file)+":"+String(dialog.editor.fileTimes.modifiedAt || 0)
-            if(dialog.visible && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
+            if(dialog.visible && !dialog.fromReplay && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
         }
     }
     function withSavedDraft(action) {
@@ -63,7 +66,8 @@ FocusScope {
     onVisibleChanged: {
         if(!visible){closed();return}
         if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
-        files=client.deckFiles();syncDeckSelection();filters.search()
+        if(!fromReplay){files=client.deckFiles();syncDeckSelection()}
+        filters.search()
         preview=editor.sections[0].cards[0] || matches[0] || ({})
     }
     Connections {
@@ -161,8 +165,27 @@ FocusScope {
             Layout.fillWidth: true
             objectName: "editorToolbar"
             spacing: 4
+            Loader {
+                active: dialog.fromReplay
+                visible: active
+                Layout.fillWidth: true
+                sourceComponent: RowLayout {
+                    spacing: 14
+                    IconAction {
+                        objectName: "returnToReplayLibrary"
+                        symbol: "back"; text: "返回录像库"; caption: true
+                        onClicked: dialog.close()
+                    }
+                    Label {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        text: dialog.title; textFormat: Text.PlainText; elide: Text.ElideRight
+                        font.pixelSize: 16; font.bold: true; color: Theme.text
+                    }
+                }
+            }
             Choice {
                 id: deckList
+                visible: !dialog.fromReplay
                 objectName: "editorDeckList"
                 Layout.preferredWidth: 320; Layout.maximumWidth: 440; Layout.minimumWidth: 174
                 Layout.preferredHeight: 38
@@ -296,9 +319,9 @@ FocusScope {
             }
             IconAction { symbol: "sort"; text: "排序"; caption: true; onClicked: dialog.editor.sort() }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
-            IconAction { symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
-            IconAction { symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            IconAction { symbol: "save-as"; caption: true; text: "另存为"; onClicked: saveFile.open() }
+            IconAction { visible: !dialog.fromReplay; symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
+            IconAction { visible: !dialog.fromReplay; symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
+            IconAction { visible: !dialog.fromReplay || !!String(dialog.editor.file); symbol: "save-as"; caption: true; text: "另存为"; onClicked: saveFile.open() }
             IconAction {
                 objectName: "copyDeckLink"
                 symbol: copied.running ? "confirm" : "link"; caption: true; text: "复制链接"; hint: "复制卡组链接"
@@ -317,7 +340,7 @@ FocusScope {
                 text: "保存"; symbol: "save"; caption: true; primary: true
                 onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else saveFile.open()
             }
-            IconAction { text: "关闭"; symbol: "close"; onClicked: dialog.close() }
+            IconAction { visible: !dialog.fromReplay; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -505,7 +528,7 @@ FocusScope {
             anchors.fill: parent; spacing: 18
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                text: "「" + dialog.editor.title + "」的修改将丢失。"
+                text: "「" + (dialog.fromReplay ? dialog.replayTitle : dialog.editor.title) + "」的修改将丢失。"
                 color: Theme.secondary; maximumLineCount: 3; elide: Text.ElideRight
             }
             RowLayout {
