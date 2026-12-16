@@ -86,7 +86,11 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_windowSizeProfile` 检查分组倍率与小窗下限。用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、中央询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
 
-固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接我方墓地，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认中央询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查选卡网格、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
+按住 Tab 时，`DuelField` 在同一透视平面内展开双方墓地、除外及对方已公开的表侧额外。`PileLayout.js` 根据卡组投影边缘决定续排起点，按矩形重叠区域求每张牌的支撑高度。`test_heldTabSpreadsAndReleases` 向主窗口发送按下和松开事件，检查底牌、方向、点击定位和焦点，设置截图目录后查看 `held-tab.png`。`test_gravesClearDeck` 在不同尺寸下取样 6、18、40、60 张墓地的路径。展开和收回使用同一条路径。
+
+`DuelInteraction` 分开管理底栏选卡和临时浏览，两者共用 `DuelTray`，只向服务器提交原始选项索引。`test_trayPreservesPendingChoices` 检查横向滚动、临时浏览后返回、移除指示物和公开确认。
+
+固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接对局记录，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认中央询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查底栏选卡、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响中央询问的 `cue`。
 
 录像库按文件修改时间倒序，列表时间优先取 YRP 的开局时间，缺失时标注「修改」。纯时间文件名悬停查看，自定义文件名常显。先后攻顺序和卡组来自标准单人录像，起手按主卡组末尾起的抽取顺序显示，超过五张悬停「+N」查看其余卡名。搜索包含显示的卡组名以及完整主卡和额外中的卡名、卡号及系列，空格分隔的条件需同时命中同一份录像。开局数据不包含可靠的比赛局号、回合总数和胜负。
 
@@ -104,7 +108,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
 
-用 `test_zzzReplayPanelLayout` 检查录像面板从我方墓地下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
+用 `test_zzzReplayPanelLayout` 检查录像面板从对局记录下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
 
 检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。
 
@@ -140,7 +144,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 卡文链接匹配「」内完整的其他卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。用 `detailResolvesOtherCardNames` 核对同名异画与自身引用，用 `test_cardAndSeriesLinksShareName` 检查混合链接，用 `test_cardReferenceNavigation` 检查连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。
 
-用 `test_duelDetailsKeepPositions` 核对卡图底边到正文视口的 13 个设计像素（上下各 6，分隔线 1）。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。长资料仍可在右侧单独滚动。
+用 `test_duelDetailsKeepPositions` 核对卡图、基本信息与卡文视口在切卡时的位置。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。系列换行时可在资料区单独滚动。
 
 用 `DeckSearch` 检查先选大类、卡框取并集、特性取交集、等级双向拖选和种族弹层。带本地测试卡库时设置 `YGO_TEST_CAPTURE_DIR`，查看 `effect-levels.png`、`races-1100.png` 和 `filters-1440.png`。在卡库截取前 200 条结果前应用全部条件，避免界面先取结果再过滤时漏卡。
 
@@ -160,13 +164,13 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 牌桌动效回归
 
-`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上和额外卡组共用这套动画。额外卡组的黄色波纹在网格上方绘制，滚动视口借用弹窗内边距，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查弹窗外沿、行列间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
+`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上和额外卡组共用这套动画。额外卡组的黄色波纹在底栏叠放卡片上方绘制，横向滚动时跟随对应卡片，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查底栏卡片外沿、间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
 
 用 `test_layout` 核对局内场地与双方手牌的共同容器上移 12 个设计像素。用 `test_handWaveOverNeighbor` 检查手牌黄光可以覆盖邻卡边缘且不拦截点击，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。关闭「星光装饰」后场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
 
-星光从卡图朝向底栏的下沿出发。场上发动按投影和表示形式定位，双方墓地发动从场地上对应墓地牌堆的下沿偏外侧起飞，侧栏仍标出实际发动的实例。除外区沿用侧栏卡面，实例不可见时从区域图标引出。手牌发动保留中央展示，星光从实际手牌下沿出发。对方未公开手牌及找不到可见实例的中央展示改用大图下沿，普通展示不会生成连锁。星光沿左右外侧向下收弧，中间位置近似直落，抵达底栏时才显出本环。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。快速处理完毕的连锁仅保留不可交互的收尾画面，新组连锁与录像跳转会清除旧轨迹。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、手牌发动、落点与连锁按钮，`test_chainTrailBendsOutwardAndSurvivesFastResolution` 检查两侧方向和即时处理，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。
+星光从卡图朝向底栏的下沿出发。场上发动按投影和表示形式定位，双方墓地发动从场地上对应墓地牌堆的下沿偏外侧起飞，展开后或在底栏标出实际发动的实例。除外区与额外卡组按实体堆位置定位。手牌发动保留中央展示，星光从实际手牌下沿出发。对方未公开手牌及找不到可见实例的中央展示改用大图下沿，普通展示不会生成连锁。星光沿左右外侧向下收弧，中间位置近似直落，抵达底栏时才显出本环。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。快速处理完毕的连锁仅保留不可交互的收尾画面，新组连锁与录像跳转会清除旧轨迹。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、手牌发动、落点与连锁按钮，`test_chainTrailBendsOutwardAndSurvivesFastResolution` 检查两侧方向和即时处理，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。
 
 手牌发动时，已由发动消息明确公开的实例在手牌行以底边为支点抬起，中央蓝色流光跟随大图播放。大图持续 430 毫秒，最后 95 毫秒可以与送墓等动作重叠。洗牌后的推测位置不参与定位。`MSG_CHAINING` 至 `MSG_CHAINED` 之间，发动方用 `MSG_CONFIRM_CARDS` 再次公开自身时不重播。单独公开另一张手牌时，卡片移到场地中央，金色边缘亮起再收回，全程 680 毫秒，只有发动卡进入连锁。用 `activationRevealUsesInstancesAndDeclarationWindow` 检查同名实例、录像倍速和普通确认，用 `test_zHandActivationAndReveal` 检查对方视角的翻面、落点与洗牌。
 

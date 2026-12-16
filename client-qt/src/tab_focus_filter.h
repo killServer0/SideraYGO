@@ -14,11 +14,19 @@ public:
 
 private:
     bool eventFilter(QObject* receiver, QEvent* event) override {
-        if (event->type() != QEvent::KeyPress || !qobject_cast<QQuickWindow*>(receiver))
+        if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
             return false;
+        auto* window = qobject_cast<QQuickWindow*>(receiver);
         const auto* key = static_cast<QKeyEvent*>(event);
-        return (key->key() == Qt::Key_Tab || key->key() == Qt::Key_Backtab)
-            && !(key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
+        if (!window || (key->key() != Qt::Key_Tab && key->key() != Qt::Key_Backtab))
+            return false;
+        const bool pressed = event->type() == QEvent::KeyPress;
+        const bool shortcut = key->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+        // 松开时即使组合键已改变，也要结束展开。过滤系统长按产生的重复松开事件。
+        if (!key->isAutoRepeat() && (!pressed || !shortcut)
+            && window->metaObject()->indexOfProperty("tabHeld") >= 0)
+            window->setProperty("tabHeld", pressed);
+        return !shortcut;
     }
 };
 

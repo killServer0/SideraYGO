@@ -1156,7 +1156,7 @@ Item {
                 tryCompare(item("homeTransition"),"entering",false)
                 waitForRendering(ui.contentItem)
                 const first=client.scene.ownGrave[0].instance
-                const source=item("card-"+first)
+                const source=item("spreadCard-"+first)
                 function graveEdge(player){
                     const pile=item("cardPile-"+player+"-16")
                     const lift=pile.topLift
@@ -1388,9 +1388,9 @@ Item {
                 waitForRendering(ui.contentItem)
             }
             function chooseExtra(code) {
-                tryCompare(control.extraDeck,"opened",true)
+                tryCompare(control.pileView,"opened",true)
                 const index=ui.scene.ownExtra.findIndex(c=>c.code===code)
-                const tile=findChild(control.extraDeck.contentItem,"extraDeckCard-"+index)
+                const tile=findChild(control.pileView.contentItem,"extraDeckCard-"+index)
                 verify(tile && tile.enabled)
                 mouseClick(tile)
                 tryVerify(()=>session.request.message===15,8000)
@@ -1417,7 +1417,7 @@ Item {
             mouseClick(ui.contentItem,180,520,Qt.RightButton)
             tryVerify(()=>session.request.message===11,8000)
             ready()
-            verify(!control.extraDeck.visible,"右键取消应直接回到场地")
+            verify(!control.pileView.visible,"右键取消应直接回到场地")
             control.activateZone(0,64)
             chooseExtra(90953320)
             const ids=session.request.synchroPlans[0]
@@ -1435,7 +1435,7 @@ Item {
             mouseClick(item("directCancel"))
             tryVerify(()=>session.request.message===11,8000)
             ready()
-            verify(!control.extraDeck.visible,"取消召唤应直接回到场地")
+            verify(!control.pileView.visible,"取消召唤应直接回到场地")
             control.activateZone(0,64)
             chooseExtra(77075360)
             compare(control.materialDraft,[])
@@ -1570,7 +1570,7 @@ Item {
             send(command)
             tryVerify(()=>session.request.message===11)
             waitForRendering(ui.contentItem)
-            verify(!control.extraDeck.visible)
+            verify(!control.pileView.visible)
             compare(control.materialDraft,[])
             // 正常点齐素材。服务器改变素材贡献时，应交回选材，不能替玩家换卡。
             verify(session.answer(session.request.serial,[0]))

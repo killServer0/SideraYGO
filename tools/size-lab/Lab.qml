@@ -63,7 +63,7 @@ QtObject {
         }
         readonly property real factor: mode===0 ? 1 : Theme.windowScale(vw,vh,sizes)
         readonly property var groups: [
-            ["all","全局尺寸",60,120],["sidebar","两侧栏与小卡",80,120],["bottom","连锁底栏",75,120],
+            ["all","全局尺寸",60,120],["sidebar","两侧栏",80,120],["bottom","连锁底栏",75,120],
             ["hud","玩家面板",65,120],["chat","聊天区内容",60,125],["effect","左栏卡文",60,130],
             ["cue","中央询问",60,135],["clock","阶段和时点",60,130],["buttons","右下操作键",65,125],
             ["home","首页入口",65,120],["editor","组卡界面",70,120],["replay","录像操作区",75,115]]
@@ -134,7 +134,7 @@ QtObject {
             for(let name of ["workspace","duelStage","cardInformationPanel","cardEffectText","chatPanel",
                     "bottomReserve","fieldStatusPanel","timingCue","timingClock","handTimingControls",
                     "practicePreparation","deckEditorDialog","opponentHandRow","timingPhase","timingEvent",
-                    "ownHandRow","replayPlay","opponentExtraPanel","opponentGravePanel","opponentBanishedPanel","ownGravePanel","ownBanishedPanel"]) {
+                    "ownHandRow","replayPlay","duelHistory"]) {
                 p[name]=find(contentItem,name)
                 if(!p[name]){fail("缺少组件 "+name);return}
             }
@@ -149,9 +149,6 @@ QtObject {
                 side.Layout.minimumWidth=Qt.binding(sideWidth)
                 side.Layout.maximumWidth=Qt.binding(sideWidth)
                 side.Layout.preferredWidth=Qt.binding(sideWidth)
-            }
-            for(let zone of [p.opponentExtraPanel,p.opponentGravePanel,p.opponentBanishedPanel,p.ownGravePanel,p.ownBanishedPanel]) {
-                zone.cardHeight=Qt.binding(()=>lab.sideCardHeight*lab.relative("sidebar"))
             }
             const editor=p.deckEditorDialog
             // 工具已单独选择组卡参数，正式版的组卡隔离层无需再补偿窗口倍率。

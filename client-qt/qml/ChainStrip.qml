@@ -7,7 +7,7 @@ Flickable {
     required property var links
     property bool showing:false
     readonly property int gap: 22
-    readonly property int columns: Math.max(4, Math.floor((width + gap) / 160))
+    readonly property int columns: width < 300 ? 1 : Math.max(4, Math.floor((width + gap) / 160))
     readonly property int step: Math.max(152, Math.floor((width + gap) / columns))
     // 发动无效的环也可能收到开始处理消息，不能让它重新抢占金框。
     readonly property int resolvingIndex: links.findIndex(link => link.resolving && !link.negated && !link.solved)

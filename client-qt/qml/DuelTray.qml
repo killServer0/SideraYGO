@@ -1,0 +1,295 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
+
+// 浏览和响应各保留一份滚动位置。临时看牌时不改动正在等待提交的候选和顺序。
+Control {
+    id: tray
+    required property var controller
+    property bool browsing: false
+    property int player: 0
+    property int location: 64
+    property bool opened: false
+    property var requestSerial
+    property var removals: []
+    readonly property var request: controller.request
+    readonly property bool counters: !browsing && controller.counterRequest
+    readonly property bool reveal: !browsing && controller.revealRequest
+    readonly property bool selecting: !browsing && controller.cardRequest
+    readonly property bool extra: browsing && player === 0 && location === 64
+    readonly property var cards: browsing && opened ? controller.pileCards(player, location) : []
+    readonly property var choices: browsing && controller.actionRequest && !controller.gallery.opened
+        ? controller.options.filter(o => !o.decline && o.relativePlayer === player && o.location === location) : []
+    readonly property var groups: {
+        if (!browsing || !opened) return []
+        const up = [], down = []
+        cards.forEach((card, sequence) => {
+            const actions = choices.filter(o => o.instance > 0 ? o.instance === card.instance
+                : o.sequence === (card.sequence ?? sequence))
+            const list = extra && card.faceDown !== false ? down : up
+            list.push({card, sequence, actions})
+        })
+        return [up, down].filter(list => list.length).map(list => ({
+            title: list === up ? "表侧表示" : "里侧表示",
+            entries: extra ? list.filter(e => e.actions.length).concat(list.filter(e => !e.actions.length)) : list
+        }))
+    }
+    readonly property bool viewOnlyResponse: browsing && controller.chainRequest && !choices.length
+    readonly property var entries: !opened ? [] : browsing
+        ? groups.reduce((all,g) => all.concat(g.entries), []) : controller.galleryOptions
+    readonly property bool sortRequest: selecting && request.message === 25
+    readonly property string sourceName: {
+        if (!selecting || request.message !== 15 || !entries.length) return ""
+        const first = entries[0]
+        const name = ({1:"卡组",2:"手牌",16:"墓地",32:"除外",64:"额外卡组"})[first.location]
+        if (!name || !entries.every(e=>e.location===first.location && e.relativePlayer===first.relativePlayer))
+            return ""
+        return (first.relativePlayer ? "对方" : "我方") + name
+    }
+    readonly property string title: browsing
+        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player ? "表侧额外" : "额外卡组"})[location]
+        : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
+    readonly property string identity: cards.map(c => c.instance).join("/")
+    readonly property int chosenCount: counters ? removals.length : controller.selected.length
+    readonly property int limit: counters ? request.counterRequired || 0 : request.max || 0
+    readonly property color accent: browsing && player ? Theme.opponent : Theme.own
+    readonly property bool pending: browsing && controller.gallery.opened
+    readonly property real tileHeight: extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
+    readonly property real tileWidth: tileHeight * 177 / 254
+    readonly property real stride: counters ? 136 : extra && (entries.length - 1) * (tileWidth + Geometry.handGap) <= rail.width
+        ? tileWidth + Geometry.handGap : Math.min(tileWidth + Geometry.handGap,
+        Math.max(tileWidth * (browsing && !extra ? 0.52 : 0.62), (rail.width - 20 - tileWidth) / Math.max(1, entries.length-1)))
+    visible: opened
+    padding: 0
+    background: Item { Rectangle { width: 1; height: parent.height; color: Theme.borderSoft } }
+    function open(instance = 0) {
+        requestSerial = request.serial
+        removals = []
+        opened = true
+        Qt.callLater(position, instance)
+    }
+    function close() { opened = false }
+    function position(instance) {
+        if (!opened) return
+        rail.cancelFlick()
+        const last = Math.max(0, rail.contentWidth - rail.width)
+        const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
+        rail.contentX = i >= 0 ? Math.min(last, Math.max(0, i*stride + (tileWidth-rail.width)/2))
+                              : browsing && !extra ? last : 0
+    }
+    onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
+    function undoCounter() { removals = removals.slice(0,-1) }
+    function adjust(i, delta) {
+        if (!counters || requestSerial !== request.serial) return
+        const next = removals.slice()
+        if (delta > 0) next.push(i)
+        else if (next.includes(i)) next.splice(next.lastIndexOf(i), 1)
+        removals = next
+        if (next.length === limit)
+            controller.session.answerCounters(requestSerial, entries.map((_,j) => next.filter(k => k===j).length))
+    }
+    function activate(entry, anchor) {
+        if (requestSerial !== request.serial || !visible || counters || reveal) return
+        const actions = browsing ? entry.actions : entry.choices || [entry]
+        if (actions.length > 1) controller.activateOptions(actions, anchor)
+        else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)
+        else if (selecting) controller.toggle(entry.index)
+        else if (browsing && entry.card?.instance && !extra) client.activateCard(entry.card.instance)
+    }
+    contentItem: Item {
+        Column {
+            id: prompt
+            width: Math.min(178, Math.max(114, tray.width * 0.108))
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 7
+            Label {
+                width: parent.width - 12; x: 6
+                text: tray.title; color: tray.accent
+                font.pixelSize: 16; font.bold: true
+                wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
+                HoverHandler { id: titleHover }
+                ToolTip.visible: truncated && titleHover.hovered
+                ToolTip.text: text
+            }
+            Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: tray.selecting || tray.counters ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
+                color: tray.accent; font.pixelSize: 16; font.bold: true
+            }
+            Label {
+                width: parent.width - 12; x: 6
+                readonly property string error: tray.browsing ? "" : tray.controller.session.error || ""
+                text: error || (tray.pending ? "临时查看" : !tray.selecting ? ""
+                    : tray.request.requiredCards?.length ? "必选 " + tray.request.requiredCards.map(c=>c.label).join("、")
+                    : tray.sortRequest ? "依次点选" : tray.sourceName
+                    ? "选择 " + (tray.request.min === tray.limit ? tray.limit : tray.request.min + "–" + tray.limit) + " 张" : "")
+                visible: !!text
+                textFormat: Text.PlainText; color: error ? Theme.error : Theme.secondary
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                HoverHandler { id: hintHover }
+                ToolTip.visible: truncated && hintHover.hovered
+                ToolTip.text: text
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 4
+                Repeater {
+                    model: (tray.selecting || tray.counters) && tray.limit <= 6 ? tray.limit : 0
+                    Rectangle {
+                        required property int index
+                        width: 13; height: 3; radius: 1
+                        color: index < tray.chosenCount ? tray.accent : Theme.border
+                    }
+                }
+            }
+        }
+        Flickable {
+            id: rail
+            objectName: "galleryGrid"
+            anchors.left: prompt.right; anchors.right: actions.left
+            anchors.top: parent.top; anchors.bottom: parent.bottom
+            anchors.margins: 5
+            contentWidth: Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
+            contentHeight: height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.HorizontalFlick
+            ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+            WheelHandler {
+                target: null
+                orientation: Qt.Vertical
+                onWheel: event => {
+                    rail.cancelFlick()
+                    rail.contentX = Math.max(0, Math.min(rail.contentWidth-rail.width, rail.contentX -
+                        (event.pixelDelta.y || event.angleDelta.y*tray.stride/120)))
+                    event.accepted = true
+                }
+            }
+            Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.height }
+            Repeater {
+                model: tray.entries.length
+                delegate: Item {
+                    id: slot
+                    required property int index
+                    readonly property var entry: tray.entries[index] || ({})
+                    readonly property bool playable: !!entry.actions?.length
+                    readonly property int order: tray.controller.selected.indexOf(entry.index)
+                    x: 10 + index * tray.stride
+                    y: tray.counters ? 12 : (rail.height - height) / 2 - 2
+                    width: tray.counters ? tray.stride : tray.tileWidth
+                    height: tray.tileHeight
+                    z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + index : index
+                    Item {
+                        id: wave
+                        parent: waves
+                        x: slot.x + tile.x; y: slot.y
+                        width: tile.width; height: tile.height
+                    }
+                    CardTile {
+                        id: tile
+                        objectName: tray.extra ? "extraDeckCard-" + slot.entry.sequence
+                            : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
+                        width: tray.tileWidth; height: tray.tileHeight
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        compact: true
+                        cardData: tray.browsing ? slot.entry.card || ({empty:true})
+                            : slot.entry.code ? client.cardInfo(slot.entry.code)
+                            : ({code:0,kind:"hidden",name:"未公开卡片",known:false})
+                        backIndex: Theme.backIndex(tray.browsing ? tray.player : slot.entry.relativePlayer,
+                            tray.browsing ? tray.location : slot.entry.location, cardData)
+                        knownBackAmount: tray.extra ? 0 : Theme.showsKnownBack(cardData,false) ? 1 : 0
+                        chosen: tray.selecting && (slot.order >= 0 || slot.entry.alreadySelected === true)
+                        activatable: slot.playable
+                        waveSurface: wave
+                        targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
+                        previewByCode: !tray.browsing || tray.extra
+                        ToolTip.text: slot.entry.description || slot.entry.label || cardData.name || ""
+                        containmentMask: QtObject {
+                            function contains(point: point): bool {
+                                return point.x>=0 && point.y>=0 && point.y<tile.height &&
+                                    point.x < (slot.index===tray.entries.length-1 ? tile.width : Math.min(tile.width,tray.stride))
+                            }
+                        }
+                        property var pressedEntry
+                        onPressed: pressedEntry = slot.entry
+                        onClicked: if (pressedEntry === slot.entry) tray.activate(slot.entry,tile)
+                        Rectangle {
+                            visible: tile.chosen && !tray.counters
+                            x: 4; y: 4; width: 25; height: 25; radius: 13
+                            color: "#75f3c7"; border.color: "#062c3b"
+                            Text {
+                                anchors.centerIn: parent
+                                font.bold: true; color: "#061a25"
+                                text: tray.request.message === 25 ? slot.order + 1 : "✓"
+                            }
+                        }
+                    }
+                    Row {
+                        visible: tray.counters
+                        anchors.top: tile.bottom; anchors.topMargin: 6
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        readonly property int amount: tray.removals.filter(i => i===slot.index).length
+                        UiButton { width: 32; height: 30; text: "−"; enabled: parent.amount>0; onClicked: tray.adjust(slot.index,-1) }
+                        Label {
+                            width: 58; height: 30; text: parent.amount + "/" + (slot.entry.available || 0)
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
+                        UiButton {
+                            objectName: tray.counters ? "counterPlus-"+slot.index : ""; width: 32; height: 30; text: "+"
+                            enabled: parent.amount < slot.entry.available
+                            onClicked: tray.adjust(slot.index,1)
+                        }
+                    }
+                }
+            }
+        }
+        Column {
+            id: actions
+            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+            width: 108; spacing: 7
+            UiButton {
+                objectName: "trayPrimary"
+                width: 96; height: 36; primary: true
+                visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
+                    && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
+                enabled: tray.browsing || tray.reveal || (tray.counters || tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
+                text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定" : tray.counters || tray.sortRequest ? "撤回" : "确认选择"
+                onClicked: {
+                    if (tray.browsing) tray.close()
+                    else if (tray.requestSerial === tray.request.serial) {
+                        if (tray.reveal) tray.controller.send(0, tray.requestSerial)
+                        else if (tray.counters) tray.undoCounter()
+                        else if (tray.sortRequest) tray.controller.selected = tray.controller.selected.slice(0,-1)
+                        else tray.controller.confirm()
+                    }
+                }
+            }
+            UiButton {
+                width: 96; height: 36
+                visible: tray.selecting && tray.request.cancelable === true || tray.counters
+                enabled: !tray.counters || !!tray.chosenCount
+                text: tray.counters ? "重置" : tray.request.cancelLabel || "取消"
+                onClicked: if (tray.counters) tray.removals = []; else tray.controller.cancelSelection()
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !tray.browsing && !tray.reveal && !tray.counters
+                IconAction {
+                    visible: tray.selecting && tray.chosenCount > 0
+                    symbol: "reset"; text: "清空"
+                    onClicked: tray.controller.selected = []
+                }
+                IconAction {
+                    objectName: "collapseGallery"
+                    symbol: "close"; text: "收起"; onClicked: tray.close()
+                }
+            }
+        }
+    }
+}

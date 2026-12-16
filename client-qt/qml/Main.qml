@@ -139,7 +139,7 @@ ApplicationWindow {
     }
     readonly property var tracedLink: chainStrip.hoveredNumber
         ? chainLinks.find(link=>link.number===chainStrip.hoveredNumber) || null : null
-    // 只从当前目标反查来源，场地与侧栏共用同一拍。
+    // 只从当前目标反查来源，场地与底栏共用同一拍。
     readonly property var hoveredTargetSources: client.hoveredInstance ? (client.hoveredCard.targetSources ?? []) : []
     readonly property int relationFocus: hoveredTargetSources.length ? client.hoveredInstance : 0
     property real relationPulse: 0
@@ -155,24 +155,10 @@ ApplicationWindow {
         NumberAnimation { target: window; property: "relationPulse"; to: 0; duration: 440; easing.type: Easing.InOutSine }
         PauseAnimation { duration: 120 }
     }
-    // 沿用侧栏卡图的尺寸，按叠放后的实际宽度收窄两侧，录像控制保留最小宽度。
-    readonly property real sideCardHeight: Math.max(32, Math.min(
-        Math.max(40, workspace.width * 0.034) * 254 / 177,
-        (duelBody.height - (replayLayout ? 480 : 380)) / 5.6,
-        duelStage.heightScale * 96))
-    readonly property int sidePanelWidth: Math.max(replayLayout ? 210 : 196,
-        Math.ceil(sideCardHeight * 177 / 254 * Geometry.sideRowSpan + 2 * Geometry.sidePadding))
-
-    component SideZone: ZonePanel {
-        Layout.fillWidth: true
-        Layout.preferredHeight: implicitHeight; Layout.minimumHeight: implicitHeight; Layout.maximumHeight: implicitHeight
-        compact: true
-        cardHeight: window.sideCardHeight
-        movingInstances: duelAnimations.movingInstances
-        targetHints: duelAnimations.targetHints
-        interaction: duelInteraction
-        onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
-    }
+    readonly property int sidePanelWidth: Math.round(Math.max(replayLayout ? 210 : 186, Math.min(264, workspace.width * 0.118)))
+    property bool tabHeld: false
+    onActiveChanged: if (!active) tabHeld = false
+    onPreparingPracticeChanged: tabHeld = false
 
     component ActionButton: UiButton {
         onPressed: client.playUiSound("button")
@@ -277,25 +263,12 @@ ApplicationWindow {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
                     inSidebar: true
+                    stacked: true
                     effectPercent: window.sizes.effect
                     effectLink: chainStrip.previewLink
                     onSeriesRequested: name => seriesDialog.lookup(name, card.code)
                     card: window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
-                }
-                SideZone {
-                    id: opponentGravePanel
-                    opponent: true
-                    objectName: "opponentGravePanel"
-                    title: "对方墓地"; visibleRows: 3
-                    cards: window.scene.opponentGrave || []
-                }
-                SideZone {
-                    id: opponentBanishedPanel
-                    opponent: true
-                    objectName: "opponentBanishedPanel"
-                    title: "对方除外"; visibleRows: 2
-                    cards: window.scene.opponentBanished || []
                 }
             }
             ColumnLayout {
@@ -521,6 +494,10 @@ ApplicationWindow {
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DuelField {
+                            spreadHeld: window.tabHeld && !window.preparingPractice && !homeTransition.moving
+                                && !deckEditorDialog.visible && !responseDialog.visible && !surrenderDialog.visible
+                                && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible
+                                && !cardReference.visible && !exitDialog.visible && !duelAnimations.exitingPractice
                             hintedZones: duelAnimations.hintedZones
                             id: duelField
                             tiltDegrees:20*(1-practiceDeckPicker.zoom)
@@ -720,35 +697,11 @@ ApplicationWindow {
                     Layout.minimumHeight: window.reserveHeight
                     Layout.maximumHeight: window.reserveHeight
                     color: sky.surface; radius: 16; border.color: Theme.border
-                    IconAction {
-                        id: logAction
-                        objectName: "duelLogButton"; symbol: "log"; text: "记录"; hint: "对局记录"
-                        anchors.right: parent.right; anchors.rightMargin: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 56; height: 62
-                        contentItem: Column {
-                            spacing: 4; topPadding: 7
-                            ControlIcon {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                kind: logAction.symbol; ink: logAction.ink; width: 24; height: 24
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: logAction.text; color: logAction.ink; font.pixelSize: 14
-                            }
-                        }
-                        onClicked: duelLogDialog.open()
-                    }
-                    Rectangle {
-                        anchors.right: logAction.left; anchors.rightMargin: 6
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 1; height: 50; color: Theme.borderSoft
-                    }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
                         x:10
-                        width:logAction.x - x - 16
+                        width: duelInteraction.trayOpen ? 144 : parent.width - 20
                         anchors.top:parent.top
                         anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10
@@ -768,12 +721,7 @@ ApplicationWindow {
                             }
                             const from=event.from
                             if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
-                            if(from.location===32) {
-                                const panel=from.player ? opponentBanishedPanel : ownBanishedPanel
-                                return panel.activationPoint(event.card.instance,duelAnimations)
-                            }
-                            // 墓地只用场地牌堆定位，具体发动实例仍由侧栏标出。
-                            return [4,8,16].includes(from.location) ? duelAnimations.activationEdge(from,event.card) : null
+                            return [4,8,16,32,64].includes(from.location) ? duelAnimations.activationEdge(from,event.card) : null
                         }
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 悬停优先。移开时重新读取当前环，不能补播已经结束的发动。
@@ -796,24 +744,6 @@ ApplicationWindow {
                 Layout.preferredWidth: window.sidePanelWidth
                 Layout.minimumWidth: window.sidePanelWidth; Layout.maximumWidth: window.sidePanelWidth
                 Layout.fillHeight: true; spacing: 6
-                SideZone {
-                    objectName: "opponentExtraPanel"
-                    opponent: true
-                    title: "对方额外（表侧）"; visibleRows: 1
-                    cards: (window.scene.opponentExtra || []).filter(c => c.faceDown === false && c.known === true && c.code > 0)
-                }
-                SideZone {
-                    id: ownBanishedPanel
-                    objectName: "ownBanishedPanel"
-                    title: "我方除外"; visibleRows: 2
-                    cards: window.scene.ownBanished || []
-                }
-                SideZone {
-                    id: ownGravePanel
-                    objectName: "ownGravePanel"
-                    title: "我方墓地"; visibleRows: 3
-                    cards: window.scene.ownGrave || []
-                }
                 ColumnLayout {
                     objectName: "duelInformationPanel"
                     visible: !client.liveMode && !window.replayLayout
@@ -880,8 +810,17 @@ ApplicationWindow {
                         }
                     }
                 }
+                DuelHistory {
+                    objectName: "duelHistory"
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    Layout.preferredHeight: duelBody.height * 0.56
+                    messages: window.session.messages
+                    onExpand: duelLogDialog.open()
+                }
                 ReplayPanel {
                     objectName: "replayPanel"
+                    Layout.minimumHeight: 320
+                    Layout.preferredHeight: duelBody.height * 0.42
                     visible: window.replayLayout
                     session: window.session
                     Layout.fillWidth: true
@@ -889,6 +828,7 @@ ApplicationWindow {
                 }
                 ChatPanel {
                     objectName: "chatPanel"
+                    Layout.preferredHeight: duelBody.height * 0.36
                     visible: !window.replayLayout
                     contentScale: window.sizes.chat / 100
                     Layout.fillWidth: true; Layout.minimumHeight: 130
@@ -1191,6 +1131,9 @@ ApplicationWindow {
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter
+        trayHost: reserve
+        chainInset: chainStrip.visible ? chainStrip.width + 20 : 0
+        targetHints: duelAnimations.targetHints
         ownExtraCards: window.scene.ownExtra || []
         handCardHeight: ownHand.heightFor(ownHand.cards.length)
     }

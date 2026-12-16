@@ -212,7 +212,7 @@ Item {
         enabled:!yielding
         Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
-        visible:!controller.gallery.visible && (response || signalBar.direct || resume)
+        visible:!controller.trayOpen && (response || signalBar.direct || resume)
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         TextMetrics {id:detailSize;font:detailLabel.font;text:signalBar.detail}

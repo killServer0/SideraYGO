@@ -19,6 +19,12 @@ Item {
     property int turn: 0
     property bool live: false
     property bool homeMode: false
+    property bool spreadHeld: false
+    readonly property bool showPiles: spreadHeld && !homeMode && !collectingPractice
+    property real spreadProgress: showPiles ? 1 : 0
+    Behavior on spreadProgress {
+        NumberAnimation { duration: field.showPiles ? 196 : 134 }
+    }
     property real entryProgress: 1
     property real duelCardOpacity: 1
     property alias tableSurface: plane
@@ -405,6 +411,8 @@ Item {
                     ]
                     delegate: Rectangle {
                         required property var modelData
+                        id: pileSlot
+                        z: field.spreadProgress > 0 && modelData.location === 1 ? 31 : 0
                         // 区域实体固定，场面快照只更新内容，不重新创建边缘画布与顶牌。
                         readonly property var cards:field.scene[modelData.key] || []
                         function matches(zone) {return zone.player===modelData.player && zone.location===modelData.location}
@@ -433,8 +441,27 @@ Item {
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)
                         readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : pending || collection && displayedCount>0?({kind:"hidden",faceDown:true,empty:false}):({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
-                        readonly property bool browsable: !!field.interaction && modelData.key === "ownExtra"
-                            && cards.length > 0 && !field.collectingPractice
+                        readonly property bool browsable: !!field.interaction && modelData.location !== 1
+                            && field.interaction.pileCards(modelData.player, modelData.location).length > 0
+                            && !field.collectingPractice
+                        readonly property bool spreadable: browsable && modelData.key !== "ownExtra"
+                        readonly property var exposed: !spreadable ? [] : modelData.location === 64
+                            ? restingCards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)
+                            : restingCards
+                        readonly property bool spreading: field.spreadProgress > 0 && exposed.length > 0
+                        readonly property int covered: restingCards.length - exposed.length
+                        PileSpread {
+                            parent: plane
+                            z: 30
+                            objectName: "spread-" + modelData.player + "-" + modelData.location
+                            fieldItem: field
+                            player: pileSlot.modelData.player
+                            location: pileSlot.modelData.location
+                            originX: pileSlot.modelData.x + 64
+                            originY: pileSlot.modelData.y + 64
+                            cards: pileSlot.exposed
+                            covered: pileSlot.covered
+                        }
                         color: "transparent"; border.color: Theme.own; border.width: actionable ? 2.5 : 0
                         antialiasing: true
                         HoverHandler {id: pileHover}
@@ -466,9 +493,11 @@ Item {
                             viewScale: field.fitScale
                             horizontal: modelData.location===32
                             fieldCenterX: modelData.x + 64; fieldCenterY: modelData.y + 64
-                            count:parent.collection?parent.displayedCount:parent.restingCards.length+parent.pending
-                            topCard: parent.topCard; back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
-                            // 牌堆只沿顶牌画框，具体对象仍在侧栏原位标出。
+                            visible: !pileSlot.spreading || pileSlot.covered > 0
+                            count: pileSlot.spreading ? pileSlot.covered : parent.collection?parent.displayedCount:parent.restingCards.length+parent.pending
+                            topCard: pileSlot.spreading ? ({kind:"hidden", faceDown:true}) : parent.topCard
+                            back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
+                            // 牌堆只沿顶牌画框，展开后在对应实例上画框。
                             targetHint: field.fieldHints.find(h=>h.motion==="target" && h.sourceLocation.player===modelData.player
                                 && h.sourceLocation.location===modelData.location) || null
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
@@ -484,7 +513,7 @@ Item {
                             readonly property int total: parent.displayedCount
                             readonly property int faceUp: parent.countedCards.filter(c=>c.faceDown===false).length
                                 + parent.waiting.filter(f=>f.initialCard.faceDown===false).length
-                            visible: total > 0 && (!field.collectingPractice || modelData.player===0 && [1,64].indexOf(modelData.location)>=0)
+                            visible: !pileSlot.spreading && total > 0 && (!field.collectingPractice || modelData.player===0 && [1,64].indexOf(modelData.location)>=0)
                             readonly property bool floating:!!field.counterLayer
                             property real fade: parent.hideCount ? 0 : 1
                             Behavior on fade {

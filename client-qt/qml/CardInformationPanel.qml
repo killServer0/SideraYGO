@@ -9,6 +9,7 @@ Rectangle {
     required property var card
     signal seriesRequested(string name)
     property bool inSidebar: false
+    property bool stacked: false
     property bool showSearch: false
     signal searchRequested()
     property bool standalone: false
@@ -48,15 +49,16 @@ Rectangle {
     ColumnLayout {
         id: stack
         anchors.fill: parent
-        anchors.margins: panel.inSidebar ? 8 : 12
-        spacing: panel.inSidebar ? 6 : 8
+        anchors.margins: panel.stacked ? 10 : panel.inSidebar ? 8 : 12
+        spacing: panel.stacked ? 10 : panel.inSidebar ? 6 : 8
         // 分隔线紧跟等比卡图，切卡不改变图高。
-        readonly property int sidebarImageWidth: panel.standalone ? 156
+        readonly property int sidebarImageWidth: panel.stacked
+            ? Math.floor(Math.min(width-4,height*0.39*177/254)) : panel.standalone ? 156
             : Math.floor(Math.min(Math.max(81, width * 0.38), Math.max(120, height - 338) * 177 / 254, 126))
         GridLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            columns: panel.inSidebar ? 2 : 1
+            columns: panel.inSidebar && !panel.stacked ? 2 : 1
             columnSpacing: 10
             rowSpacing: stack.spacing
             CardTile {
@@ -85,7 +87,7 @@ Rectangle {
                 readonly property real factsScale: panel.inSidebar
                     ? Math.min(width / Math.max(1, facts.width), Math.max(0, height - 1) / Math.max(1, facts.firstRowHeight))
                     : preferredScale
-                implicitHeight: panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
+                implicitHeight: panel.stacked ? 132 : panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
                 contentWidth: width; contentHeight: Math.ceil(facts.implicitHeight * factsScale)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
