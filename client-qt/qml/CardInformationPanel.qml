@@ -19,15 +19,11 @@ Rectangle {
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
         ? card.code : 0
-    readonly property real description: effectCode ? effectLink.description : -1
-    readonly property real selectedOption: effectCode ? (effectLink.selectedOption || 0) : 0
-    readonly property int activationLocation: effectCode ? (effectLink.location || 0) : 0
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
     function effectContext(code, desc, location) {
         return Object.assign({location}, client.effectContext(code, desc))
     }
-    readonly property var highlight: effectCode && description >= 0
-        ? EffectText.locate(plainText, effectContext(effectCode, description, activationLocation), description, selectedOption) : null
+    readonly property var highlight: effectCode ? EffectText.linkHighlight(client,plainText,effectLink) : null
     // 只有当前卡的记录变化才重新读脚本，场面和倒计时刷新不重排正文。
     readonly property string usageKey: inSidebar && card.effectUses?.length
         ? JSON.stringify([card.code,card.effectUses]) : ""

@@ -304,6 +304,13 @@ function hasFaceUpHint(e, code, hint) {
     return !!flag && (flag[1] === "id" || Number(flag[1]) === code) && code * 16 + Number(flag[2]) === hint
 }
 
+// 中央询问和卡文高亮使用同一段落；描述编号的低位并不等于卡文序号。
+function linkHighlight(client, text, link) {
+    if (!link?.code || !(link.description >= 0) || link.solved || link.negated) return null
+    const context = Object.assign({location:link.location || 0}, client.effectContext(link.code,link.description))
+    return locate(text, context, link.description, link.selectedOption || 0)
+}
+
 function locate(text, context, description, selectedOption, use) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
     const parts = segments(text)

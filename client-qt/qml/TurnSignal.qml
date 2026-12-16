@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Theme.js" as Theme
+import "EffectText.js" as EffectText
 
 // 以服务器请求为准。对方回合中出现响应机会时，下沿接替上沿。
 Item {
@@ -13,12 +14,25 @@ Item {
     readonly property bool theirs: !mine && waiting
     readonly property color ink: theirs ? "#ff97ab" : responding ? "#ffce70" : choosing ? "#9dc5ff" : "#60f6dc"
     readonly property string description: theirs ? "对方正在思考"
-        : responding ? (controller.request.title || "请选择发动的卡片") + (controller.declineOption ? " · 右键不连锁" : "")
+        : responding ? (sourceLink ? sourcePrefix+sourceName+sourceSuffix+(question ? "，"+question : "") : controller.request.title || "请选择发动的卡片")
+            + (controller.declineOption ? " · 右键不连锁" : "")
         : controller.commandRequest ? "轮到我方行动" : (controller.request.title || "轮到我方选择")
     readonly property var request: controller.request
     readonly property bool direct: controller.directSelection
     readonly property bool chain: responding && request.respondingToChain === true
     readonly property bool trigger: responding && request.triggerChoice === true
+    readonly property var sourceLink: chain && !trigger ? request.responseLink || null : null
+    readonly property var sourceCard: sourceLink?.code ? client.cardInfo(sourceLink.code) : null
+    readonly property string sourceName: sourceCard?.name && sourceCard.kind!=="unknown" ? "「"+sourceCard.name+"」" : ""
+    readonly property string sourcePrefix: sourceLink ? (sourceLink.number>1 ? "C"+sourceLink.number+"  " : "")
+        + (sourceLink.player ? "对方" : "我方")+"发动了" : ""
+    readonly property string sourceSuffix: {
+        if(!sourceName)return "效果"
+        const part=EffectText.linkHighlight(client,(sourceCard.text || "").replace(/\r\n?/g,"\n"),sourceLink)
+        const number=part?.text.match(/^\s*([①-⑳])\s*[：:]/)
+        return "的"+(number ? number[1] : "")+"效果"
+    }
+    readonly property var hoveredResponse: sourceTitle.hovered ? sourceLink : null
     readonly property bool emptyResponse: responding && !controller.chainOptions.length
     readonly property bool effect:request.message===12
     readonly property string timing: {
@@ -49,7 +63,10 @@ Item {
             if(emptyResponse)return "无可发动"
             if(!controller.declineOption)return "必须发动"
             if(trigger)return "发动诱发？"
-            return chain ? "选择卡片连锁" : "发动效果？"
+            // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
+            if(sourceLink)return ""
+            if(chain)return request.eventContext && request.eventContext!=="描述未收录" ? request.eventContext : "有卡片效果发动"
+            return timing+"，是否发动效果？"
         }
         if(direct) {
             if(controller.previewing)return controller.materialDraft.length ? "选择非调整素材" : "选择调整"
@@ -200,9 +217,11 @@ Item {
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         TextMetrics {id:detailSize;font:detailLabel.font;text:signalBar.detail}
         readonly property real detailWidth:signalBar.detail ? Math.ceil(detailSize.advanceWidth)+10 : 0
-        readonly property real textWidth:Math.ceil(Math.max(questionSize.advanceWidth+detailWidth,contextSize.advanceWidth))
+        readonly property real textWidth:Math.ceil(Math.max(questionSize.advanceWidth+detailWidth,contextSize.advanceWidth,
+            signalBar.sourceLink ? sourceLine.naturalWidth : 0))
         readonly property real side:22
-        readonly property real contextHeight:signalBar.context ? Math.ceil(contextSize.height)+3 : 0
+        readonly property real contextHeight:signalBar.sourceLink ? sourceLine.height+(signalBar.question ? 3 : 0)
+            : signalBar.context ? Math.ceil(contextSize.height)+3 : 0
         readonly property real topPad:12
         readonly property real rowGap:response ? 8 : 5
         readonly property real bottomPad:10
@@ -211,17 +230,17 @@ Item {
         readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
         readonly property real contentWidth:resume ? resumeButton.implicitContentWidth+28
             : Math.max(textWidth+2*side,minActionWidth+2*actionInset)
-        width:Math.min(Math.ceil(contentWidth),response ? 218 : 296)
-        height:resume ? 42 : Math.ceil(questionSize.height)+contextHeight
+        width:Math.min(Math.ceil(contentWidth),response ? Math.min(440,(signalBar.width-24)/scale) : 296)
+        height:resume ? 42 : questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
         x:controller.cueCenter.x-width/2
         y:controller.cueCenter.y-height/2
-        // 星轨不接收点击，按钮继续按相邻卡片的实际范围避让。
+        // 标题和背景不接收点击，按钮继续按相邻卡片的实际范围避让。
         DuelPromptFrame {
             objectName:"timingShadow"
             visible:!cue.resume
             anchors.centerIn:parent
-            width:parent.width+88;height:parent.height
+            width:parent.width+24;height:parent.height
             accent:cue.response ? Theme.gold : Theme.own
             ribbon:true
             compact:true
@@ -232,11 +251,49 @@ Item {
             width:Math.max(0,parent.width-2*x)
             spacing:3
             y:cue.hasActions ? Math.min(cue.topPad,actions.y-height-5) : (parent.height-height)/2
+            Row {
+                id:sourceLine
+                objectName:"chainSource"
+                visible:!!signalBar.sourceLink
+                anchors.horizontalCenter:parent.horizontalCenter
+                readonly property real naturalWidth:prefix.implicitWidth+sourceTitle.implicitWidth+suffix.implicitWidth
+                Text {
+                    id:prefix
+                    objectName:"chainSourcePlayer"
+                    anchors.verticalCenter:parent.verticalCenter
+                    text:signalBar.sourcePrefix
+                    color:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
+                    font.pixelSize:15;font.weight:Font.DemiBold
+                }
+                Text {
+                    id:sourceTitle
+                    objectName:"chainSourceName"
+                    text:signalBar.sourceName;textFormat:Text.PlainText
+                    width:Math.max(0,Math.min(implicitWidth,sourceLine.parent.width-prefix.width-suffix.width))
+                    wrapMode:Text.WrapAnywhere;maximumLineCount:2;elide:Text.ElideRight
+                    horizontalAlignment:Text.AlignHCenter
+                    font.pixelSize:17;font.bold:true
+                    color:hovered ? "#ffffff" : "#ffe098"
+                    font.underline:hovered
+                    readonly property bool hovered:nameHover.hovered && visible && enabled && !!text
+                    HoverHandler {id:nameHover}
+                    onHoveredChanged:if(hovered)Window.window.previewOnHover(sourceTitle,()=>{
+                        if(signalBar.sourceLink)client.inspectEffect(signalBar.sourceLink)
+                    })
+                }
+                Text {
+                    id:suffix
+                    objectName:"chainSourceEffect"
+                    anchors.verticalCenter:parent.verticalCenter
+                    text:signalBar.sourceSuffix;color:"#e2eeff"
+                    font.pixelSize:15;font.weight:Font.DemiBold
+                }
+            }
             Text {
                 width:parent.width
                 id:contextLabel
                 objectName:"timingContext"
-                visible:text.length>0
+                visible:text.length>0 && !signalBar.sourceLink
                 text:signalBar.context
                 color:"#bed6ee"
                 font.pixelSize:14
@@ -245,8 +302,10 @@ Item {
                 elide:Text.ElideRight
             }
             Item {
+                id:questionRow
+                visible:height>0
                 width:parent.width
-                height:Math.ceil(questionSize.height)
+                height:signalBar.question ? Math.ceil(questionSize.height) : 0
                 Text {
                     id:questionLabel
                     objectName:"timingQuestion"
@@ -283,7 +342,7 @@ Item {
             text:"继续选卡"+(controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
             background:DuelPromptFrame {
                 ribbon:true;compact:true
-                width:resumeButton.width+86;x:-43
+                width:resumeButton.width+24;x:-12
                 accent:resumeButton.down ? Theme.muted : resumeButton.hovered || resumeButton.activeFocus ? "#ffffff" : Theme.own
             }
             contentItem:Text {

@@ -82,8 +82,8 @@ Item {
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: notice.light ? 24 : notice.subtitle ? 32 : 23
-            font.weight: Font.Bold
-            font.letterSpacing: notice.subtitle ? 3 : 1
+            font.weight: Font.ExtraBold
+            font.letterSpacing: notice.subtitle ? 2 : 1
             color: "#f8fcff"
             style: Text.Raised
             styleColor: "#050b19"

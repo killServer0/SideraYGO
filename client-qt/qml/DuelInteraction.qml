@@ -381,7 +381,9 @@ Item {
             }
         }
     }
+    readonly property alias hoveredResponse: turnSignal.hoveredResponse
     TurnSignal {
+        id:turnSignal
         parent:interaction.stage
         anchors.fill:parent;z:20
         controller:interaction

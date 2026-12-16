@@ -1129,8 +1129,16 @@ bool DuelSession::prompt(const QByteArray& body,bool restoring) {
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
         // 冻结询问时的连锁状态。光效和后续演出都不能改变玩家正在回答的问题。
-        publishRequest(title,options,1,1,false,"single",{
-            {"eventContext",eventText_},{"triggerChoice",specount==0x7f},{"respondingToChain",state_.chainCount>0}});
+        QVariantMap details{{"eventContext",eventText_},{"triggerChoice",specount==0x7f},{"respondingToChain",state_.chainCount>0}};
+        if(state_.chainCount>0 && specount!=0x7f) {
+            // 和底栏共用已换算视角的公开信息。不能把可响应的候选卡当成发动源。
+            const auto links=state_.info().value("chainLinks").toList();
+            const auto link=links.value(links.size()-1).toMap();
+            if(link.value("number").toInt()==state_.chainCount && !link.value("solved").toBool()
+                && !link.value("resolving").toBool() && !link.value("negated").toBool())
+                details.insert("responseLink",link);
+        }
+        publishRequest(title,options,1,1,false,"single",details);
     } else if(msg==18||msg==24) {
         int count=r.u8();auto allowed=~r.u32();
         // 只回答同一实例的强制单格问题。区域受限、换题、重试均交回原生选格。

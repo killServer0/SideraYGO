@@ -1136,6 +1136,8 @@ Item {
                 send("5a0001"+le(14558127))
                 const layer=item("duelAnimations")
                 tryVerify(()=>client.scene.ownGrave.length===2 && client.scene.ownHand.length===1 && !layer.presentationBusy)
+                // 单独运行时可能还在从首页进场，等牌桌到位再比较墓地和连锁起点。
+                tryCompare(item("homeTransition"),"entering",false)
                 waitForRendering(ui.contentItem)
                 const first=client.scene.ownGrave[0].instance
                 const source=item("card-"+first)
@@ -1165,7 +1167,10 @@ Item {
                 fuzzyCompare(trail.origin.y,edge.y,1)
                 verify(!layer.presentationBusy && !layer.transitionBusy && !trail.enabled)
                 verify(!layer.movingInstances.includes(first))
-                compare(item("timingQuestion").text,"选择卡片连锁")
+                verify(!item("timingQuestion").visible)
+                verify(item("chainSource").visible)
+                compare(item("chainSourcePlayer").text,"我方发动了")
+                compare(item("chainSourceName").text,"「"+client.cardInfo(78010363).name+"」")
                 compare(item("chainNo").text,"不连锁")
                 entry.travel=0.38
                 waitForRendering(ui.contentItem)
@@ -1187,7 +1192,8 @@ Item {
                 tryVerify(()=>!entry.receiving)
                 verify(!findChild(ui.contentItem,"chainTrail-1"))
                 // 中央展示保留，光点从我方实际手牌下沿引出。
-                send("46"+le(14558127)+"00020000000200"+le(14558127*16)+"02")
+                // 灰流丽的手牌效果没有设置描述号，沿用脚本实际发送的 0。
+                send("46"+le(14558127)+"00020000000200"+le(0)+"02")
                 send("4702")
                 tryVerify(()=>!!findChild(layer,"chainTrail-2"))
                 const next=item("chainEntry-2")
@@ -1204,6 +1210,63 @@ Item {
                 verify(fallback.y>=layer.presentationCenter.y+layer.showCardHeight/2)
                 verify(!next.enabled && next.opacity===0 && entry.opacity===1)
                 tryVerify(()=>!next.receiving && next.opacity===1)
+                send("10000101"+"00".repeat(10)+witch+"00100000"+le(0))
+                tryVerify(()=>session.request.message===16)
+                compare(item("chainSourcePlayer").text,"C2  我方发动了")
+                const name=item("chainSourceName")
+                compare(name.text,"「"+client.cardInfo(14558127).name+"」")
+                mouseMove(entry,entry.width/2,entry.height/2)
+                tryCompare(item("chainStrip"),"hoveredNumber",1)
+                compare(name.text,"「"+client.cardInfo(14558127).name+"」")
+                mouseMove(name,name.width/2,name.height/2)
+                tryVerify(()=>name.hovered && client.detail.code===14558127)
+                compare(item("chainSourceEffect").text,"的①效果")
+                tryVerify(()=>item("cardInformationPanel").highlight?.text.startsWith("①"))
+                waitForRendering(ui.contentItem)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/second-chain.png")
+                mouseClick(name,name.width/2,name.height/2,Qt.RightButton)
+                tryVerify(()=>session.request.serial===undefined)
+            } finally {
+                session.chainMode=oldMode
+                session.leave()
+            }
+        }
+        function test_zRespondToOpponentFromHand() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,oldMode=session.chainMode
+            const le=code=>[0,8,16,24].map(n=>("0"+((code>>>n)&255).toString(16)).slice(-2)).join("")
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                session.chainMode=3
+                send("040005"+le(8000)+le(8000)+"22000e0023000f00")
+                send("2800");send("290400")
+                send("5a0101"+le(0));send("5a0001"+le(14558127))
+                tryVerify(()=>client.scene.ownHand.length===1 && !item("homeTransition").entering)
+                send("46"+le(23434538)+"01020000010200"+le(23434538*16)+"01")
+                send("4701")
+                send("10000101"+"00".repeat(10)+le(14558127)+"00020000"+le(0))
+                tryVerify(()=>session.request.message===16 && !item("duelAnimations").presentationBusy)
+                compare(item("chainSourcePlayer").text,"对方发动了")
+                compare(item("chainSourceName").text,"「"+client.cardInfo(23434538).name+"」")
+                verify(!item("timingQuestion").visible)
+                compare(item("chainNo").text,"不连锁")
+                const card=findChild(item("ownHandRow"),"card-"+client.scene.ownHand[0].instance)
+                verify(card.activatable)
+                tryVerify(()=>!item("chainEntry-1").receiving)
+                waitForRendering(ui.contentItem)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/opponent-response.png")
+                mouseClick(card)
+                const menu=item("duelInteraction").menu
+                tryCompare(menu,"opened",true)
+                const action=findChild(menu.contentItem,"cardAction-0")
+                compare(action.actionText,"发动效果")
+                mouseClick(action)
+                tryVerify(()=>session.request.serial===undefined)
             } finally {
                 session.chainMode=oldMode
                 session.leave()

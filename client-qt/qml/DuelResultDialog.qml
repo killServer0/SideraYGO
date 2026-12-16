@@ -28,62 +28,10 @@ AnimatedDialog {
     topPadding: 18
     bottomPadding: 0
 
-    background: Rectangle {
-        radius: 20
-        border.color: Qt.alpha(dialog.accent, 0.46)
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#203456" }
-            GradientStop { position: 1; color: "#0b162e" }
-        }
-        Canvas {
-            anchors.fill: parent
-            property color ink: dialog.accent
-            onInkChanged: requestPaint()
-            onPaint: {
-                const c = getContext("2d")
-                c.reset()
-                c.translate(width / 2, 42)
-                const light = c.createRadialGradient(0, 0, 0, 0, 0, 136)
-                light.addColorStop(0, Qt.alpha(ink, 0.23))
-                light.addColorStop(1, Qt.alpha(ink, 0))
-                c.fillStyle = light
-                c.fillRect(-136, -41, 272, 177)
-                // 星轨两端渐隐，留出中央的结果文字。
-                for (const sign of [-1, 1]) {
-                    c.save()
-                    c.scale(sign, 1)
-                    const line = c.createLinearGradient(44, 0, width / 2 - 18, 0)
-                    line.addColorStop(0, Qt.alpha(ink, 0.8))
-                    line.addColorStop(1, Qt.alpha(ink, 0))
-                    c.fillStyle = line
-                    c.fillRect(44, 0, width / 2 - 62, 1)
-                    c.fillStyle = ink
-                    c.beginPath()
-                    c.arc(44, 0, 2, 0, Math.PI * 2)
-                    c.fill()
-                    c.restore()
-                }
-                c.save()
-                c.rotate(-0.34)
-                c.strokeStyle = Qt.alpha(ink, 0.85)
-                c.beginPath()
-                c.ellipse(-31, -8, 62, 16)
-                c.stroke()
-                c.restore()
-                c.fillStyle = ink
-                c.beginPath()
-                c.moveTo(0, -21)
-                for (let i = 0; i < 4; ++i) {
-                    c.quadraticCurveTo(2, -2, 21, 0)
-                    c.rotate(Math.PI / 2)
-                }
-                c.fill()
-            }
-        }
-    }
+    background: DuelPromptFrame { accent: dialog.accent }
     contentItem: ColumnLayout {
         spacing: 12
-        Item { Layout.preferredHeight: 40 }
+        Item { Layout.preferredHeight: 8 }
         Text {
             Layout.fillWidth: true
             text: dialog.title
@@ -141,7 +89,7 @@ AnimatedDialog {
             font.bold: true
             primary: true
             background: Rectangle {
-                radius: 12
+                radius: 5
                 color: parent.down ? Qt.darker(dialog.accent, 1.18)
                     : parent.hovered ? Qt.lighter(dialog.accent, 1.12) : dialog.accent
                 border.color: parent.visualFocus ? Theme.text : "transparent"
