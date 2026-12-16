@@ -72,18 +72,13 @@ Item {
         retry.stop()
         if(pendingRequest) pendingRequest.abort()
     }
-    Rectangle {
+    Image {
         objectName: "avatarFallback"
-        anchors.fill: parent;radius:width/2;visible: picture.status !== Image.Ready
-        border.color:"#819cbc"
-        gradient: Gradient {
-            GradientStop {position:0;color:"#5083aa"}
-            GradientStop {position:1;color:"#232c5b"}
-        }
-        HomeIcon {
-            anchors.centerIn:parent
-            width:parent.width*0.84;glyph:8;ink:"#d6faff"
-        }
+        anchors.fill: parent
+        source: "art/sidera.ico"
+        fillMode: Image.PreserveAspectFit
+        mipmap: true
+        visible: picture.status !== Image.Ready
     }
     Image {
         id: picture; anchors.fill: parent; source: avatar.imageSource

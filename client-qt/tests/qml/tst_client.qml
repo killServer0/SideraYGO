@@ -1172,9 +1172,11 @@ Item {
         }
         function test_loadedAvatarReplacesFallback() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{started:false,finished:false}})
-            const portrait=findChild(hud,"playerPortrait-0"),remote=findChild(hud,"playerAvatar-0")
+            const remote=findChild(hud,"playerAvatar-0")
             const fallback=findChild(remote,"avatarFallback")
-            wait(1)
+            waitForRendering(hud)
+            tryCompare(fallback,"status",Image.Ready)
+            compare(fallback.source,item("homeLogo").source)
             verify(fallback.visible)
             // 带透明区域的头像也不能透出底下的默认头像。
             remote.imageSource=Qt.resolvedUrl("../../qml/art/rps-paper.svg")
