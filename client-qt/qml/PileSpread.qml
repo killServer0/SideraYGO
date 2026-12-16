@@ -92,6 +92,7 @@ Item {
                 fieldHint: spread.fieldItem.hintFor(layer.card.instance)
                 effectPending: spread.fieldItem.hasPendingEffect(cardData)
                 chosen: !!spread.controller?.chosen(layer.card.instance)
+                selectable: !!spread.controller?.spreadChoice(spread.player,spread.location,layer.card.instance)
                 activatable: !!spread.controller && spread.controller.spreadActions(layer.card.instance).length>0
                 Rectangle {
                     anchors.fill: parent; radius: 2

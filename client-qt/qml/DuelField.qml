@@ -288,6 +288,12 @@ Item {
                                 readonly property int placeSequence: zoneRow.modelData.extra ? (placePlayer === 0 ? index + 5 : 6 - index) : index
                                 readonly property int pick: field.placeIndex(placePlayer, zoneRow.modelData.location, placeSequence)
                                 readonly property bool picked: !!field.interaction && field.interaction.placeChosen(placePlayer, zoneRow.modelData.location, placeSequence)
+                                readonly property bool placing: {
+                                    if(!field.interaction?.nearbyPosition || zoneRow.modelData.location!==4)return false
+                                    const zone=field.interaction.lastZone
+                                    return zoneRow.modelData.extra ? zone.sequence===(zone.player ? 6-index : index+5)
+                                        : zone.player===placePlayer && zone.sequence===placeSequence
+                                }
                                 readonly property int linked: zoneRow.modelData.location===4 ? field.linkedZone(placePlayer,placeSequence,modelData) : 0
                                 readonly property bool hinted: (field.hintedZones & ((1 << (placePlayer*16+(zoneRow.modelData.location===8?8:0)+placeSequence))
                                     | (zoneRow.modelData.extra ? (1 << ((1-placePlayer)*16+11-placeSequence)) : 0)))!==0
@@ -296,7 +302,7 @@ Item {
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : linked===2 ? "#665ce5a6" : linked===1 ? "#665aaaf4" : pick >= 0 ? "#305cbaa4" : "transparent"
                                 border.color: Theme.available
-                                border.width: picked ? 2.5 : 0
+                                border.width: picked || placing ? 2.5 : 0
                                 antialiasing: true
                                 SelectionOutline {
                                     anchors.fill: parent; visible: !parent.picked && (parent.hinted || parent.pick>=0)

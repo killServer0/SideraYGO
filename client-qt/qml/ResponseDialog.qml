@@ -60,10 +60,11 @@ AnimatedDialog {
     onOpened: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
     rightClickEnabled: requestSerial >= 0 && requestSerial === incomingRequest.serial
-        && (effectQuestion || request.cancelable === true)
+        && (effectQuestion || selected.length>0 || request.cancelable === true)
     onRightClicked: {
         if(requestSerial !== request.serial)return
         if(effectQuestion)session.answer(requestSerial,[1])
+        else if(selected.length)selected=selected.slice(0,-1)
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
     width: docked ? Math.min(dockWidth, maskChoice ? panelWidth : effectQuestion ? 558

@@ -68,6 +68,13 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 后台验证用 `pwsh -NoProfile -File tools/size-lab/preview.ps1 -Capture`。软件离屏模式使用独立的 `check.ini`，检查分组、保存读取、场景和窗口切换，在 `build/size-lab` 生成带调节面板的 `preview.png` 以及正式尺寸方案的 `home.png`、`large.png`、`replay.png` 和 `small.png`。不覆盖真实桌面和 GPU 验收。
 
+## 对局就近操作
+
+- 在练习中运行 `test_parallelTunerChoicesStayLocal`，点击同调素材、怪兽区和落点上方的「攻击」，核对怪兽实际表示形式及 `summon-position.png`。`test_positionBesideChosenZone` 另测我方、对方、共享额外怪兽区和独立询问。没有前一步落点时沿用底栏的表示形式选择。
+- 场上、手牌、展开牌堆与底栏多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。「确认」或「完成」可在刚选的卡旁点击。底栏滚动或无法避开相邻候选时保留底栏按钮。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回底栏和逐次选材时的索引重排。
+- 普通选卡请求仅在全部候选来自我方主卡组、卡号已知且位置可区分时按卡号合并。角标分母是请求中该卡号的可选张数，不能据此推断未列出的副本。每次点击依次取一个未选序号，可多选同名卡。用 `test_deckSearchPicksMultipleCopies` 和 `test_zLiveLayoutAndGraveRefresh` 检查，截图为 `deck-choice.png` 和 `grave-choice.png`。
+- 中键锁定左栏当时的详情，悬停仍更新场上关系。再次中键、点击图钉、回到首页或重置录像解除。见 `test_middlePinsDuelDetail`。再次点击当前时点按钮回到默认时点，自动略过部分普通可选窗口。「可用」在有可发动效果时询问。见 `test_timingButtonsIgnoreLetterKeys`。
+
 ## 星海界面和交互检查
 
 首页展开 MyCard 账号时，月度统计与最近战绩分别请求公开竞技历史。右侧从十场开始加载，左侧默认本月，按北京时间的开局月份筛选，排除 PT 无变化的场次。切月时按需从官方接口每页读取 1000 场，直到覆盖目标月。翻页时若总场次变化，从头重读一次。切月复用已读取的记录，重新打开账号页或换号时清空缓存。历史月份显示该月最后一场计分对局的赛后 PT 和官方结算排名，右侧近期战绩不随月份变化。胜率用胜场除以计分场次。曲线从月初重置分开始，后续按结算时间逐场绘制。季度首月从 1000 起算，其他月份只将上月结算分超出 1000 的部分减半。明确没有上月快照时按 1000 处理，请求失败时保留场次和胜率，允许单独重试。

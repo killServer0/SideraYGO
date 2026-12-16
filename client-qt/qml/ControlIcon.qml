@@ -31,6 +31,10 @@ Canvas {
             stroke(11,4,3,12,11,20);stroke(4,12,21,12)
         } else if(kind==="latest") {
             stroke(5,5,12,12,19,5);stroke(5,12,12,19,19,12)
+        } else if(kind==="pin") {
+            ctx.translate(12,12);ctx.rotate(Math.PI/5)
+            stroke(-5,-9,5,-9,4,-8,4,-2,7,2,-7,2,-4,-2,-4,-8,-5,-9)
+            stroke(0,2,0,10)
         } else if(kind==="search") {
             circle(10,10,7);stroke(15,15,21,21)
         } else if(kind==="filter") {

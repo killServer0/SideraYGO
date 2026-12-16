@@ -71,7 +71,7 @@ Item {
             if(request.message===26) {
                 if(selectionHint)return selectionHint
                 if(request.materialHint===512)return "选择同调素材"
-                return controller.reselectable || request.materialHint || controller.materialHistory.length ? "选择素材" : "选择卡片"
+                return controller.reselectable || request.materialHint || controller.lastPick?.material ? "选择素材" : "选择卡片"
             }
             if(controller.reselectable)return "选择素材"
             if(controller.placeRequest)return "选择区域"
@@ -431,7 +431,7 @@ Item {
             TimingButton {
                 objectName:"directCancel"
                 rightClick:controller.selectionShortcut==="cancel"
-                rightClickUndo:["draft","undo","unselect"].includes(controller.selectionShortcut)
+                rightClickUndo:!controller.request.finishable && ["draft","undo","unselect"].includes(controller.selectionShortcut)
                 text:controller.request.finishable ? "完成" : "取消"
                 visible:signalBar.direct && controller.request.cancelable===true
                 primary:controller.request.finishable===true
@@ -439,7 +439,6 @@ Item {
             }
             TimingButton {
                 objectName:"directConfirm"
-                rightClick:controller.selectionShortcut==="confirm"
                 visible:signalBar.direct && controller.canConfirm
                 text:"确认";primary:true
                 onAccepted:controller.confirm()

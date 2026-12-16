@@ -921,6 +921,9 @@ Item {
                 mouseClick(findChild(dialog.contentItem,"maskChoice-0"))
                 compare(dialog.selected.length,0)
                 for(let i=0;i<3;++i) mouseClick(findChild(dialog.contentItem,"maskChoice-"+i))
+                mouseClick(last,10,10,Qt.RightButton)
+                compare(dialog.selected,[0,1])
+                mouseClick(findChild(dialog.contentItem,"maskChoice-2"))
                 compare(findChild(dialog.contentItem,"maskProgress").text,"3 / 4")
                 if(count===7) {
                     for(let i=0;i<count;++i) {
@@ -3686,6 +3689,24 @@ Item {
             tryCompare(animation, "activeCount", 0)
         }
         function test_timingButtonsIgnoreLetterKeys() {
+            const old=client.session.chainMode
+            try {
+                client.session.chainMode=3
+                mouseClick(item("timingMode-3"))
+                compare(client.session.chainMode,0)
+                const hint=item("defaultTiming"), controlsRow=item("handTimingControls")
+                verify(hint.visible)
+                for(const [w,h] of [[1100,760],[2560,1377]]) {
+                    ui.width=w;ui.height=h
+                    waitForRendering(ui.contentItem)
+                    fuzzyCompare(hint.x+hint.width,controlsRow.x+controlsRow.width,1)
+                    verify(hint.y+hint.height<=controlsRow.y)
+                    verify(hint.mapToItem(item("chatPanel"),0,0).y>=item("chatPanel").height)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/default-"+w+".png")
+                }
+                mouseClick(item("timingMode-3"))
+                verify(!item("defaultTiming").visible)
+            } finally { client.session.chainMode=old }
             const controls = createTemporaryObject(timingComponent, ui.contentItem, {x: 30, y: 30, z: 300})
             testSession.chainMode = 0
             mouseClick(findChild(controls, "timingMode-2")); compare(testSession.chainMode, 2)
@@ -4715,6 +4736,21 @@ Item {
                 compare(testSession.answeredChoices,[1])
             }
         }
+        function test_iterativeNonMaterialUndoKeepsQuestion() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const options=[{index:0,instance:11,location:2},{index:1,instance:12,location:2}]
+            testSession.request={serial:639,message:26,min:1,max:1,options}
+            waitForRendering(board)
+            mouseClick(findChild(board,"card-11"))
+            testSession.request={serial:640,message:26,min:1,max:1,finishable:true,cancelable:true,
+                options:[Object.assign({},options[0],{alreadySelected:true}),options[1]]}
+            waitForRendering(board)
+            compare(findChild(board,"timingQuestion").text,"选择卡片")
+            verify(!findChild(board,"directCancel").showMouse)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(testSession.answeredSerial,640)
+            compare(testSession.answeredChoices,[0])
+        }
         function test_iterativeMaterialsCanUnselectAndFinishAutomatically() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             testSession.request={serial:101,message:26,min:1,max:1,finishable:true,cancelable:true,options:[
@@ -4723,6 +4759,8 @@ Item {
             waitForRendering(board)
             compare(testSession.answeredSerial,-1)
             const selected=findChild(board,"card-11")
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(testSession.answeredSerial,-1,"右键不能替玩家结束选择")
             const outline=findChild(selected,"cardSelectionOutline")
             verify(selected.chosen && outline.visible)
             compare(outline.border.width,3.2*selected.markerScale)
@@ -4850,6 +4888,35 @@ Item {
             } else {
                 wait(50)
                 compare(board.control.gallery.visible,false,"普通指令和场上选卡保留原交互")
+            }
+        }
+        function test_positionBesideChosenZone() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const positions=[{index:0,position:1,label:"表侧攻击"},{index:1,position:4,label:"表侧守备"}]
+            for (const [p,s] of [[0,0],[1,0],[0,5]]) {
+                testSession.request={serial:800,message:18,min:1,max:1,options:[{index:0,relativePlayer:p,location:4,sequence:s}]}
+                waitForRendering(board)
+                const cell=findChild(board,s===5?"fieldSlot-extra-0":"fieldSlot-"+p+"-4-"+s)
+                mouseClick(cell)
+                compare(testSession.answeredSerial,800)
+                wait(20)
+                testSession.request={serial:802,message:19,mode:"position",min:1,max:1,options:positions}
+                waitForRendering(board)
+                const defend=findChild(board,"nearPosition-4")
+                verify(!!defend && defend.visible)
+                verify(cell.border.width>0)
+                const origin=cell.mapToItem(board,64,64)
+                for (const button of [findChild(board,"nearPosition-1"),defend]) {
+                    const target=button.mapToItem(board,button.width/2,button.height/2)
+                    verify(Math.hypot(origin.x-target.x,origin.y-target.y)<110)
+                    verify(target.y<origin.y)
+                }
+                mouseClick(defend)
+                compare(testSession.answeredSerial,802)
+                compare(testSession.answeredChoices,[1])
+                testSession.request={serial:804,message:19,mode:"position",options:positions}
+                waitForRendering(board)
+                verify(!board.control.handlesRequest,"独立询问不能复用上一次的落点")
             }
         }
         function test_boardPlacementAndExtraDeckGallery() {
@@ -5110,7 +5177,7 @@ Item {
             verify(!confirm.visible && !control.gallery.visible)
             mouseClick(findChild(board,"card-42"))
             tryCompare(confirm,"visible",true)
-            verify(confirm.rightClick && !cancel.rightClick)
+            verify(!confirm.rightClick && !cancel.rightClick && cancel.rightClickUndo)
             verify(!control.gallery.visible)
             mouseClick(confirm)
             compare(testSession.answeredSerial,601)
@@ -5132,6 +5199,16 @@ Item {
             compare(board.control.selected, [0])
             compare(testSession.answeredSerial, -1)
             mouseClick(board, 50, 520, Qt.RightButton)
+            compare(testSession.answeredSerial, -1)
+            compare(board.control.selected, [])
+            mouseClick(findChild(board, "card-42"))
+            const nearby=findChild(board,"nearConfirm")
+            verify(!!nearby && nearby.visible)
+            const card=findChild(board,"card-42")
+            const center=card.mapToItem(board,card.width/2,card.height/2)
+            const point=nearby.mapToItem(board,nearby.width/2,nearby.height/2)
+            verify(Math.hypot(center.x-point.x,center.y-point.y)<95)
+            mouseClick(nearby)
             compare(testSession.answeredSerial, 63)
             compare(testSession.answeredChoices, [0])
             testSession.request = {serial: 64, message: 26, mode: "cards", min: 1, max: 1, cancelable: true, options: [
@@ -5143,6 +5220,19 @@ Item {
             mouseClick(findChild(board, "card-53"))
             compare(testSession.answeredSerial, 64)
             compare(testSession.answeredChoices, [1])
+        }
+        function test_middlePinsDuelDetail() {
+            const panel=item("cardInformationPanel"), first=item("card-42"), other=item("card-13")
+            mouseMove(first,first.width/2,first.height/2)
+            mouseClick(first,first.width/2,first.height/2,Qt.MiddleButton)
+            mouseMove(other,other.width/2,other.height/2)
+            tryVerify(()=>client.detail.code===14558127)
+            compare(panel.card.code,89631139)
+            verify(item("releaseDetail").visible)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/pinned.png")
+            mouseClick(other,other.width/2,other.height/2,Qt.MiddleButton)
+            compare(panel.card.code,14558127)
+            verify(!item("releaseDetail").visible)
         }
         function test_pointerSelectionAndConfirmation() {
             mouseClick(item("beginSelectionButton"))
@@ -5330,6 +5420,43 @@ Item {
                 scene.when=false
             }
         }
+        function test_spreadDirectChoiceAcrossZones() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const field=board.field, control=board.control
+            const card=id=>({instance:id,code:89631139,known:true,faceDown:false})
+            field.scene={ownGrave:[card(981),card(982)],opponentBanished:[card(983)],opponentExtra:[card(984)]}
+            field.spreadHeld=true
+            tryCompare(field,"spreadProgress",1)
+            const options=[[983,1,32],[982,0,16],[984,1,64]].map(([instance,relativePlayer,location],i)=>
+                ({instance,relativePlayer,location,index:i+5,code:89631139}))
+            testSession.request={serial:7300,message:15,min:1,max:3,options}
+            tryCompare(control.gallery,"opened",true)
+            const tile=id=>findChild(field,"spreadCard-"+id)
+            verify(!tile(981).selectable && tile(982).selectable)
+            mouseClick(tile(982))
+            compare(control.selected,[6])
+            verify(findChild(board,"nearConfirm").visible)
+            verify(tile(982).chosen && findChild(control.gallery,"galleryCard-6").chosen)
+            mouseClick(tile(983))
+            compare(control.selected,[6,5])
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(control.selected,[6])
+            compare(testSession.answeredSerial,-1)
+            mouseClick(findChild(control.gallery,"galleryCard-5"))
+            mouseClick(tile(984))
+            compare(testSession.answeredChoices,[6,5,7])
+            compare(testSession.answerCount,1)
+            testSession.request={serial:7301,message:26,min:1,max:1,options}
+            tryCompare(control.gallery,"opened",true)
+            mouseClick(tile(982))
+            compare(testSession.answeredChoices,[6])
+            testSession.request={serial:7302,message:26,finishable:true,cancelable:true,
+                options:[options[0],Object.assign({},options[1],{alreadySelected:true,index:2})]}
+            waitForRendering(board)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(testSession.answeredSerial,7302)
+            compare(testSession.answeredChoices,[2])
+        }
         function test_spreadActionRequiresMenuConfirmation() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const field=board.field, control=board.control, menu=control.menu
@@ -5490,6 +5617,32 @@ Item {
                 }
             }
         }
+        function test_deckSearchPicksMultipleCopies() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
+            const options=[89631139,10045474,89631139,89631139].map((code,i)=>({
+                index:8+i,instance:420+i,sequence:i,location:1,relativePlayer:0,code}))
+            testSession.request={serial:370,message:15,min:1,max:3,options}
+            tryCompare(ctl.gallery,"opened",true)
+            waitForRendering(board)
+            const tile=findChild(ctl.gallery,"galleryCard-8")
+            verify(!findChild(ctl.gallery,"galleryCard-10"))
+            const counter=findChild(tile,"copyCount")
+            compare(counter.text,"×3")
+            mouseClick(tile);mouseClick(tile)
+            compare(ctl.selected,[8,10])
+            compare(counter.text,"2/3")
+            verify(findChild(board,"nearConfirm").visible)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/search-copies.png")
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(ctl.selected,[8])
+            compare(counter.text,"1/3")
+            mouseClick(tile)
+            mouseClick(findChild(ctl.gallery,"galleryCard-9"))
+            compare(testSession.answeredChoices,[8,10,9])
+            testSession.request={serial:371,message:15,min:1,max:2,options:options.map(o=>Object.assign({},o,{location:16}))}
+            tryCompare(ctl.gallery,"requestSerial",371)
+            verify(!!findChild(ctl.gallery,"galleryCard-10"),"墓地同名卡按实例逐张显示")
+        }
         function test_trayPreservesPendingChoices() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const ctl=board.control
@@ -5523,6 +5676,8 @@ Item {
             testSession.request={serial:402,message:31,localOnly:true,revealedCards:[{code:89631139}],options:[{index:0}]}
             tryCompare(ctl.gallery,"requestSerial",402)
             waitForRendering(board)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(testSession.answeredSerial,401)
             mouseClick(findChild(ctl.gallery,"trayPrimary"))
             compare(testSession.answeredChoices,[0]);compare(testSession.answeredSerial,402)
             testSession.request={serial:403,message:25,min:3,max:3,options:options.slice(0,3)}
@@ -6490,6 +6645,34 @@ Item {
                     }
                 }
             }
+            // 混合区域选卡，使用服务器发来的实际实例和选项序号。
+            testDriver.sendFixtureMessage("0f000001020200000000001005000000000001100500")
+            const control=item("duelInteraction")
+            tryVerify(()=>control.gallery.visible && control.options[0].location===16)
+            mouseClick(item("spreadToggle"))
+            tryCompare(item("duelField"),"spreadProgress",1)
+            const graveCard=item("spreadCard-"+client.scene.ownGrave[5].instance)
+            verify(findChild(graveCard,"cardCandidateOutline").visible)
+            mouseClick(graveCard)
+            compare(control.selected,[0])
+            tryCompare(item("nearConfirm"),"visible",true)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/grave-choice.png")
+            mouseClick(item("nearConfirm"))
+            tryVerify(()=>client.session.request.serial===undefined)
+            mouseClick(item("spreadToggle"))
+            tryCompare(item("duelField"),"spreadProgress",0)
+            testDriver.sendFixtureMessage("0f0000010304a3a9570500010000a3a9570500010100a3a95705000102002248990000010300")
+            tryVerify(()=>control.gallery.visible && control.options[0].location===1)
+            const copies=findChild(control.gallery,"galleryCard-0")
+            mouseClick(copies);mouseClick(copies)
+            compare(control.selected,[0,1])
+            tryCompare(item("nearConfirm"),"visible",true)
+            wait(150)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-choice.png")
+            mouseClick(item("nearConfirm"))
+            tryVerify(()=>client.session.request.serial===undefined)
             testDriver.showExtraCardsFixture()
             tryVerify(()=>client.scene.ownExtra.every(c=>c.code===89631139))
             const ownExtra=item("duelInteraction").pileView,opponentExtra=item("spread-1-64")
@@ -6609,7 +6792,6 @@ Item {
             verify(!replyWait.visible && !sendTip.visible)
             tryCompare(ownExtra,"visible",false)
             waitForRendering(ui.contentItem)
-            const control=item("duelInteraction")
             tryVerify(() => control.selected.length===0)
             verify(control.handlesRequest)
             verify(!control.canConfirm)

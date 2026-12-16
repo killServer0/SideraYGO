@@ -88,6 +88,26 @@ ApplicationWindow {
     }
     readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
     property Item readingCard: null
+    property var pinnedDetail: null
+    function toggleDetailPin() {
+        if(pinnedDetail) {
+            pinnedDetail=null
+            chainStrip.followEffect()
+            return
+        }
+        const link=chainStrip.hoveredNumber ? chainStrip.previewLink : null
+        const data=readingCard?.cardData
+        if(link?.code)client.inspectEffect(link)
+        else if(readingCard?.readingDetail && data.code && !data.viewLocked) {
+            if(readingCard.previewByCode) {
+                const context=readingCard.previewContext
+                if(context && !data.inferred)client.inspectEffect(Object.assign({code:data.code},context))
+                else client.inspectCode(data.code)
+            } else client.hoverCard(data.instance)
+            if(client.detail.code!==data.code)return
+        } else return
+        pinnedDetail={card:client.detail,link:link || chainStrip.previewLink}
+    }
     function showCardReference(source, code) {
         cardReference.showCard(source, code)
     }
@@ -159,6 +179,7 @@ ApplicationWindow {
     property bool tabHeld: false
     onActiveChanged: if (!active) tabHeld = false
     onPreparingPracticeChanged: {
+        pinnedDetail=null
         tabHeld=false
         spreadButton.checked=false
     }
@@ -306,10 +327,19 @@ ApplicationWindow {
                     inSidebar: true
                     stacked: true
                     effectPercent: window.sizes.effect
-                    effectLink: chainStrip.previewLink
+                    effectLink: window.pinnedDetail ? window.pinnedDetail.link : chainStrip.previewLink
                     onSeriesRequested: name => seriesDialog.lookup(name, card.code)
-                    card: window.preparingPractice && !client.detail.name
+                    card: window.pinnedDetail ? window.pinnedDetail.card : window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
+                    IconAction {
+                        objectName: "releaseDetail"
+                        visible: !!window.pinnedDetail
+                        anchors.top: parent.top; anchors.right: parent.right
+                        anchors.margins: 6; z: 5
+                        text: "解除锁定"; symbol: "pin"; primary: true
+                        width: 28; height: 28
+                        onClicked: window.toggleDetailPin()
+                    }
                 }
             }
             ColumnLayout {
@@ -633,6 +663,24 @@ ApplicationWindow {
                             width: 3 * handTimingControls.buttonHeight + 2 * handTimingControls.spacing
                             height: handTimingControls.buttonHeight
                             color: Theme.button; radius: 10; border.color: Theme.border
+                        }
+                        Label {
+                            id: defaultTiming
+                            objectName: "defaultTiming"
+                            parent: duelStage
+                            visible: handTimingControls.visible && window.session.chainMode===0
+                            opacity: handTimingControls.opacity; z: 6
+                            x: handTimingControls.x+handTimingControls.width-width
+                            y: handTimingControls.y-height-(window.practiceLayout ? handTimingControls.buttonHeight+12 : 6)
+                            width: 3*handTimingControls.buttonHeight+2*handTimingControls.spacing
+                            text: "默认时点"
+                            color: Theme.own
+                            horizontalAlignment: Text.AlignHCenter
+                            padding: 3; font.pixelSize: 14*duelStage.buttonScale
+                            background: Rectangle { radius: 5; color: Theme.panel }
+                            HoverHandler { id: defaultHover }
+                            ToolTip.visible: defaultHover.hovered
+                            ToolTip.text: "自动跳过部分可发动的时点，需要逐次询问时选「可用」"
                         }
                         TimingControls {
                             opacity: homeTransition.hands
@@ -1028,6 +1076,7 @@ ApplicationWindow {
                 }
             }
             function resetPresentation() {
+                window.pinnedDetail=null
                 duelField.clearPhase()
                 chainStrip.resetPulse()
                 fieldStatus.resetLife()
@@ -1280,8 +1329,14 @@ ApplicationWindow {
         acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true
     }
     MouseArea {
-        anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible;acceptedButtons:Qt.RightButton
-        onClicked: {if(practiceDeckPicker.visible)practiceDeckPicker.close();else duelInteraction.cancelOrFinish()}
+        anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible
+        acceptedButtons: Qt.RightButton | (window.preparingPractice ? 0 : Qt.MiddleButton)
+        onClicked: mouse => {
+            if(mouse.button===Qt.MiddleButton)window.toggleDetailPin()
+            else if(practiceDeckPicker.visible)practiceDeckPicker.close()
+            else if(!duelInteraction.promptOpen && responseDialog.visible && responseDialog.rightClickEnabled)responseDialog.rightClicked()
+            else duelInteraction.cancelOrFinish()
+        }
     }
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest

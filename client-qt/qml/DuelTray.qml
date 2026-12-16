@@ -37,8 +37,21 @@ Control {
         }))
     }
     readonly property bool viewOnlyResponse: browsing && controller.chainRequest && !choices.length
-    readonly property var entries: !opened ? [] : browsing
-        ? groups.reduce((all,g) => all.concat(g.entries), []) : controller.galleryOptions
+    readonly property var entries: {
+        if(!opened)return []
+        if(browsing)return groups.reduce((all,g) => all.concat(g.entries), [])
+        const list=controller.galleryOptions
+        // 只折叠我方主卡组中位置明确且不重复的普通检索候选。保留每一张的原始响应序号。
+        if(request.message!==15 || !list.length
+            || !list.every(o=>o.location===1 && o.relativePlayer===0 && o.code>0 && o.sequence>=0)
+            || new Set(list.map(o=>o.sequence)).size!==list.length)return list
+        const piles=new Map()
+        for(const option of list) {
+            if(!piles.has(option.code))piles.set(option.code,Object.assign({},option,{copies:[]}))
+            piles.get(option.code).copies.push(option.index)
+        }
+        return Array.from(piles.values())
+    }
     readonly property bool sortRequest: selecting && request.message === 25
     readonly property string sourceName: {
         if (!selecting || request.message !== 15 || !entries.length) return ""
@@ -100,10 +113,16 @@ Control {
     }
     function activate(entry, anchor) {
         if (requestSerial !== request.serial || !visible || counters || reveal) return
+        if(entry.copies) {
+            const next=entry.copies.find(i=>!controller.selected.includes(i))
+            if(next!==undefined)controller.toggle(next,anchor)
+            else controller.toggle(entry.copies[entry.copies.length-1],anchor)
+            return
+        }
         const actions = browsing ? entry.actions : entry.choices || [entry]
         if (actions.length > 1) controller.activateOptions(actions, anchor)
         else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)
-        else if (selecting) controller.toggle(entry.index)
+        else if (selecting) controller.toggle(entry.index,anchor)
         else if (browsing && entry.card?.instance && !extra) client.activateCard(entry.card.instance)
     }
     contentItem: Item {
@@ -167,6 +186,7 @@ Control {
             contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            onContentXChanged: if(tray.controller.pickedTile?.inChoiceTray)tray.controller.pickedTile=null
             flickableDirection: Flickable.HorizontalFlick
             ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             WheelHandler {
@@ -188,6 +208,7 @@ Control {
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
+                    readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
                     x: 10 + index * tray.stride
                     y: tray.counters ? 12 : (rail.height - height) / 2 - 2
                     width: tray.counters ? tray.stride : tray.tileWidth
@@ -201,6 +222,7 @@ Control {
                     }
                     CardTile {
                         id: tile
+                        readonly property bool inChoiceTray: tray.selecting
                         objectName: tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
                         width: tray.tileWidth; height: tray.tileHeight
@@ -220,7 +242,8 @@ Control {
                         previewContext: tray.extra ? {player:tray.player, instance:cardData.instance || 0}
                             : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
                             ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null
-                        ToolTip.text: slot.entry.description || slot.entry.label || cardData.name || ""
+                        ToolTip.text: (slot.entry.description || slot.entry.label || cardData.name || "")
+                            + (slot.entry.copies ? "\n可选 "+slot.entry.copies.length+" 张，已选 "+slot.picked+" 张" : "")
                         containmentMask: QtObject {
                             function contains(point: point): bool {
                                 return point.x>=0 && point.y>=0 && point.y<tile.height &&
@@ -230,6 +253,16 @@ Control {
                         property var pressedEntry
                         onPressed: pressedEntry = slot.entry
                         onClicked: if (pressedEntry === slot.entry) tray.activate(slot.entry,tile)
+                        Label {
+                            objectName: "copyCount"
+                            visible: !!slot.entry.copies
+                            x: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
+                            text: (slot.picked ? slot.picked+"/" : "×")+(slot.entry.copies?.length || 0)
+                            color: slot.picked ? "#75f3c7" : Theme.text
+                            font.pixelSize: 14; font.bold: true
+                            padding: 3
+                            background: Rectangle { radius: 4; color: "#ed061a25" }
+                        }
                         Rectangle {
                             visible: tile.chosen && !tray.counters
                             x: 4; y: 4; width: 25; height: 25; radius: 13

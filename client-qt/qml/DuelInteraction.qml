@@ -44,7 +44,10 @@ Item {
         // 共享额外区的双方索引同时出现时，保留列表以免一个格子吞掉另一种选择。
         && !options.some(o => o.location === 4 && o.sequence >= 5 && options.some(other =>
             other.location === 4 && other.relativePlayer !== o.relativePlayer && other.sequence === 11 - o.sequence))
-    readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest
+    // 选区答复到下一次询问之间会短暂无请求，只让紧随其后的表示形式使用这次落点。
+    property var lastZone: null
+    readonly property bool nearbyPosition: !!lastZone && !!playField && request.mode==="position" && options.length>0
+    readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || nearbyPosition
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
@@ -59,7 +62,8 @@ Item {
     readonly property bool previewing:!!request.synchroPlans
     readonly property var remainingPlans:previewing ? request.synchroPlans.filter(group=>
         materialDraft.every(id=>group.includes(id))) : []
-    property var materialHistory:[]
+    property var pickHistory:[]
+    readonly property var lastPick:pickHistory[pickHistory.length-1]
     readonly property bool reselectable:!!request.extraSummonName && request.cancelable===true && !request.finishable
     function cancelSelection() {
         if(!request.cancelable)return
@@ -159,13 +163,18 @@ Item {
         return selected.indexOf(placeOption(relativePlayer, location, sequence)) >= 0
     }
     function send(index, serial) { return session.answer(serial, [index]) }
-    function toggle(index) {
-        if(!options.some(o => o.index === index)) return
+    function choosePosition(index,serial) {
+        if(nearbyPosition && serial===request.serial && send(index,serial))lastZone=null
+    }
+    property Item pickedTile: null
+    function toggle(index,anchor=null) {
+        const option=options.find(o=>o.index===index)
+        if(!option)return
+        pickedTile=anchor
         if(request.message === 26) {
-            const option=options.find(o=>o.index===index)
-            if(option.instance && (request.materialHint || materialHistory.length))
-                materialHistory=option.alreadySelected ? materialHistory.filter(id=>id!==option.instance)
-                    : materialHistory.concat(option.instance)
+            if(option.instance)
+                pickHistory=option.alreadySelected ? pickHistory.filter(p=>p.instance!==option.instance)
+                    : pickHistory.concat({instance:option.instance,material:!!request.materialHint || !!lastPick?.material})
             send(index, request.serial)
             return
         }
@@ -180,7 +189,12 @@ Item {
             } else if(next.length === request.max || (request.message === 15 && next.length === options.length)) confirm()
         }
     }
-    function confirm() { if(canConfirm) session.answer(request.serial, selected) }
+    function confirm() {
+        if(!canConfirm)return
+        const zone=request.message===18 && selected.length===1 ? options.find(o=>o.index===selected[0]) : null
+        if(session.answer(request.serial,selected) && zone?.location===4)
+            lastZone={player:zone.relativePlayer,location:4,sequence:zone.sequence}
+    }
     function activatePlace(relativePlayer, location, sequence) {
         const index = placeOption(relativePlayer, location, sequence)
         if(index >= 0) toggle(index)
@@ -201,7 +215,19 @@ Item {
         if(effectSource(instance))return effectActions(instance)
         return actionRequest ? optionsFor(instance).filter(o=>!o.decline && !o.operationEffect) : []
     }
+    function spreadChoice(player,location,instance) {
+        if(!cardRequest || !instance)return null
+        const matches=options.filter(o=>o.instance===instance && o.relativePlayer===player && o.location===location)
+        return matches.length===1 ? matches[0] : null
+    }
     function activateSpread(player,location,instance,anchor) {
+        const choice=spreadChoice(player,location,instance)
+        if(choice) {
+            chainExpanded=false
+            pileTray.close()
+            toggle(choice.index,anchor)
+            return
+        }
         const actions=spreadActions(instance)
         if(actions.length) activateOptions(actions,anchor,{player,location,instance})
         else browseZone(player,location,instance)
@@ -225,7 +251,7 @@ Item {
             menuAnchor=anchor || null
             menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
             cardMenu.open()
-        } else toggle(choices[0].index)
+        } else toggle(choices[0].index,anchor)
     }
     function pileCards(player, location) {
         if (![16,32,64].includes(location)) return []
@@ -274,13 +300,13 @@ Item {
             && options.some(o => o.relativePlayer === relativePlayer && o.location === location)
     }
     // 按钮提示与右键共用同一判断。撤回素材时，右键和取消整次召唤是不同操作。
-    readonly property var undoMaterial:request.message===26 && !request.finishable && materialHistory.length
-        ? options.find(o=>o.alreadySelected && o.instance===materialHistory[materialHistory.length-1]) : null
+    readonly property var undoPick:request.message===26 && lastPick
+        ? options.find(o=>o.alreadySelected && o.instance===lastPick.instance) : null
     readonly property string selectionShortcut:{
         if(previewing && materialDraft.length)return "draft"
-        if((cardRequest || placeRequest) && !canConfirm && selected.length)return "undo"
-        if(undoMaterial)return "unselect"
-        if(cardRequest && selected.length && canConfirm)return "confirm"
+        if((cardRequest || placeRequest) && selected.length)return "undo"
+        if(undoPick)return "unselect"
+        if(request.finishable)return ""
         if(handlesRequest && request.cancelable && (!selected.length || request.message===26))return "cancel"
         return ""
     }
@@ -289,7 +315,6 @@ Item {
         if(chainExpanded) { chainExpanded=false; return }
         if(pileTray.visible) { pileTray.close(); return }
         if (counterRequest) { cardGallery.undoCounter(); return }
-        if (revealRequest) { send(0, request.serial); return }
         if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
         if(chainRequest) {
             if(cardGallery.visible){cardGallery.close();return}
@@ -297,12 +322,11 @@ Item {
             return
         }
         if(commandRequest) { cardGallery.close(); return }
-        // 未满足条件时先撤回最后一次点选，空选时才按请求权限取消。
+        // 即使已达最低数量，右键仍然只退一步。完成必须点按钮。
         switch(selectionShortcut) {
         case "draft":materialDraft=materialDraft.slice(0,-1);break
-        case "undo":selected=selected.slice(0,-1);break
-        case "unselect":toggle(undoMaterial.index);break
-        case "confirm":confirm();break
+        case "undo":pickedTile=null;selected=selected.slice(0,-1);break
+        case "unselect":toggle(undoPick.index);break
         case "cancel":cancelSelection();break
         }
     }
@@ -328,9 +352,10 @@ Item {
         selected = []
         materialDraft=[]
         if(request.serial!==undefined) {
+            if(request.message!==26 || !undoPick)pickedTile=null
             // 连续选材可能只在首包给提示。只保留当前可撤回的实例，绝不沿用旧下标。
-            materialHistory=request.message===26 ? materialHistory.filter(id=>
-                options.some(o=>o.alreadySelected && o.instance===id)) : []
+            pickHistory=request.message===26 ? pickHistory.filter(p=>
+                options.some(o=>o.alreadySelected && o.instance===p.instance)) : []
         }
         if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
             session.cancelRequest(request.serial)
@@ -341,12 +366,18 @@ Item {
             openGallery(counterRequest ? options : request.revealedCards, request.title)
         else if(needsGallery) showChoices()
     }
-    onRequestChanged: Qt.callLater(syncRequest)
+    onRequestChanged: {
+        if(request.serial!==undefined && request.mode!=="position")lastZone=null
+        Qt.callLater(syncRequest)
+    }
     Connections {
         target:interaction.session
         ignoreUnknownSignals:true
         function onChanged() {
-            if(!interaction.session.active)interaction.materialHistory=[]
+            if(!interaction.session.active) {
+                interaction.pickHistory=[]
+                interaction.lastZone=null
+            }
         }
     }
     Component.onCompleted: Qt.callLater(syncRequest)
@@ -444,6 +475,95 @@ Item {
         waiting:interaction.waiting
         enabled:interaction.showSignal
         opacity:enabled ? interaction.opacity : 0
+    }
+    UiButton {
+        id: nearConfirm
+        objectName: "nearConfirm"
+        readonly property bool finish: interaction.request.message===26 && interaction.request.finishable===true
+        readonly property Item tile: interaction.pickedTile
+        readonly property var spot: {
+            if(!tile?.visible || !tile.chosen || (!interaction.canConfirm && !finish)
+                || interaction.chainExpanded || interaction.pileView.opened || interaction.menu.visible)return null
+            const field=interaction.playField
+            if(!field || !parent.width || !parent.height)return null
+            const bounds=tile.mapToItem(parent,Qt.rect(0,0,tile.width,tile.height))
+            const left=Math.max(6,Math.min(parent.width-width-6,bounds.x+(bounds.width-width)/2))
+            const above=bounds.y-height-5, below=bounds.y+bounds.height+5
+            if(tile.inChoiceTray)return Qt.point(left,above)
+            // 优先向场心放，两个方向都挡住候选时使用原有底栏按钮。
+            const middle=field.mapToItem(parent,field.width/2,field.height/2).y
+            for(const top of bounds.y+bounds.height/2>middle ? [above,below] : [below,above]) {
+                if(top<4 || top+height>parent.height-4)continue
+                const obstructed=interaction.options.some(o=>{
+                    if(![4,8,16,32,64].includes(o.location) || o.instance===tile.cardData.instance)return false
+                    const pose=field.pointFor({player:o.relativePlayer,location:o.location,sequence:o.sequence,
+                        spreadCard:{instance:o.instance}},parent)
+                    if(!pose)return false
+                    const xs=pose.corners.map(c=>c.x),ys=pose.corners.map(c=>c.y)
+                    return Math.max(...xs)>left && Math.min(...xs)<left+width
+                        && Math.max(...ys)>top && Math.min(...ys)<top+height
+                })
+                if(!obstructed)return Qt.point(left,top)
+            }
+            return null
+        }
+        visible: !!spot
+        x: spot?.x ?? 0; y: spot?.y ?? 0; z: 25
+        width: 68; height: tile?.inChoiceTray ? 30 : 34
+        primary: true
+        text: finish ? "完成" : "确认"
+        property int pressedSerial: -1
+        onPressed: pressedSerial=interaction.request.serial
+        onClicked: if(pressedSerial===interaction.request.serial) {
+            if(finish)interaction.cancelSelection()
+            else interaction.confirm()
+        }
+    }
+    Rectangle {
+        id: positions
+        objectName: "zonePositions"
+        visible: interaction.nearbyPosition && !interaction.trayOpen
+        z: 25
+        // 从已投影的格子四角定位，窗口缩放和对方视角都沿用场地坐标。
+        readonly property var pose: visible && parent.width && parent.height
+            ? interaction.playField.pointFor(interaction.lastZone,interaction) : null
+        width: positionButtons.width+8
+        height: positionButtons.height+8
+        x: pose ? Math.max(6,Math.min(parent.width-width-6,pose.center.x-width/2)) : 0
+        y: pose ? Math.max(6,Math.min(...pose.corners.map(c=>c.y))-height-4) : 0
+        radius: 9
+        color: "#fa0e2034"
+        border.color: "#8098d9ef"
+        Row {
+            id: positionButtons
+            x: 4; y: 4; spacing: 3
+            Repeater {
+                model: interaction.nearbyPosition ? interaction.options : []
+                delegate: UiButton {
+                    required property var modelData
+                    objectName: "nearPosition-"+modelData.position
+                    readonly property bool defense: !!(modelData.position & 12)
+                    readonly property bool faceDown: !!(modelData.position & 10)
+                    property int pressedSerial: -1
+                    width: faceDown ? 108 : 80
+                    height: 38
+                    text: faceDown ? modelData.label : defense ? "守备" : "攻击"
+                    Accessible.name: modelData.label
+                    leftPadding: 26; rightPadding: 4
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: parent.defense ? 7 : 10
+                        width: parent.defense ? 18 : 12
+                        height: parent.defense ? 12 : 18
+                        radius: 2
+                        color: parent.faceDown ? Theme.panel : parent.defense ? Theme.own : Theme.gold
+                        border.color: parent.faceDown ? Theme.text : "transparent"
+                    }
+                    onPressed: pressedSerial=interaction.request.serial
+                    onClicked: interaction.choosePosition(modelData.index,pressedSerial)
+                }
+            }
+        }
     }
     Popup {
         id: cardMenu
