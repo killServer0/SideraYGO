@@ -3952,7 +3952,8 @@ Item {
             verify(line.visible)
             compare(rank.text.trim(),"C3")
             compare(source.color,Qt.color(Theme.own))
-            compare(effect.color,source.color)
+            compare(rank.color,source.color)
+            compare(effect.color,Qt.color(Theme.gold))
             verify(!line.split && source.lineCount===1 && !source.truncated)
             verify(effect.x>=source.x+source.width-1 && effect.y<source.height)
             compare(source.text,"「"+client.cardInfo(46986414).name+"」")
@@ -3974,7 +3975,7 @@ Item {
                 responseLink:{number:1,player:1,code:46986414,description:100}})
             compare(rank.text,"")
             compare(source.color,Qt.color(Theme.opponent))
-            compare(effect.color,source.color)
+            compare(effect.color,Qt.color(Theme.gold))
             compare(effect.text,"的效果发动","无法定位时不能猜编号")
             // 模拟超过单行预算的卡名，不能把卡名最后一字或后引号挤到效果行。
             const longName=createTemporaryObject(temporaryBinding,ui.contentItem,{
@@ -3982,12 +3983,17 @@ Item {
             })
             try {
                 tryCompare(line,"split",true)
+                compare(effect.color,Qt.color(Theme.gold))
                 verify(source.lineCount===1 && !source.truncated)
                 verify(effect.y>=source.height && effect.lineCount===1 && !effect.truncated)
                 fuzzyCompare(effect.x+effect.width/2,line.width/2,1)
                 verify(decline.mapToItem(line,0,0).y>=line.height+5)
             } finally { longName.when=false }
             tryCompare(line,"split",false)
+            testSession.request=Object.assign({},response,{serial:10870,responseLink:{number:1,player:1,code:0}})
+            compare(source.text,"")
+            compare(effect.text,"效果发动")
+            compare(effect.color,Qt.color(Theme.opponent),"无卡名时仍需用颜色区分发动方")
             testSession.request=Object.assign({},response,{serial:1088,triggerChoice:true})
             verify(!line.visible)
             compare(question.text,"发动诱发？")
@@ -5931,7 +5937,7 @@ Item {
             }
             const sourceName=item("chainSourceName")
             compare(sourceName.color,Qt.color(Theme.opponent))
-            compare(item("chainSourceEffect").color,sourceName.color)
+            compare(item("chainSourceEffect").color,Qt.color(Theme.gold))
             compare(sourceName.text,"「"+client.cardInfo(46986414).name+"」")
             compare(item("chainSourceEffect").text,"的②效果发动")
             client.inspectCode(readingCode)

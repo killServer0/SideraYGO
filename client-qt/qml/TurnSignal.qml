@@ -317,7 +317,7 @@ Item {
                     objectName:"chainSourceEffect"
                     text:signalBar.sourceName ? "的"+signalBar.effectNumber+"效果发动" : "效果发动"
                     font.pixelSize:17;font.weight:Font.DemiBold
-                    color:sourceLine.ink
+                    color:signalBar.sourceName ? Theme.gold : sourceLine.ink
                     x:sourceLine.split ? (parent.width-width)/2 : parent.width-width
                     y:sourceLine.split ? sourceLine.titleHeight+1 : (parent.height-height)/2
                 }
