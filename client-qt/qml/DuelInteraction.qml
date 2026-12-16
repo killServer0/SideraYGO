@@ -84,6 +84,9 @@ Item {
     readonly property alias menu: cardMenu
     readonly property alias gallery: cardGallery
     readonly property alias extraDeck: extraDeckDialog
+    // 自由行动不挡住阶段提示，中央格出现 BP / M2 按钮时才让位。
+    readonly property bool centerRequested: replyWait.visible || (request.serial !== undefined
+        && (!commandRequest || phaseOptions.some(o=>o.phase!==512)))
     readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || extraDeckDialog.visible
 
     function selectionNeedsGallery() {
@@ -356,11 +359,7 @@ Item {
                 width: 1; height: 16; color: Qt.alpha(replyWait.color, 0.5)
             }
         }
-        background: Rectangle {
-            color: "#ed0b192e"
-            radius: height / 2
-            border.color: Qt.alpha(replyWait.color, 0.55)
-        }
+        background: DuelPromptFrame { accent: replyWait.color; compact: true }
         Row {
             x: 14; anchors.verticalCenter: parent.verticalCenter
             spacing: 3
@@ -495,6 +494,7 @@ Item {
     }
     AnimatedDialog {
         id: cardGallery
+        background: DuelPromptFrame {}
         duelPanel:true
         objectName: "cardChoiceGallery"
         parent: interaction

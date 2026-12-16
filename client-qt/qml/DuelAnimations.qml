@@ -40,14 +40,16 @@ Item {
     readonly property var collectionCounts:exitingPractice?[1,64].map((location,i)=>({player:0,location:location,
         count:Math.round(collectionStart[i]+(collectionTarget[i]-collectionStart[i])*collectionProgress)})):[]
     signal practiceCollected()
+    property bool centerOccupied: false
+    signal phaseStarted(int duration, color tint, string name)
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property int activeCount: flights.length
     property bool lifeBusy: false
     // 原地光效可以和新指令并行，不能压住操作提示或禁用练习按钮。
-    readonly property bool presentationBusy: lifeBusy || flights.some(f=>f.motion!=="localCue") || bannerAnimation.running
+    readonly property bool presentationBusy: lifeBusy || flights.some(f=>f.motion!=="localCue") || banner.blocking
     // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
-    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || bannerAnimation.running
+    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || banner.blocking
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
     readonly property var movingInstances: heldInstances.concat(flights
         .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue")
@@ -144,7 +146,7 @@ Item {
         const previous = flights
         flights = []
         for(const flight of previous) flight.destroy()
-        bannerAnimation.stop(); banner.opacity = 0
+        banner.clear()
         hintedZones=0;zoneHintTimer.stop()
     }
     function play(event) {
@@ -177,16 +179,13 @@ Item {
             return
         }
         if(event.kind === "banner") {
-            if(event.style==="phase")return
             if(event.resetOverlays)for(const flight of flights.slice())if(flight.motion==="overlayHold")finish(flight)
-            banner.text = event.text
-            banner.rate = rate
-            banner.duration = event.duration || 500
-            bannerAnimation.restart()
+            banner.play(event)
             return
         }
         if(event.kind === "chainSolve") return
         if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 200;zoneHintTimer.restart();return}
+        if(banner.phase && ["showCard","rps","reveal","attack"].includes(event.kind))banner.clear()
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
             const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",
@@ -764,8 +763,9 @@ Item {
             property int duration: 1000
             property real progress: 0
             readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
-            Rectangle {
-                width: 380;height: 252;radius: 12;color: Theme.panelRaised;border.color: Theme.border
+            Item {
+                width: 380;height: 252
+                DuelPromptFrame { anchors.fill: parent; accent: Theme.gold }
                 x: animationSurface.presentationCenter.x-width/2
                 y: animationSurface.presentationCenter.y-height/2
                 opacity: Math.min(1,result.progress*10)
@@ -866,30 +866,11 @@ Item {
             }
         }
     }
-    Label {
+    DuelRibbon {
         id: banner
         objectName: "duelBanner"
-        property int duration: 500
-        property real rate: 1
-        readonly property int enterTime: Math.round(Math.min(100/rate,duration/4))
-        readonly property int exitTime: Math.round(Math.min(180/rate,duration/4))
-        property real slide: 0
-        x: animationSurface.presentationCenter.x - width / 2 + slide
-        y: animationSurface.presentationCenter.y - height / 2
-        opacity: 0; padding: 12
-        font.pixelSize: 26; color: Theme.text
-        background: Rectangle { color: Theme.badge; radius: 6; border.color: Theme.own }
-    }
-    SequentialAnimation {
-        id: bannerAnimation
-        ParallelAnimation {
-            NumberAnimation { target: banner; property: "opacity"; from: 0;to: 1; duration: banner.enterTime }
-            NumberAnimation { target: banner; property: "slide";from: 80;to: 0;duration: banner.enterTime }
-        }
-        PauseAnimation { duration: banner.duration-banner.enterTime-banner.exitTime }
-        ParallelAnimation {
-            NumberAnimation { target: banner; property: "opacity"; to: 0; duration: banner.exitTime }
-            NumberAnimation { target: banner; property: "slide";to: -80;duration: banner.exitTime }
-        }
+        center: animationSurface.presentationCenter
+        occupied: animationSurface.centerOccupied
+        onPhaseStarted: (duration,tint,name) => animationSurface.phaseStarted(duration,tint,name)
     }
 }

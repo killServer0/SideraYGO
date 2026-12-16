@@ -1,0 +1,114 @@
+import QtQuick
+import "Theme.js" as Theme
+
+Item {
+    id: notice
+    property point center
+    property bool occupied: false
+    property string text: ""
+    property string subtitle: ""
+    property color accent: Theme.own
+    property bool phase: false
+    property bool light: false
+    property int duration: 500
+    property real rate: 1
+    property real slide: 0
+    readonly property int enterTime: Math.round(Math.min(100/rate,duration/4))
+    readonly property int exitTime: Math.round(Math.min(180/rate,duration/4))
+    readonly property bool blocking: timeline.running && !phase
+    signal phaseStarted(int duration, color tint, string name)
+    x: center.x-width/2
+    y: center.y-height/2
+    width: Math.min(parent.width-24,Math.max(light ? 284 : subtitle ? 358 : 300,heading.implicitWidth+164))
+    height: Math.max(light ? 68 : subtitle ? 90 : 62,words.height+18)
+    enabled: false
+    visible: opacity>0
+    opacity: 0
+    onOccupiedChanged: if (occupied && phase) clear()
+    function clear() {
+        timeline.stop()
+        opacity=0
+    }
+    function play(event) {
+        clear()
+        rate=event.playbackRate || 1
+        phase=event.style==="phase"
+        light=false
+        text=event.text
+        subtitle=""
+        accent=Theme.own
+        duration=event.duration ?? 500
+        if (phase) {
+            const p=event.phase
+            // 兼容直接进入战斗步骤的录像。伤害计算后回到战斗步骤不重复播报。
+            if (p===16 && (event.previousPhase & 0xf8)) return
+            subtitle=({1:"DRAW PHASE",2:"STANDBY PHASE",4:"MAIN PHASE 1",8:"BATTLE PHASE",
+                       16:"BATTLE PHASE",256:"MAIN PHASE 2",512:"END PHASE"})[p] || ""
+            if (!subtitle) return
+            light=p===1 || p===2
+            if (p===8 || p===16) text="战斗阶段"
+            accent=light ? "#b6daff" : p===512 ? "#ceb2ff" : (p===8 || p===16) ? "#ffb45e" : "#66edff"
+            duration=Math.round((light ? 460 : 800)/rate)
+            phaseStarted(Math.round(1000/rate),accent,text)
+            if (occupied) return
+        } else if (event.style==="turn") {
+            subtitle="TURN"
+            accent=Theme.gold
+        } else if (event.resetOverlays) {
+            accent=Theme.gold
+        }
+        timeline.start()
+    }
+    DuelPromptFrame {
+        anchors.fill: parent
+        accent: notice.accent
+        ribbon: true
+        compact: parent.light
+        transform: Scale {
+            origin.x: notice.width/2
+            xScale: 1-notice.slide*0.72
+        }
+    }
+    Column {
+        id: words
+        anchors.centerIn: parent
+        width: Math.max(0,parent.width-160)
+        spacing: 1
+        Text {
+            id: heading
+            objectName: "duelBannerTitle"
+            width: parent.width
+            text: notice.text
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: notice.light ? 24 : notice.subtitle ? 32 : 23
+            font.weight: Font.Bold
+            font.letterSpacing: notice.subtitle ? 3 : 1
+            color: "#f8fcff"
+            style: Text.Raised
+            styleColor: "#050b19"
+            wrapMode: Text.Wrap
+        }
+        Text {
+            width: parent.width
+            visible: text.length>0
+            text: notice.subtitle
+            font.family: numbers.name
+            font.pixelSize: notice.light ? 11 : 13
+            font.letterSpacing: 3
+            font.weight: Font.DemiBold
+            horizontalAlignment: Text.AlignHCenter
+            color: notice.accent
+            FontLoader { id: numbers; source: "art/Oxanium.ttf" }
+        }
+    }
+    SequentialAnimation {
+        id: timeline
+        ParallelAnimation {
+            NumberAnimation { target: notice; property: "opacity"; from: 0; to: 1; duration: notice.enterTime }
+            NumberAnimation { target: notice; property: "slide"; from: 1; to: 0; duration: notice.enterTime; easing.type: Easing.OutCubic }
+        }
+        PauseAnimation { duration: notice.duration-notice.enterTime-notice.exitTime }
+        NumberAnimation { target: notice; property: "opacity"; to: 0; duration: notice.exitTime }
+    }
+}

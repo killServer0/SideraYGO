@@ -6,6 +6,7 @@ import QtQuick.Layouts
 AnimatedDialog {
     id: dialog
     duelPanel:true
+    background: DuelPromptFrame { accent: dialog.effectQuestion ? Theme.gold : Theme.own }
     objectName: "responseDialog"
     property var session: client.session
     property bool autoOpen: true
@@ -274,6 +275,12 @@ AnimatedDialog {
                             objectName:"effectAnswer-"+index
                             Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
                             primary:index===0
+                            background: Rectangle {
+                                radius: 9
+                                color: parent.primary ? (parent.down ? "#e1b574" : parent.hovered ? "#ffedbf" : Theme.gold)
+                                    : parent.down ? Theme.buttonDown : parent.hovered ? Theme.buttonHover : Theme.button
+                                border.color: parent.activeFocus ? Theme.text : parent.primary ? "#fff0c6" : Theme.borderSoft
+                            }
                             text:dialog.standardEffect ? (primary ? "发动效果" : "不发动") : modelData.label
                             font.pixelSize:15;font.weight:Font.DemiBold
                             property int pressedSerial:-1

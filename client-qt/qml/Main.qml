@@ -903,6 +903,9 @@ ApplicationWindow {
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
+        centerOccupied: duelInteraction.promptOpen || duelInteraction.centerRequested || responseDialog.visible
+            || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
+        onPhaseStarted: (duration,tint,name) => duelField.showPhase(duration,tint,name)
         onPracticeCollected:homeTransition.finishPractice()
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
         locate: location => location.location === 2
@@ -939,7 +942,6 @@ ApplicationWindow {
             target: window.session
             function onAnimationRequested(event) {
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
-                else if(event.style==="phase")duelField.showPhase(event.duration)
                 else {
                     if(event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.number))
                         chainStrip.pulse(event)

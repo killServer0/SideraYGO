@@ -216,25 +216,15 @@ Item {
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
         x:controller.cueCenter.x-width/2
         y:controller.cueCenter.y-height/2
-        // 场上直选和连锁共用柔边暗影，文字及背景不参与点击。
-        Canvas {
+        // 星轨不接收点击，按钮继续按相邻卡片的实际范围避让。
+        DuelPromptFrame {
             objectName:"timingShadow"
             visible:!cue.resume
             anchors.centerIn:parent
-            width:parent.width+46;height:parent.height+(cue.response ? 18 : 34)
-            onWidthChanged:requestPaint()
-            onHeightChanged:requestPaint()
-            onPaint:{
-                const c=getContext("2d")
-                c.reset()
-                c.scale(width/200,height/200)
-                const shade=c.createRadialGradient(100,100,0,100,100,100)
-                shade.addColorStop(0,"#f006142a")
-                shade.addColorStop(0.48,"#db061429")
-                shade.addColorStop(0.72,"#86051224")
-                shade.addColorStop(1,"#00051224")
-                c.fillStyle=shade;c.fillRect(0,0,200,200)
-            }
+            width:parent.width+88;height:parent.height
+            accent:cue.response ? Theme.gold : Theme.own
+            ribbon:true
+            compact:true
         }
         Column {
             visible:!cue.resume
@@ -265,7 +255,7 @@ Item {
                     anchors.verticalCenter:parent.verticalCenter
                     text:signalBar.question
                     font.pixelSize:18;font.weight:Font.DemiBold
-                    color:"#f5faff";style:Text.Raised;styleColor:"#050c1a"
+                    color:cue.response ? "#fff2d1" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     elide:Text.ElideRight
                 }
@@ -291,10 +281,10 @@ Item {
             font.pixelSize:16
             leftPadding:3;rightPadding:3
             text:"继续选卡"+(controller.selected.length ? "   "+controller.selected.length+" / "+controller.request.max : "")
-            background:Rectangle {
-                radius:height/2
-                color:resumeButton.down ? "#ed19324a" : resumeButton.hovered ? "#f12d5471" : "#e018304c"
-                border.color:resumeButton.activeFocus ? "#ffffff" : "#9de4f3"
+            background:DuelPromptFrame {
+                ribbon:true;compact:true
+                width:resumeButton.width+86;x:-43
+                accent:resumeButton.down ? Theme.muted : resumeButton.hovered || resumeButton.activeFocus ? "#ffffff" : Theme.own
             }
             contentItem:Text {
                 text:resumeButton.text;font:resumeButton.font;color:"#ccf6ff"

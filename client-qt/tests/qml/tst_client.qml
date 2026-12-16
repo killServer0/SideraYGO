@@ -2789,10 +2789,64 @@ Item {
             verify(Math.abs(actual.x - center.x) < 1, "水平对齐中央格")
             verify(Math.abs(actual.y - center.y) < 1, "垂直对齐中央格")
         }
+        function test_phaseRibbonYieldsAndFollowsReplaySpeed() {
+            const surface=createTemporaryObject(animationComponent,ui.contentItem)
+            const ribbon=findChild(surface,"duelBanner")
+            function phase(p,previous,rate=1) {
+                surface.play({kind:"banner",style:"phase",phase:p,previousPhase:previous,
+                    text:"阶段",playbackRate:rate,duration:Math.round(160/rate)})
+            }
+            phase(1,0)
+            compare(ribbon.duration,460)
+            phase(4,2)
+            compare(ribbon.duration,800)
+            compare(ribbon.subtitle,"MAIN PHASE 1")
+            phase(8,4,2)
+            compare(ribbon.duration,400)
+            compare(ribbon.text,"战斗阶段")
+            tryCompare(ribbon,"opacity",1)
+            verify(!surface.transitionBusy && !surface.presentationBusy && !ribbon.enabled)
+            surface.centerOccupied=true
+            compare(ribbon.opacity,0)
+            surface.centerOccupied=false
+            for(const [p,previous] of [[16,8],[32,16],[64,32],[16,64],[128,16]]) {
+                phase(p,previous)
+                compare(ribbon.subtitle,"")
+                compare(ribbon.opacity,0)
+            }
+            phase(256,128)
+            compare(ribbon.subtitle,"MAIN PHASE 2")
+            phase(512,256,4)
+            compare(ribbon.duration,200)
+            tryVerify(()=>ribbon.opacity>0)
+            tryCompare(ribbon,"opacity",0)
+            phase(4,2)
+            surface.clear()
+            compare(ribbon.opacity,0)
+        }
+        function test_duelBannerContentFits() {
+            const animation=item("duelAnimations"), ribbon=item("duelBanner")
+            const label=findChild(ribbon,"duelBannerTitle")
+            try {
+                for(const [phase,text,tag] of [[1,"抽卡阶段","draw"],[2,"准备阶段","standby"],
+                        [4,"主要阶段 1","main1"],[8,"战斗开始","battle"],[256,"主要阶段 2","main2"],
+                        [512,"结束阶段","end"],[0,"投掷骰子：3 · 6 · 1","dice"]]) {
+                    animation.play({kind:"banner",style:phase ? "phase" : "",phase,text,duration:667})
+                    tryCompare(ribbon,"opacity",1)
+                    verifyFieldCenter(ribbon)
+                    compare(label.lineCount,1)
+                    verify(label.contentWidth<=label.width)
+                    compare(animation.transitionBusy,!phase)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/notice-"+tag+".png")
+                }
+            } finally {
+                animation.clear()
+            }
+        }
         function test_duelBannerFollowsField() {
             const animation = item("duelAnimations"), banner = item("duelBanner")
             try {
-                animation.play({kind:"banner", text:"第 3 回合", duration:5000})
+                animation.play({kind:"banner", style:"turn", text:"第 3 回合", duration:5000})
                 tryCompare(banner, "opacity", 1)
                 tryCompare(banner, "slide", 0)
                 for(const size of test_layout_data()) {
@@ -5315,12 +5369,20 @@ Item {
             const cue=item("timingCue"), decline=item("chainNo"), control=item("duelInteraction")
             tryCompare(item("responseDialog"),"visible",false)
             const response="10000101"+"00".repeat(10)
+            const ribbon=item("duelBanner")
+            testDriver.sendFixtureMessage("290800")
+            tryCompare(ribbon,"text","战斗阶段")
+            tryCompare(ribbon,"opacity",1)
+            verifyFieldCenter(ribbon)
+            verify(!item("duelAnimations").transitionBusy)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/battle-phase.png")
             testDriver.sendFixtureMessage("290200")
             testDriver.sendFixtureMessage(response+"a3a957050002000000000000")
             tryCompare(decline,"visible",true)
             compare(question.text,"发动效果？")
             compare(decline.text,"不发动")
             compare(control.phaseName,"准备阶段")
+            compare(ribbon.opacity,0,"中央询问立即取代阶段过渡")
             compare(item("timingEvent").text,"自由时点")
             verify(control.activatable(client.scene.ownHand[0].instance))
             const oldWidth=ui.width,oldHeight=ui.height
