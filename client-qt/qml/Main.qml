@@ -560,7 +560,11 @@ ApplicationWindow {
                             cameraDistance:duelField.cameraDistance
                             visible: window.preparingPractice || homeTransition.tuck < 1
                             opacity: homeTransition.moving ? 1 - homeTransition.ease(0.24, 0.48) : 1
-                            transform: Translate { y: homeTransition.moving ? 260 * homeTransition.tuck * homeTransition.tuck : 0 }
+                            transform: Translate {
+                                y: homeTransition.moving ? 260 * homeTransition.tuck * homeTransition.tuck : 0
+                                // 回程切回首页布局后，卡盒仍在移动，光源和盒盖遮挡要一起更新。
+                                onYChanged: if (window.preparingPractice) Qt.callLater(practiceDeckPicker.updateProjection)
+                            }
                             deckName:client.deckEditor.title
                             locked:window.deckLocked
                             opening:practiceDeckPicker.lid

@@ -73,6 +73,13 @@ Item {
             const start=point(500,360),corner=point(0,720)
             capture("home")
             const projection=item("homeDeckProjection")
+            function checkSource(){
+                const source=box.projectionSource
+                const point=box.mapToItem(projection.parent,source.x,source.y)
+                const origin=projection.mapToItem(projection.parent,projection.sourceX,projection.height+projection.beamLength)
+                fuzzyCompare(origin.y,point.y,1,"光束应跟随盒背的出光点")
+            }
+            checkSource()
             fuzzyCompare(projection.width*ui.uiScale,512,1)
             fuzzyCompare(box.mapToItem(ui.contentItem,box.projectionSource.x,box.projectionSource.y).y,548,2)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
@@ -128,13 +135,21 @@ Item {
             wait(60)
             verify(box.visible && !ui.preparingPractice)
             fuzzyCompare(point(0,720).y,corner.y,1)
+            // 刚切回首页布局时卡盒还在上移，不能把这一帧的光源留到动画结束。
+            transition.progress=0.755
+            wait(60)
+            checkSource()
             transition.progress=0.84
             wait(60)
             verify(ui.preparingPractice && projection.opacity>0 && projection.opacity<1)
             fuzzyCompare(point(0,720).y,corner.y,1)
+            checkSource()
             capture("return-home")
             returning.complete()
             tryCompare(projection,"opacity",1)
+            waitForRendering(ui.contentItem)
+            capture("returned")
+            checkSource()
         }
         function test_returnFromReplay(){
             if(testDriver.practiceDataRoot())verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
