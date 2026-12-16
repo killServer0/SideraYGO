@@ -73,7 +73,7 @@ Item {
         signal loginSucceeded()
         function refreshHistory(){++historyCalls}
         function loadMoreHistory(){++historyMoreCalls;historyLoading=true;historyChanged()}
-        function cancel(){}
+        function cancel(){busy=false;matching=false;error="";changed()}
         function logout(){loggedIn=false;changed()}
         function login(account,password){busy=false;error="密码不正确";changed()}
     }
@@ -321,6 +321,29 @@ Item {
                 dialog.open();tryCompare(dialog,"opened",true)
                 compare(dialog.practiceDeck(),original)
             } finally {dialog.close();wait(150);editor.clear()}
+        }
+        function test_loginErrorEndsWithAttempt() {
+            const dialog=item("mycardDialog")
+            dialog.account=accountFixture
+            accountFixture.loggedIn=false
+            try {
+                dialog.openMatch();tryCompare(dialog,"opened",true)
+                const name=findChild(dialog,"mycardAccount"), password=findChild(dialog,"mycardPassword")
+                const login=findChild(dialog,"mycardLogin")
+                const before=login.mapToItem(ui.contentItem,0,0)
+                name.text="fixture";password.text="fixture"
+                mouseClick(login)
+                compare(accountFixture.error,"密码不正确")
+                waitForRendering(ui.contentItem)
+                fuzzyCompare(login.mapToItem(ui.contentItem,0,0).y,before.y,1)
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/login-error.png")}
+                dialog.close();tryCompare(dialog,"visible",false)
+                dialog.openProfile();tryCompare(dialog,"opened",true)
+                compare(password.text,"")
+                compare(accountFixture.error,"")
+            } finally {
+                dialog.close();wait(180);accountFixture.error="";dialog.account=Qt.binding(()=>client.mycard)
+            }
         }
         function test_failedLoginKeepsPasswordForRetry() {
             const dialog=item("mycardDialog")
@@ -724,6 +747,8 @@ Item {
             dialog.close();client.deckEditor.clear()
         }
         function test_editorFilterByDeckName() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
             const files=client.deckFiles()
             verify(client.deckEditor.open(files[0].file))
             const dialog=item("deckEditorDialog")
@@ -732,12 +757,28 @@ Item {
             mouseClick(list);tryCompare(list.popup,"opened",true)
             const filter=findChild(list.popup.contentItem,"editorDeckFilter")
             filter.text="不存在的卡组";tryCompare(list,"count",0)
+            const clear=findChild(filter,"clearDeckName")
+            verify(!!clear && clear.visible)
+            mouseClick(clear)
+            tryCompare(list,"count",files.length)
+            verify(filter.activeFocus)
             filter.text=files[1].name.toUpperCase();tryCompare(list,"count",1)
             compare(String(client.deckEditor.file),String(files[0].file))
             waitForRendering(list.popup.contentItem)
             mouseClick(findChild(list.popup.contentItem,"deckChoice-0"))
             tryCompare(client.deckEditor,"file",files[1].file)
             tryCompare(list,"count",files.length)
+            mouseClick(list);tryCompare(list.popup,"opened",true)
+            filter.text="test-"
+            tryCompare(list,"count",2)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Down)
+            keyClick(Qt.Key_Up)
+            if(captureDirectory){wait(100);grabImage(ui.contentItem).save(captureDirectory+"/deck-keyboard.png")}
+            compare(String(client.deckEditor.file),String(files[1].file))
+            testDriver.pressReturn(filter)
+            tryCompare(list.popup,"visible",false)
+            tryCompare(client.deckEditor,"file",files[0].file)
             dialog.close();client.deckEditor.clear()
         }
         function test_roomNicknameTracksAccount() {
@@ -2191,6 +2232,16 @@ Item {
                         mouseClick(item("replayRate-"+rate))
                         compare(session.replaySpeed,rate)
                     }
+                    const hand=item("ownHandRow")
+                    for (const n of [5,12,20,40]) {
+                        session.seekReplay(n+1)
+                        compare(hand.cards.length,n)
+                        const first=hand.pointFor(0,history,n).corners[0]
+                        const last=hand.pointFor(n-1,panel,n).corners[1]
+                        verify(first.x>=history.width && last.x<=0,size.tag+" "+n+" 张手牌避开记录和回放控制")
+                        fuzzyCompare(first.x-history.width,-last.x,1)
+                        if (n===5) verify(hand.stepFor(n)>=hand.heightFor(n)*177/254)
+                    }
                     session.seekReplay(10)
                     mouseClick(item("replayPlay"))
                     verify(session.replayPlaying)
@@ -2281,6 +2332,13 @@ Item {
                 compare(session.replayPosition,Math.round(slider.value))
                 mouseClick(item("replayNext"))
                 tryCompare(slider,"value",session.replayPosition)
+                session.seekReplay(session.replayLength)
+                const play=item("replayPlay")
+                compare(play.text,"重新播放")
+                if(captureDirectory){waitForRendering(ui.contentItem);grabImage(ui.contentItem).save(captureDirectory+"/replay-end.png")}
+                mouseClick(play)
+                verify(session.replayPlaying && session.replayPosition<session.replayLength)
+                compare(play.text,"暂停")
             } finally {session.replayReset.disconnect(observe);session.leave()}
         }
         function test_zzzFastReplayWaitsForVisibleAnimation(){
@@ -3756,6 +3814,55 @@ Item {
             row.entry={author:"系统",text:"欢迎来到房间",side:"system",role:"系统",self:false}
             verify(!bubble.visible)
             verify(findChild(row,"chatSystemText").visible)
+        }
+        function test_chatReadingPositionAndLatest() {
+            const chat=item("chatPanel"), list=item("chatMessages")
+            const rows=Array.from({length:32},(_,i)=>({
+                side:"opponent",role:"对方",author:"测试玩家",text:"消息 "+(i+1)
+            }))
+            const entries=createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"entries",value:rows})
+            tryVerify(()=>list.count===32 && list.contentHeight>list.height && list.atYEnd)
+            mouseWheel(list,40,40,0,480)
+            tryVerify(()=>!list.atYEnd && !list.moving)
+            const offset=list.contentY-list.originY
+            entries.value=rows.concat([rows[0]])
+            tryCompare(list,"count",33)
+            waitForRendering(ui.contentItem)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-history.png")
+            fuzzyCompare(list.contentY-list.originY,offset,2)
+            const latest=item("chatLatest")
+            verify(latest.visible)
+            mouseClick(latest)
+            tryVerify(()=>list.atYEnd && !latest.visible)
+            entries.value=rows.concat([rows[0],rows[1]])
+            tryVerify(()=>list.count===34 && list.atYEnd)
+        }
+        function test_historyReadingWhileOldRowsExpire() {
+            for (const chat of [true,false]) {
+                const view=item(chat?"chatMessages":"historyEntries")
+                const rows=Array.from({length:chat?100:500},(_,i)=>chat
+                    ? {side:"opponent",role:"对方",author:"测试玩家",text:"消息 "+i+" 练习".repeat(i%9)}
+                    : "我方第 "+i+" 次发动效果")
+                const data=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                    target:item(chat?"chatPanel":"duelHistory"),property:chat?"entries":"messages",value:rows
+                })
+                tryVerify(()=>view.count===rows.length && view.contentHeight>view.height && view.atYEnd)
+                waitForRendering(ui.contentItem)
+                mouseWheel(view,40,40,0,480)
+                tryVerify(()=>!view.atYEnd && !view.moving,1500,view.objectName)
+                const old=Math.max(view.indexAt(1,view.contentY),view.indexAt(1,view.contentY+view.spacing))
+                verify(old>0,view.objectName+" "+old+" @ "+view.contentY)
+                const offset=view.itemAtIndex(old).y-view.contentY
+                data.value=rows.slice(1).concat([rows[0]])
+                waitForRendering(ui.contentItem)
+                tryVerify(()=>!!view.itemAtIndex(old-1))
+                fuzzyCompare(view.itemAtIndex(old-1).y-view.contentY,offset,2)
+                const latest=item(chat?"chatLatest":"historyLatest")
+                if(captureDirectory){wait(120);grabImage(ui.contentItem).save(captureDirectory+"/history-"+view.objectName+".png")}
+                verify(latest.mapToItem(view,0,latest.height).y<=0)
+                mouseClick(latest)
+                tryVerify(()=>view.atYEnd && !latest.visible)
+            }
         }
         function test_windowSizeProfile() {
             const stage=item("duelStage"),hud=item("fieldStatusPanel"),hand=item("opponentHandRow")
@@ -5897,6 +6004,7 @@ Item {
             try {
                 tryCompare(library, "opened", true)
                 const search = findChild(library.contentItem, "replayFilter")
+                tryCompare(search,"activeFocus",true)
                 search.clear()
                 checkFocus(search)
                 keyClick(Qt.Key_A)
@@ -6025,6 +6133,14 @@ Item {
             tryCompare(list.model,"busy",false)
             compare(list.count,2)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-files.png")
+            search.text="__no_replay__"
+            tryCompare(list,"count",0)
+            const clear=findChild(library.contentItem,"replayShowAll")
+            verify(!!clear && clear.visible)
+            if(captureDirectory){wait(100);grabImage(ui.contentItem).save(captureDirectory+"/replay-empty.png")}
+            mouseClick(clear)
+            tryCompare(list,"count",2)
+            compare(search.text,"")
             search.text="SIRIUS 辰星"
             compare(list.count,1)
             const game=list.model.get(0)

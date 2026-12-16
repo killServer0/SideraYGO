@@ -45,6 +45,17 @@ AnimatedDialog {
             minimumPixelSize: 17
             elide: Text.ElideMiddle
         }
+        Text {
+            objectName: "duelResultReason"
+            Layout.fillWidth: true
+            visible: !!text
+            text: dialog.info.finished ? client.victoryReason(dialog.info.winReason) : ""
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            font.pixelSize: 16
+            color: Theme.secondary
+            wrapMode: Text.Wrap
+        }
         RowLayout {
             visible: dialog.showScore
             Layout.fillWidth: true

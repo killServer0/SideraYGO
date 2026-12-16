@@ -206,6 +206,8 @@ FocusScope {
                     }
                 }
                 readonly property string keyword: deckFilter.text.trim().toLowerCase()
+                property int keyboardIndex: -1
+                onKeywordChanged: keyboardIndex = -1
                 model: keyword ? dialog.files.filter(d => d.name.toLowerCase().includes(keyword)) : dialog.files
                 textRole: "displayName"
                 valueRole: "file"
@@ -223,28 +225,31 @@ FocusScope {
                     background: Rectangle { color: "#121f39"; border.color: Theme.border; radius: 12 }
                     onOpened: deckFilter.forceActiveFocus()
                     onClosed: {
+                        deckList.keyboardIndex = -1
                         deckFilter.clear()
                         dialog.syncDeckSelection()
                     }
                     contentItem: ColumnLayout {
                         spacing: 8
-                        TextField {
+                        SearchInput {
                             id: deckFilter
                             objectName: "editorDeckFilter"
+                            clearName: "clearDeckName"
                             Layout.fillWidth: true
                             Layout.preferredHeight: 36
-                            leftPadding: 36; color: Theme.text; font.pixelSize: 14
-                            placeholderText: "搜索卡组或文件夹"; placeholderTextColor: Theme.muted
-                            background: Rectangle {
-                                radius: 8; color: Theme.canvas
-                                border.color: deckFilter.activeFocus ? Theme.own : Theme.border
-                                ControlIcon {
-                                    anchors.verticalCenter: parent.verticalCenter; x: 10
-                                    width: 17; height: 17; kind: "search"; ink: Theme.secondary
-                                }
+                            placeholderText: "搜索卡组或文件夹"
+                            function move(step) {
+                                if (!deckList.count) return
+                                const index = deckList.keyboardIndex
+                                deckList.keyboardIndex = index < 0 ? (step > 0 ? 0 : deckList.count - 1)
+                                    : Math.min(deckList.count-1,Math.max(0,index+step))
                             }
-                            onAccepted: if (deckList.count === 1) {
-                                deckList.chooseFile(0)
+                            Keys.onDownPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) move(1) }
+                            Keys.onUpPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) move(-1) }
+                            onAccepted: {
+                                const index = deckList.count === 1 ? 0 : deckList.keyboardIndex
+                                if (index < 0 || index >= deckList.count) return
+                                deckList.chooseFile(index)
                                 deckList.popup.close()
                             }
                         }
@@ -253,7 +258,7 @@ FocusScope {
                             Layout.fillHeight: true
                             clip: true
                             model: deckList.delegateModel
-                            currentIndex: deckList.highlightedIndex
+                            currentIndex: deckList.keyboardIndex >= 0 ? deckList.keyboardIndex : deckList.highlightedIndex
                             ScrollBar.vertical: ScrollBar {}
                             Label { anchors.centerIn: parent; visible: !deckList.count; text: "没有匹配的卡组"; color: Theme.muted }
                         }
@@ -267,13 +272,14 @@ FocusScope {
                     width: deckList.popup.availableWidth; height: 44
                     leftPadding: 10; rightPadding: 16
                     readonly property bool current: dialog.isCurrentFile(modelData.file)
-                    highlighted: deckList.highlightedIndex === index
+                    highlighted: ListView.isCurrentItem
                     Accessible.name: modelData.name
                     hoverEnabled: true
                     background: Rectangle {
                         radius: 8
-                        color: entry.hovered || entry.highlighted ? Theme.buttonHover
+                        color: entry.highlighted || (entry.hovered && deckList.keyboardIndex < 0) ? Theme.buttonHover
                             : entry.current ? Qt.alpha(Theme.own, 0.11) : "transparent"
+                        border.color: deckList.keyboardIndex === entry.index ? Theme.own : "transparent"
                     }
                     contentItem: RowLayout {
                         spacing: 10
@@ -437,7 +443,7 @@ FocusScope {
                         Layout.fillHeight: false
                         resultCount: dialog.matches.length
                         onSearchRequested: (text, options) => {
-                            dialog.matches = client.deckSearch(text, options)
+                            dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options)
                             results.positionViewAtBeginning()
                             if (dialog.matches.length && !options.series) dialog.preview = dialog.matches[0]
                         }
@@ -455,7 +461,12 @@ FocusScope {
                         cellHeight: Math.round((cellWidth - 8) * 254 / 177) + 26
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: ScrollBar {}
-                        Label { anchors.centerIn: parent; visible: !results.count; text: "没有符合条件的卡片"; color: Theme.muted }
+                        Label {
+                            objectName: "deckRangeError"
+                            anchors.centerIn: parent; visible: !results.count && !!filters.rangeError
+                            text: filters.rangeError; color: Theme.error; font.pixelSize: 15
+                        }
+                        Label { anchors.centerIn: parent; visible: !results.count && !filters.rangeError; text: "没有符合条件的卡片"; color: Theme.muted }
                         delegate: Rectangle {
                             id: result
                             required property var modelData

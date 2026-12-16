@@ -75,6 +75,7 @@ public:
     Q_INVOKABLE QVariantList banlists() const;
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
     Q_INVOKABLE QVariantList declarationFlags(bool race) const;
+    Q_INVOKABLE QString victoryReason(quint32 code) const { return catalog_.victoryReason(code); }
     DuelSession& duelSession() { return session_; }
     bool liveMode() const { return liveMode_; }
     int hoveredInstance() const {return hoveredInstance_;}

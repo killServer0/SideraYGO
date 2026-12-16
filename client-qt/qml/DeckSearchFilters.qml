@@ -19,6 +19,14 @@ ColumnLayout {
     property int maxLevel: -1
     property int attribute: 0
     property int race: 0
+    function rangeProblem(low, high) {
+        if (!low || !high) return ""
+        if (low === "?" || high === "?") return low === high ? "" : "不能同时填数字和 ?"
+        return Number(low) > Number(high) ? "下限不能大于上限" : ""
+    }
+    readonly property string attackError: rangeProblem(attackMin.text,attackMax.text)
+    readonly property string defenseError: rangeProblem(defenseMin.text,defenseMax.text)
+    readonly property string rangeError: attackError ? "ATK " + attackError : defenseError ? "DEF " + defenseError : ""
     readonly property var attributes: client.cardCount ? client.declarationFlags(false).slice(1) : []
     readonly property var races: client.cardCount ? client.declarationFlags(true).slice(1) : []
     readonly property var types: CardTypes.types
@@ -50,6 +58,7 @@ ColumnLayout {
         for (const field of [attackMin, attackMax, defenseMin, defenseMax]) field.clear()
     }
     function chooseType(type) {
+        if (type.value === category) return
         currentType = type
         subtypes = []
         requiredTraits = 0
@@ -150,8 +159,9 @@ ColumnLayout {
             }
         }
     }
-    component SearchField: TextField {
+    component StatField: TextField {
         id: field
+        required property string problem
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 70
@@ -160,11 +170,9 @@ ColumnLayout {
         background: Rectangle {
             radius: 5
             color: Theme.canvas
-            border.color: field.activeFocus ? Theme.own : Theme.borderSoft
+            border.color: field.problem ? Theme.error : field.activeFocus ? Theme.own : Theme.borderSoft
         }
         onAccepted: filters.search()
-    }
-    component StatField: SearchField {
         validator: RegularExpressionValidator { regularExpression: /\?|\d{0,7}/ }
         onTextChanged: delay.restart()
     }
@@ -221,26 +229,16 @@ ColumnLayout {
         Accessible.name: "移除系列筛选 " + filters.series
         onClicked: { filters.series = ""; filters.search() }
     }
-    RowLayout {
+    SearchInput {
+        id: query
+        objectName: "deckSearchInput"
+        clearName: "clearDeckQuery"
         Layout.fillWidth: true
-        SearchField {
-            id: query
-            objectName: "deckSearchInput"
-            placeholderText: "卡名、卡号或效果文本"
-            leftPadding: 32; rightPadding: 30
-            ControlIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 16; height: width; kind: "search"; ink: Theme.muted }
-            onTextChanged: delay.restart()
-            Option {
-                objectName: "clearDeckQuery"
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                width: 28; height: 28
-                visible: query.text.length > 0
-                text: "×"
-                Accessible.name: "清空关键词"
-                onClicked: { query.clear(); query.forceActiveFocus(); filters.search() }
-            }
-        }
+        Layout.preferredHeight: 32
+        placeholderText: "卡名、卡号或卡文"
+        onTextChanged: delay.restart()
+        onCleared: filters.search()
+        onAccepted: filters.search()
     }
 
     RowLayout {
@@ -467,13 +465,13 @@ ColumnLayout {
         Layout.fillWidth: true
         columns: 4
         Label { text: "ATK"; color: Theme.secondary }
-        StatField { id: attackMin; objectName: "attackMinFilter"; placeholderText: "下限" }
+        StatField { id: attackMin; objectName: "attackMinFilter"; placeholderText: "下限"; problem: filters.attackError }
         Label { text: "–"; color: Theme.muted }
-        StatField { id: attackMax; placeholderText: "上限" }
+        StatField { id: attackMax; objectName: "attackMaxFilter"; placeholderText: "上限"; problem: filters.attackError }
         Label { text: "DEF"; color: Theme.secondary }
-        StatField { id: defenseMin; placeholderText: "下限" }
+        StatField { id: defenseMin; objectName: "defenseMinFilter"; placeholderText: "下限"; problem: filters.defenseError }
         Label { text: "–"; color: Theme.muted }
-        StatField { id: defenseMax; placeholderText: "上限" }
+        StatField { id: defenseMax; objectName: "defenseMaxFilter"; placeholderText: "上限"; problem: filters.defenseError }
     }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
 }

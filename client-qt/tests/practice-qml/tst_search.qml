@@ -42,6 +42,26 @@ Item {
             compare(item("deckLevelSummary").text, Math.min(first,last) + " – " + Math.max(first,last))
             mouseRelease(to)
         }
+        function test_statRangeRecovery() {
+            choose("deckType-1")
+            waitForRendering(ui.contentItem)
+            choose("deckSubtype-1-32")
+            choose("deckType-1")
+            verify(item("deckSubtype-1-32").selected)
+            mouseClick(item("advancedDeckFilters"))
+            const min=item("attackMinFilter"), max=item("attackMaxFilter")
+            min.text="3000"; max.text="1000"
+            const hint=item("deckRangeError")
+            tryCompare(hint,"visible",true)
+            verify(hint.text.includes("ATK"))
+            if(captureDirectory){wait(220);grabImage(ui.contentItem).save(captureDirectory+"/range-error.png")}
+            max.text="3500"
+            tryCompare(hint,"visible",false)
+            min.text="?"
+            tryCompare(hint,"visible",true)
+            max.clear()
+            tryCompare(hint,"visible",false)
+        }
         function test_effectAndLevelRange() {
             if (!testDriver.practiceDataRoot()) skip("需要含多种等级与召唤方式的本地测试卡库")
             const dialog = item("deckEditorDialog")

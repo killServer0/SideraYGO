@@ -628,9 +628,10 @@ ApplicationWindow {
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
-                            // 多手牌只增加相互重叠，始终给两侧提示和操作留出空间。
-                            leftInset: duelStage.handControlSpace
-                            rightInset: duelStage.handControlSpace
+                            // 回放面板比时点按钮更宽。按浮窗原位对称留白，展开牌堆时手牌不跟着移动。
+                            leftInset: Math.max(duelStage.handControlSpace,
+                                activityPanel.anchors.leftMargin + activityPanel.panelWidth + 8 - tabletopRig.x)
+                            rightInset: leftInset
                             handCues:duelAnimations.handCues
                             activation:duelAnimations.handActivation
                             selectedInstances: client.selectedInstances
@@ -1037,7 +1038,7 @@ ApplicationWindow {
         lifeBusy: fieldStatus.lifeBusy
         noticeHost: window.preparingPractice ? null : responseDock
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || resumeSideDeck.visible
-            || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
+            || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
         onPracticeCollected:homeTransition.finishPractice()
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
@@ -1150,11 +1151,10 @@ ApplicationWindow {
         modal: true; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             anchors.fill: parent; spacing: 12
-            ListView {
+            HistoryList {
                 id: duelLogList; objectName: "duelLogList"
-                Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 1
+                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 1
                 model: window.session.messages
-                ScrollBar.vertical: ScrollBar {}
                 delegate: Item {
                     id: record
                     required property string modelData
@@ -1198,12 +1198,13 @@ ApplicationWindow {
             objectName: "duelLogCloseButton"; symbol: "close"; text: "关闭"; onClicked: duelLogDialog.close()
         }
         IconAction {
-            parent: duelLogList
-            anchors.right: parent.right; anchors.bottom: parent.bottom
-            symbol: "latest"; text: "最新"; visible: !duelLogList.atYEnd && duelLogList.count>0
-            onClicked: duelLogList.positionViewAtEnd()
+            parent: duelLogDialog.header
+            anchors.right: parent.right; anchors.rightMargin: 42
+            anchors.verticalCenter: parent.verticalCenter
+            symbol: "latest"; text: "回到最新记录"; visible: !duelLogList.atYEnd && duelLogList.count>0
+            onClicked: duelLogList.showLatest()
         }
-        onOpened: duelLogList.positionViewAtEnd()
+        onOpened: duelLogList.showLatest()
     }
     ReplayLibrary {
         id: replayLibrary
@@ -1371,6 +1372,7 @@ ApplicationWindow {
         presentationCenter: window.preparingPractice ? workspace.dialogCenter : workspace.fieldCenter
     }
     DuelResultDialog {
+        id: duelResult
         session: window.session
         presentationCenter: workspace.fieldCenter
     }

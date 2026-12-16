@@ -42,7 +42,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        Label { text: "卡背"; font.bold: true }
+        Label { text: "卡背"; font.pixelSize: 15; font.bold: true }
         Label {
             visible: !!text; color: Theme.secondary; font.pixelSize: 12
             text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
@@ -59,14 +59,22 @@ ColumnLayout {
                 readonly property bool selected: local ? picker.selected.startsWith("file:") : picker.selected === modelData
                 objectName: "backChoice-" + modelData
                 text: picker.labelFor(modelData)
+                checked: selected
+                Accessible.checkable: true
+                readonly property color accent: Theme.accent(option.Window.window)
                 enabled: modelData !== "classic" || !!client.assets.cover
                 opacity: enabled ? 1 : 0.45
                 Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 108
                 hoverEnabled: true
                 onClicked: if(local) file.open(); else picker.choose(modelData)
                 background: Rectangle {
-                    radius: 12; color: option.selected ? Qt.alpha(Theme.own,0.09) : option.hovered ? Theme.buttonHover : Theme.input
-                    border.color: option.selected || option.visualFocus ? Theme.accent(option.Window.window) : Theme.border
+                    radius: 10; color: option.selected ? Qt.alpha(option.accent,0.09) : option.hovered ? Theme.buttonHover : Theme.input
+                    border.width: option.selected ? 2 : 1
+                    border.color: option.selected || option.visualFocus || option.hovered ? option.accent : Theme.border
+                    ControlIcon {
+                        anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
+                        width: 18; height: width; kind: "confirm"; ink: option.accent; visible: option.selected
+                    }
                 }
                 contentItem: Row {
                     leftPadding: 16; spacing: 14
@@ -82,7 +90,7 @@ ColumnLayout {
                             visible: option.local && !option.selected
                         }
                     }
-                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; color: option.selected ? Theme.own : Theme.text }
+                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; font.pixelSize: 14; color: option.selected ? option.accent : Theme.text }
                 }
             }
         }

@@ -213,6 +213,8 @@ Item {
             ]
         }
         function test_confirmResultWhileRoomStillConnected(data){
+            if (data.match && testDriver.practiceDataRoot())
+                verify(client.loadData("file:///" + testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
             const session=client.session,transition=item("homeTransition"),result=item("duelResultDialog")
             try {
@@ -230,8 +232,15 @@ Item {
                 const score=findChild(result.contentItem,"duelResultScore")
                 compare(score.visible,data.match)
                 if(data.match)compare(score.text,"0  :  1")
+                const reason=findChild(result.contentItem,"duelResultReason")
+                if(data.match && testDriver.practiceDataRoot()) {
+                    verify(reason.visible)
+                    compare(reason.text,client.victoryReason(1))
+                }
+                if(!data.message)verify(!reason.visible)
                 verify(session.active && result.opened && !transition.returning)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-result-"+data.tag+".png")
+                verify(!item("duelBanner").visible,"确认结算时，底栏不再重复宣告结果")
                 mouseClick(findChild(result.footer,"confirmDuelResult"))
                 tryVerify(()=>!session.active && !session.resultPending && transition.returning)
                 tryCompare(result,"visible",false)
@@ -450,6 +459,15 @@ Item {
                 compare(ui.appearance.variant,i)
             }
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/appearance.png")
+            const theme=findChild(settings.contentItem,"themeChoice-3")
+            const reset=findChild(settings.contentItem,"appearanceReset")
+            mouseClick(theme)
+            verify(theme.checked && !findChild(settings.contentItem,"themeChoice-0").checked)
+            verify(reset.enabled)
+            if(captureDirectory){wait(180);grabImage(ui.contentItem).save(captureDirectory+"/theme-gold.png")}
+            mouseClick(reset)
+            compare(ui.appearance.variant,0)
+            verify(!reset.enabled)
             const bounds=[settings.x,settings.y,settings.width,settings.height]
             for(const i of [1,2,0]) {
                 mouseClick(findChild(settings.contentItem,"settingsTab-"+i))

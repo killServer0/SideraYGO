@@ -132,8 +132,8 @@ Rectangle {
             }
             Transport {
                 objectName: "replayPlay"; main: true
-                text: panel.playing ? "暂停" : "播放"
-                symbol: panel.playing ? "pause" : "play"
+                text: panel.playing ? "暂停" : panel.atEnd ? "重新播放" : "播放"
+                symbol: panel.playing ? "pause" : panel.atEnd ? "reset" : "play"
                 onClicked: panel.session.playReplay(!panel.playing)
             }
             Transport {

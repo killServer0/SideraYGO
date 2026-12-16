@@ -37,6 +37,7 @@ AnimatedDialog {
     property string deleteError: ""
     property bool loading: false
     property string playbackName: ""
+    onOpened: search.forceActiveFocus()
     onAboutToShow: {
         if (deckDocument) {
             deckDocument = null
@@ -407,26 +408,14 @@ AnimatedDialog {
             enabled: !library.loading
             ControlIcon { kind: "film"; width: 29; height: 29; ink: library.accent }
             Label { text: library.title; color: Theme.text; font.pixelSize: 22; font.bold: true }
-            TextField {
+            SearchInput {
                 id: search
                 objectName: "replayFilter"
+                clearName: "clearReplayFilter"
                 Layout.leftMargin: 18
                 Layout.fillWidth: true
                 Layout.preferredHeight: 39
-                leftPadding: 40; rightPadding: 36
-                font.pixelSize: 14
                 placeholderText: "搜索玩家、系列、卡名、日期或录像备注"
-                background: Rectangle {
-                    color: Theme.input; radius: 10
-                    border.color: search.activeFocus ? library.accent : Theme.borderSoft
-                }
-                HomeIcon { glyph: 7; x: 11; anchors.verticalCenter: parent.verticalCenter; width: 20; ink: Theme.muted }
-                ToolButton {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    width: 34; height: 32; text: "×"; font.pixelSize: 19
-                    visible: search.text.length > 0; Accessible.name: "清空搜索"
-                    onClicked: { search.clear(); search.forceActiveFocus() }
-                }
                 onTextChanged: {
                     library.deleteError = ""
                     library.catalog.filter(text)
@@ -462,7 +451,7 @@ AnimatedDialog {
                         font.bold: true
                         color: index ? Theme.gold : Theme.own
                     }
-                    Line { width: library.handWidth + 48; text: "起手"; color: Theme.muted }
+                    Line { width: library.handWidth + (index ? 0 : 48); text: "起手"; color: Theme.muted }
                 }
             }
         }
@@ -545,8 +534,9 @@ AnimatedDialog {
                     HoverHandler { id: rowHover }
                     Column {
                         id: actions
-                        opacity: rowHover.hovered || row.hovered || row.activeFocus ? 1 : 0
-                        enabled: opacity > 0
+                        readonly property bool revealed: rowHover.hovered || row.hovered || row.activeFocus
+                        opacity: revealed ? 1 : 0
+                        enabled: revealed
                         Behavior on opacity { NumberAnimation { duration: 90 } }
                         anchors.right: parent.right; anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
@@ -571,9 +561,17 @@ AnimatedDialog {
                 spacing: 12
                 ControlIcon { anchors.horizontalCenter: parent.horizontalCenter; kind: "film"; width: 48; height: 48; ink: Theme.muted }
                 Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
                     color: Theme.secondary; font.pixelSize: 16
                     text: library.catalog.busy ? "正在读取录像…" : search.text.trim() ? "没有匹配的录像"
                         : "暂无录像"
+                }
+                IconAction {
+                    objectName: "replayShowAll"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: !library.catalog.busy && !!search.text.trim() && library.catalog.scanned > 0
+                    text: "显示全部录像"; symbol: "reset"; caption: true
+                    onClicked: { search.clear(); search.forceActiveFocus() }
                 }
             }
         }

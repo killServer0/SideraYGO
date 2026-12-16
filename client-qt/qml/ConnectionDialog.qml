@@ -7,7 +7,8 @@ AnimatedDialog {
     id: dialog
     objectName: "connectionDialog"
     title: showSession ? "房间" : "联机"
-    modal: true; closePolicy: Popup.NoAutoClose
+    modal: true; focus: true
+    closePolicy: session.active || client.engine.busy ? Popup.NoAutoClose : Popup.CloseOnEscape
     width: Math.min(620,parent.width-32)
     height: Math.min(showSession ? 380 : form.implicitHeight + header.implicitHeight + topPadding + bottomPadding + 10, parent.height-32)
     readonly property bool creating: tabs.currentIndex === 1
@@ -27,7 +28,11 @@ AnimatedDialog {
     component Field: TextField {
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         leftPadding: 11; color: Theme.text; font.pixelSize: 14
-        background: Rectangle { radius: 8; color: Theme.input; border.color: parent.activeFocus ? Theme.own : Theme.borderSoft }
+        onTextEdited: dialog.resetFeedback()
+        background: Rectangle {
+            radius: 8; color: Theme.input
+            border.color: dialog.invalidField === parent ? Theme.error : parent.activeFocus ? Theme.accent(dialog.Window.window) : Theme.borderSoft
+        }
     }
     component Toggle: Switch {
         id: toggle
@@ -48,7 +53,8 @@ AnimatedDialog {
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         background: Rectangle { radius: 8; color: Theme.input; border.color: combo.activeFocus ? Theme.own : Theme.borderSoft }
         contentItem: Label { text: combo.displayText; color: Theme.text; leftPadding: 8; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-        indicator: ControlIcon { x: combo.width-26; y: (combo.height-height)/2; width: 16; height: 16; kind: "back"; rotation: -90; ink: Theme.secondary }
+        rightPadding: 30
+        indicator: ControlIcon { x: combo.width-26; y: (combo.height-height)/2; width: 16; height: 16; kind: "chevron"; rotation: combo.popup.visible ? 180 : 0; ink: Theme.secondary }
     }
     component Segment: RowLayout {
         id: segment
@@ -83,9 +89,22 @@ AnimatedDialog {
     // 收起入房表单时保留原尺寸，避免退出动画里闪过对局连接页。
     property bool showSession: false
     property bool attempted: false
-    onLocalRoomChanged: attempted=false
+    property Item invalidField: null
+    property string validationError: ""
+    function resetFeedback() {
+        attempted = false
+        invalidField = null
+        validationError = ""
+    }
+    function invalid(field, message) {
+        invalidField = field
+        validationError = message
+        field.forceActiveFocus()
+        field.selectAll()
+    }
+    onLocalRoomChanged: resetFeedback()
     onAboutToShow: {
-        attempted=false
+        resetFeedback()
         if (!nickname.text.trim() || lastAccountName !== accountName) {
             // 协议昵称最多 19 个 UTF-16 单元，避免截断末尾的代理对。
             nickname.text = accountName.slice(0, nickname.maximumLength).replace(/[\uD800-\uDBFF]$/, "") || "Player"
@@ -106,7 +125,7 @@ AnimatedDialog {
             id: tabs; objectName: "roomTabs"; visible: !dialog.showSession
             labels: ["加入房间","创建房间"]; symbols: ["join","new"]
             enabled: !dialog.session.active && !client.engine.busy
-            onCurrentIndexChanged: dialog.attempted=false
+            onCurrentIndexChanged: dialog.resetFeedback()
         }
         Section { title: "连接信息"; visible: dialog.creating && !dialog.showSession }
         Fields {
@@ -123,15 +142,36 @@ AnimatedDialog {
             }
             FieldLabel { text: "端口" }
             Field {
-                id: port; Layout.preferredWidth: 180; Layout.columnSpan: dialog.localRoom ? 3 : 1
-                text: dialog.localRoom ? "7911" : "888"; validator: IntValidator { bottom: 1; top: 65535 }
+                id: port; objectName: "roomPort"
+                Layout.preferredWidth: 180; Layout.columnSpan: dialog.localRoom ? 3 : 1
+                text: "888"; validator: RegularExpressionValidator { regularExpression: /[0-9]{1,5}/ }
+                property string otherPort: "7911"
+                property bool local: dialog.localRoom
+                onLocalChanged: {
+                    const previous = text
+                    text = otherPort
+                    otherPort = previous
+                }
             }
             FieldLabel { text: "昵称" }
             Field { id: nickname; objectName: "playerNickname"; maximumLength: 19; text: "Player"; Layout.preferredWidth: 180; Layout.columnSpan: dialog.creating ? 3 : 1 }
             FieldLabel { visible: dialog.creating; text: "房间名称" }
             Field { id: roomName; visible: dialog.creating; maximumLength: 19; text: "我的房间"; Layout.preferredWidth: 180 }
             FieldLabel { text: dialog.creating ? "房间密码" : "密码" }
-            Field { id: password; maximumLength: 19; placeholderText: dialog.creating ? "可留空" : "房间名或入房参数"; Layout.preferredWidth: 180 }
+            Field {
+                id: password; objectName: "roomParameter"; maximumLength: 19
+                placeholderText: dialog.creating ? "可留空" : "房间名或入房参数"
+                Layout.preferredWidth: 180
+                // 入房参数可能包含房名和规则，不能沿用为新房间的密码。
+                property var drafts: ["","",""]
+                property int savedMode: 0
+                readonly property int modeIndex: !dialog.creating ? 0 : dialog.localRoom ? 1 : 2
+                onModeIndexChanged: {
+                    drafts[savedMode] = text
+                    savedMode = modeIndex
+                    text = drafts[modeIndex]
+                }
+            }
             Toggle { id: spectate; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
         }
         Section { title: "房间设置"; visible: dialog.creating && !dialog.showSession }
@@ -186,8 +226,8 @@ AnimatedDialog {
                 if (localAttempt && client.engine.error) return client.engine.error
                 return dialog.session.error
             }
-            text: failure || (startingHost || client.engine.hosting ? client.engine.status : "")
-            color: failure ? Theme.error : Theme.own
+            text: dialog.validationError || failure || (startingHost || client.engine.hosting ? client.engine.status : "")
+            color: dialog.validationError || failure ? Theme.error : Theme.own
             textFormat: Text.PlainText
             wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
             elide: dialog.playing ? Text.ElideRight : Text.ElideNone
@@ -216,6 +256,11 @@ AnimatedDialog {
                 objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
                 visible:!dialog.showSession;enabled:!dialog.session.active && !client.engine.busy
                 onClicked:{
+                    dialog.resetFeedback()
+                    if (!dialog.localRoom && !address.text.trim()) return dialog.invalid(address,"请输入服务器地址")
+                    if (!port.acceptableInput || Number(port.text)<1 || Number(port.text)>65535)
+                        return dialog.invalid(port,"端口范围为 1–65535")
+                    if (!nickname.text.trim()) return dialog.invalid(nickname,"请输入昵称")
                     dialog.attempted=true
                     if(tabs.currentIndex===0)dialog.session.join(address.text,Number(port.text),nickname.text,password.text,spectate.checked)
                     else {

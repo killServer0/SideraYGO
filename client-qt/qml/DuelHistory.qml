@@ -16,9 +16,17 @@ Rectangle {
         anchors.margins: 10
         spacing: 6
         RowLayout {
+            spacing: 3
             Rectangle { implicitWidth: 3; implicitHeight: 15; radius: 1; color: Theme.own }
             Label { text: "对局记录"; color: Theme.text; font.pixelSize: 17; font.bold: true }
             Item { Layout.fillWidth: true }
+            IconAction {
+                objectName: "historyLatest"
+                symbol: "latest"; text: "回到最新记录"
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                visible: !view.atYEnd && view.count > 0
+                onClicked: view.showLatest()
+            }
             IconAction {
                 objectName: "duelLogButton"
                 symbol: "log"; text: "展开记录"
@@ -27,27 +35,12 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
-        ListView {
+        HistoryList {
             id: view
             objectName: "historyEntries"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
             model: history.messages
-            ScrollBar.vertical: ScrollBar {}
-            // 模型整批刷新时保留正在回看的行。
-            property real savedOffset: -1
-            onMovementEnded: savedOffset = atYEnd ? -1 : contentY - originY
-            onModelChanged: Qt.callLater(restore)
-            onHeightChanged: Qt.callLater(restore)
-            function restore() {
-                if (moving) return
-                if (savedOffset < 0 || savedOffset >= contentHeight - height) {
-                    savedOffset = -1
-                    positionViewAtEnd()
-                } else contentY = originY + savedOffset
-            }
             delegate: Item {
                 id: row
                 required property string modelData
@@ -79,13 +72,6 @@ Rectangle {
                     font.pixelSize: 14
                     font.bold: !!row.turn
                 }
-            }
-            IconAction {
-                parent: view
-                anchors.right: parent.right; anchors.bottom: parent.bottom
-                symbol: "latest"; text: "最新"
-                visible: !view.atYEnd && view.count > 0
-                onClicked: { view.savedOffset = -1; view.positionViewAtEnd() }
             }
         }
     }

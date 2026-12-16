@@ -44,36 +44,27 @@ AnimatedDialog {
                 text: dialog.title; textFormat: Text.PlainText
                 font.pixelSize: 20; font.bold: true; color: Theme.own
             }
-            TextField {
+            SearchInput {
                 id: query
                 objectName: "homeSearchInput"
+                clearName: "clearHomeSearch"
                 visible: dialog.searchable
-                Layout.preferredWidth: 360
+                Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 8
                 placeholderText: "输入卡名或完整卡号"
-                selectByMouse: true
-                leftPadding: 32; rightPadding: 32
-                ControlIcon { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 16; height: width; kind: "search"; ink: Theme.muted }
-                IconAction {
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: "清空"; symbol: "close"; iconSize: 15; visible: query.text.length > 0
-                    onClicked: { query.clear(); query.forceActiveFocus() }
-                }
                 font.pixelSize: 15
-                background: Rectangle {
-                    radius: 8; color: Theme.input
-                    border.color: query.activeFocus ? Theme.own : Theme.borderSoft
-                }
                 onTextChanged: {
                     const term = text.trim()
                     dialog.matches = term ? client.search(term) : []
                     results.currentIndex = dialog.matches.length ? 0 : -1
                     results.positionViewAtBeginning()
                 }
-                Keys.onDownPressed: results.incrementCurrentIndex()
-                Keys.onUpPressed: results.decrementCurrentIndex()
+                Keys.onDownPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) results.incrementCurrentIndex() }
+                Keys.onUpPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) results.decrementCurrentIndex() }
             }
             Label {
-                Layout.fillWidth: true
+                Layout.fillWidth: !dialog.searchable
+                Layout.preferredWidth: 92
+                horizontalAlignment: dialog.searchable ? Text.AlignHCenter : Text.AlignLeft
                 text: dialog.searchable && !query.text.trim() ? "" :
                     (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.matches.length + " 张"
                 color: Theme.secondary
@@ -123,15 +114,16 @@ AnimatedDialog {
             Layout.fillWidth: true; Layout.fillHeight: true
             Column {
                 anchors.centerIn: parent; spacing: 14
-                HomeIcon { anchors.horizontalCenter: parent.horizontalCenter; glyph: 7; width: 46; ink: Theme.own }
+                HomeIcon { anchors.horizontalCenter: parent.horizontalCenter; glyph: 7; width: 46; ink: Theme.accent(dialog.Window.window) }
                 Label {
-                    text: query.text.trim() ? "没有找到匹配的卡片" : "按卡名或卡号查询"
+                    text: query.text.trim() ? "没有找到匹配的卡片" : "卡库共 " + client.cardCount + " 张"
                     anchors.horizontalCenter: parent.horizontalCenter
                     font.pixelSize: 18; font.bold: true; color: Theme.text
                 }
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: query.text.trim() ? "试试更短的卡名，或核对卡号" : "选中卡片可查看卡图、卡文和所属系列"
+                    visible: !!query.text.trim()
+                    text: "试试更短的卡名，或核对卡号"
                     color: Theme.secondary; font.pixelSize: 14
                 }
             }

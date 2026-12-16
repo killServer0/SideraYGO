@@ -29,6 +29,8 @@ Canvas {
         } else if(kind==="back" || kind==="forward") {
             if(kind==="forward"){ctx.translate(24,0);ctx.scale(-1,1)}
             stroke(11,4,3,12,11,20);stroke(4,12,21,12)
+        } else if(kind==="chevron") {
+            stroke(5,9,12,16,19,9)
         } else if(kind==="latest") {
             stroke(5,5,12,12,19,5);stroke(5,12,12,19,19,12)
         } else if(kind==="pin") {

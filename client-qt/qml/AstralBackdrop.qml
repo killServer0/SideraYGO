@@ -58,9 +58,16 @@ Item {
         id:toggle
         implicitHeight:36
         Layout.fillWidth:true
-        leftPadding:0;rightPadding:56
+        Layout.preferredWidth:1
+        leftPadding:12;rightPadding:56
+        hoverEnabled:true
+        background:Rectangle {
+            radius:9
+            color:toggle.hovered ? Theme.buttonHover : Theme.input
+            border.color:toggle.visualFocus ? sky.accent : Theme.borderSoft
+        }
         indicator:Rectangle {
-            width:42;height:22;radius:11;x:toggle.width-width;y:(toggle.height-height)/2
+            width:42;height:22;radius:11;x:toggle.width-width-12;y:(toggle.height-height)/2
             color:toggle.checked?sky.accent:Theme.input
             border.color:toggle.checked?sky.accent:Theme.border
             Rectangle {
@@ -92,19 +99,23 @@ Item {
         onClosed:save()
         ColumnLayout {
             width:parent.width;spacing:12
-            RowLayout {
+            Rectangle {
                 visible: sky.home
-                Layout.fillWidth: true
-                Repeater {
-                    model: ["外观", "数据与资源", "关于"]
-                    IconAction {
-                        symbol: ["spark", "folder", "info"][index]; caption: true
-                        required property string modelData
-                        required property int index
-                        objectName: "settingsTab-" + index
-                        Layout.fillWidth: true; Layout.preferredWidth: 1
-                        text: modelData; checked: pages.currentIndex === index
-                        onClicked: pages.currentIndex = index
+                Layout.fillWidth: true; implicitHeight: 42
+                radius: 11; color: Theme.input; border.color: Theme.borderSoft
+                RowLayout {
+                    anchors.fill: parent; anchors.margins: 4; spacing: 4
+                    Repeater {
+                        model: ["外观", "数据与资源", "关于"]
+                        IconAction {
+                            symbol: ["spark", "folder", "info"][index]; caption: true
+                            required property string modelData
+                            required property int index
+                            objectName: "settingsTab-" + index
+                            Layout.fillWidth: true; Layout.preferredWidth: 1
+                            text: modelData; checked: pages.currentIndex === index
+                            onClicked: pages.currentIndex = index
+                        }
                     }
                 }
             }
@@ -113,7 +124,7 @@ Item {
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 12
-                    Label {text:"主题配色";font.bold:true}
+                    Label {text:"主题配色";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
                         Repeater {
@@ -123,26 +134,48 @@ Item {
                                 required property var modelData
                                 required property int index
                                 objectName:"themeChoice-"+index
-                                Layout.fillWidth:true;implicitHeight:66;hoverEnabled:true
+                                Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:88;hoverEnabled:true
+                                checked:choice.index===sky.variant
                                 Accessible.name:modelData.name
+                                Accessible.checkable:true
                                 onClicked:sky.variant=index
                                 background:Rectangle {
-                                    radius:12;color:choice.modelData.panel
-                                    border.color:choice.hovered || choice.index===sky.variant?choice.modelData.accent:Theme.border
+                                    radius:10;color:choice.modelData.tint
+                                    border.width:choice.checked?2:1
+                                    border.color:choice.hovered || choice.checked?choice.modelData.accent:Theme.border
+                                    Image {
+                                        anchors.fill:parent;anchors.margins:5
+                                        source:"art/astral.jpg";fillMode:Image.PreserveAspectCrop
+                                        opacity:!sky.stars?0:choice.index===0?0.94:0.6
+                                    }
+                                    Rectangle {
+                                        anchors.fill:parent;anchors.margins:5
+                                        gradient: Gradient {
+                                            GradientStop {position:0;color:"transparent"}
+                                            GradientStop {position:0.9;color:choice.modelData.panel}
+                                        }
+                                    }
                                     Row {
-                                        anchors.centerIn: parent; spacing: 8
-                                        Rectangle { width: 13; height: width; radius: 7; color: choice.modelData.accent; anchors.verticalCenter: parent.verticalCenter }
-                                        Label { text: choice.modelData.name; color: Theme.text }
-                                        ControlIcon { kind: "confirm"; ink: choice.modelData.accent; visible: choice.index===sky.variant; width: 16; height: width; anchors.verticalCenter: parent.verticalCenter }
+                                        x:14; y:parent.height-height-12; spacing:7
+                                        Rectangle { width: 12; height: width; radius: 6; color: choice.modelData.accent; anchors.verticalCenter: parent.verticalCenter }
+                                        Label { text: choice.modelData.name; font.pixelSize:15; font.bold:true; color: Theme.text }
+                                    }
+                                    ControlIcon {
+                                        anchors.right:parent.right;anchors.rightMargin:13;anchors.bottom:parent.bottom;anchors.bottomMargin:13
+                                        kind:"confirm";ink:choice.modelData.accent;visible:choice.checked;width:18;height:width
                                     }
                                 }
                             }
                         }
                     }
                     CardBackPicker { id: backs; Layout.fillWidth: true }
-                    OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
-                    OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
-                    OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
+                    Label {text:"显示";font.pixelSize:15;font.bold:true}
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:10
+                        OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
+                        OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
+                        OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
+                    }
                 }
                 ColumnLayout {
                     objectName: "settingsData"
@@ -174,7 +207,7 @@ Item {
                     RowLayout {
                         Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }
                         Item { Layout.fillWidth: true }
-                        Label { text: client.cardCount + " 张卡片"; color: Theme.own }
+                        Label { text: client.cardCount + " 张卡片"; color: sky.accent }
                     }
                     RowLayout {
                         Layout.fillWidth: true; spacing: 12
@@ -192,7 +225,7 @@ Item {
                                     Label {
                                         objectName: "resourceVersion-" + versionCard.index
                                         text: (versionCard.index ? client.resourceVersions.superPre : client.resourceVersions.base) || "版本未知"
-                                        textFormat: Text.PlainText; color: Theme.own; font.bold: true
+                                        textFormat: Text.PlainText; color: sky.accent; font.bold: true
                                         font.pixelSize: 17; width: parent.width; elide: Text.ElideMiddle
                                         HoverHandler { id: versionHover }
                                         ToolTip.visible: truncated && versionHover.hovered; ToolTip.text: text
@@ -226,11 +259,16 @@ Item {
                 Column {
                     objectName: "settingsAbout"
                     spacing: 14
-                    topPadding: 54
+                    topPadding: Math.max(0,(height-212)/2)
                     Image { anchors.horizontalCenter: parent.horizontalCenter; source: "art/sidera.ico"; width: 80; height: 80; mipmap: true }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Sidera YGO"; font.pixelSize: 25; font.bold: true
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: !!Qt.application.version
+                        text: "v" + Qt.application.version; color: sky.accent
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -244,7 +282,12 @@ Item {
             }
             RowLayout {
                 Layout.fillWidth:true; Layout.preferredHeight:34
-                IconAction {symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0;text:"恢复默认";onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}}
+                IconAction {
+                    symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
+                    text:"恢复默认"
+                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
+                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}
+                }
                 Item {Layout.fillWidth:true}
 
             }

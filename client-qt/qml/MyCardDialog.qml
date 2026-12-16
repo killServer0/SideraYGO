@@ -30,8 +30,12 @@ AnimatedDialog {
         if(awaitingLogin)username.forceActiveFocus()
         else if(profileMode){historyList.restoreY=-1;account.refreshHistory();account.refreshMonth()}
     }
-    onAboutToHide: if (switching && (account.busy || account.error)) account.cancel()
-    onClosed: { finishSwitch(); awaitingLogin = false }
+    onAboutToHide: if (switching && account.busy) account.cancel()
+    onClosed: {
+        finishSwitch()
+        awaitingLogin = false
+        if (!showingHistory && !account.busy && account.error) account.cancel()
+    }
     Connections {
         target:dialog.account
         function onChanged() {
@@ -87,6 +91,7 @@ AnimatedDialog {
         Rectangle {x:24;y:parent.height-1;width:parent.width-48;height:1;color:Theme.borderSoft}
     }
     component AccountInput: TextField {
+        onTextEdited: if (!dialog.account.busy && dialog.account.error) dialog.account.cancel()
         implicitHeight:44
         leftPadding:13;rightPadding:13
         color:Theme.text;placeholderTextColor:Theme.disabledText
@@ -219,7 +224,18 @@ AnimatedDialog {
                 }
             }
         }
-        Label {visible:!dialog.showingHistory && (!!dialog.account.error || dialog.account.busy);Layout.fillWidth:true;wrapMode:Text.Wrap;text:dialog.account.error || dialog.account.status;color:dialog.account.error?Theme.error:Theme.own;textFormat:Text.PlainText}
+        Label {
+            objectName: "mycardFeedback"
+            // 登录失败后按钮留在原处，长错误才让弹窗增高。
+            visible: !dialog.showingHistory && (dialog.loginForm || !!text)
+            Layout.fillWidth: true
+            Layout.minimumHeight: 20
+            wrapMode: Text.Wrap
+            text: dialog.account.error || (dialog.account.busy && !dialog.loginForm ? dialog.account.status : "")
+            color: dialog.account.error ? Theme.error : Theme.own
+            textFormat: Text.PlainText
+            font.pixelSize: 14
+        }
         RowLayout {
             visible: dialog.loginForm; Layout.fillWidth: true
             IconAction {

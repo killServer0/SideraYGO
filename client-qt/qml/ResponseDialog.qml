@@ -529,24 +529,13 @@ AnimatedDialog {
             columns: dialog.docked ? 2 : 1
             Layout.fillWidth: true; Layout.fillHeight: true
             columnSpacing: 22; rowSpacing: 10
-            TextField {
+            SearchInput {
                 id: declarationInput; objectName: "declarationInput"
                 visible: dialog.declarationChoice; Layout.fillWidth: true
                 Layout.preferredWidth: dialog.docked ? 302 : -1
                 Layout.maximumWidth: dialog.docked ? 302 : Infinity
-                Layout.preferredHeight: 44; leftPadding: 38; rightPadding: 36
-                color: Theme.text; font.pixelSize: 15
+                Layout.preferredHeight: 44; font.pixelSize: 15
                 placeholderText: dialog.docked ? (dialog.request.title || "宣言卡名") + "　输入卡名或完整卡号" : "输入卡名或完整卡号"
-                background: Rectangle {
-                    radius: 6; color: Theme.input
-                    border.color: declarationInput.activeFocus ? Theme.own : Theme.borderSoft
-                }
-                ControlIcon { kind: "search"; ink: Theme.muted; x: 11; anchors.verticalCenter: parent.verticalCenter; width: 18; height: width }
-                IconAction {
-                    symbol: "close"; text: "清空搜索"; iconSize: 16; visible: declarationInput.text.length > 0
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    onClicked: { declarationInput.clear(); declarationInput.forceActiveFocus() }
-                }
                 onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
             }
             ListView {

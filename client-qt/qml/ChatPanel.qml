@@ -19,25 +19,24 @@ Rectangle {
         spacing: 8
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredHeight: 28
             Rectangle { width: 3; height: 14; radius: 1; color: Theme.own }
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
+            IconAction {
+                objectName: "chatLatest"
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                visible: chatMessages.count > 0 && !chatMessages.atYEnd
+                symbol: "latest"; text: "回到最新消息"
+                onClicked: chatMessages.showLatest()
+            }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft; opacity: 0.5 }
-        ListView {
+        HistoryList {
             id: chatMessages; objectName: "chatMessages"
             Layout.fillWidth: true; Layout.fillHeight: true
-            clip: true; spacing: 10
+            spacing: 10
             model: panel.entries
-            ScrollBar.vertical: ScrollBar {}
-            property bool followingLatest: true
-            function followLatest() { if(followingLatest) Qt.callLater(positionViewAtEnd) }
-            onMovementStarted: followingLatest = false
-            onMovementEnded: followingLatest = atYEnd
-            onCountChanged: followLatest()
-            // 长消息完成换行后高度才确定，重新贴底，避免最后一行被输入栏截住。
-            onContentHeightChanged: followLatest()
-            onHeightChanged: followLatest()
             delegate: ChatMessage {
                 required property var modelData
                 width: ListView.view.width - 8

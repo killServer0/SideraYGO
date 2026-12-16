@@ -76,6 +76,9 @@ AbstractButton {
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
     Accessible.name:"当前卡组："+deckName+"，"+switchLabel.text
+    ToolTip.visible: deckTitle.truncated && !selectionEnabled && opening === 0 && (hovered || lidMouse.containsMouse)
+    ToolTip.delay: 450
+    ToolTip.text: deckName
     function pointAt(px,py,z) {
         const raised=Geometry.stackLift(z,fieldX+px,fieldY+py,tiltDegrees,cameraDistance)
         return {x:px+raised.x,y:py+raised.y}
@@ -378,7 +381,7 @@ AbstractButton {
                     Item {
                         anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
                         Text {
-                            objectName:"practiceDeckName"
+                            id:deckTitle;objectName:"practiceDeckName"
                             x:24;y:15;width:parent.width-48;height:62
                             horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
                             text:box.deckName;textFormat:Text.PlainText;elide:Text.ElideRight

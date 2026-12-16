@@ -46,6 +46,8 @@ Item {
             compare(client.session.error, "")
         }
         function test_joinFeedbackOnlyForCurrentAttempt() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
             const dialog = findChild(ui, "connectionDialog")
             dialog.open()
             tryCompare(dialog, "opened", true)
@@ -55,6 +57,12 @@ Item {
             mouseClick(findChild(form, "joinRoomButton"))
             const warning = findChild(form, "connectionError")
             verify(warning.visible && warning.text.includes("地址"))
+            tryCompare(address,"activeFocus",true)
+            keyClick(Qt.Key_A)
+            tryCompare(warning,"visible",false)
+            address.clear()
+            mouseClick(findChild(form,"joinRoomButton"))
+            verify(warning.visible)
             dialog.close()
             tryCompare(dialog, "visible", false)
             dialog.open()
@@ -62,6 +70,33 @@ Item {
             verify(!warning.visible)
             compare(warning.text, "")
             if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/reopen.png")
+        }
+        function test_roomDraftsStayWithLocation() {
+            const dialog=findChild(ui,"connectionDialog")
+            dialog.open();tryCompare(dialog,"opened",true)
+            const field=name=>findChild(dialog.contentItem,name)
+            const tabs=field("roomTabs"), location=field("roomLocation")
+            const port=field("roomPort"), param=field("roomParameter")
+            try {
+                port.text="9876";param.text="入房参数"
+                tabs.currentIndex=1
+                compare(port.text,"7911")
+                compare(param.text,"")
+                port.text="7912";param.text="本机测试"
+                location.currentIndex=1
+                compare(port.text,"9876")
+                compare(param.text,"")
+                param.text="远程测试"
+                tabs.currentIndex=0
+                compare(param.text,"入房参数")
+                tabs.currentIndex=1
+                compare(param.text,"远程测试")
+                location.currentIndex=0
+                compare(port.text,"7912")
+                compare(param.text,"本机测试")
+            } finally {
+                location.currentIndex=0;tabs.currentIndex=0
+            }
         }
     }
 }
