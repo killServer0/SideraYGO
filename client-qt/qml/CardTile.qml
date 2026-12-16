@@ -39,6 +39,7 @@ AbstractButton {
     readonly property bool related: isRelationTarget || relationFocused || tracedTarget
     readonly property bool effectQuestion: !!cardData.instance && client.session.request.highlightInstance === cardData.instance
     property bool traceable: true
+    property bool effectPending: false
     property bool effectActive: trace ? traceable && trace.traceInstance===cardData.instance
         : fieldHint?.motion === "highlight" || (cardData.effectActive === true && client.session.active)
     property color edgeColor: "#354254"
@@ -239,7 +240,7 @@ AbstractButton {
             id: rimCanvas
             antialiasing: true
             // 同一张卡切换询问、可操作和悬停状态时刷新一次，不逐帧重画静态框。
-            readonly property bool inset: tile.operable || tile.activatable || tile.effectActive
+            readonly property bool inset: tile.operable || tile.activatable || tile.effectActive || tile.effectPending
                 || tile.effectQuestion || tile.chosen || tile.selectingCandidate || tile.related
             onInsetChanged: requestPaint()
             Connections {
@@ -262,6 +263,15 @@ AbstractButton {
                 if (tile.hoverRim) Rim.hover(ctx, w, h, inset ? 2.5 : 0)
             }
         }
+    }
+    // 等待处理的卡仍可能有其他可响应效果，保留独立的黄色波纹。
+    Loader {
+        objectName: "pendingEffectRim"
+        anchors.fill: parent
+        enabled: false
+        active: tile.visible && tile.effectPending && !tile.effectActive
+        opacity: 0.58
+        sourceComponent: CardActivity { effectActive: true; trailDuration: 4500 }
     }
     Loader {
         objectName: "cardActivityLoader"

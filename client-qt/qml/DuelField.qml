@@ -33,6 +33,10 @@ Item {
         return (Number(card.status) & 0x4000001) !== 0
             || (!!card.instance && chainLinks.some(link => link.negated && !link.solved && link.instance === card.instance))
     }
+    function hasPendingEffect(card) {
+        return !!card.instance && chainLinks.some(link => link.traceInstance === card.instance
+            && !link.solved && !link.negated && !link.resolving)
+    }
     function hintFor(instance) {
         return fieldHints.find(hint => hint.instance === instance) || null
     }
@@ -312,6 +316,7 @@ Item {
                                     cardData: modelData
                                     fieldHint: field.hintFor(cardData.instance)
                                     muted: field.isNegated(cardData)
+                                    effectPending: field.hasPendingEffect(cardData)
                                     counterHovered: fieldStatus.counterHovered
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
@@ -540,6 +545,7 @@ Item {
                             cardData: parent.slotCard
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
+                            effectPending: field.hasPendingEffect(cardData)
                             counterHovered: spellStatus.counterHovered
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true

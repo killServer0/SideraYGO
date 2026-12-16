@@ -2568,6 +2568,36 @@ Item {
             board.field.chainLinks=[{instance:991,negated:true,solved:true}]
             verify(!tile(991).muted)
         }
+        function test_pendingChainRimsFollowFieldInstances() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const field=board.field
+            const monster={instance:991,code:89631139,known:true,location:4}
+            const spell={instance:993,code:83764718,known:true,location:8}
+            field.scene={ownMonsters:[monster,Object.assign({},monster,{instance:992})],
+                opponentSpells:[spell],ownSpecialSpells:[Object.assign({},spell,{instance:994})]}
+            const tile=id=>findChild(field,"card-"+id)
+            const rim=id=>findChild(tile(id),"pendingEffectRim")
+            const current=id=>findChild(tile(id),"cardActivityLoader")
+            const links=[991,993,994].map(id=>({instance:id,traceInstance:id}))
+            field.chainLinks=links
+            field.fieldHints=[{instance:994,motion:"highlight"}]
+            tryVerify(()=>rim(991).item && rim(993).item && current(994).item)
+            verify(!rim(992).active && !rim(994).active,"同名卡不跟随，当前环不叠加慢速流光")
+            verify(rim(991).opacity>0 && rim(991).opacity<current(994).opacity)
+            compare(rim(991).item.trailDuration,2*current(994).item.trailDuration)
+            const phase=rim(991).item.progress
+            tryVerify(()=>rim(991).item.progress!==phase)
+            tile(991).activatable=true
+            tryVerify(()=>current(991).item && !current(991).item.effectActive && rim(991).active)
+            field.fieldHints=[{instance:991,motion:"highlight"}]
+            field.chainLinks=[links[0],Object.assign({},links[1],{solved:true}),Object.assign({},links[2],{negated:true})]
+            verify(current(991).item.effectActive && !rim(991).active && !rim(993).active && !rim(994).active)
+            field.fieldHints=[]
+            field.chainLinks=[Object.assign({},links[0],{traceInstance:0}),links[2]]
+            verify(!rim(991).active && rim(994).active)
+            field.chainLinks=[]
+            verify(!rim(994).active)
+        }
         function test_disabledZoneAndHoverRelations() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const scene=Object.assign({},client.scene)
@@ -3998,7 +4028,14 @@ Item {
             compare(effect.color,Qt.color(Theme.opponent),"无卡名时仍需用颜色区分发动方")
             testSession.request=Object.assign({},response,{serial:1088,triggerChoice:true})
             verify(!line.visible)
-            compare(question.text,"发动诱发？")
+            compare(question.text,"是否发动诱发效果？")
+            compare(decline.text,"不发动")
+            waitForRendering(board)
+            verify(question.visible && !question.truncated && question.lineCount===1)
+            if(captureDirectory) {
+                tryCompare(shadow.transform[0],"xScale",1)
+                grabImage(ui.contentItem).save(captureDirectory+"/trigger-question.png")
+            }
             testSession.request=Object.assign({},response,{serial:1089,respondingToChain:false})
             verify(!line.visible)
             compare(question.text,"自由时点，是否发动效果？")
@@ -5514,9 +5551,11 @@ Item {
             const firstCard=()=>findChild(item("duelField"),"card-"+spell.instance)
             const secondCard=()=>findChild(item("duelField"),"card-"+second.link.instance)
             tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
+            const pending=()=>findChild(firstCard(),"pendingEffectRim").active
+            tryVerify(pending)
             const earlier=item("chainEntry-1")
             mouseMove(earlier,earlier.width/2,earlier.height/2)
-            tryVerify(()=>firstCard().effectActive && !secondCard().effectActive)
+            tryVerify(()=>firstCard().effectActive && !secondCard().effectActive && !pending())
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hover-source.png")
             mouseMove(item("bottomReserve"),3,3)
             tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
@@ -5526,8 +5565,11 @@ Item {
             tryCompare(item("chainStatus-2"),"text","已处理")
             verify(item("chainNumber-2").visible)
             verify(item("chainNumber-1").visible)
+            tryVerify(pending)
             testDriver.sendFixtureMessage("4801")
+            tryVerify(()=>firstCard().effectActive && !pending())
             testDriver.sendFixtureMessage("4c01")
+            tryVerify(()=>!firstCard().effectActive && !pending())
             tryVerify(()=>strip.links[0].negated===true)
             compare(item("chainStatus-1").text,"已无效")
             compare(item("chainStatusIcon-1").kind,"close")

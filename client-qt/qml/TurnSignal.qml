@@ -60,7 +60,7 @@ Item {
         if(responding) {
             if(emptyResponse)return "无可发动"
             if(!controller.declineOption)return "必须发动"
-            if(trigger)return "发动诱发？"
+            if(trigger)return "是否发动诱发效果？"
             // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
             if(sourceLink)return ""
             if(chain)return request.eventContext && request.eventContext!=="描述未收录" ? request.eventContext : "有卡片效果发动"
