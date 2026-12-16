@@ -8,7 +8,6 @@ AnimatedDialog {
     objectName: "resourceNotice"
     required property var host
     readonly property bool running: host.resourcePhase === "installing"
-    readonly property bool ready: host.resourcePhase === "ready"
     readonly property bool failed: host.resourcePhase === "failed"
     readonly property color accent: failed ? Theme.error : Theme.accent(host)
     modal: true
@@ -30,19 +29,15 @@ AnimatedDialog {
                 Canvas {
                     anchors.centerIn: parent; width: 26; height: 26
                     property color ink: notice.accent
-                    property bool done: notice.ready
                     property bool error: notice.failed
                     onInkChanged: requestPaint()
-                    onDoneChanged: requestPaint()
                     onErrorChanged: requestPaint()
                     onPaint: {
                         const c = getContext("2d")
                         c.reset()
                         c.lineWidth = 2.2; c.strokeStyle = ink; c.lineCap = "round"; c.lineJoin = "round"
                         c.beginPath()
-                        if (done) {
-                            c.moveTo(4,13); c.lineTo(10,19); c.lineTo(22,6)
-                        } else if (error) {
+                        if (error) {
                             c.moveTo(13,4); c.lineTo(13,15); c.moveTo(13,21); c.lineTo(13,22)
                         } else {
                             c.moveTo(13,3); c.lineTo(13,16)
@@ -56,12 +51,12 @@ AnimatedDialog {
             ColumnLayout {
                 spacing: 3
                 Text {
-                    text: notice.failed ? "更新未完成" : notice.ready ? "资源已更新"
+                    text: notice.failed ? "更新未完成"
                         : notice.running ? "正在更新资源" : "发现资源更新"
                     color: Theme.text; font.pixelSize: 20; font.bold: true
                 }
                 Text {
-                    text: notice.failed ? "当前资源仍可使用，请稍后重试。" : notice.ready ? "新资源已生效，可以继续游戏。"
+                    text: notice.failed ? "当前资源仍可使用，请稍后重试。"
                         : notice.running ? "下载期间可以继续游戏。" : "安装后自动生效，进行中的对局不受影响。"
                     color: "#b4c8e5"; font.pixelSize: 14
                 }
@@ -104,14 +99,14 @@ AnimatedDialog {
             spacing: 10
             UiButton {
                 objectName: "dismissResourceUpdate"
-                text: notice.running ? "后台下载" : notice.ready ? "知道了" : "稍后再说"
-                primary: notice.ready || notice.running
+                text: notice.running ? "后台下载" : "稍后再说"
+                primary: notice.running
                 implicitHeight: 36; font.pixelSize: 14
                 onClicked: notice.host.resourcePhase = ""
             }
             UiButton {
                 objectName: "installResourceUpdate"
-                visible: !notice.running && !notice.ready
+                visible: !notice.running
                 text: notice.failed ? "重试" : "下载并安装"
                 primary: true; implicitHeight: 36; font.pixelSize: 14
                 onClicked: {

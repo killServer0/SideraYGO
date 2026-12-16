@@ -19,9 +19,8 @@ Item {
             wait(100)
             compare(switches.count,0)
             editor.close()
-            tryCompare(ui,"resourcePhase","ready")
+            tryCompare(ui,"resourcePhase","")
             compare(switches.count,1)
-            ui.resourcePhase = ""
             tryCompare(findChild(ui,"resourceNotice"),"visible",false)
             verify(testDriver.startFastReplayFixture())
             verify(testDriver.queueResourceFixture())
@@ -30,9 +29,9 @@ Item {
             compare(switches.count,1)
             verify(!client.applyResourceUpdate())
             client.session.leave()
-            tryCompare(ui,"resourcePhase","ready")
+            tryCompare(ui,"resourcePhase","")
             compare(switches.count,2)
-            ui.resourcePhase = ""
+            verify(!findChild(ui,"resourceNotice").visible)
         }
         function test_promptAndProgress() {
             client.enableHome()
@@ -65,12 +64,8 @@ Item {
             verify(testDriver.queueResourceFixture())
             switches.clear()
             ui.resourcePhase = "pending"
-            tryCompare(ui,"resourcePhase","ready")
-            tryCompare(dialog,"opened",true)
+            tryCompare(ui,"resourcePhase","")
             compare(switches.count,1)
-            tryCompare(later,"text","知道了")
-            if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/resource-ready.png")
-            mouseClick(later)
             tryCompare(dialog,"visible",false)
         }
     }

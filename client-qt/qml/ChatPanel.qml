@@ -22,13 +22,6 @@ Rectangle {
             Rectangle { width: 3; height: 14; radius: 1; color: Theme.own }
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
-            IconAction {
-                symbol: "command"
-                objectName: "sendTipButton"; text: "发送 /tip"; implicitWidth: 32; implicitHeight: 28
-                font.pixelSize: 13
-                enabled: panel.session.active && panel.session.joined
-                onClicked: panel.session.sendChat("/tip")
-            }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft; opacity: 0.5 }
         ListView {

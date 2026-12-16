@@ -201,7 +201,7 @@ ApplicationWindow {
     onCanApplyResourcesChanged: if (canApplyResources) Qt.callLater(applyResources)
     function applyResources() {
         // 退出房间或关闭编辑器的信号处理结束后，再次确认没有开始新对局。
-        if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "ready" : "failed"
+        if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "" : "failed"
     }
     ResourceNotice {
         host: window
@@ -363,8 +363,8 @@ ApplicationWindow {
                         anchors.horizontalCenter:parent.horizontalCenter
                         anchors.bottom:practiceActions.top;anchors.bottomMargin:4
                         visible:window.preparingPractice && !replayLibrary.visible && text.length>0;z:8
-                        text:client.engine.error || (client.engine.busy?client.engine.status:"")
-                        color:client.engine.error?Theme.error:Theme.text
+                        text: client.engine.error
+                        color: Theme.error
                     }
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
@@ -809,19 +809,13 @@ ApplicationWindow {
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                             readonly property string failure: client.error || client.engine.error
                                 || (window.session.inDuel || window.session.replayMode ? window.session.error : "")
-                            text: failure || (client.engine.busy ? client.engine.status : "")
-                            color: failure ? Theme.error : Theme.secondary
+                            text: failure
+                            color: Theme.error
                             textFormat: Text.PlainText; font.pixelSize: 12
                             elide: Text.ElideRight; maximumLineCount: 1
                             HoverHandler { id: statusHover }
                             ToolTip.visible: truncated && statusHover.hovered
                             ToolTip.text: text
-                        }
-                        OperationButton {
-                            visible: client.engine.busy
-                            Layout.preferredHeight: 32
-                            text: "取消加载"
-                            onClicked: client.engine.cancel()
                         }
                     }
                     Label { visible: !client.liveMode && !client.homeMode; text: client.liveMode ? window.session.status : client.selecting ? "选择手牌  ·  " + client.selectedCount + " / 2" : "选卡交互"; color: Theme.own; font.weight: Font.DemiBold }
@@ -1095,7 +1089,7 @@ ApplicationWindow {
             }
             RowLayout {
                 Layout.fillWidth: true
-                UiButton { objectName: "exitCancelButton"; text: "返回"; primary: true; onClicked: exitDialog.close() }
+                IconAction { objectName: "exitCancelButton"; symbol: "back"; text: "返回"; caption: true; primary: true; onClicked: exitDialog.close() }
                 Item { Layout.fillWidth: true }
                 UiButton { text: "退出"; onClicked: {window.exitApproved=true;window.close()} }
             }

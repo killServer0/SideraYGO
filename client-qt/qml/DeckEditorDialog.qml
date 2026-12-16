@@ -159,27 +159,42 @@ FocusScope {
         RowLayout {
             visible: !dialog.editor.siding
             Layout.fillWidth: true
-            spacing: 8
-            Label { text: "卡组"; color: Theme.secondary; font.bold: true; Layout.leftMargin: 4 }
+            objectName: "editorToolbar"
+            spacing: 4
             Choice {
                 id: deckList
                 objectName: "editorDeckList"
-                Layout.preferredWidth: 300; Layout.maximumWidth: 460
+                Layout.preferredWidth: 320; Layout.maximumWidth: 440; Layout.minimumWidth: 174
+                Layout.preferredHeight: 38
+                Accessible.name: "切换卡组 " + dialog.title
+                leftPadding: 42
+                font.pixelSize: 16
+                hoverEnabled: true
+                background: Rectangle {
+                    radius: 10
+                    color: deckList.hovered || deckList.popup.visible ? Theme.buttonHover : Theme.button
+                    border.color: deckList.popup.visible || deckList.visualFocus ? Theme.own : Theme.border
+                    HomeIcon {
+                        anchors.verticalCenter: parent.verticalCenter; x: 10
+                        glyph: 0; width: 24; ink: Theme.own
+                    }
+                }
                 readonly property string keyword: deckFilter.text.trim().toLowerCase()
                 model: keyword ? dialog.files.filter(d => d.name.toLowerCase().includes(keyword)) : dialog.files
                 textRole: "displayName"
                 valueRole: "file"
                 displayText: dialog.title
                 font.bold: true
-                ToolTip.visible: hovered && !!dialog.editor.fileTimes.modified
-                ToolTip.text: (dialog.editor.fileTimes.created ? "创建 " + dialog.editor.fileTimes.created + "\n" : "")
+                ToolTip.visible: hovered && !popup.visible && !!dialog.editor.fileTimes.modified
+                ToolTip.delay: 450
+                ToolTip.text: dialog.title + "\n" + (dialog.editor.fileTimes.created ? "创建 " + dialog.editor.fileTimes.created + "\n" : "")
                             + "修改 " + (dialog.editor.fileTimes.modified || "")
                 popup: Popup {
-                    y: deckList.height + 4
-                    width: Math.max(420, deckList.width)
-                    height: 52 + 48 * Math.max(1, Math.min(9, deckList.count))
-                    padding: 6
-                    background: Rectangle { color: Theme.input; border.color: Theme.border; radius: 6 }
+                    y: deckList.height + 6
+                    width: Math.max(440, deckList.width)
+                    height: 64 + 44 * Math.max(1, Math.min(9, deckList.count))
+                    padding: 10
+                    background: Rectangle { color: "#121f39"; border.color: Theme.border; radius: 12 }
                     onOpened: deckFilter.forceActiveFocus()
                     onClosed: {
                         deckFilter.clear()
@@ -191,8 +206,17 @@ FocusScope {
                             id: deckFilter
                             objectName: "editorDeckFilter"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 32
-                            placeholderText: "按卡组名称或文件夹筛选"
+                            Layout.preferredHeight: 36
+                            leftPadding: 36; color: Theme.text; font.pixelSize: 14
+                            placeholderText: "搜索卡组或文件夹"; placeholderTextColor: Theme.muted
+                            background: Rectangle {
+                                radius: 8; color: Theme.canvas
+                                border.color: deckFilter.activeFocus ? Theme.own : Theme.border
+                                ControlIcon {
+                                    anchors.verticalCenter: parent.verticalCenter; x: 10
+                                    width: 17; height: 17; kind: "search"; ink: Theme.secondary
+                                }
+                            }
                             onAccepted: if (deckList.count === 1) {
                                 deckList.chooseFile(0)
                                 deckList.popup.close()
@@ -213,12 +237,33 @@ FocusScope {
                     required property var modelData
                     required property int index
                     objectName: "deckChoice-"+index
-                    width: deckList.popup.availableWidth; height: 48
-                    highlighted: deckList.highlightedIndex===index
-                    contentItem: Column {
-                        spacing: 3
-                        Text {width:parent.width;text:modelData.name;color:Theme.text;elide:Text.ElideRight;font.pixelSize:13}
-                        Text {text:modelData.modified;color:Theme.muted;font.pixelSize:11}
+                    id: entry
+                    width: deckList.popup.availableWidth; height: 44
+                    leftPadding: 10; rightPadding: 16
+                    readonly property bool current: String(modelData.file) === String(dialog.editor.file)
+                    highlighted: deckList.highlightedIndex === index
+                    Accessible.name: modelData.name
+                    hoverEnabled: true
+                    background: Rectangle {
+                        radius: 8
+                        color: entry.hovered || entry.highlighted ? Theme.buttonHover
+                            : entry.current ? Qt.alpha(Theme.own, 0.11) : "transparent"
+                    }
+                    contentItem: RowLayout {
+                        spacing: 10
+                        ControlIcon {
+                            Layout.preferredWidth: 17; Layout.preferredHeight: 17
+                            kind: "confirm"; ink: Theme.own; opacity: entry.current ? 1 : 0
+                        }
+                        Text {
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            text: entry.modelData.name; textFormat: Text.PlainText
+                            color: entry.current ? Theme.own : Theme.text
+                            font.pixelSize: 15; font.bold: entry.current; elide: Text.ElideMiddle
+                            ToolTip.visible: truncated && entry.hovered
+                            ToolTip.text: text
+                        }
+                        Text { text: entry.modelData.modified; color: Theme.muted; font.pixelSize: 12 }
                     }
                 }
                 function chooseFile(index) {
@@ -230,7 +275,7 @@ FocusScope {
             Item { Layout.fillWidth: true }
             Choice {
                 objectName: "editorBanlist"
-                Layout.preferredWidth: 156; Layout.maximumWidth: 180
+                Layout.preferredWidth: 156; Layout.maximumWidth: 180; Layout.minimumWidth: 126
                 Accessible.name: "禁限表"
                 ToolTip.visible: hovered
                 ToolTip.text: "禁限表  " + displayText
@@ -240,18 +285,18 @@ FocusScope {
             }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction {
-                objectName: "undoDeckEdit"; symbol: "undo"; text: "撤销"
+                objectName: "undoDeckEdit"; symbol: "undo"; text: "撤销"; caption: true
                 hint: "撤销上一步  Ctrl+Z"; enabled: dialog.editor.canUndo
                 onClicked: dialog.editor.undo()
             }
-            IconAction { symbol: "sort"; text: "排序"; onClicked: dialog.editor.sort() }
+            IconAction { symbol: "sort"; text: "排序"; caption: true; onClicked: dialog.editor.sort() }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
-            IconAction { symbol: "new"; text: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
-            IconAction { symbol: "import"; text: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            IconAction { symbol: "save-as"; text: "另存为"; onClicked: saveFile.open() }
+            IconAction { symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
+            IconAction { symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
+            IconAction { symbol: "save-as"; caption: true; text: "另存为"; onClicked: saveFile.open() }
             IconAction {
                 objectName: "copyDeckLink"
-                symbol: copied.running ? "confirm" : "link"; text: "复制卡组链接"
+                symbol: copied.running ? "confirm" : "link"; caption: true; text: "复制链接"; hint: "复制卡组链接"
                 enabled: dialog.editor.sections.some(section => section.cards.length > 0)
                 onClicked: {
                     linkText.text = dialog.editor.deckLink()

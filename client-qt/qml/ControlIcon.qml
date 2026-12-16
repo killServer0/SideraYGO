@@ -72,8 +72,6 @@ Canvas {
             for(let i of [4,14]){ctx.strokeRect(3,i,18,6);stroke(6,i+3,7,i+3)}
         } else if(kind==="join") {
             stroke(13,3,20,3,20,21,13,21);stroke(2,12,15,12);stroke(10,7,15,12,10,17)
-        } else if(kind==="command") {
-            stroke(3,5,10,12,3,19);stroke(12,19,21,19)
         } else if(kind==="turn-prev" || kind==="turn-next") {
             if(kind==="turn-prev"){ctx.translate(24,0);ctx.scale(-1,1)}
             stroke(4,5,11,12,4,19);stroke(13,5,20,12,13,19)

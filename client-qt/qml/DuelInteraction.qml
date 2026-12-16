@@ -335,8 +335,27 @@ Item {
         color: seconds >= 3 ? "#ffb174" : Theme.gold
         font.pixelSize: 16
         font.weight: Font.DemiBold
-        leftPadding: 42; rightPadding: 16
+        leftPadding: 42; rightPadding: tip.visible ? tip.width + 30 : 16
         topPadding: 9; bottomPadding: 9
+        IconAction {
+            id: tip
+            objectName: "sendTipButton"
+            visible: replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
+            anchors.right: parent.right; anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            height: 30; iconSize: 16; caption: true
+            symbol: sent.running ? "confirm" : "send"
+            text: "发送 /tip"
+            hint: "操作后一直没有响应时，可向房间发送 /tip"
+            enabled: !sent.running
+            onClicked: if (interaction.session.sendChat("/tip")) sent.restart()
+            onVisibleChanged: if (!visible) sent.stop()
+            Timer { id: sent; interval: 1500 }
+            Rectangle {
+                x: -5; anchors.verticalCenter: parent.verticalCenter
+                width: 1; height: 16; color: Qt.alpha(replyWait.color, 0.5)
+            }
+        }
         background: Rectangle {
             color: "#ed0b192e"
             radius: height / 2
@@ -557,8 +576,14 @@ Item {
                     ToolTip.visible: truncated && galleryErrorHover.hovered
                     ToolTip.text: text
                 }
-                UiButton {text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
-                UiButton {objectName:"collapseGallery";text:interaction.actionRequest ? "关闭" : "收起看场地";onClicked:cardGallery.close()}
+                IconAction {symbol:"reset";caption:true;text:"清空";visible:interaction.cardRequest && interaction.selected.length>0;onClicked:interaction.selected=[]}
+                IconAction {
+                    objectName: "collapseGallery"
+                    symbol: interaction.actionRequest ? "close" : "view"
+                    caption: !interaction.actionRequest
+                    text: interaction.actionRequest ? "关闭" : "查看场地"
+                    onClicked: cardGallery.close()
+                }
             }
         }
         rightClickEnabled: true

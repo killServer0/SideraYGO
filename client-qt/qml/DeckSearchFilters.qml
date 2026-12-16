@@ -118,17 +118,13 @@ ColumnLayout {
         validator: RegularExpressionValidator { regularExpression: /\?|\d{0,7}/ }
         onTextChanged: delay.restart()
     }
-    component NumberFilter: SpinBox {
+    component NumberFilter: NumberStepper {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         Layout.preferredWidth: 100
         Layout.preferredHeight: 32
         from: -1
         value: -1
-        Component.onCompleted: {
-            up.indicator.width = 24
-            down.indicator.width = 24
-        }
         textFromValue: value => value < 0 ? "全部" : String(value)
     }
     component Caption: Label {
@@ -147,7 +143,7 @@ ColumnLayout {
             font.pixelSize: 12
         }
         IconAction {
-            symbol: "filter"
+            symbol: "filter"; caption: true; iconSize: 16; implicitWidth: 65
             id: advanced
             objectName: "advancedDeckFilters"
             visible: filters.category === 0 || filters.category === 1
@@ -155,11 +151,12 @@ ColumnLayout {
             Layout.preferredHeight: 27
             readonly property bool filtered: scaleFilter.value >= 0
                 || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text
-            text: checked ? "收起筛选" : "进阶筛选"
+            text: checked ? "收起" : "进阶"
+            hint: checked ? "收起筛选" : "进阶筛选"
             Rectangle { visible: advanced.filtered; width: 6; height: 6; radius: 3; color: Theme.gold; x: parent.width - 7; y: 2 }
         }
         IconAction {
-            symbol: "reset"
+            symbol: "reset"; caption: true; iconSize: 16; implicitWidth: 65
             objectName: "resetDeckFilters"
             Layout.preferredHeight: 27
             text: "重置"
@@ -418,7 +415,7 @@ ColumnLayout {
         visible: advanced.checked
         Layout.fillWidth: true
         Label { text: "灵摆刻度"; color: Theme.secondary }
-        NumberFilter { id: scaleFilter; to: 255; onValueModified: filters.search() }
+        NumberFilter { id: scaleFilter; objectName: "scaleFilter"; to: 255; onValueModified: filters.search() }
     }
     GridLayout {
         visible: advanced.checked

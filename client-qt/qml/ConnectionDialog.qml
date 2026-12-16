@@ -132,13 +132,13 @@ AnimatedDialog {
             Label { text: "卡片范围" }
             Choice { id: rule; model: ["OCG","TCG","先行卡","自定义","OCG / TCG","全部"]; currentIndex: 4 }
             Label { text: "初始 LP" }
-            SpinBox {id:life;from:1;to:999999;value:8000;editable:true}
+            NumberStepper { id: life; objectName: "roomLife"; from:1;to:999999;value:8000;editable:true}
             Label { text: "起始手牌" }
-            SpinBox {id:hand;from:0;to:60;value:5;editable:true}
+            NumberStepper { id: hand; objectName: "roomHand"; from:0;to:60;value:5;editable:true}
             Label { text: "每回合抽卡" }
-            SpinBox {id:draw;from:0;to:60;value:1;editable:true}
+            NumberStepper { id: draw; objectName: "roomDraw"; from:0;to:60;value:1;editable:true}
             Label { text: "时限（秒）" }
-            SpinBox {id:time;from:0;to:9999;value:180;editable:true}
+            NumberStepper { id: time; objectName: "roomTime"; from:0;to:9999;value:180;editable:true}
             RowLayout {
                 Layout.columnSpan: 2
                 Toggle { id: noCheck; text: "不检查卡组" }

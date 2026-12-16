@@ -186,7 +186,8 @@ AnimatedDialog {
                 ToolTip.text: text
                 HoverHandler { id: folderHover }
             }
-            UiButton {
+            IconAction {
+                symbol: "folder"; caption: true
                 text: dialog.transfer.folder ? "更换目录" : "选择目录"
                 enabled: !dialog.transfer.busy
                 onClicked: sourcePicker.open()
@@ -209,14 +210,16 @@ AnimatedDialog {
         RowLayout {
             Layout.fillWidth: true; spacing: 10
             Item { Layout.fillWidth: true }
-            UiButton {
+            IconAction {
+                symbol: dialog.manual ? "close" : "back"; caption: !dialog.manual
                 objectName: "skipLegacyImport"
                 text: dialog.manual ? "关闭" : "跳过"
                 enabled: !dialog.transfer.copying
-                implicitHeight: 36; implicitWidth: 78
+                implicitHeight: 36; implicitWidth: dialog.manual ? 36 : 78
                 onClicked: dialog.close()
             }
-            UiButton {
+            IconAction {
+                symbol: "import"; caption: true
                 objectName: "confirmLegacyImport"
                 primary: true; implicitHeight: 36; implicitWidth: 106
                 enabled: !dialog.transfer.busy && dialog.selectedCount>0
