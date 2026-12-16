@@ -275,7 +275,16 @@ FocusScope {
             Item { Layout.fillWidth: true }
             Choice {
                 objectName: "editorBanlist"
-                Layout.preferredWidth: 156; Layout.maximumWidth: 180; Layout.minimumWidth: 126
+                Layout.preferredWidth: 212; Layout.maximumWidth: 242; Layout.minimumWidth: 176
+                leftPadding: 78
+                ControlIcon {
+                    x: 9; anchors.verticalCenter: parent.verticalCenter
+                    width: 18; height: 18; kind: "shield"; ink: Theme.own
+                }
+                Label {
+                    x: 30; anchors.verticalCenter: parent.verticalCenter
+                    text: "禁限表"; font.pixelSize: 13; color: Theme.secondary
+                }
                 Accessible.name: "禁限表"
                 ToolTip.visible: hovered
                 ToolTip.text: "禁限表  " + displayText
@@ -493,12 +502,24 @@ FocusScope {
     FileDialog {id:openFile;title:"导入卡组到本地";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
     FileDialog {id:saveFile;title:"保存卡组";currentFolder:client.deckDirectory;fileMode:FileDialog.SaveFile;defaultSuffix:"ydk";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:{if(dialog.editor.save(selectedFile))dialog.files=client.deckFiles()}}
     AnimatedDialog {
-        id:discardDialog;anchors.centerIn:parent;width:340;modal:true;title:"当前卡组尚未保存"
+        id: discardDialog
+        objectName: "discardDeckChanges"
+        anchors.centerIn: parent; width: 380; modal: true; title: "放弃未保存的修改？"
         ColumnLayout {
-            Label {text:"继续会放弃当前编辑内容。"}
+            anchors.fill: parent; spacing: 18
+            Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
+                text: "「" + dialog.editor.title + "」的修改将丢失。"
+                color: Theme.secondary; maximumLineCount: 3; elide: Text.ElideRight
+            }
             RowLayout {
-                UiButton {text:"返回编辑";onClicked:discardDialog.close()}
-                UiButton {text:"放弃并继续";onClicked:{discardDialog.close();if(dialog.pendingAction)dialog.pendingAction()}}
+                Layout.fillWidth: true
+                IconAction { symbol: "back"; caption: true; text: "返回编辑"; onClicked: discardDialog.close() }
+                Item { Layout.fillWidth: true }
+                UiButton {
+                    text: "放弃并继续"; dangerous: true; implicitHeight: 36
+                    onClicked: { discardDialog.close(); if (dialog.pendingAction) dialog.pendingAction() }
+                }
             }
         }
     }

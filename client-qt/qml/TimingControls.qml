@@ -42,6 +42,8 @@ Grid {
             font.weight: controls.squareButtons ? Font.DemiBold : Font.Normal
             highlighted: !modelData.surrender && controls.session.chainMode === modelData.mode
             enabled: shuffle ? !!controls.shuffleOption : !modelData.surrender || controls.surrenderEnabled
+            readonly property bool timing: controls.squareButtons && !shuffle && !modelData.surrender
+            flat: timing
             contentItem: Item {
                 implicitWidth: caption.implicitWidth; implicitHeight: caption.implicitHeight
                 Text {
@@ -51,10 +53,21 @@ Grid {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     color: !button.enabled ? Theme.disabledText : button.highlighted ? Theme.primaryInk : Theme.text
                 }
+                Text {
+                    objectName: "timingCaption-" + button.modelData.mode
+                    visible: button.timing
+                    anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
+                    anchors.bottomMargin: controls.buttonHeight * 0.05
+                    text: button.modelData.label.slice(0, 2)
+                    font.pixelSize: Math.round(controls.buttonHeight * 0.35)
+                    font.weight: Font.DemiBold
+                    color: button.highlighted ? Theme.primaryInk : Theme.secondary
+                }
                 ControlIcon {
                     objectName: "controlIcon-" + button.modelData.mode
                     anchors.centerIn: parent; visible: controls.squareButtons
-                    width: controls.buttonHeight * 0.62; height: width
+                    anchors.verticalCenterOffset: button.timing ? -controls.buttonHeight * 0.19 : 0
+                    width: controls.buttonHeight * (button.timing ? 0.47 : 0.62); height: width
                     kind: button.modelData.icon
                     ink: button.modelData.surrender ? "#ffffff" : button.highlighted ? Theme.primaryInk : Theme.text
                     opacity: button.enabled ? 1 : 0.45

@@ -429,7 +429,19 @@ AnimatedDialog {
         TextField {
             id: declarationInput; objectName: "declarationInput"
             visible: dialog.declarationChoice; Layout.fillWidth: true
+            Layout.preferredHeight: 40; leftPadding: 38; rightPadding: 36
+            color: Theme.text; font.pixelSize: 15
             placeholderText: "输入卡名或完整卡号"
+            background: Rectangle {
+                radius: 9; color: Theme.input
+                border.color: declarationInput.activeFocus ? Theme.own : Theme.borderSoft
+            }
+            ControlIcon { kind: "search"; ink: Theme.muted; x: 11; anchors.verticalCenter: parent.verticalCenter; width: 18; height: width }
+            IconAction {
+                symbol: "close"; text: "清空搜索"; iconSize: 16; visible: declarationInput.text.length > 0
+                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                onClicked: { declarationInput.clear(); declarationInput.forceActiveFocus() }
+            }
             onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
         }
         ListView {
@@ -441,10 +453,9 @@ AnimatedDialog {
                 text: "没有符合条件的卡片"
             }
             ScrollBar.vertical: ScrollBar {}
-            delegate: ItemDelegate {
-                required property var modelData
+            spacing: 4
+            delegate: CardSearchResult {
                 objectName: "declareCard-"+modelData.code
-                width: ListView.view.width; height: 48; text: modelData.name
                 onHoveredChanged: if(hovered) Window.window.previewOnHover(this, () => client.inspectCode(modelData.code))
                 onClicked: dialog.session.declareCard(dialog.requestSerial,modelData.code)
             }

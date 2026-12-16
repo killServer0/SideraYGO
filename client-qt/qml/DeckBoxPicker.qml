@@ -101,8 +101,8 @@ Item {
         }
         Text {id:pageNumber;anchors.horizontalCenter:parent.horizontalCenter;y:37;text:wheelHint.page+" / "+wheelHint.pages;font.pixelSize:13;color:Theme.own;font.weight:Font.DemiBold}
     }
-    UiButton {
-        objectName:"deckBoxPickerClose";text:"×";Accessible.name:"关闭卡盒"
+    IconAction {
+        objectName:"deckBoxPickerClose";symbol:"close";text:"关闭卡盒";iconSize:22
         anchors.right:parent.right;anchors.rightMargin:18;anchors.bottom:parent.bottom;anchors.bottomMargin:18
         opacity:picker.zoom;onClicked:picker.close()
     }

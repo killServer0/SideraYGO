@@ -176,30 +176,47 @@ Item {
                         Item { Layout.fillWidth: true }
                         Label { text: client.cardCount + " 张卡片"; color: Theme.own }
                     }
-                    Repeater {
-                        model: ["正式版卡库", "超先行卡包"]
-                        delegate: RowLayout {
-                            required property string modelData
-                            required property int index
-                            Layout.fillWidth: true
-                            Label { text: modelData; color: Theme.secondary }
-                            Item { Layout.fillWidth: true }
-                            Label {
-                                objectName: "resourceVersion-" + index
-                                text: (index ? client.resourceVersions.superPre : client.resourceVersions.base) || "版本未知"
-                                textFormat: Text.PlainText; color: Theme.text; font.bold: true
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 12
+                        Repeater {
+                            model: ["正式版卡库", "超先行卡包"]
+                            delegate: Rectangle {
+                                id: versionCard
+                                required property string modelData
+                                required property int index
+                                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 90
+                                radius: 12; color: Theme.input; border.color: Theme.borderSoft
+                                Column {
+                                    x: 16; width: parent.width - 32; anchors.verticalCenter: parent.verticalCenter; spacing: 7
+                                    Label { text: versionCard.modelData; color: Theme.secondary; font.pixelSize: 14 }
+                                    Label {
+                                        objectName: "resourceVersion-" + versionCard.index
+                                        text: (versionCard.index ? client.resourceVersions.superPre : client.resourceVersions.base) || "版本未知"
+                                        textFormat: Text.PlainText; color: Theme.own; font.bold: true
+                                        font.pixelSize: 17; width: parent.width; elide: Text.ElideMiddle
+                                        HoverHandler { id: versionHover }
+                                        ToolTip.visible: truncated && versionHover.hovered; ToolTip.text: text
+                                    }
+                                }
                             }
                         }
                     }
                     RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true; Layout.minimumWidth: 0
-                            text: client.dataRoot; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Theme.secondary
+                        Layout.fillWidth: true; spacing: 12
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "资源目录"; color: Theme.text; font.bold: true }
+                            Label {
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                text: client.dataRoot; textFormat: Text.PlainText; elide: Text.ElideMiddle
+                                color: Theme.secondary; font.pixelSize: 13
+                                HoverHandler { id: pathHover }
+                                ToolTip.visible: truncated && pathHover.hovered; ToolTip.text: text
+                            }
                         }
                         IconAction {
-                            objectName: "chooseResourceFolder"; symbol: "folder"
-                            text: "选择资源目录"
+                            objectName: "chooseResourceFolder"; symbol: "swap"; caption: true
+                            text: "更换目录"; hint: "选择资源目录"
                             enabled: !client.session.active && !client.engine.busy && !client.mycard.busy
                             onClicked: sky.resourceFolderRequested()
                         }

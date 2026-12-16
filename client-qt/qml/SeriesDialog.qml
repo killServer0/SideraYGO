@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
-import "CardTypes.js" as CardTypes
 
 AnimatedDialog {
     id: dialog
@@ -96,41 +95,11 @@ AnimatedDialog {
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
-                delegate: AbstractButton {
-                    id: result
-                    required property var modelData
+                delegate: CardSearchResult {
                     required property int index
-                    width: results.width - 12; height: 76
-                    padding: 6
-                    hoverEnabled: true
-                    Accessible.name: modelData.name
+                    showCode: dialog.searchable
+                    selected: ListView.isCurrentItem
                     onClicked: results.currentIndex = index
-                    background: Rectangle {
-                        radius: 7
-                        color: result.ListView.isCurrentItem ? Qt.alpha(Theme.own,0.14)
-                            : result.hovered ? Theme.buttonHover : Theme.input
-                        border.color: result.ListView.isCurrentItem ? Theme.own : "transparent"
-                    }
-                    contentItem: RowLayout {
-                        spacing: 10
-                        CardTile {
-                            Layout.preferredWidth: 44; Layout.preferredHeight: 63
-                            cardData: result.modelData; compact: true; enabled: false
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true; Layout.minimumWidth: 0
-                                text: result.modelData.name; textFormat: Text.PlainText
-                                color: Theme.text; font.pixelSize: 15; font.bold: true
-                                wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
-                            }
-                            Label {
-                                text: CardTypes.describe(result.modelData).label + (dialog.searchable ? "  ·  " + result.modelData.code : "")
-                                color: Theme.muted; font.pixelSize: 13
-                            }
-                        }
-                    }
                 }
             }
             Loader {

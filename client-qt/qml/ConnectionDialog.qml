@@ -11,6 +11,19 @@ AnimatedDialog {
     width: Math.min(620,parent.width-32)
     height: Math.min(showSession ? 380 : form.implicitHeight + header.implicitHeight + topPadding + bottomPadding + 10, parent.height-32)
     readonly property bool creating: tabs.currentIndex === 1
+    component Section: RowLayout {
+        required property string title
+        Layout.fillWidth: true; Layout.topMargin: 4; spacing: 12
+        Label { text: parent.title; color: Theme.own; font.pixelSize: 14; font.bold: true }
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+    }
+    component FieldLabel: Label {
+        Layout.preferredWidth: 76; color: Theme.secondary; font.pixelSize: 14
+    }
+    component Fields: GridLayout {
+        enabled: !dialog.session.active && !client.engine.busy
+        Layout.fillWidth: true; columns: 4; columnSpacing: 12; rowSpacing: 8
+    }
     component Field: TextField {
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         leftPadding: 11; color: Theme.text; font.pixelSize: 14
@@ -87,63 +100,67 @@ AnimatedDialog {
             enabled: !dialog.session.active && !client.engine.busy
             onCurrentIndexChanged: dialog.attempted=false
         }
-        GridLayout {
+        Section { title: "连接信息"; visible: dialog.creating && !dialog.showSession }
+        Fields {
             visible: !dialog.showSession
-            enabled: !dialog.session.active && !client.engine.busy
-            Layout.fillWidth: true; columns: 4; columnSpacing: 12; rowSpacing: 10
-            Label { visible: dialog.creating; text: "创建位置" }
+            FieldLabel { visible: dialog.creating; text: "创建位置" }
             Segment {
                 id: localHost; objectName: "roomLocation"; visible: dialog.creating; Layout.columnSpan: 3
                 labels: ["本机局域网","远程服务器"]; symbols: ["local","server"]
             }
-            Label { visible: !dialog.localRoom; text: "服务器" }
+            FieldLabel { visible: !dialog.localRoom; text: "服务器" }
             Field {
                 id: address; objectName: "serverAddress"; visible: !dialog.localRoom
-                text: "mygo.superpre.pro"; Layout.preferredWidth: 175; Layout.columnSpan: dialog.creating ? 3 : 1
+                text: "mygo.superpre.pro"; Layout.preferredWidth: 180
             }
-            Label { visible: dialog.creating; text: "房间名称" }
+            FieldLabel { text: "端口" }
             Field {
-                id: roomName; visible: dialog.creating; maximumLength: 19; text: "我的房间"
-                Layout.preferredWidth: 175
+                id: port; Layout.preferredWidth: 180; Layout.columnSpan: dialog.localRoom ? 3 : 1
+                text: dialog.localRoom ? "7911" : "888"; validator: IntValidator { bottom: 1; top: 65535 }
             }
-            Label { text: "端口" }
-            Field { id: port; Layout.preferredWidth: 140; text: dialog.localRoom ? "7911" : "888"; validator: IntValidator { bottom: 1; top: 65535 } }
-            Label { text: "昵称" }
-            Field { id: nickname; objectName: "playerNickname"; maximumLength: 19; text: "Player" }
-            Label { text: "房间密码" }
-            Field { id: password; maximumLength: 19; placeholderText: dialog.creating ? "可留空" : "房间名或入房参数" }
+            FieldLabel { text: "昵称" }
+            Field { id: nickname; objectName: "playerNickname"; maximumLength: 19; text: "Player"; Layout.preferredWidth: 180; Layout.columnSpan: dialog.creating ? 3 : 1 }
+            FieldLabel { visible: dialog.creating; text: "房间名称" }
+            Field { id: roomName; visible: dialog.creating; maximumLength: 19; text: "我的房间"; Layout.preferredWidth: 180 }
+            FieldLabel { text: "房间密码" }
+            Field { id: password; maximumLength: 19; placeholderText: dialog.creating ? "可留空" : "房间名或入房参数"; Layout.preferredWidth: 180 }
             Toggle { id: spectate; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
-            Label { visible: dialog.creating; text: "对战模式" }
+        }
+        Section { title: "房间设置"; visible: dialog.creating && !dialog.showSession }
+        Fields {
+            visible: dialog.creating && !dialog.showSession
+            FieldLabel { text: "对战模式" }
             Segment {
-                id: mode; objectName: "roomMode"; visible: dialog.creating; Layout.columnSpan: 3
+                id: mode; objectName: "roomMode"; Layout.columnSpan: 3
                 labels: ["单局","比赛 · 三局两胜"]; symbols: ["play","turn-next"]
             }
-            Label { visible: dialog.creating; text: "禁限卡表" }
-            Choice { id: banlist; visible: dialog.creating; Layout.columnSpan: 3; model: dialog.lists; textRole: "name" }
+            FieldLabel { text: "禁限卡表" }
+            Choice { id: banlist; Layout.columnSpan: 3; model: dialog.lists; textRole: "name" }
         }
-        IconAction {
-            id: advanced; objectName: "roomAdvanced"; visible: dialog.creating && !dialog.showSession
-            symbol: "filter"; text: "高级规则"; caption: true; checkable: true
-        }
-        GridLayout {
-            visible: dialog.creating && advanced.checked && !dialog.showSession
-            enabled: !dialog.session.active && !client.engine.busy
-            Layout.fillWidth: true; columns: 4; columnSpacing: 10; rowSpacing: 7
-            Label { text: "卡片范围" }
-            Choice { id: rule; model: ["OCG","TCG","先行卡","自定义","OCG / TCG","全部"]; currentIndex: 4 }
-            Label { text: "初始 LP" }
-            NumberStepper { id: life; objectName: "roomLife"; from:1;to:999999;value:8000;editable:true}
-            Label { text: "起始手牌" }
-            NumberStepper { id: hand; objectName: "roomHand"; from:0;to:60;value:5;editable:true}
-            Label { text: "每回合抽卡" }
-            NumberStepper { id: draw; objectName: "roomDraw"; from:0;to:60;value:1;editable:true}
-            Label { text: "时限（秒）" }
-            NumberStepper { id: time; objectName: "roomTime"; from:0;to:9999;value:180;editable:true}
-            RowLayout {
-                Layout.columnSpan: 2
-                Toggle { id: noCheck; text: "不检查卡组" }
-                Toggle { id: noShuffle; text: "不洗切卡组" }
+        RowLayout {
+            visible: dialog.creating && !dialog.showSession
+            Layout.fillWidth: true; spacing: 12
+            IconAction {
+                id: advanced; objectName: "roomAdvanced"
+                symbol: "filter"; text: "高级规则"; caption: true; checkable: true
             }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+        }
+        Fields {
+            visible: dialog.creating && advanced.checked && !dialog.showSession
+            FieldLabel { text: "卡片范围" }
+            Choice { id: rule; Layout.preferredWidth: 154; model: ["OCG","TCG","先行卡","自定义","OCG / TCG","全部"]; currentIndex: 4 }
+            FieldLabel { text: "初始 LP" }
+            NumberStepper { id: life; objectName: "roomLife"; from: 1; to: 999999; value: 8000; editable: true }
+            FieldLabel { text: "起始手牌" }
+            NumberStepper { id: hand; objectName: "roomHand"; from: 0; to: 60; value: 5; editable: true }
+            FieldLabel { text: "每回合抽卡" }
+            NumberStepper { id: draw; objectName: "roomDraw"; from: 0; to: 60; value: 1; editable: true }
+            FieldLabel { text: "时限（秒）" }
+            NumberStepper { id: time; objectName: "roomTime"; from: 0; to: 9999; value: 180; editable: true }
+            Item { Layout.columnSpan: 2; Layout.fillWidth: true }
+            Toggle { id: noCheck; text: "不检查卡组"; Layout.columnSpan: 2 }
+            Toggle { id: noShuffle; text: "不洗切卡组"; Layout.columnSpan: 2 }
         }
         Item { Layout.fillHeight: true; visible: !dialog.showSession; implicitHeight: 2 }
         Label {

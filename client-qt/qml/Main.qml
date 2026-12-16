@@ -606,6 +606,15 @@ ApplicationWindow {
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
                                 || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible || exitDialog.visible
                         }
+                        Rectangle {
+                            parent: duelStage; z: 4
+                            visible: handTimingControls.visible; opacity: handTimingControls.opacity
+                            x: handTimingControls.x + handTimingControls.width - width
+                            y: handTimingControls.y
+                            width: 3 * handTimingControls.buttonHeight + 2 * handTimingControls.spacing
+                            height: handTimingControls.buttonHeight
+                            color: Theme.button; radius: 10; border.color: Theme.border
+                        }
                         TimingControls {
                             opacity: homeTransition.hands
                             id: handTimingControls
@@ -646,14 +655,16 @@ ApplicationWindow {
                         anchors.bottomMargin: handTimingControls.visible ? 16 + handTimingControls.height : 8
                         spacing: handTimingControls.spacing
                         IconAction {
-                            objectName: "duelLogButton"; symbol: "log"; text: "对局记录"
-                            width: handTimingControls.buttonHeight; height: width; iconSize: Math.round(width * 0.6)
+                            objectName: "duelLogButton"; symbol: "log"; text: "记录"; caption: true; hint: "对局记录"
+                            height: handTimingControls.buttonHeight; width: height * 1.84
+                            font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
                             onClicked: duelLogDialog.open()
                         }
                         IconAction {
                             visible: window.networkDuel && window.session.observer
-                            symbol: "exit-practice"; text: "退出观战"
-                            width: handTimingControls.buttonHeight; height: width
+                            symbol: "exit-practice"; text: "退出观战"; caption: true
+                            height: handTimingControls.buttonHeight; width: height * 2.5
+                            font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
                             onClicked: window.session.leave()
                         }
                     }
@@ -678,7 +689,9 @@ ApplicationWindow {
                                 objectName:modelData.name;text:modelData.label
                                 readonly property color accent:modelData.icon==="undo"?Theme.link:modelData.icon==="replay-save"?Theme.own:Theme.opponent
                                 readonly property bool available:modelData.icon==="undo"?client.engine.hasPracticeUndo:modelData.icon==="replay-save"?client.engine.hasPracticeReplay:true
-                                width:handTimingControls.buttonHeight;height:width
+                                padding: 0
+                                height:handTimingControls.buttonHeight
+                                width:height*(modelData.icon==="replay-save" ? 1.44 : 0.78)
                                 Accessible.name:modelData.label
                                 enabled:!duelAnimations.exitingPractice && (modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
                                     : modelData.icon==="replay-save" ? client.engine.canSavePractice && !duelAnimations.presentationBusy
@@ -690,9 +703,17 @@ ApplicationWindow {
                                 }
                                 contentItem:Item {
                                     ControlIcon {
-                                        anchors.centerIn:parent;width:practiceButton.width*0.62;height:width
+                                        anchors.horizontalCenter:parent.horizontalCenter;y:parent.height*0.05
+                                        width:parent.height*0.47;height:width
                                         kind:practiceButton.modelData.icon;ink:practiceButton.accent
                                         opacity:practiceButton.available?1:0.45
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter:parent.horizontalCenter;anchors.bottom:parent.bottom
+                                        anchors.bottomMargin:parent.height*0.04
+                                        text:practiceButton.modelData.icon==="replay-save" ? "保存录像" : practiceButton.text.slice(0,2)
+                                        font.pixelSize:Math.round(parent.height*0.34)
+                                        color:practiceButton.available ? Theme.text : Theme.disabledText
                                     }
                                 }
                                 ToolTip.visible:hovered;ToolTip.text:modelData.label
@@ -995,16 +1016,38 @@ ApplicationWindow {
                 Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 1
                 model: window.session.messages
                 ScrollBar.vertical: ScrollBar {}
-                delegate: Rectangle {
+                delegate: Item {
+                    id: record
                     required property string modelData
-                    required property int index
-                    width: ListView.view.width; height: recordText.implicitHeight + 20
-                    color: index % 2 ? Theme.panel : Theme.input; radius: 5
+                    // 只标注公开记录中有明确归属的事件，连锁等中性记录不按回合推测操作者。
+                    readonly property var turn: /^G(\d+) · T(\d+)$/.exec(modelData)
+                    readonly property string side: /^(我方|对方)/.test(modelData) ? modelData.slice(0,2) : ""
+                    readonly property color ink: side === "我方" ? Theme.own : side === "对方" ? Theme.opponent : Theme.muted
+                    width: ListView.view.width - 12
+                    height: turn ? 44 : Math.max(34, recordText.implicitHeight + 12)
+                    Rectangle {
+                        anchors.fill: parent; anchors.topMargin: 6; anchors.bottomMargin: 4
+                        radius: 8; visible: !!record.turn; color: Qt.alpha(Theme.own, 0.10)
+                        Label {
+                            x: 14; anchors.verticalCenter: parent.verticalCenter
+                            text: record.turn ? "第 " + record.turn[1] + " 局    /    第 " + record.turn[2] + " 回合" : ""
+                            font.bold: true; font.pixelSize: 14; color: Theme.own
+                        }
+                    }
+                    Rectangle {
+                        x: 10; width: 42; height: 22; radius: 6
+                        anchors.verticalCenter: parent.verticalCenter; visible: !!record.side
+                        color: Qt.alpha(record.ink, 0.13)
+                        Label { anchors.centerIn: parent; text: record.side; color: record.ink; font.pixelSize: 13 }
+                    }
+                    Rectangle {
+                        visible: !record.side && !record.turn; x: 28; anchors.verticalCenter: parent.verticalCenter
+                        width: 6; height: 6; radius: 3; color: Theme.muted
+                    }
                     Text {
-                        id: recordText; x: 12; y: 10; width: parent.width - 24
-                        text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                        color: modelData.indexOf("G")===0 ? Theme.own : Theme.text
-                        font.pixelSize: 13
+                        id: recordText; x: 64; width: parent.width - 76; anchors.verticalCenter: parent.verticalCenter
+                        text: record.turn ? "" : record.modelData.slice(record.side.length)
+                        textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 14
                     }
                 }
                 Label { anchors.centerIn: parent; visible: duelLogList.count===0; text: "暂无记录"; color: Theme.muted }
@@ -1034,8 +1077,12 @@ ApplicationWindow {
     }
     AnimatedDialog {
         id: libraryWarning; presentationCenter: workspace.dialogCenter; modal: true; width: 450; title: "未能保存本地副本"
-        standardButtons: Dialog.Ok
-        Label { id: libraryWarningText; textFormat: Text.PlainText; color: Theme.text; wrapMode: Text.Wrap }
+        objectName: "libraryWarning"
+        ColumnLayout {
+            anchors.fill: parent; spacing: 18
+            Label { id: libraryWarningText; Layout.fillWidth: true; textFormat: Text.PlainText; color: Theme.text; wrapMode: Text.Wrap }
+            UiButton { Layout.alignment: Qt.AlignRight; text: "确定"; primary: true; implicitWidth: 88; onClicked: libraryWarning.accept() }
+        }
     }
     // 全屏组卡保持原有倍率。投影展开期间首页本身不变焦，局间换备仍嵌在牌桌内。
     Item {

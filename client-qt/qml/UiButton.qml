@@ -17,10 +17,10 @@ Button {
         color: !control.enabled ? Theme.buttonDisabled
             : control.dangerous ? (control.down ? Theme.dangerDown : control.hovered ? Theme.dangerHover : Theme.danger)
             : control.emphasized ? (control.down ? Theme.primaryDown : Theme.accent(control.Window.window))
-            : control.down ? Theme.buttonDown : control.hovered ? Theme.buttonHover : Theme.button
+            : control.down ? Theme.buttonDown : control.hovered ? Theme.buttonHover : control.flat ? "transparent" : Theme.button
         border.width: 1
         border.color: control.dangerous && control.enabled ? (control.activeFocus ? Theme.error : Theme.dangerBorder)
-            : control.activeFocus ? Theme.own : control.emphasized ? "transparent" : Theme.borderSoft
+            : control.activeFocus ? Theme.own : control.emphasized || control.flat ? "transparent" : Theme.borderSoft
     }
     contentItem: Text {
         text: control.text

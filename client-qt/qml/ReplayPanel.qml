@@ -196,8 +196,8 @@ Rectangle {
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true; spacing: 8
-            PairButton { objectName: "replaySwap"; text: "切换视角"; symbol: "swap"; iconSize: 21; onClicked: panel.session.swapReplayView() }
-            PairButton { objectName: "replayExit"; text: "退出录像"; symbol: "exit-practice"; iconSize: 21; onClicked: panel.session.leave() }
+            PairButton { objectName: "replaySwap"; text: "切换视角"; caption: true; symbol: "swap"; iconSize: 16; onClicked: panel.session.swapReplayView() }
+            PairButton { objectName: "replayExit"; text: "退出录像"; caption: true; symbol: "exit-practice"; iconSize: 16; onClicked: panel.session.leave() }
         }
     }
 }

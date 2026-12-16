@@ -129,7 +129,7 @@ AnimatedDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
-            IconAction { symbol: "reset"; text: "清空起手"; enabled: dialog.selected.length>0; onClicked: dialog.selected=[] }
+            IconAction { symbol: "reset"; caption: true; text: "清空起手"; enabled: dialog.selected.length>0; onClicked: dialog.selected=[] }
             Label {
                 Layout.fillWidth: true
                 text: dialog.actionError || dialog.validationError

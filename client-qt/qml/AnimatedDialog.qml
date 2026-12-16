@@ -44,7 +44,7 @@ Dialog {
                     c.lineTo(x,y);c.fillStyle="#d5edff";c.fillRect(x-1,y-1,2,2)
                 }
                 c.stroke()
-                c.fillStyle="#d1f3ff";c.fillRect(102,24,1,14);c.fillRect(97,31,11,1)
+                c.fillStyle="#a9cce9";c.beginPath();c.arc(102,31,2.3,0,2*Math.PI);c.fill()
             }
         }
         Text {

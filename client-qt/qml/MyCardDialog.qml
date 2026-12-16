@@ -62,30 +62,22 @@ AnimatedDialog {
             AccountAvatar {Layout.preferredWidth:28;Layout.preferredHeight:28;accountName:dialog.account.username;lookupEnabled:dialog.avatarLookupEnabled && dialog.opened && dialog.showingHistory}
             Label {
                 objectName:"mycardProfileName";text:dialog.account.username;textFormat:Text.PlainText;elide:Text.ElideRight
-                Layout.maximumWidth:Math.max(30,parent.width-116);color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14
+                Layout.maximumWidth:Math.max(30,parent.width-206);color:Theme.text;font.family:"Microsoft YaHei UI";font.pixelSize:14
             }
-            HeaderIconButton {objectName:"mycardHeaderLogout";logout:true;text:"退出登录";enabled:!dialog.account.busy && !client.session.active;onClicked:{dialog.account.logout();dialog.close()}}
-            HeaderIconButton {objectName:"mycardHeaderClose";text:"关闭";onClicked:dialog.close()}
+            LogoutAction { objectName: "mycardHeaderLogout" }
+            Rectangle { implicitWidth: 1; implicitHeight: 18; color: Theme.border }
+            IconAction { objectName: "mycardHeaderClose"; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
         Rectangle {x:24;y:parent.height-1;width:parent.width-48;height:1;color:Theme.borderSoft}
     }
-    component HeaderIconButton: AbstractButton {
-        id:button
-        property bool logout:false
-        implicitWidth:28;implicitHeight:28;hoverEnabled:true
-        Accessible.name:text
-        ToolTip.visible:hovered;ToolTip.text:text
-        opacity:enabled?1:0.4
-        background:Rectangle {radius:4;color:button.hovered?Theme.buttonHover:"transparent";border.color:button.activeFocus?Theme.own:"transparent"}
-        contentItem:Canvas {
-            onPaint: {
-                const c=getContext("2d");c.reset();c.scale(width/28,height/28)
-                c.strokeStyle=button.logout?Theme.opponent:Theme.secondary;c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
-                c.beginPath()
-                if(button.logout){c.moveTo(12,6);c.lineTo(6,6);c.lineTo(6,22);c.lineTo(12,22);c.moveTo(11,14);c.lineTo(23,14);c.moveTo(19,10);c.lineTo(23,14);c.lineTo(19,18)}
-                else{c.moveTo(9,9);c.lineTo(19,19);c.moveTo(19,9);c.lineTo(9,19)}
-                c.stroke()
-            }
+    component LogoutAction: IconAction {
+        symbol: "exit-practice"; text: "退出登录"; caption: true; dangerous: true
+        iconSize: 16; font.pixelSize: 13
+        enabled: !dialog.account.busy && !client.session.active
+        onClicked: {
+            const closeProfile = dialog.showingHistory
+            dialog.account.logout()
+            if (closeProfile) dialog.close()
         }
     }
     component AccountInput: TextField {
@@ -108,12 +100,13 @@ AnimatedDialog {
         AccountInput {id:password;objectName:"mycardPassword";visible:!dialog.account.loggedIn;enabled:!dialog.account.busy;Layout.fillWidth:true;echoMode:TextInput.Password;placeholderText:"输入密码";onAccepted:loginButton.clicked()}
         RowLayout {
             visible:dialog.account.loggedIn && !dialog.profileMode;Layout.fillWidth:true;spacing:12
-            AccountAvatar {Layout.preferredWidth:48;Layout.preferredHeight:48;accountName:dialog.account.username;lookupEnabled:dialog.account.loggedIn && !dialog.profileMode}
+            AccountAvatar {Layout.preferredWidth:48;Layout.preferredHeight:48;accountName:dialog.account.username;lookupEnabled:dialog.avatarLookupEnabled && dialog.account.loggedIn && !dialog.profileMode}
             ColumnLayout {
                 Layout.fillWidth:true;spacing:4
                 Label {text:dialog.account.username;color:Theme.text;font.pixelSize:18;textFormat:Text.PlainText;Layout.fillWidth:true;elide:Text.ElideRight}
                 Label {text:"已登录";color:Theme.own;font.pixelSize:12}
             }
+            LogoutAction { objectName: "matchLogout" }
         }
         Rectangle {
             visible:dialog.account.loggedIn && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
@@ -125,7 +118,7 @@ AnimatedDialog {
             }
         }
         RowLayout {
-            visible:dialog.showingHistory;Layout.fillWidth:true;Layout.rightMargin:12;spacing:8
+            visible:dialog.showingHistory;Layout.fillWidth:true;Layout.rightMargin:12;Layout.leftMargin:10;spacing:8
             Label {text:"时间";color:Theme.muted;Layout.preferredWidth:116}
             Label {text:"对手";color:Theme.muted;Layout.fillWidth:true}
             Label {text:"结果";color:Theme.muted;Layout.preferredWidth:42}
@@ -155,13 +148,19 @@ AnimatedDialog {
             ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
             delegate:Rectangle {
                 required property var modelData
-                width:historyList.width-12;height:30;radius:4;color:Theme.input
+                readonly property color resultInk: modelData.result === "胜利" ? Theme.own
+                    : modelData.result === "败北" ? Theme.opponent : Theme.secondary
+                width:historyList.width-12;height:30;radius:6;color:Qt.alpha(resultInk,0.055)
                 RowLayout {
-                    anchors.fill:parent;anchors.leftMargin:0;spacing:8
+                    anchors.fill:parent;anchors.leftMargin:10;spacing:8
                     Label {text:modelData.time;color:Theme.secondary;font.pixelSize:11;Layout.preferredWidth:116}
                     Label {text:modelData.opponent;textFormat:Text.PlainText;color:Theme.text;font.pixelSize:13;Layout.fillWidth:true;elide:Text.ElideRight}
-                    Label {text:modelData.result;color:modelData.result==="胜利"?Theme.own:modelData.result==="败北"?Theme.opponent:Theme.muted;font.pixelSize:13;Layout.preferredWidth:42}
-                    Label {text:modelData.hasDelta?(modelData.delta>0?"+":"")+modelData.delta.toFixed(2):"—";color:modelData.delta>0?Theme.own:modelData.delta<0?Theme.opponent:Theme.secondary;font.pixelSize:13;font.family:"Microsoft YaHei UI";Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight;rightPadding:6}
+                    Rectangle {
+                        Layout.preferredWidth: 42; implicitHeight: 22; radius: 6
+                        color: Qt.alpha(resultInk, 0.14)
+                        Label { anchors.centerIn: parent; text: modelData.result; color: resultInk; font.pixelSize: 13; font.bold: true }
+                    }
+                    Label {text:modelData.hasDelta?(modelData.delta>0?"+":"")+modelData.delta.toFixed(2):"—";color:modelData.delta>0?Theme.own:modelData.delta<0?Theme.opponent:Theme.secondary;font.pixelSize:14;font.bold:true;font.family:"Microsoft YaHei UI";Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight;rightPadding:6}
                 }
             }
             Label {
@@ -193,12 +192,5 @@ AnimatedDialog {
         UiButton {id:loginButton;objectName:"mycardLogin";visible:!dialog.account.loggedIn;text:dialog.account.busy?"正在登录…":"登录";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && username.text.trim().length>0 && password.text.length>0;onClicked:{if(enabled){dialog.awaitingLogin=true;dialog.account.login(username.text,password.text)}}}
         UiButton {objectName:"mycardStartMatch";visible:dialog.account.loggedIn && !dialog.profileMode && !dialog.account.matching;text:"开始竞技匹配";primary:true;Layout.fillWidth:true;implicitHeight:42;enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.match(client.deckEditor.data)}
         UiButton {visible:!dialog.profileMode && dialog.account.matching;text:"取消匹配";Layout.fillWidth:true;onClicked:dialog.account.cancel()}
-        RowLayout {
-            visible:!dialog.showingHistory
-            Layout.fillWidth:true
-            UiButton {visible:dialog.account.loggedIn;text:"退出账号";enabled:!dialog.account.busy && !client.session.active;onClicked:dialog.account.logout()}
-            Item {Layout.fillWidth:true}
-
-        }
     }
 }

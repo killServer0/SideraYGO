@@ -129,7 +129,7 @@ Rectangle {
         }
         IconAction {
             symbol: "exit-practice"
-            objectName: "roomLeave"; text: "离开房间"; implicitHeight: 42; font.pixelSize: 14
+            objectName: "roomLeave"; caption: true; text: "离开"; hint: "离开房间"; implicitHeight: 42; font.pixelSize: 14
             onClicked: room.session.leave()
         }
     }

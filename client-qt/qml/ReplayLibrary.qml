@@ -216,8 +216,13 @@ AnimatedDialog {
                 id: titleInput
                 objectName: "replayNameInput"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                font.pixelSize: 15
+                Layout.preferredHeight: 44
+                leftPadding: 12; rightPadding: 12
+                color: Theme.text; font.pixelSize: 16
+                background: Rectangle {
+                    radius: 9; color: Theme.input
+                    border.color: errorLabel.visible ? Theme.error : titleInput.activeFocus ? library.accent : Theme.borderSoft
+                }
                 placeholderText: "输入录像名或备注"
                 selectByMouse: true
                 onTextEdited: errorLabel.text = ""
@@ -392,8 +397,8 @@ AnimatedDialog {
                 text: "待保存录像（" + client.session.unsavedReplayCount + "）"
                 onClicked: library.saveRequested()
             }
-            IconAction { symbol: "import"; text: "打开外部录像"; onClicked: external.open() }
-            IconAction { symbol: "folder"; text: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
+            IconAction { symbol: "import"; text: "打开录像"; caption: true; hint: "打开外部录像"; onClicked: external.open() }
+            IconAction { symbol: "folder"; text: "录像目录"; caption: true; hint: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
             IconAction { symbol: "close"; text: "关闭"; enabled: !library.loading; onClicked: library.close() }
         }
 
@@ -497,20 +502,21 @@ AnimatedDialog {
                     HoverHandler { id: rowHover }
                     Column {
                         id: actions
-                        opacity: rowHover.hovered || row.hovered || row.activeFocus ? 1 : 0
-                        enabled: opacity > 0
-                        Behavior on opacity { NumberAnimation { duration: 90 } }
+                        readonly property bool reveal: rowHover.hovered || row.hovered || row.activeFocus || activeFocus
                         anchors.right: parent.right; anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         RowAction {
                             objectName: "replayRename"
-                            text: "重命名"; symbol: "edit"
+                            text: "编辑备注"; symbol: "edit"; hint: "重命名录像或编辑备注"
+                            opacity: actions.reveal ? 1 : 0.68
                             onClicked: edit.show(row.record)
                         }
                         RowAction {
                             objectName: "replayDelete"
                             text: "删除"; symbol: "delete"; dangerous: true
+                            opacity: actions.reveal ? 1 : 0; enabled: actions.reveal
+                            Behavior on opacity { NumberAnimation { duration: 90 } }
                             onClicked: library.deleteError = library.catalog.deleteReplay(row.record.file)
                         }
                     }

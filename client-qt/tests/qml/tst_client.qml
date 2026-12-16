@@ -357,6 +357,9 @@ Item {
                 mouseClick(findChild(dialog,"mycardHeaderClose"));tryCompare(dialog,"visible",false)
                 dialog.openMatch();tryCompare(dialog,"opened",true)
                 verify(findChild(dialog,"mycardStartMatch").visible);verify(!list.visible)
+                const logout=findChild(dialog,"matchLogout")
+                verify(logout.visible && logout.caption)
+                compare(logout.text,findChild(dialog,"mycardHeaderLogout").text)
             } finally {
                 dialog.close();wait(200);dialog.account=Qt.binding(()=>client.mycard)
             }
@@ -522,6 +525,7 @@ Item {
                 verify(button.x+button.width<=bar.width,button.text)
             }
             verify(advanced.caption && item("resetDeckFilters").caption)
+            compare(advanced.text,"进阶筛选")
             mouseClick(advanced);tryCompare(input,"visible",true)
             const scale=item("scaleFilter")
             waitForRendering(scale)
@@ -601,6 +605,7 @@ Item {
             wait(120)
             waitForRendering(ui.contentItem)
             verify(button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height+1)
+            verify(dialog.height * ui.uiScale<=ui.height-32)
             const lp=findChild(dialog.contentItem,"roomLife")
             verify(lp.editable)
             mouseClick(lp.down.indicator); compare(lp.value,7999)
@@ -1923,6 +1928,7 @@ Item {
                 verify(testDriver.startFastReplayFixture(false,40))
                 session.playReplay(false)
                 tryCompare(panel,"visible",true)
+                verify(item("replaySwap").caption && item("replayExit").caption)
                 verify(!item("chatPanel").visible && !item("chatInput").visible)
                 for(const size of test_layout_data()) {
                     ui.width=size.w; ui.height=size.h
@@ -3285,6 +3291,11 @@ Item {
                     compare(buttons[i].y,buttons[0].y,"对局按钮横向排列")
                     if(i>0)verify(buttons[i].x>=buttons[i-1].x+buttons[i-1].width+4)
                     compare(buttons[i].text,"")
+                    if(i>=2) {
+                        const caption=findChild(buttons[i],"timingCaption-"+(i-1))
+                        verify(caption.visible && caption.implicitWidth<=buttons[i].width)
+                        compare(caption.text,["忽略","全部","可用"][i-2])
+                    }
                     compare(findChild(buttons[i],"controlIcon-"+[0,"shuffle",1,2,3][i]).kind,["surrender","shuffle","ignore","all","available"][i])
                     compare(buttons[i].ToolTip.text,["投降","整理手牌","忽略时点","全部时点","可用时点"][i])
                 }
