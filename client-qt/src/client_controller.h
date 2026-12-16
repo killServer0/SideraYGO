@@ -1,6 +1,7 @@
 #pragma once
 
 #include "card_catalog.h"
+#include "legacy_import.h"
 #include "replay_index.h"
 #include "selection_session.h"
 #include "duel_session.h"
@@ -21,6 +22,7 @@ class ClientController : public QObject {
     Q_PROPERTY(bool hasVoice READ hasVoice NOTIFY soundModeChanged)
     Q_PROPERTY(bool hasStar READ hasStar NOTIFY soundModeChanged)
     Q_PROPERTY(QUrl deckDirectory READ deckDirectory NOTIFY catalogChanged)
+    Q_PROPERTY(QObject* legacyImport READ legacyImport CONSTANT)
     Q_PROPERTY(QAbstractItemModel* replayIndex READ replayIndex CONSTANT)
     Q_PROPERTY(QUrl replayDirectory READ replayDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QUrl playerDirectory READ playerDirectory NOTIFY catalogChanged)
@@ -64,6 +66,7 @@ public:
     // 对局录像使用收到时分配的 ID，0 表示当前练习。
     Q_INVOKABLE QVariantMap saveLocalReplay(quint64 replayId,const QString& name);
     Q_INVOKABLE QVariantList replayFiles() const {return listReplayFiles(replayDirectory().toLocalFile());}
+    LegacyImport* legacyImport() {return &legacyImport_;}
     QAbstractItemModel* replayIndex() {return &replayIndex_;}
     Q_INVOKABLE void refreshReplays() {replayIndex_.scan(replayDirectory().toLocalFile(),catalog_);}
     Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
@@ -128,6 +131,7 @@ private:
     std::unique_ptr<LoadedResources> pendingResources_;
     CardCatalog catalog_;
     ReplayIndex replayIndex_{this};
+    LegacyImport legacyImport_{this};
     QString superPreRoot_;
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";

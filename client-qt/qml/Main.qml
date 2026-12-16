@@ -20,6 +20,7 @@ ApplicationWindow {
         home: window.preparingPractice
         editing: deckEditorDialog.visible
         onResourceFolderRequested: folderDialog.open()
+        onImportRequested: legacyDialog.showManual()
     }
     font.family: "Microsoft YaHei UI"
     font.pixelSize: 13
@@ -191,7 +192,11 @@ ApplicationWindow {
         && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
         && !replayLibrary.visible && !replayDialog.visible && !connectionDialog.visible
         && !homeCardSearch.visible && !seriesDialog.visible && !cardReference.visible && !folderDialog.visible
-        && !exitDialog.visible && !mycardDialog.visible
+        && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
+    LegacyImportDialog {
+        id: legacyDialog
+        canSuggest: workspace.resourceHomeIdle && !window.resourcePhase
+    }
     readonly property bool canApplyResources: resourceHomeIdle && window.resourcePhase === "pending"
     onCanApplyResourcesChanged: if (canApplyResources) Qt.callLater(applyResources)
     function applyResources() {

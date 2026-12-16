@@ -146,6 +146,10 @@ int main(int argc, char* argv[]) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!window) return 1;
+    if (!managedHome.isEmpty() && !parser.isSet("resource-home") && !parser.isSet("join")
+        && !parser.isSet("connection-check")) {
+        sidera::afterFirstFrame(*window,[&controller]{controller.legacyImport()->discover();});
+    }
     if (!managedHome.isEmpty() && !parser.isSet("offline")) {
         sidera::afterFirstFrame(*window, [&] {
             if (backgroundResources) {

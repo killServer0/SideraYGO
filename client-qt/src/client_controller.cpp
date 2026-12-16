@@ -22,6 +22,10 @@ QString ClientController::fieldTexture(quint32 code) const {
 }
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
+    connect(&legacyImport_,&LegacyImport::completed,this,[this](const QUrl& firstDeck){
+        if(!firstDeck.isEmpty() && homeMode() && !session_.active() && !deckEditor_.hasUnsavedDraft()
+           && deckEditor_.file().isEmpty())deckEditor_.open(firstDeck);
+    });
     const auto keepReplay=[this](const QUrl& file){
         if(userRoot_.isEmpty())return;
         QString error;
@@ -109,6 +113,8 @@ QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& na
 
 void ClientController::setManagedUserRoot(const QString& root) {
     userRoot_=root;
+    const auto roaming=QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
+    legacyImport_.configure(root,roaming.isEmpty()?QString():roaming+"/MyCardLibrary");
     engine_.setPlayerRoot(root);
     const QDir packs(root+"/sound-packs");
     hasVoice_=!root.isEmpty() && QFileInfo(packs.filePath("voice")).isDir();

@@ -101,6 +101,22 @@ public slots:
     bool resetRecycledFixture() {
         return QFile::rename(directory_.filePath("recycled.yrp"),directory_.filePath("replay/match.yrp"));
     }
+    void prepareLegacyImport() {
+        const auto library=directory_.filePath("MyCardLibrary");
+        const auto root=library+"/ygopro";
+        QDir().mkpath(root+"/deck");QDir().mkpath(root+"/replay");
+        for(const auto& name:QStringList{QStringLiteral("deck/白龙.ydk"),QStringLiteral("deck/星海旅人.ydk"),
+                QStringLiteral("replay/决赛第三局.yrp"),QStringLiteral("replay/周末练习.yrp")}) {
+            QFile file(root+"/"+name);
+            if(!file.open(QIODevice::WriteOnly))qFatal("Cannot create import fixture");
+            if(name.startsWith("deck"))file.write(name.contains(QStringLiteral("白龙"))?"#main\n89631139\n":"#main\n53129443\n");
+            else file.write("yrp1"+name.toUtf8());
+        }
+        const auto user=directory_.filePath("import-user");
+        controller_.setManagedUserRoot(user);
+        controller_.legacyImport()->configure(user,library);
+        controller_.legacyImport()->discover();
+    }
     void useTemporaryReplayLibrary(bool enabled) {
         controller_.setManagedUserRoot(enabled?directory_.filePath("saved-games"):QString());
     }

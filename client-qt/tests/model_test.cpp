@@ -177,6 +177,50 @@ private slots:
         session.seekReplay(9);QCOMPARE(uses().size(),1);
         session.seekReplay(4);QVERIFY(uses().isEmpty());
     }
+    void legacyImportPreviewAndSelectiveCopy() {
+        QTemporaryDir temp;QVERIFY(temp.isValid());
+        const auto user=temp.filePath("user"),lib=temp.filePath("MyCardLibrary"),src=lib+"/ygopro";
+        auto write=[](const QString& path,const QByteArray& data) {
+            QVERIFY(QDir().mkpath(QFileInfo(path).absolutePath()));
+            QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(data),data.size());
+        };
+        auto read=[](const QString& path) {
+            QFile file(path);return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();
+        };
+        const auto deck=QStringLiteral("/deck/比赛/决赛.ydk");
+        write(src+deck,"#main\n123\n");write(user+deck,"#main\n456\n");
+        write(src+"/replay/a.yrp","yrp1first");write(src+"/replay/b.yrp","yrp1second");
+        write(src+"/replay/repeat.yrp","yrp1first");write(user+"/replay/renamed.yrp","yrp1first");
+        write(src+"/replay/no.zip","zip");write(src+"/system.conf","ignore");
+        LegacyImport migration;migration.configure(user,lib);
+        migration.discover();QTRY_VERIFY(!migration.busy());QVERIFY(migration.pending());
+        QCOMPARE(migration.decks(),QStringList{deck.mid(6)});
+        QCOMPARE(migration.replays(),QStringList{"b.yrp"});
+        QVERIFY(!QFileInfo::exists(user+"/replay/b.yrp"));
+        migration.dismiss();migration.discover();QVERIFY(!migration.busy());QVERIFY(!migration.pending());
+        migration.preview(QUrl::fromLocalFile(src+"/deck"));QTRY_VERIFY(!migration.busy());
+        migration.confirm({0,0,-1,20},{});QTRY_VERIFY(!migration.busy());
+        const auto target=user+QStringLiteral("/deck/比赛/决赛 (2).ydk");
+        QCOMPARE(read(target),"#main\n123\n");QCOMPARE(read(user+deck),"#main\n456\n");
+        QCOMPARE(read(src+deck),read(target));
+        QCOMPARE(QFileInfo(target).lastModified(),QFileInfo(src+deck).lastModified());
+        QVERIFY(!QFileInfo::exists(user+"/replay/b.yrp"));
+        migration.preview();QTRY_VERIFY(!migration.busy());QVERIFY(migration.decks().isEmpty());
+        write(src+"/replay/b.yrp","yrp1changed");
+        migration.confirm({},{0});QTRY_VERIFY(!migration.busy());
+        QVERIFY(!migration.message().isEmpty());QVERIFY(!QFileInfo::exists(user+"/replay/b.yrp"));
+        migration.preview();QTRY_VERIFY(!migration.busy());
+        migration.confirm({},{0});QTRY_VERIFY(!migration.busy());
+        QCOMPARE(read(user+"/replay/b.yrp"),"yrp1changed");
+        QVERIFY(!QFileInfo::exists(user+"/replay/no.zip"));QVERIFY(!QFileInfo::exists(user+"/system.conf"));
+        migration.preview();QTRY_VERIFY(!migration.busy());
+        QVERIFY(migration.replays().isEmpty());QVERIFY(migration.decks().isEmpty());
+        migration.preview(QUrl::fromLocalFile(user));QTRY_VERIFY(!migration.busy());
+        QVERIFY(migration.folder().isEmpty());
+        write(lib+"/ygopro2/deck/other.ydk","#main\n999\n");
+        migration.preview();QTRY_VERIFY(!migration.busy());QCOMPARE(migration.folder(),lib+"/ygopro2");
+        QCOMPARE(migration.decks(),QStringList{"other.ydk"});
+    }
     void localDeckSurvivesRestartAndResourceSwitch() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

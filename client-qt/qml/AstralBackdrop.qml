@@ -23,6 +23,8 @@ Item {
     readonly property color accent: current.accent
     readonly property alias cardBacks: backs
     signal resourceFolderRequested()
+    signal importRequested()
+    readonly property bool settingsOpen: settings.visible
     function configure() { pages.currentIndex=0; settings.open() }
     function closeSettings() { settings.close() }
 
@@ -137,7 +139,13 @@ Item {
                     objectName: "settingsData"
                     spacing: 14
                     Label { text: "本地数据"; font.pixelSize: 16; font.bold: true }
-                    Label { text: "管理保存在本机的卡组和录像。"; color: Theme.secondary }
+                    UiButton {
+                        objectName: "importYgoPro"
+                        visible: client.legacyImport.available
+                        enabled: !client.session.active && !client.engine.busy && !client.mycard.busy && !client.mycard.matching
+                        text: "从 YGOPro 导入"
+                        onClicked: { settings.close(); sky.importRequested() }
+                    }
                     RowLayout {
                         UiButton { text: "卡组目录"; onClicked: Qt.openUrlExternally(client.deckDirectory) }
                         UiButton { text: "录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }

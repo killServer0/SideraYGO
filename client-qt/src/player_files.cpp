@@ -1,6 +1,7 @@
 #include "player_files.h"
 #include "resource_update.h"
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
 #include <QTemporaryFile>
@@ -42,7 +43,8 @@ bool inPlayerDirectory(const QString& directory, const QUrl& file) {
     return !QDir::isAbsolutePath(resolved) && resolved != ".." && !resolved.startsWith("../");
 }
 
-QUrl keepPlayerFile(const QString& directory, const QUrl& source, const QString& suffix, QString& error) {
+QUrl keepPlayerFile(const QString& directory, const QUrl& source, const QString& suffix, QString& error,
+                    const QByteArray& expectedHash) {
     if (directory.isEmpty()) return source;
     const QFileInfo info(source.toLocalFile());
     const bool hasSuffix = info.suffix().compare(suffix, Qt::CaseInsensitive) == 0;
@@ -63,6 +65,9 @@ QUrl keepPlayerFile(const QString& directory, const QUrl& source, const QString&
     const auto bytes = input.read(limit + 1);
     if (bytes.size() > limit || bytes.size() != info.size() || input.error() != QFile::NoError)
         return fail(QStringLiteral("源文件过大或读取不完整"));
+
+    if (!expectedHash.isEmpty() && QCryptographicHash::hash(bytes,QCryptographicHash::Sha256)!=expectedHash)
+        return fail(QStringLiteral("源文件已变动"));
 
     const auto base = hasSuffix ? info.completeBaseName() : info.fileName();
     QString target;
