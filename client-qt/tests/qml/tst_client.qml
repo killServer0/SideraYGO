@@ -5911,6 +5911,38 @@ Item {
                 }
             }
         }
+        function test_trayClearKeepsActionsInPlace() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem,{visible:false}), ctl=board.control
+            ctl.trayHost=item("bottomReserve")
+            const options=[10045474,89631139,14558127,46986414,89631139,89631139,46986414].map((code,i)=>({
+                index:i,instance:440+i,sequence:i,location:1,relativePlayer:0,code}))
+            testSession.request={serial:372,message:15,min:2,max:2,options}
+            tryCompare(ctl.gallery,"opened",true)
+            waitForRendering(ctl.gallery)
+            const tile=findChild(ctl.gallery,"galleryCard-1")
+            const confirm=findChild(ctl.gallery,"trayPrimary"), clear=findChild(ctl.gallery,"trayClear")
+            const position=item=>item.mapToItem(ctl.gallery,item.width/2,item.height/2)
+            const start=position(confirm), reset=position(clear)
+            verify(confirm.visible && !confirm.enabled && clear.visible && !clear.enabled)
+            compare(start.x,reset.x)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/tray-empty.png")
+            mouseClick(tile)
+            waitForRendering(ctl.gallery)
+            verify(tile.chosen && clear.enabled && !confirm.enabled)
+            compare(position(confirm),start)
+            compare(position(clear),reset)
+            compare(findChild(tile,"copyCount").text,"1/3")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/tray-picked.png")
+            mouseClick(clear)
+            waitForRendering(ctl.gallery)
+            compare(ctl.selected,[])
+            verify(!tile.chosen && clear.visible && !clear.enabled)
+            compare(position(confirm),start)
+            compare(position(clear),reset)
+            testSession.request={serial:373,message:15,min:1,max:1,options}
+            tryCompare(ctl.gallery,"requestSerial",373)
+            verify(!clear.visible && !confirm.visible)
+        }
         function test_deckSearchPicksMultipleCopies() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
             const options=[89631139,10045474,89631139,89631139].map((code,i)=>({
@@ -5980,8 +6012,12 @@ Item {
             const choose=i=>mouseClick(findChild(ctl.gallery,"galleryCard-"+i))
             choose(4);choose(2)
             compare(ctl.selected,[4,2])
+            const order=findChild(findChild(ctl.gallery,"galleryCard-2"),"sortOrder")
+            verify(order.visible)
+            compare(order.text,"2")
             mouseClick(confirm)
             compare(ctl.selected,[4])
+            verify(!order.visible)
             choose(3);choose(2)
             compare(testSession.answeredChoices,[4,3,2]);compare(testSession.answeredSerial,403)
         }

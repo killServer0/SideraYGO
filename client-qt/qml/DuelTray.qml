@@ -267,24 +267,15 @@ Control {
                         onPressed: pressedEntry = slot.entry
                         onClicked: if (pressedEntry === slot.entry) tray.activate(slot.entry,tile)
                         Label {
-                            objectName: "copyCount"
-                            visible: !!slot.entry.copies
+                            objectName: tray.sortRequest ? "sortOrder" : "copyCount"
+                            visible: !!slot.entry.copies || (tray.sortRequest && slot.order >= 0)
                             x: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
-                            text: (slot.picked ? slot.picked+"/" : "×")+(slot.entry.copies?.length || 0)
-                            color: slot.picked ? "#75f3c7" : Theme.text
+                            text: tray.sortRequest ? String(slot.order + 1)
+                                : (slot.picked ? slot.picked+"/" : "×")+(slot.entry.copies?.length || 0)
+                            color: tile.chosen ? Theme.primaryInk : Theme.text
                             font.pixelSize: 14; font.bold: true
-                            padding: 3
-                            background: Rectangle { radius: 4; color: "#ed061a25" }
-                        }
-                        Rectangle {
-                            visible: tile.chosen && !tray.counters
-                            x: 4; y: 4; width: 25; height: 25; radius: 13
-                            color: "#75f3c7"; border.color: "#062c3b"
-                            Text {
-                                anchors.centerIn: parent
-                                font.bold: true; color: "#061a25"
-                                text: tray.request.message === 25 ? slot.order + 1 : "✓"
-                            }
+                            padding: 2; leftPadding: 5; rightPadding: 5
+                            background: Rectangle { radius: 3; color: tile.chosen ? Theme.selected : "#ed061a25" }
                         }
                     }
                     Row {
@@ -319,6 +310,7 @@ Control {
             width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 116
             spacing: 7
             UiButton {
+                id: primaryAction
                 objectName: "trayPrimary"
                 width: actions.width - 12; height: 39
                 font.pixelSize: 16; font.weight: Font.DemiBold
@@ -348,8 +340,10 @@ Control {
                 onClicked: if (tray.counters) tray.removals = []; else tray.controller.cancelSelection()
             }
             IconAction {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: tray.selecting && tray.chosenCount > 0
+                objectName: "trayClear"
+                anchors.horizontalCenter: primaryAction.horizontalCenter
+                visible: tray.selecting && tray.request.message !== 26 && tray.limit > 1
+                enabled: tray.chosenCount > 0
                 symbol: "reset"; text: "清空"
                 onClicked: tray.controller.selected = []
             }
