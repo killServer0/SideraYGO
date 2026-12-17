@@ -7,6 +7,7 @@
 #include "../../gframe/replay.h"
 #include <QtTest>
 #include <QTcpServer>
+#include <algorithm>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -218,6 +219,92 @@ end
         peer->write(msg("5b00e8030000")+msg("5a000100000000"));
         QTRY_COMPARE(s.state().lp[0],7000);
         QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
+        s.leave();
+    }
+    void shadowKeepsScriptStateAcrossDamage() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QTemporaryDir pack;
+        QVERIFY(pack.isValid() && QDir(pack.path()).mkpath("expansions/script"));
+        QFile script(pack.filePath("expansions/script/c19162134.lua"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(R"lua(
+function c19162134.initial_effect(c)
+    local hits=0
+    local e=Effect.CreateEffect(c)
+    e:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_CONTINUOUS)
+    e:SetRange(LOCATION_FZONE)
+    e:SetCode(EVENT_DAMAGE)
+    e:SetOperation(function(e,tp)
+        hits=hits+1
+        if hits==2 then Duel.Draw(tp,1,REASON_EFFECT) end
+    end)
+    c:RegisterEffect(e)
+end
+)lua");
+        script.close();
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        s.setProbeDataRoot(root,pack.path());
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto msg=[](const char* hex){return wire::packet(1,QByteArray::fromHex(hex));};
+        const auto start=msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400")
+            +wire::packet(1,QByteArray(1,50)+wire::integer(19162134)+wire::integer(0)
+                +QByteArray::fromHex("00080501")+wire::integer(0));
+        const auto damage=msg("5b00e8030000"),draw=msg("5a000100000000");
+        QSignalSpy sync(&s,&DuelSession::shadowSynchronized);
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))+start);
+        QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        // 同一批包中第一次受伤不抽，第二次才能抽。普通快照无法还原脚本的局部变量。
+        peer->write(damage+msg("03")+damage+draw);
+        QTRY_COMPARE(s.state().lp[0],6000);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
+        sync.clear();
+        peer->write(start+damage+draw);
+        QTRY_COMPARE(s.state().lp[0],7000);
+        QTRY_VERIFY(std::any_of(sync.cbegin(),sync.cend(),[](const auto& args){return args[2].toBool();}));
+        QCOMPARE(s.duelHistory().last().toMap()["source"].toUInt(),0u);
+        // 第一击的错误抽卡会触发重建。再开一局，让第二击和真正的抽卡跨过普通刷新。
+        peer->write(start+damage+msg("03")+damage);
+        QTRY_COMPARE(s.state().lp[0],6000);
+        QTest::qWait(80);
+        peer->write(draw);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
+        QCOMPARE(sent.size(),0);
+        s.leave();
+    }
+    void shadowUsesOnlySameLinkDisclosure() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto msg=[](const char* hex){return wire::packet(1,QByteArray::fromHex(hex));};
+        const auto card=[](int type,int code,const char* loc){
+            return wire::packet(1,QByteArray(1,char(type))+wire::integer(code)+QByteArray::fromHex(loc));
+        };
+        const int bird=42141493,monster=1855886;
+        const auto setup=msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400")
+            +card(50,bird,"000000000010000100000000")
+            +wire::packet(1,QByteArray(1,70)+wire::integer(bird)+QByteArray::fromHex("00100000000200")
+                +wire::integer(bird*16)+char(1))
+            +msg("4701")+msg("4801")+msg("4901")+msg("4a")
+            +card(50,32807846,"000000000108000100000000")+card(70,32807846,"010800000108000000000001")
+            +msg("4701")+msg("4801")+card(50,0,"010127000104000800080000")+card(62,0,"01040008")+msg("3f");
+        const auto reveal=wire::packet(1,QByteArray::fromHex("1f000001")+wire::integer(monster)+QByteArray::fromHex("010400"));
+        const auto finish=card(50,monster,"010400080110000140000000")+msg("4901")+msg("5a000100000000");
+        QSignalSpy sync(&s,&DuelSession::shadowSynchronized);
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0)));
+        // 里侧特召后在结算前离场。仅离场时看到卡号不能补认，收到同一实例的公开消息才可以。
+        for(bool shown:{false,true}) {
+            sync.clear();
+            peer->write(setup+(shown?reveal:QByteArray{})+finish);
+            QTRY_VERIFY(std::any_of(sync.cbegin(),sync.cend(),[](const auto& args){return args[2].toBool();}));
+            QCOMPARE(s.duelHistory().last().toMap()["source"].toInt(),shown?bird:0);
+        }
         s.leave();
     }
     void shadowContinuousDraws() {

@@ -1,6 +1,6 @@
 #pragma once
 #include "shadow_board.h"
-#include "duel_state.h"
+#include <utility>
 
 namespace sidera::engine {
 namespace {
@@ -11,64 +11,12 @@ struct Continuous {
     QJsonArray registered,uses;
     QJsonObject forecast;
     QJsonArray predicted;
-    QHash<int,int> disclosed;
-    QSet<int> summoned;
-    bool resolving=false;
     int starts=0,syncs=0,advances=0,previews=0,accepted=0,retries=0,patches=0,breaks=0;
 
     void discard() {
         board.reset();
         registered={};uses={};known.clear();
         predicted={};forecast={};
-    }
-    // 只允许本环内、同一实体在特召后收到的明确公开消息。不能用格子认牌。
-    void observe(int msg,const QByteArray& packet,const DuelState& state) {
-        if(msg==MSG_CHAIN_SOLVING || msg==MSG_CHAIN_END || msg==MSG_NEW_TURN) {
-            disclosed.clear();
-            summoned.clear();
-            resolving=msg==MSG_CHAIN_SOLVING;
-        }
-        if(msg==MSG_CHAIN_SOLVED)resolving=false;
-        if(!resolving)return;
-        if(msg==MSG_SPSUMMONING) {
-            wire::Reader r(packet);
-            r.skip(5);
-            const int p=r.u8(),zone=r.u8(),slot=r.u8();
-            if(p<2 && zone==LOCATION_MZONE)summoned.insert(state.instanceAt(p,zone,slot));
-            return;
-        }
-        if(msg!=MSG_CONFIRM_CARDS)return;
-        wire::Reader r(packet);
-        r.skip(3);
-        const int count=r.u8();
-        for(int i=0;i<count;++i) {
-            const int code=int(r.u32()&0x7fffffffu);
-            const int p=r.u8(),zone=r.u8(),slot=r.u8();
-            if(zone!=LOCATION_MZONE || p>1 || !code)continue;
-            const int id=state.instanceAt(p,zone,slot);
-            if(id && summoned.contains(id))disclosed.insert(id,code);
-        }
-    }
-    QJsonObject withDisclosures(QJsonObject input) const {
-        if(disclosed.isEmpty() || !input["link"].toInt())return input;
-        auto events=input["events"].toArray();
-        for(int i=0;i<events.size();++i) {
-            auto event=events[i].toObject();
-            if(event["kind"].toInt()!=MSG_SPSUMMONED)continue;
-            auto cards=event["cards"].toArray();
-            for(int j=0;j<cards.size();++j) {
-                auto a=cards[j].toObject();
-                const int code=disclosed.value(a["id"].toInt());
-                if(code && !a["code"].toInt()) {
-                    a["code"]=code;
-                    cards[j]=a;
-                }
-            }
-            event["cards"]=cards;
-            events[i]=event;
-        }
-        input["events"]=events;
-        return input;
     }
     static bool prefix(const QJsonArray& old,const QJsonArray& current) {
         if(old.size()>current.size())return false;
@@ -80,6 +28,8 @@ struct Continuous {
     bool patch(const QJsonObject& scene,const QHash<int,QJsonObject>& next,QJsonArray& add) {
         auto& field=*board->game->game_field;
         auto& core=field.core;
+        // 被替换的卡仍可能由 Lua 引用，达到上限后随整个核心一起释放。
+        if(board->game->cards.size()>4096)return false;
         if(!core.units.empty() || !core.subunits.empty())return false;
         const bool newTurn=field.infos.turn_id!=uint32_t(scene["turn"].toInt());
         if(newTurn || field.infos.phase!=scene["phase"].toInt()) {
@@ -146,9 +96,12 @@ struct Continuous {
     bool sync(const QJsonObject& scene,const QJsonArray& effects,bool force=false) {
         ++syncs;
         failed=false;
+        if(scene["cards"].toArray().size()>1024 || effects.size()>32) {discard();return false;}
         QHash<int,QJsonObject> next;
+        int unknown=0;
         for(const auto& value:scene["cards"].toArray()) {
             const auto a=value.toObject();
+            if(!a["code"].toInt())++unknown;
             next.insert(a["id"].toInt(),a);
         }
         QJsonArray add;
@@ -179,6 +132,7 @@ struct Continuous {
             discard();
             return !fresh && sync(scene,effects,true);
         }
+        board->unknown=unknown;
         known=std::move(next);
         registered=effects;uses=history;
         return true;
@@ -193,16 +147,17 @@ struct Continuous {
         forecast={};predicted={};
         if(!sync(scene,effects) || events.isEmpty())return;
         ++previews;
-        if(!board->run(withDisclosures(events))) {++breaks;discard();return;}
+        if(!board->run(events)) {++breaks;discard();return;}
         forecast=events;predicted=board->draws;
     }
     QJsonArray draw(const QJsonObject& scene,const QJsonObject& input,bool& early) {
         const auto effects=input["effects"].toArray();
         const auto matches=[&](const QJsonArray& result) {
+            if(result.isEmpty())return false;
             auto first=result.at(0).toObject();
             return first["player"]==input["firstPlayer"] && first["count"]==input["firstCount"];
         };
-        const bool same=!forecast.isEmpty() && forecast["events"]==input["events"] && forecast["link"]==input["link"];
+        const bool same=!forecast.isEmpty() && effects==registered && forecast["events"]==input["events"] && forecast["link"]==input["link"];
         if(same && matches(predicted)) {
             early=true;++accepted;
             forecast={};
@@ -213,13 +168,45 @@ struct Continuous {
         if(rollback)++retries;
         forecast={};predicted={};
         if(!sync(scene,effects,rollback))return {};
-        const auto replay=withDisclosures(input);
-        if(!board->run(replay)) {++breaks;discard();return {};}
+        if(!board->run(input)) {++breaks;discard();return {};}
         if(board->ambiguousSummoner && input["link"].toInt() && !matches(board->draws)) {
             ++retries;
-            if(!sync(scene,effects,true) || !board->run(replay,true)) {discard();return {};}
+            if(!sync(scene,effects,true) || !board->run(input,true)) {discard();return {};}
         }
         return board->draws;
+    }
+
+    QJsonObject request(const QJsonObject& input) {
+        if(input["reset"].toBool())discard();
+        const auto op=input["op"].toString();
+        const auto scene=input["scene"].toObject();
+        const auto effects=input["effects"].toArray();
+        QJsonObject reply{{"seq",input["seq"]}};
+        if(op=="advance") {
+            QJsonObject events;
+            if(input.contains("events"))events={{"events",input["events"]},{"link",input["link"]}};
+            advance(scene,effects,events);
+        } else if(op=="endChain") {
+            endChain();
+            return reply;
+        } else if(op=="refresh") {
+            // 不让定时刷新覆盖刚刚算出的结果，下一条事件自带完整同步点。
+            if(!forecast.isEmpty())return reply;
+            sync(scene,effects);
+        } else if(op=="draw") {
+            bool early=false;
+            reply["draws"]=draw(scene,input,early);
+            reply["early"]=early;
+        } else {
+            discard();
+            return SnapshotProbe{}.request(input);
+        }
+        reply["ready"]=bool(board);
+        if(board) {
+            reply["cards"]=int(board->cards.size());
+            reply["unknown"]=board->unknown;
+        }
+        return reply;
     }
 };
 }

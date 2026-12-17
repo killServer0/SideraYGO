@@ -1,6 +1,6 @@
 # 持续影子决斗实验
 
-这是独立的 Windows 离线对照工具。客户端默认继续使用 `--shadow-duel`。实验不连接房间，不修改玩家配置或原始录像。
+这是独立的 Windows 离线对照工具。联机客户端的 `--shadow-duel` 默认使用持续版并处理同环公开信息。实验不连接房间，不修改玩家配置或原始录像。
 
 ## 数据隔离
 
@@ -11,7 +11,7 @@
 
 ## 三种模式
 
-- `baseline` 复用客户端的 `SnapshotProbe`，场面变化或试算后重新建场。
+- `baseline` 复用原有的 `SnapshotProbe`，场面变化或试算后重新建场。
 - `continuous` 从开局保留一个核心，按消息更新客户端场面。在回合、阶段、召唤成功、伤害、回复和连锁环结算等节点同步。未变化的场上实例保留 Lua 状态，变化的槽位按当前可见信息替换，牌堆从最早变化的槽位开始更新。增量注册本回合新生效的抽卡效果。结算过程中发生的事件在该环结束后统一处理。
 - `ondemand` 使用同一个快照实现，仅在实际需要试算的抽卡到达时建场。用于估计省去后台同步的计算成本。
 
@@ -45,7 +45,7 @@ python -B -X utf8 tools/shadow_duel/report.py "$lab/run.jsonl"
 
 ## 同环公开信息复测
 
-默认对照保留首次实验的三种算法。可另外运行 `disclosures`，在持续版中跟踪同一环内已经特召的实例。随后收到 `MSG_CONFIRM_CARDS` 时，只给对应实体先前未知的特召事件补充卡号。其他卡占用相同区域不会继承，展示层和玩家手牌保持不变。
+默认对照保留首次实验的三种算法。用 `--disclosures` 复测客户端默认策略。`ShadowFeed` 和 `Continuous::request` 与客户端共用，工具同步调用，不涉及客户端定时刷新、进程管道、断线和积压处理。持续版跟踪同一环内已经特召的实例。随后收到 `MSG_CONFIRM_CARDS` 时，只给对应实体先前未知的特召事件补充卡号。其他卡占用相同区域不会继承，展示层和玩家手牌保持不变。
 
 ```powershell
 python -B tools/shadow_duel/compare.py --bin "$lab/Release" --resources $resources --sample $sample --output "$lab/disclosures.jsonl" --disclosures

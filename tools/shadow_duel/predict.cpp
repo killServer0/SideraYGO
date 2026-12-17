@@ -1,4 +1,5 @@
-#include "continuous.h"
+#include "continuous_shadow.h"
+#include "shadow_feed.h"
 #include "duel_journal.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
@@ -20,6 +21,7 @@ QJsonObject evaluate(const QByteArray& packets,const QString& mode,const DuelJou
     DuelJournal journal;
     const bool continuous=mode=="continuous" || mode=="disclosures";
     Continuous live;
+    ShadowFeed feed;
     SnapshotProbe snapshot;
     qint64 trialTime=0;
     int checkpoints=0;
@@ -40,24 +42,16 @@ QJsonObject evaluate(const QByteArray& packets,const QString& mode,const DuelJou
             state.setHandInference(false);
         }
         journal.record(bytes,state,1,&scripts);
-        if(mode=="disclosures")live.observe(msg,bytes,state);
         if(msg==MSG_CHAINING && state.turn) {
             const auto row=journal.entries().last().toMap();
             chains.insert(row["serial"].toInt(),row["source"].toInt());
         }
         if(mode!="ondemand") {
-            if(msg==MSG_CHAIN_END)live.endChain();
-            const bool boundary=msg==StartPacket || msg==MSG_NEW_TURN || msg==MSG_NEW_PHASE;
-            const bool trigger=msg==MSG_CHAIN_SOLVED || msg==MSG_SUMMONED || msg==MSG_SPSUMMONED
-                || msg==MSG_FLIPSUMMONED || msg==MSG_DAMAGE || msg==MSG_RECOVER;
-            const auto events=trigger?journal.shadowEvents():QJsonObject{};
-            if(boundary || !events.isEmpty()) {
-                ++checkpoints;
-                const auto scene=state.shadowSnapshot();
-                const auto effects=journal.lingeringEffects();
-                if(continuous)live.advance(scene,effects,events);
-                else snapshot.request({{"scene",scene},{"effects",effects}});
-            }
+            const auto input=feed.checkpoint(bytes,state,journal,mode=="disclosures");
+            if(input.contains("scene"))++checkpoints;
+            if(continuous && !input.isEmpty())live.request(input);
+            else if(!continuous && input.contains("scene"))
+                snapshot.request({{"scene",input["scene"]},{"effects",input["effects"]}});
         }
         if(msg!=MSG_DRAW)continue;
         wire::Reader b(bytes);
@@ -86,13 +80,10 @@ QJsonObject evaluate(const QByteArray& packets,const QString& mode,const DuelJou
         if(trial->serials.size()==1) {
             ++trials;early=false;
             const auto start=clock.nsecsElapsed();
-            const auto scene=before.shadowSnapshot();
-            if(continuous)trial->predictions=live.draw(scene,trial->input,early);
-            else {
-                auto input=trial->input;
-                input["scene"]=scene;
-                trial->predictions=snapshot.request(input)["draws"].toArray();
-            }
+            const auto input=feed.draw(before,*trial);
+            const auto reply=continuous?live.request(input):snapshot.request(input);
+            early=reply["early"].toBool();
+            trial->predictions=reply["draws"].toArray();
             trialTime+=clock.nsecsElapsed()-start;
             journal.applyTrial(*trial);
         }

@@ -1,6 +1,7 @@
 #pragma once
 #include "duel_state.h"
 #include "duel_journal.h"
+#include "shadow_feed.h"
 #include "deck_document.h"
 #include <QElapsedTimer>
 #include <QObject>
@@ -180,7 +181,8 @@ private:
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
     QString probeRoot_,probeSuperPre_;
     QProcess* liveProbe_=nullptr;
-    struct ShadowRequest {QJsonObject scene;std::shared_ptr<DuelJournal::DrawTrial> trial;};
+    ShadowFeed shadowFeed_;
+    struct ShadowRequest {QJsonObject input;std::shared_ptr<DuelJournal::DrawTrial> trial;};
     QList<ShadowRequest> shadowRequests_;
     QTimer shadowSync_,shadowTimeout_;
     QProcess* shadow_=nullptr;
@@ -188,6 +190,7 @@ private:
     bool shadowBusy_=false;
     void stopShadow();
     void syncShadow();
+    void enqueueShadow(QJsonObject input,std::shared_ptr<DuelJournal::DrawTrial> trial={});
     void pumpShadow();
     QList<quint32> drawSources_;
     int drawIndex_=0;

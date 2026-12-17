@@ -48,7 +48,7 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     connect(&shadowTimeout_,&QTimer::timeout,this,&DuelSession::stopShadow);
     // 同一批移动或录像跳转只刷新一次，普通场面刷新不打断回看和悬停。
     connect(this,&DuelSession::stateChanged,this,[this] {
-        if(state_.started && !practiceMode_ && !replayMode_ && !probeRoot_.isEmpty() && !shadowSync_.isActive())
+        if(state_.started && state_.winner<0 && !practiceMode_ && !replayMode_ && !probeRoot_.isEmpty() && !shadowSync_.isActive())
             shadowSync_.start(35);
         if(journal_.takeChange())emit duelHistoryChanged();
     });
@@ -1031,6 +1031,7 @@ void DuelSession::stopShadow() {
     shadowSync_.stop();
     shadowTimeout_.stop();
     shadowRequests_.clear();
+    shadowFeed_={};
     shadowBusy_=false;
     if(auto* job=std::exchange(shadow_,nullptr)) {
         job->disconnect(this);
@@ -1043,12 +1044,26 @@ void DuelSession::stopShadow() {
 }
 
 void DuelSession::syncShadow() {
-    if(!state_.started || !active_ || !joined_ || practiceMode_ || replayMode_ || probeRoot_.isEmpty() || !materialInfo)return;
-    // 同一批查询只发最后一个完整场面。抽卡使用收到 MSG_DRAW 之前的状态，不能被之后的刷新覆盖。
-    if(shadowRequests_.size()>int(shadowBusy_) && !shadowRequests_.last().trial)shadowRequests_.removeLast();
-    auto scene=state_.shadowSnapshot();
-    scene["effects"]=journal_.lingeringEffects();
-    shadowRequests_.append(ShadowRequest{std::move(scene),{}});
+    if(!state_.started || state_.winner>=0 || !active_ || !joined_ || practiceMode_ || replayMode_ || probeRoot_.isEmpty() || !materialInfo)return;
+    // 连锁处理中由每环结算负责推进，避免定时刷新重复计入同一次发动。
+    if(state_.chainCount)return;
+    enqueueShadow({{"op","refresh"},{"scene",state_.shadowSnapshot()},{"effects",journal_.lingeringEffects()}});
+}
+
+void DuelSession::enqueueShadow(QJsonObject input,std::shared_ptr<DuelJournal::DrawTrial> trial) {
+    // 只合并未发出的普通刷新。即使没有抽卡，每个触发点也可能改变同一张卡的脚本状态。
+    if(shadowRequests_.size()>int(shadowBusy_) && shadowRequests_.last().input["op"]=="refresh"
+       && input.contains("scene"))shadowRequests_.removeLast();
+    // 极端积压时保留待核对的抽卡，后续从完整场面恢复，不能跳过事件后沿用旧预测。
+    if(shadowRequests_.size()>=64) {
+        if(input["op"]=="refresh")return;
+        for(int i=int(shadowRequests_.size())-1;i>=int(shadowBusy_);--i)
+            if(!shadowRequests_[i].trial)shadowRequests_.removeAt(i);
+        for(int i=int(shadowBusy_);i<shadowRequests_.size();++i)shadowRequests_[i].input["reset"]=true;
+        input["reset"]=true;
+        if(shadowRequests_.size()>=64) {stopShadow();return;}
+    }
+    shadowRequests_.append(ShadowRequest{std::move(input),std::move(trial)});
     pumpShadow();
 }
 
@@ -1076,17 +1091,14 @@ void DuelSession::pumpShadow() {
                 }
                 emit shadowSynchronized(reply["cards"].toInt(),reply["unknown"].toInt(),bool(trial));
             }
-            pumpShadow();
+            if(state_.winner>=0 && shadowRequests_.isEmpty())stopShadow();
+            else pumpShadow();
         });
         job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
             {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--shadow-duel"});
         if(!shadow_)return;
     }
-    const auto& request=shadowRequests_.constFirst();
-    auto input=request.trial?request.trial->input:QJsonObject{};
-    auto scene=request.scene;
-    if(!request.trial)input["effects"]=scene.take("effects");
-    input["scene"]=scene;
+    auto input=shadowRequests_.constFirst().input;
     input["seq"]=++shadowSequence_;
     shadowBusy_=true;
     shadowTimeout_.start(2000);
@@ -1094,16 +1106,17 @@ void DuelSession::pumpShadow() {
 }
 void DuelSession::updateEvent(const QByteArray& message,const DuelState* before) {
     Reader r(message);const int msg=r.u8();
-    if(msg==4 || msg==5)stopShadow();
+    if(msg==4 || (msg==5 && shadowRequests_.isEmpty()))stopShadow();
     const bool local=practiceMode_ || replayMode_;
     const auto source=local && msg==90?drawSources_.value(drawIndex_++):0u;
     const auto* scripts=!local && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr;
     journal_.record(message,state_,gameNumber_,scripts,source);
-    if(msg==90 && scripts && before) {
-        const auto trial=journal_.pendingTrial();
-        if(trial && trial->serials.size()==1 && shadowRequests_.size()<8) {
-            shadowRequests_.append(ShadowRequest{before->shadowSnapshot(),trial});
-            pumpShadow();
+    if(scripts && before && state_.started && state_.winner<0 && active_ && joined_) {
+        auto input=shadowFeed_.checkpoint(message,state_,journal_);
+        if(!input.isEmpty())enqueueShadow(std::move(input));
+        if(msg==90) {
+            const auto trial=journal_.pendingTrial();
+            if(trial && trial->serials.size()==1)enqueueShadow(shadowFeed_.draw(*before,*trial),trial);
         }
     }
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}

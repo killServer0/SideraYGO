@@ -1,12 +1,12 @@
-#include "shadow_board.h"
+#include "continuous_shadow.h"
 
 namespace sidera::engine {
-// 已同步的场面可直接用于下一次试算。试算修改了核心，下一帧必须以服务器状态重新建场。
+// 每局独立进程，按收到的顺序推进。中途失配时从最新公开场面恢复。
 void shadowDuel() {
     set_card_reader(ygo::DataManager::CardReader);
     set_script_reader(ygo::DataManager::ScriptReaderEx);
     set_message_handler(onMessage);
-    SnapshotProbe probe;
+    Continuous probe;
     std::string line;
     while(std::getline(std::cin,line)) {
         if(line.size()>1048576)throw wire::Error("场面快照过长");
