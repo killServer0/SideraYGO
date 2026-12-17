@@ -1455,6 +1455,7 @@ Item {
             compare(strike.duration,240)
             strike.flow=0.45
             verify(item("card-"+attacker).advance<0)
+            verify(item("card-"+attacker).advanceX*(strike.to.center.x-strike.from.center.x)>0)
             verify(strike.tail>0 && strike.head<1 && strike.pathY(strike.head)<-10)
             if(captureDirectory) {
                 wait(50)
@@ -1463,6 +1464,9 @@ Item {
             strike.flow=0.68
             const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
             verify(Math.hypot(point.x-strike.to.center.x,point.y-strike.to.center.y)<0.01)
+            const victim=item("card-"+defender)
+            const center=victim.mapToItem(a,victim.width/2,victim.height/2)
+            verify(Math.hypot(point.x-center.x,point.y-center.y)<1,"光点应落在实际受击卡中心")
             strike.flow=0.81
             verify(Math.abs(item("card-"+defender).impact)>0.1)
             if(captureDirectory) {
@@ -1471,6 +1475,41 @@ Item {
             }
             findChild(strike,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
+            // 反向攻击的落点不在中线，不能把所有攻击都画成直击。
+            a.play({kind:"attack",duration:240,attacker:defender,defender:attacker,
+                from:{player:1,location:4,sequence:target,position:1},
+                to:{player:0,location:4,sequence:source,position:1}})
+            const reverse=a.attackMotion
+            findChild(reverse,"strikeTimeline").pause()
+            reverse.flow=0.68
+            const hit=reverse.mapToItem(a,reverse.head*reverse.span,reverse.pathY(reverse.head))
+            const other=item("card-"+attacker)
+            const aim=other.mapToItem(a,other.width/2,other.height/2)
+            verify(Math.abs(aim.x-center.x)>10 && Math.hypot(hit.x-aim.x,hit.y-aim.y)<1)
+            verify(victim.advance>0)
+            findChild(reverse,"strikeTimeline").resume()
+            tryCompare(a,"activeCount",0)
+        }
+        function test_directAttackHitsPlayerCenter() {
+            const a=item("duelAnimations"), table=item("duelField").tableSurface
+            for(const player of [0,1]) {
+                a.play({kind:"attack",duration:240,defender:0,
+                    from:{player,location:4,sequence:0,position:1},
+                    to:{player:1-player,location:2,sequence:0,position:0}})
+                const strike=a.attackMotion
+                findChild(strike,"strikeTimeline").pause()
+                strike.flow=0.68
+                const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
+                const expected=table.mapToItem(a,table.width/2,player ? table.height : 0)
+                if(captureDirectory) {
+                    wait(50)
+                    grabImage(ui.contentItem).save(captureDirectory+"/direct-"+player+".png")
+                }
+                findChild(strike,"strikeTimeline").resume()
+                tryCompare(a,"activeCount",0)
+                fuzzyCompare(point.x,expected.x,1,"直接攻击应落在被攻击方中线")
+                fuzzyCompare(point.y,expected.y,1,"直接攻击应越过怪兽区到达牌桌边缘")
+            }
         }
         function test_revealFlipsAtEdgeAndReturnsToKnownHand() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
@@ -5007,6 +5046,51 @@ Item {
                 compare(board.control.gallery.visible,false,"普通指令和场上选卡保留原交互")
             }
         }
+        function test_fieldTriggerAtSource() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const monster={instance:991,code:89631139,known:true,location:4,defensePosition:true,
+                image:client.cardInfo(89631139).image}
+            board.field.scene={ownMonsters:[monster,Object.assign({},monster,{instance:992})],
+                opponentSpecialSpells:[{instance:993,location:8,known:true,code:83764718}]}
+            const tile=id=>findChild(board.field,"card-"+id)
+            const ask=(serial,id)=>{testSession.request={serial,message:12,highlightInstance:id,
+                effectName:"测试卡",effectDescription:221,options:[{label:"是"},{label:"否"}]}}
+            ask(801,991)
+            waitForRendering(board)
+            mouseClick(tile(992))
+            compare(testSession.answerCount,0)
+            const badge=findChild(tile(991),"fieldTrigger")
+            verify(!!badge && badge.visible && badge.text==="发动")
+            compare(badge.parent.rotation+tile(991).rotation,0)
+            if(captureDirectory) {
+                tryCompare(tile(991),"artworkReady",true)
+                waitForRendering(board)
+                grabImage(board.field).save(captureDirectory+"/trigger-defense.png")
+            }
+            mousePress(tile(991))
+            ask(802,991)
+            mouseRelease(tile(991))
+            compare(testSession.answerCount,0)
+            mouseClick(badge)
+            compare(testSession.answeredSerial,802)
+            compare(testSession.answeredChoices,[0])
+            verify(!board.control.menu.visible)
+            ask(803,993)
+            mouseClick(tile(993),12,12)
+            compare(testSession.answeredSerial,803)
+            compare(testSession.answerCount,2)
+            ask(804,991)
+            mouseClick(tile(991),20,20,Qt.RightButton)
+            compare(testSession.answeredSerial,804)
+            compare(testSession.answeredChoices,[1])
+            ask(805,991)
+            testSession.request=Object.assign({},testSession.request,{effectDescription:1234})
+            tryVerify(()=>!findChild(tile(991),"fieldTrigger"))
+            mouseClick(tile(991))
+            compare(testSession.answerCount,3)
+            tryCompare(board.control.menu,"opened",true)
+            board.control.cancelOrFinish()
+        }
         function test_splitPositionFollowsZone() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const options=[{index:7,position:4,label:"表侧守备",code:89631139},
@@ -6804,13 +6888,13 @@ Item {
             verify(source && source.effectQuestion && findChild(source,"cardRimLoader").active,
                    "明确询问某张卡时应在原位高亮这个实例")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/trigger-effect.png")
+            verify(findChild(source,"fieldTrigger").visible)
             mouseClick(source)
-            tryCompare(control.menu,"opened",true)
-            compare(control.menuOptions[0].instance,client.session.request.highlightInstance)
-            compare(control.menuOptions[0].action,"发动效果")
-            control.cancelOrFinish()
-            tryCompare(control.menu,"visible",false)
-            compare(client.session.request.message,12)
+            tryVerify(()=>client.session.request.serial===undefined)
+            tryCompare(popup,"visible",false)
+            verify(!control.menu.visible)
+            testDriver.sendFixtureMessage("0c00a3a9570500040100dd000000")
+            tryCompare(popup,"opened",true)
             control.activateZone(0,64)
             tryCompare(control.pileView,"opened",true)
             tryCompare(popup,"visible",false)

@@ -209,6 +209,45 @@ Item {
     }
     function phaseLabel(value) { return ({1:"DP",2:"SP",4:"M1",8:"BP",16:"BP",32:"BP",64:"BP",128:"BP",256:"M2",512:"EP"})[value] || "" }
     signal cardActivated(int instance, var anchor)
+    component FieldCard: CardTile {
+        id: source
+        // 只有底栏明确询问「发动效果」时才允许直接回答，其他是非题保留原选项。
+        readonly property var control: field.interaction
+        readonly property var question: control?.request
+        readonly property bool offerActivation: !!question?.effectName
+            && (question.effectDescription===0 || question.effectDescription===221)
+            && control.effectSource(cardData.instance) && !control.promptOpen
+        property int pressedSerial: -1
+        onPressed: pressedSerial=offerActivation ? question.serial : -1
+        onClicked: {
+            if(offerActivation || pressedSerial!==-1) {
+                if(offerActivation && pressedSerial===question.serial)control.send(0,pressedSerial)
+                return
+            }
+            field.cardActivated(cardData.instance,source)
+        }
+        Loader {
+            anchors.centerIn: parent
+            rotation: -source.rotation
+            active: source.offerActivation
+            z: 10
+            sourceComponent: Label {
+                objectName: "fieldTrigger"
+                text: "发动"
+                color: Theme.primaryInk
+                font.pixelSize: 23
+                font.bold: true
+                leftPadding: 10; rightPadding: 10
+                topPadding: 2; bottomPadding: 2
+                background: Rectangle {
+                    radius: 6
+                    color: source.down ? Theme.primaryDown : source.hovered ? "#fff2c0" : Theme.gold
+                    border.width: 2
+                    border.color: Theme.primaryInk
+                }
+            }
+        }
+    }
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
     property real tiltDegrees: 20
     readonly property real tiltSine: Math.cos(tiltDegrees * Math.PI / 180)
@@ -378,7 +417,7 @@ Item {
                                         onClicked: field.cardActivated(modelData.instance,this)
                                     }
                                 }
-                                CardTile {
+                                FieldCard {
                                     id: fieldCard
                                     backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, zoneRow.modelData.location, cardData)
                                     anchors.centerIn: parent
@@ -390,12 +429,13 @@ Item {
                                     }
                                     readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
                                     readonly property var strike:field.attackMotion
-                                    readonly property real advance:strike && strike.attacker===cardData.instance
-                                        ? Math.sin(strike.flow*Math.PI)*9*(cardData.relativePlayer===1?1:-1) : 0
+                                    readonly property bool attacking:!!strike && !!cardData.instance && strike.attacker===cardData.instance
+                                    readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
+                                    readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
                                     readonly property real impact:strike && strike.defender===cardData.instance && strike.flow>0.68
                                         ? Math.sin((strike.flow-0.68)*Math.PI*12.5)*2 : 0
                                     scale:lift?1+0.045*Math.sin(Math.PI*lift.progress):1
-                                    transform:Translate {x:fieldCard.impact;y:fieldCard.advance-60*(fieldCard.scale-1)}
+                                    transform:Translate {x:fieldCard.advanceX+fieldCard.impact;y:fieldCard.advance-60*(fieldCard.scale-1)}
                                     height: 116; width: height * 177 / 254
                                     visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
                                     cardData: modelData
@@ -410,7 +450,6 @@ Item {
                                     selectable: !!field.interaction && field.interaction.selectable(modelData.instance)
                                     activatable: !!field.interaction && (field.interaction.activatable(modelData.instance)
                                         || zoneRow.modelData.location===8 && field.interaction.pendulumActivatable(modelData,index))
-                                    onClicked: field.cardActivated(modelData.instance, this)
                                 }
                                 Loader {
                                     objectName: "attackAvailable-" + (modelData.instance || 0)
@@ -653,7 +692,7 @@ Item {
                             accent: parent.pick>=0 ? Theme.available : "#5faaff"; lineWidth: 2.5
                         }
                         Text {anchors.centerIn: parent;visible: parent.slotCard.zoneDisabled===true;text: "╳";color: "#9ba8b2";font.pixelSize: 100}
-                        CardTile {
+                        FieldCard {
                             anchors.centerIn: parent; height: 116; width: height * 177 / 254
                             cardData: parent.slotCard
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
@@ -666,7 +705,6 @@ Item {
                             chosen: !!field.interaction && field.interaction.chosen(cardData.instance)
                             selectable: !!field.interaction && field.interaction.selectable(cardData.instance)
                             activatable: !!field.interaction && field.interaction.activatable(cardData.instance)
-                            onClicked: field.cardActivated(cardData.instance, this)
                         }
                         CardStatus {
                             id: spellStatus

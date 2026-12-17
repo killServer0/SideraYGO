@@ -211,7 +211,7 @@ Item {
             if(result)flights=flights.concat([result])
             return
         }
-        const start = locate(event.from), end = locate(event.to)
+        const start = locate(event.from), end = locate(event.to,event.kind)
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
@@ -840,12 +840,14 @@ Item {
             required property int defender
             property real flow: 0
             readonly property real span: Math.hypot(to.center.x-from.center.x,to.center.y-from.center.y)
-            readonly property real bow: Math.min(span*0.17,58)
+            readonly property real bow: Math.min(span*0.09,32)
+            readonly property real heading: Math.atan2(to.center.y-from.center.y,to.center.x-from.center.x)
+            readonly property real reach: 9*Math.sin(flow*Math.PI)
             readonly property real head: Math.min(1,flow/0.68)
             readonly property real tail: Math.max(0,(flow-0.27)/0.73)
             function pathY(t) { return -4*bow*t*(1-t) }
             x:from.center.x; y:from.center.y
-            rotation:Math.atan2(to.center.y-y,to.center.x-x)*180/Math.PI
+            rotation:heading*180/Math.PI
             transformOrigin:Item.TopLeft
             NumberAnimation on flow {
                 objectName:"strikeTimeline"
@@ -866,6 +868,21 @@ Item {
                     c.translate(-x,-y)
                     const end=arrow.head, start=arrow.tail, span=arrow.span
                     const impact=Math.max(0,(arrow.flow-0.68)/0.32)
+                    // 先在真正的落点收拢光圈，命中时从同一点向外散开。
+                    const radius=impact>0 ? 10+34*Math.sqrt(impact) : 26-16*end
+                    c.globalAlpha=Math.min(1,arrow.flow*12)*(1-impact)
+                    c.save()
+                    c.translate(span,0)
+                    // 直击沿桌沿横向亮起，避免看起来选中了正中的手牌。
+                    if(!arrow.defender) {
+                        c.rotate(-arrow.heading)
+                        c.scale(1.8,0.45)
+                    }
+                    c.beginPath()
+                    c.arc(0,0,arrow.defender ? radius : 24-8*end+8*impact,0,2*Math.PI)
+                    c.strokeStyle="#ad512b13";c.lineWidth=5;c.stroke()
+                    c.strokeStyle="#fff2b0";c.lineWidth=2.5;c.stroke()
+                    c.restore()
                     // 短弧的两端一起移动，末端与受击卡的震动在同一帧相遇。
                     function ribbon(thickness,offset,color) {
                         c.beginPath()

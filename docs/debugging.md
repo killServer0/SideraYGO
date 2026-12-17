@@ -70,6 +70,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 对局就近操作
 
+- 单卡效果确认与底栏「发动效果」使用相同的肯定回答。用 `test_fieldTriggerAtSource` 检查同名卡、横放卡、场地魔法和按住时更换请求，用 `test_zLiveLayoutAndGraveRefresh` 检查点卡、查看牌堆和右键跳过。对照 `trigger-effect.png`。手牌和展开牌堆仍用原有菜单。
+
 - `test_parallelTunerChoicesStayLocal` 分别用攻击和守备完成同调召唤。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放，截图为 `summon-position.png`、`summon-attack.png` 和 `summon-defense.png`。
 - `test_splitPositionFollowsZone` 检查双方怪兽区和共享额外区的斜切选择、缩放、卡图与文字点击、斜线及跨区取消，交换选项顺序后仍提交原始索引。`test_zoneDoubleClickDoesNotChoosePosition` 模拟选区后立刻返回询问，验证双击只选格、下一次单击可直接落牌。`test_splitPositionCoverAndRequestChange` 检查里侧卡背、按下后请求变化及独立询问。`test_positionChoiceAvailability` 检查临时看牌后恢复、落点被占和同方向选表里。`test_positionDockPreviewsChosenZone` 和 `test_faceDownPositionUsesCover` 检查三、四项选择的底栏预览和卡背。
 - 场上、手牌、展开牌堆与底栏多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。「确认」或「完成」可在刚选的卡旁点击。底栏滚动或无法避开相邻候选时保留底栏按钮。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回底栏和逐次选材时的索引重排。
@@ -189,6 +191,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 `test_cardBackChoices` 检查位置映射、换图、裁切和回退，配置 `YGO_TEST_CAPTURE_DIR` 后输出 `card-back-settings.png`、`card-back-table.png`。已知盖卡和未知卡共用卡背图源，前者再套用透视遮罩，`test_knownHandKeepsCoverRimAndReadableArt` 使用纯色原版夹具验证像素混合。
 
 ## 牌桌动效回归
+
+攻击怪兽时，短弧和前探都朝向受击卡，收拢的光圈标出落点。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_strikeFollowsCurveToTarget` 核对受击卡的投影中心，用 `test_directAttackHitsPlayerCenter` 核对双方直击。对照 `attack-arc.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 
 `CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上和额外卡组共用这套动画。额外卡组的黄色波纹在底栏叠放卡片上方绘制，横向滚动时跟随对应卡片，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查底栏卡片外沿、间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
 

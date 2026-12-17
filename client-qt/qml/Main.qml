@@ -1042,9 +1042,16 @@ ApplicationWindow {
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
         onPracticeCollected:homeTransition.finishPractice()
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
-        locate: location => location.location === 2
-            ? (location.player === 0 ? ownHand : opponentHand).pointFor(location.sequence, duelAnimations, location.count)
-            : duelField.pointFor(location, duelAnimations)
+        locate: (location, motion) => {
+            if(location.location!==2)return duelField.pointFor(location,duelAnimations)
+            // 直击事件用受击方手牌区代表玩家，不能按手牌序号取第一张牌。
+            if(motion==="attack") {
+                const table=duelField.tableSurface
+                const edge=table.mapToItem(duelAnimations,table.width/2,location.player ? 0 : table.height)
+                return Geometry.rectangle(edge.x,edge.y,0,0,0)
+            }
+            return (location.player===0 ? ownHand : opponentHand).pointFor(location.sequence,duelAnimations,location.count)
+        }
         Item {
             id:pileCounterLayer;objectName:"pileCounterLayer";clip:duelStage.clip
             z:duelAnimations.exitingPractice ? 20 : -2
