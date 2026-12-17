@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.24)
+project(SideraShadowLab LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+find_package(Qt6 COMPONENTS Core Sql REQUIRED)
+get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(sdk "${repo}/build/sidera-main" CACHE PATH "Sidera 的 Release 构建目录")
+set(lib "${sdk}/client-qt/engine")
+set(src "${repo}/client-qt/src")
+add_executable(capture capture.cpp ${src}/replay_setup.cpp ${repo}/gframe/deck_manager.cpp ${repo}/gframe/replay.cpp)
+add_executable(predict predict.cpp ${src}/duel_state.cpp ${src}/duel_journal.cpp)
+foreach(target capture predict)
+    target_sources(${target} PRIVATE ${repo}/client-qt/engine/content.cpp)
+    target_compile_definitions(${target} PRIVATE YGOPRO_HEADLESS NOMINMAX UNICODE _UNICODE _ENABLE_EXTENDED_ALIGNED_STORAGE)
+    target_compile_options(${target} PRIVATE /utf-8 /MP4)
+    target_include_directories(${target} PRIVATE ${repo} ${repo}/gframe ${repo}/client-qt/engine ${src}
+        ${repo}/sqlite3 ${repo}/event/include ${lib}/event/include ${repo}/lua/src)
+    target_link_libraries(${target} PRIVATE Qt6::Core Qt6::Sql ${lib}/Release/sidera_engine_core.lib
+        ${lib}/Release/sidera_engine_lua.lib ${lib}/Release/sidera_engine_lzma.lib
+        ${lib}/event/lib/Release/event_core.lib ${lib}/event/lib/Release/event_extra.lib ws2_32 shell32 iphlpapi advapi32)
+endforeach()

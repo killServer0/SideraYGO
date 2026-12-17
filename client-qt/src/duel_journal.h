@@ -21,6 +21,11 @@ public:
     };
     std::shared_ptr<DrawTrial> pendingTrial() const {return trial_;}
     QJsonArray lingeringEffects() const {return effects_;}
+    // 供持续模拟在收到抽卡消息前处理已经闭合的事件组。
+    QJsonObject shadowEvents() const {
+        if(resolving_ || declaring_ || trial_)return {};
+        return {{"events",events_},{"link",eventLink_}};
+    }
     void applyTrial(const DrawTrial& trial);
     void resetDrawEffects();
     bool takeChange() {return std::exchange(changed_,false);}
