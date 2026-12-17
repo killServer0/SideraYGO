@@ -707,6 +707,7 @@ ApplicationWindow {
                             cards: window.scene.ownHand || []
                             // 回放面板比时点按钮更宽。按浮窗原位对称留白，展开牌堆时手牌不跟着移动。
                             leftInset: Math.max(duelStage.handControlSpace,
+                                (handTimingControls.visible ? handTimingControls.width + handTimingControls.spacing + spreadButton.width + 18 : 0) - tabletopRig.x,
                                 activityPanel.anchors.leftMargin + activityPanel.panelWidth + 8 - tabletopRig.x)
                             rightInset: leftInset
                             handCues:duelAnimations.handCues
@@ -787,12 +788,12 @@ ApplicationWindow {
                         objectName: "spreadToggle"
                         parent: duelStage
                         z: 6
-                        // 与整理手牌上下对齐，练习时紧邻撤销。展开后按钮留在原位。
+                        // 留在最下一排的左端，展开牌堆时不跟随右侧浮窗移动。
                         anchors.right: parent.right
-                        anchors.rightMargin: 10 + (handTimingControls.visible ? 3*(width+handTimingControls.spacing)
+                        anchors.rightMargin: 10 + (handTimingControls.visible ? handTimingControls.width+handTimingControls.spacing
                             : window.networkDuel && window.session.observer ? 2.5*width+handTimingControls.spacing : 0)
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: handTimingControls.visible ? 16+handTimingControls.height : 8
+                        anchors.bottomMargin: 8
                         width: handTimingControls.buttonHeight; height: width
                         leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
                         opacity: homeTransition.hands
@@ -1046,57 +1047,13 @@ ApplicationWindow {
                         visible: window.replayLayout
                         session: window.session
                     }
-                    Grid {
-                        id: practiceControls
-                        objectName:"practiceControls"
-                        columns:2;spacing:10
-                        anchors.horizontalCenter:parent.horizontalCenter
-                        y:14
-                        visible:window.practiceLayout
-                        Rectangle {
-                            parent: practiceControls.parent
-                            z:-1; visible:practiceControls.visible
-                            anchors.fill:practiceControls;anchors.margins:-12
-                            color:Theme.button;border.color:Theme.borderSoft;radius:12
-                        }
-                        enabled:window.session.practiceMode
-                        Repeater {
-                            model:[{name:"homeUndo",label:"撤销上一步",icon:"undo"},
-                                {name:"practiceSaveReplay",label:"保存录像",icon:"replay-save"},
-                                {name:"practiceRestart",label:"重新开始",icon:"reset"},
-                                {name:"homeRestart",label:"退出练习",icon:"exit-practice"}]
-                            delegate:UiButton {
-                                id:practiceButton
-                                required property var modelData
-                                objectName:modelData.name;text:modelData.label
-                                readonly property color accent:modelData.icon==="undo"?Theme.link:modelData.icon==="replay-save"?Theme.own:modelData.icon==="reset"?Theme.gold:Theme.opponent
-                                readonly property bool available:modelData.icon==="undo"?client.engine.hasPracticeUndo:modelData.icon==="replay-save"?client.engine.hasPracticeReplay:true
-                                width:handTimingControls.buttonHeight;height:width
-                                Accessible.name:modelData.label
-                                enabled:!duelAnimations.exitingPractice && (modelData.icon==="undo" ? client.engine.canUndo && !client.mycard.busy && !duelAnimations.presentationBusy
-                                    : modelData.icon==="replay-save" ? client.engine.canSavePractice && !duelAnimations.presentationBusy
-                                    : !client.engine.busy && !client.mycard.busy && !duelAnimations.presentationBusy)
-                                background:Rectangle {
-                                    radius:6
-                                    color:practiceButton.available?Qt.tint(Theme.button,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,practiceButton.down?0.3:practiceButton.hovered?0.24:0.12)):Theme.buttonDisabled
-                                    border.color:practiceButton.activeFocus?practiceButton.accent:Qt.tint(Theme.borderSoft,Qt.rgba(practiceButton.accent.r,practiceButton.accent.g,practiceButton.accent.b,0.4))
-                                }
-                                contentItem:Item {
-                                    ControlIcon {
-                                        anchors.centerIn:parent;width:practiceButton.width*0.62;height:width
-                                        kind:practiceButton.modelData.icon;ink:practiceButton.accent
-                                        opacity:practiceButton.available?1:0.45
-                                    }
-                                }
-                                ToolTip.visible:hovered;ToolTip.text:modelData.label
-                                onClicked:{
-                                    if(modelData.icon==="undo")client.engine.undoPractice()
-                                    else if(modelData.icon==="replay-save")replayDialog.show(true)
-                                    else if(modelData.icon==="reset")client.engine.restartCurrentPractice()
-                                    else duelAnimations.collectPractice(window.scene,client.deckEditor.data)
-                                }
-                            }
-                        }
+                    PracticePanel {
+                        width: parent.width
+                        visible: window.practiceLayout
+                        blocked: duelAnimations.exitingPractice || duelAnimations.presentationBusy
+                        onSaveRequested: replayDialog.show(true)
+                        onEditRequested: practiceOpening.open()
+                        onExitRequested: duelAnimations.collectPractice(window.scene,client.deckEditor.data)
                     }
                     ChatPanel {
                         objectName: "chatPanel"

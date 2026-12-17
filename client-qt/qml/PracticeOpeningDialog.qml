@@ -27,12 +27,23 @@ AnimatedDialog {
         : extraCards.length > 15 ? "额外卡组最多 15 张" : sideCards.length > 15 ? "副卡组最多 15 张" : ""
 
     onAboutToShow: {
-        const deck = client.deckEditor.sections
-        const copy = zone => deck[zone].cards.map((card,i) => Object.assign({},card,{practiceId:zone+"-"+i}))
+        const current = client.session.practiceMode ? client.engine.currentPracticeDeck() : null
+        const deck = current ? null : client.deckEditor.sections
+        const copy = zone => {
+            const source = current ? current[["main","extra","side"][zone]].map(code=>client.cardInfo(code)) : deck[zone].cards
+            return source.map((card,i) => Object.assign({},card,{practiceId:zone+"-"+i}))
+        }
         cards = copy(0)
         extraCards = copy(1)
         sideCards = copy(2)
-        selected = []
+        // 同名卡按实际副本逐张匹配，只修改本次练习的临时牌表。
+        const remaining = current ? client.engine.openingCodes.slice() : []
+        selected = cards.filter(card=>{
+            const i=remaining.indexOf(card.code)
+            if(i<0)return false
+            remaining.splice(i,1)
+            return true
+        }).map(card=>card.practiceId)
         actionError = ""
     }
     onClosed: {
@@ -140,6 +151,15 @@ AnimatedDialog {
                 ToolTip.text: text
             }
             UiButton { text: "取消"; onClicked: dialog.close() }
+            UiButton {
+                objectName: "practiceOpeningRandom"; text: "随机起手"
+                visible: client.session.practiceMode
+                enabled: !dialog.validationError && !dialog.movingId && !client.engine.busy
+                onClicked: {
+                    if (client.engine.startPractice(dialog.practiceDeck())) dialog.close()
+                    else dialog.actionError = client.engine.error
+                }
+            }
             UiButton {
                 objectName: "practiceOpeningConfirm"; text: "开始练习"; primary: true
                 enabled: dialog.selected.length>0 && dialog.selected.length<=dialog.maxOpening && !dialog.validationError && !dialog.movingId && !client.engine.busy

@@ -16,6 +16,8 @@ class EngineService : public QObject {
     Q_PROPERTY(bool canSavePractice READ canSavePractice NOTIFY changed)
     Q_PROPERTY(bool hasPracticeUndo READ hasPracticeUndo NOTIFY changed)
     Q_PROPERTY(bool hasPracticeReplay READ hasPracticeReplay NOTIFY changed)
+    Q_PROPERTY(QVariantList openingCodes READ openingCodes NOTIFY openingCodesChanged)
+    Q_PROPERTY(bool fixedOpening READ fixedOpening NOTIFY changed)
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
@@ -35,6 +37,10 @@ public:
     Q_INVOKABLE bool startPractice(const QVariantMap& deck);
     Q_INVOKABLE bool startCustomPractice(const QVariantMap& deck,const QVariantList& opening);
     Q_INVOKABLE bool restartCurrentPractice();
+    Q_INVOKABLE bool retrySameDeal();
+    Q_INVOKABLE QVariantMap currentPracticeDeck() const {return session_.practiceMode()?practiceDeck_:QVariantMap{};}
+    QVariantList openingCodes() const {return openingCodes_;}
+    bool fixedOpening() const {return practiceDeck_.contains("opening");}
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
     Q_INVOKABLE bool openReplay(const QUrl& file);
@@ -42,6 +48,7 @@ public:
     Q_INVOKABLE void cancel();
 signals:
     void changed();
+    void openingCodesChanged();
     void replayAvailable(const QUrl& file);
     void replayFailed(const QString& detail);
 private:
@@ -55,6 +62,7 @@ private:
     QList<QStringList> replayAttempts_;
     void tryReplay();
     QVariantMap practiceDeck_;
+    QVariantList openingCodes_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;
     quint32 practiceSeed_=0;

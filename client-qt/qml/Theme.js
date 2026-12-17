@@ -2,7 +2,7 @@
 
 // 与尺寸预览共用百分比。全局下限只作用于窗口倍率，各组在此基础上独立调整。
 var baseSizes = {all:100, bottom:100, hud:100, chat:100, effect:100, cue:100, clock:100, buttons:100, home:100, floor:false}
-var duelSizes = Object.assign({}, baseSizes, {all:80, bottom:90, hud:103, chat:90, effect:90, cue:120, clock:90, buttons:105, floor:true})
+var duelSizes = Object.assign({}, baseSizes, {all:80, bottom:90, hud:103, chat:90, effect:90, cue:120, clock:90, buttons:120, floor:true})
 var homeSizes = Object.assign({}, baseSizes, {all:120, hud:120, home:81, floor:true})
 function windowScale(width, height, sizes) {
     const ratio = Math.min(width / 1280, height / 940) * sizes.all / 100

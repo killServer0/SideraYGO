@@ -15,6 +15,14 @@
 #endif
 namespace sidera {
 EngineService::EngineService(DuelSession& session,QObject* parent):QObject(parent),session_(session),work_(QDir::tempPath()+"/SideraEngine-XXXXXX") {
+    connect(&session_,&DuelSession::stateChanged,this,[this]{
+        // 只在发起手时记录第一次实际抽到的卡。之后加手、洗手和撤销都不改写。
+        if(!practiceOpening_ || !session_.practiceMode() || !openingCodes_.isEmpty())return;
+        const auto hand=session_.state().scene().value("ownHand").toList();
+        if(hand.isEmpty())return;
+        for(const auto& card:hand)openingCodes_.append(card.toMap().value("code"));
+        emit openingCodesChanged();
+    });
     connect(&session_,&DuelSession::practiceResponse,this,[this](const QByteArray& response,bool userAction){
         if(!session_.practiceMode() || busy_)return;
         if(userAction)practiceCheckpoints_.append(int(practiceResponses_.size()));
@@ -161,6 +169,7 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
         if(!valid){error_=QStringLiteral("请选择主卡组中实际存在的起手卡片");emit changed();return false;}
     }
     practiceDeck_=deck.data();if(opening)practiceDeck_["opening"]=*opening;
+    openingCodes_.clear();emit openingCodesChanged();
     practiceReplay_.clear();
     practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
     return runPractice(true,true);
@@ -169,6 +178,12 @@ bool EngineService::restartCurrentPractice() {
     if(!session_.practiceMode() || practiceDeck_.isEmpty())return false;
     const auto opening=practiceDeck_.value("opening").toList();
     return beginPractice(practiceDeck_,opening.isEmpty()?nullptr:&opening);
+}
+bool EngineService::retrySameDeal() {
+    if(busy_ || !session_.practiceMode() || practiceDeck_.isEmpty())return false;
+    // 保留练习牌表和原始随机种子，按本局的顺序重新发牌。
+    practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
+    return runPractice(true,true);
 }
 bool EngineService::undoPractice() {
     if(!canUndo())return false;
@@ -194,5 +209,6 @@ void EngineService::stopPractice() {
     delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
     session_.leave();practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
+    openingCodes_.clear();emit openingCodesChanged();
 }
 }

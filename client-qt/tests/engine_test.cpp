@@ -245,7 +245,21 @@ private slots:
             QTest::qWait(30);
         }
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && session.state().turn>=3 && !session.request().isEmpty(),15000);
-        const auto later=session.state().scene();QVERIFY(service->savePracticeReplay(advanced));service->stopPractice();
+        const auto later=session.state().scene();QVERIFY(service->savePracticeReplay(advanced));
+        QVariantList codes;
+        for(const auto& card:initial["ownHand"].toList())codes.append(card.toMap()["code"]);
+        QCOMPARE(service->openingCodes(),codes);
+        QVERIFY(service->canUndo());
+        QVERIFY(service->retrySameDeal());QVERIFY(!service->retrySameDeal());
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
+        QCOMPARE(session.state().scene(),initial);QVERIFY(!service->canUndo());
+        // 录像头和牌表逐字节相同，确保随机种子、未抽到的牌序也没有变化。
+        const auto retry=QUrl::fromLocalFile(temp.filePath("retry.yrp"));
+        QVERIFY(service->savePracticeReplay(retry));
+        QFile second(retry.toLocalFile());QVERIFY(second.open(QIODevice::ReadOnly));
+        QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(second.readAll(),file.readAll());file.close();
+        service->stopPractice();
+        QVERIFY(service->openingCodes().isEmpty());QVERIFY(!service->retrySameDeal());
         for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{advanced,later}}){
             QVERIFY(service->openReplay(pair.first));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
             QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(session.replayLength());

@@ -70,6 +70,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 对局就近操作
 
+- 练习右栏的「原局重练」复用本局随机种子和临时牌表。圆箭头仍按当前起手模式重新洗牌。「调整」打开临时副本，确认后才替换本局，取消时保留场面和撤销记录。用 `standardPracticeReplayOpening` 对比重练前后的开局录像，用 `test_customOpeningUsesExchangedExtra` 检查连续换备、恢复随机五张和 20 张起手的悬停范围。对照 `practice-panel.png`、`practice-20.png`。右下角按钮组按 120% 缩放，展开牌堆在最下一排左端，用 `test_handControlsAndHudKeepClearOfCards` 检查与手牌的间隔。
+
 - 单卡效果确认与底栏「发动效果」使用相同的肯定回答。用 `test_fieldTriggerAtSource` 检查同名卡、横放卡、场地魔法和按住时更换请求，用 `test_zLiveLayoutAndGraveRefresh` 检查点卡、查看牌堆和右键跳过。对照 `trigger-effect.png`。手牌和展开牌堆仍用原有菜单。
 
 - `test_parallelTunerChoicesStayLocal` 分别用攻击和守备完成同调召唤。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放，截图为 `summon-position.png`、`summon-attack.png` 和 `summon-defense.png`。
