@@ -22,6 +22,7 @@ Item {
     Component { id: temporaryBinding; Binding {} }
     Component { id: statusComponent; App.CardStatus { width: 128; height: 128 } }
     Component { id: zoneComponent; App.ZonePanel { width: 290; height: 350 } }
+    Component { id: coverTile; App.CardTile { width: 140; height: 201; z: 500 } }
     Component {
         id: relationTileComponent
         App.CardTile {
@@ -1268,7 +1269,7 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/card-back-settings.png")
                 compare(hidden.backIndex,2);compare(known.backIndex,2)
                 tryCompare(overlay,"status",Image.Ready)
-                compare(overlay.source.toString(),Theme.backSource(slots[2].path,true))
+                compare(overlay.source.toString(),Theme.backSource(slots[2].path,known.cardData))
                 compare(backs.selected,"stardust")
                 mouseClick(findChild(dialog.contentItem,"backChoice-classic"))
                 tryCompare(hidden,"backPath",client.assets.cover)
@@ -1292,7 +1293,7 @@ Item {
                 hand.visible=false
                 ui.appearance.configure()
                 tryCompare(dialog,"opened",true)
-                compare(overlay.source.toString(),Theme.backSource(local,true))
+                compare(overlay.source.toString(),Theme.backSource(local,known.cardData))
                 compare(backs.choices,[local,local,local,local])
                 backs.choose("invalid")
                 tryCompare(slots[2],"failed",true)
@@ -1377,6 +1378,39 @@ Item {
             compare(findChild(hand,"card-903").backOpacity,0)
             compare(hand.pointFor(0,hand).rotation,0)
             hand.opponentHand=false;compare(known.contentItem.opacity,1);compare(known.backOpacity,0)
+        }
+        function test_setXyzShowsSleeveAcrossBothEnds() {
+            const backs=ui.appearance.cardBacks, saved=backs.choices
+            try {
+                backs.choices=["classic","classic","classic","classic"]
+                const card=Object.assign({},client.cardInfo(46986414),{kind:"xyz",type:0x800021,
+                    location:4,known:true,faceDown:true,defensePosition:true,relativePlayer:1})
+                const tile=createTemporaryObject(coverTile,ui.contentItem,{x:100,y:100,rotation:90,visible:false,cardData:card})
+                const cover=findChild(tile,"setCardBack")
+                tryCompare(tile,"artworkReady",true)
+                tryCompare(cover,"status",Image.Ready)
+                tile.visible=true
+                verify(waitForRendering(tile))
+                const frame=grabImage(ui.contentItem)
+                // 纯色夹具的红通道从卡背的 73 到正面的 173。
+                function red(x,y) {
+                    const p=tile.mapToItem(ui.contentItem,x*tile.width,y*tile.height)
+                    return frame.pixel(Math.round(p.x*ui.screen.devicePixelRatio),Math.round(p.y*ui.screen.devicePixelRatio)).r*255
+                }
+                verify(red(0.5,0.12)<100 && red(0.5,0.82)<100,"横放后两端以卡背为主")
+                verify(red(0.5,0.43)>158 && red(0.24,0.43)>150,"插画主体保持明亮")
+                verify(red(0.07,0.43)<85 && red(0.15,0.43)>100,"卡背从两侧渐变到插画")
+                const fieldCover=cover.source.toString()
+                tile.cardData=Object.assign({},card,{location:32})
+                const normalCover=cover.source.toString()
+                verify(normalCover && normalCover!==fieldCover,"里侧除外仍用普通遮罩")
+                tile.cardData=Object.assign({},card,{kind:"synchro",type:0x2021})
+                compare(cover.source.toString(),normalCover,"其他里侧怪兽仍用普通遮罩")
+                tile.cardData=Object.assign({},card,{faceDown:false})
+                compare(tile.backOpacity,0)
+            } finally {
+                backs.choices=saved
+            }
         }
         function test_knownBackOnOpponentMonsterAndBanished() {
             const monster=Object.assign({},client.cardInfo(89631139),{instance:904,known:true,location:4,faceDown:true,defensePosition:true})

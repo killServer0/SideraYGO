@@ -147,7 +147,7 @@ AbstractButton {
             objectName: "setCardBack"
             anchors.fill: artwork
             opacity: tile.backOpacity
-            source: opacity > 0 ? Theme.backSource(tile.backPath, true) : ""
+            source: opacity > 0 ? Theme.backSource(tile.backPath, tile.cardData) : ""
             sourceSize: artwork.sourceSize
             asynchronous: true; mipmap: true
         }

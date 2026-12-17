@@ -19,10 +19,10 @@ public:
         if (split < 0) return {};
         const auto mode = id.left(split);
         const QUrl source(QUrl::fromPercentEncoding(id.mid(split + 1).toUtf8()));
-        if (mode == "back" || mode == "cover") {
+        if (mode == "back" || mode == "cover" || mode == "xyzCover") {
             auto image = readBack(source);
             if (size) *size = image.size();
-            if (!image.isNull() && mode == "cover") applyCoverMask(image);
+            if (!image.isNull() && mode != "back") applyCoverMask(image, mode == "xyzCover");
             return image;
         }
         if (mode != "power" && mode != "negated") return {};
@@ -102,17 +102,19 @@ private:
         return back;
     }
 
-    static void applyCoverMask(QImage& image) {
-        // 只调整卡背透明度，所有卡种共用一张叠层，底色由原卡面提供。
+    static void applyCoverMask(QImage& image, bool fieldXyz) {
+        // 只调整卡背透明度，底色由原卡面提供。
         const auto fade = [](double start, double end, double position) {
             const double t = std::clamp((position - start) / (end - start), 0.0, 1.0);
             return t*t*(3 - 2*t);
         };
         constexpr double frameTexture = 0.29, artTexture = 0.08;
         for (int y = 0; y < image.height(); ++y) {
-            // 上沿较窄，保留更多标题栏。下沿过渡稍宽，方便辨认里侧状态。
             const double v = (y + 0.5) / image.height();
-            const double vertical = fade(0.030, 0.096, v) * fade(0.035, 0.150, 1 - v);
+            // 超量黑框与深色卡背接近，横放时让两端的卡背盖住卡名、阶级和效果栏。
+            const double vertical = fieldXyz
+                ? fade(0.075, 0.265, v) * fade(0.125, 0.395, 1 - v)
+                : fade(0.030, 0.096, v) * fade(0.035, 0.150, 1 - v);
             const double artBand = fade(0.11, 0.245, v) * fade(0.23, 0.39, 1 - v);
             auto* row = reinterpret_cast<QRgb*>(image.scanLine(y));
             for (int x = 0; x < image.width(); ++x) {
@@ -121,7 +123,8 @@ private:
                 // 插画主体少叠纹理，四周和上下文字区保留更多卡背线条。
                 const double focus = artBand * (0.52 + 0.48 * fade(0.04, 0.28, edge));
                 const double texture = frameTexture + (artTexture - frameTexture) * focus;
-                const double opacity = 1 - (1 - texture) * vertical * fade(0.045, 0.170, edge);
+                const double horizontal = fieldXyz ? fade(0.070, 0.235, edge) : fade(0.045, 0.170, edge);
+                const double opacity = 1 - (1 - texture) * vertical * horizontal;
                 const QRgb p = row[x];
                 row[x] = qRgba(qRed(p), qGreen(p), qBlue(p), qRound(qAlpha(p) * opacity));
             }
