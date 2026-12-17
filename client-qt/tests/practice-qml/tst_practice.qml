@@ -324,6 +324,9 @@ Item {
                 compare(box.deckName,picker.files[0].name)
                 verify(box.isCurrent(picker.files[0].file))
                 compare(commands(),[])
+                verify(start.visible && !start.enabled)
+                const startX=start.mapToItem(bar,0,0).x
+                mouseClick(start);compare(commands(),[])
                 const before=ready.mapToItem(bar,ready.width/2,ready.height/2)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-before.png")
                 mouseClick(ready)
@@ -331,7 +334,8 @@ Item {
                 compare(session.submittedDeck,client.deckEditor.data)
                 verify(session.readyPending && !ready.enabled && !box.enabled && !item("homeEdit").enabled)
                 testDriver.roomPacket(0x21,"09");tryCompare(session,"ready",true)
-                tryVerify(()=>start.visible && ready.enabled)
+                tryVerify(()=>start.visible && start.enabled && ready.enabled)
+                fuzzyCompare(start.mapToItem(bar,0,0).x,startX,1)
                 compare(ready.text,"取消准备")
                 verify(!box.enabled && !item("homeDeckProjection").enabled)
                 waitForRendering(ui.contentItem)
@@ -342,7 +346,9 @@ Item {
                     verify(!target.contains(point),"准备中心不能变为开始或离开")
                 }
                 if(captureDirectory){wait(140);grabImage(ui.contentItem).save(captureDirectory+"/room-ready.png")}
-                testDriver.roomPacket(0x21,"1b");tryCompare(start,"visible",false)
+                testDriver.roomPacket(0x21,"1b");tryCompare(start,"enabled",false)
+                verify(start.visible)
+                fuzzyCompare(start.mapToItem(bar,0,0).x,startX,1)
                 waitForRendering(ui.contentItem)
                 fuzzyCompare(ready.mapToItem(bar,ready.width/2,ready.height/2).x,before.x,1)
                 mouseClick(ready);verify(!box.enabled)
@@ -997,6 +1003,17 @@ Item {
             compare(JSON.stringify(client.deckEditor.data),originalData);verify(prep.visible)
             mouseClick(box);tryCompare(picker,"opened",true)
             const wheelHint=item("deckWheelHint")
+            const selected=actualFiles.find(d=>box.isCurrent(d.file))
+            verify(!!selected)
+            const shelf=Array.from({length:30},(_,i)=>Object.assign({},selected,{file:"file:///demo-"+i+".ydk"}))
+            shelf[27]=selected
+            picker.files=shelf.slice()
+            tryCompare(wheelHint,"page",6)
+            tryVerify(()=>!!grid.itemAtIndex(27))
+            verify(findChild(grid.itemAtIndex(27),"deckActiveLight-27").visible)
+            // 前面少了三副，文件仍应能在第五页找到。
+            picker.files=shelf.slice(3)
+            tryCompare(wheelHint,"page",5)
             picker.files=Array.from({length:30},(_,i)=>({name:["黑猫卡牌","GENESYS 肃声","青眼白龙构筑","王之仆人黑魔术师","终极","超量卡组","效果怪兽卡组","魔法卡组","陷阱卡组","通常怪兽卡组"][i%10],boxKind:["synchro","ritual","fusion","pendulum","link","xyz","effect","spell","trap","normal"][i%10],modified:"2026-12-10 12:34",file:actualFiles[i%actualFiles.length].file}))
             for(const size of [[1100,760],[1920,1080]]) {
                 ui.width=size[0];ui.height=size[1];wait(500)

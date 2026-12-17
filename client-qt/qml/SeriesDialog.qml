@@ -74,7 +74,7 @@ AnimatedDialog {
                 clearName: "clearHomeSearch"
                 visible: dialog.searchable
                 Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 8
-                placeholderText: "输入卡名或完整卡号"
+                placeholderText: "输入卡名"
                 font.pixelSize: 15
                 onTextChanged: {
                     const term = text.trim()
@@ -111,7 +111,6 @@ AnimatedDialog {
                 ScrollBar.vertical: ScrollBar {}
                 delegate: CardSearchResult {
                     required property int index
-                    showCode: dialog.searchable
                     groupStart: !!modelData.mentioned && !dialog.rows[index-1]?.mentioned
                     selected: ListView.isCurrentItem
                     onClicked: results.currentIndex = index

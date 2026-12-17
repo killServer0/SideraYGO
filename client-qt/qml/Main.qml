@@ -1155,8 +1155,6 @@ ApplicationWindow {
     }
     MyCardDialog {
         id:mycardDialog;presentationCenter:workspace.dialogCenter;avatarLookupEnabled:window.avatarLookupEnabled
-        property bool editingDeck:false
-        onEditDeckRequested:{ editingDeck=true;close();deckEditorDialog.open() }
     }
     ConnectionDialog { id: connectionDialog; presentationCenter: workspace.dialogCenter }
     AnimatedDialog {
@@ -1206,21 +1204,38 @@ ApplicationWindow {
         modal: true; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             anchors.fill: parent; spacing: 8
-            ComboBox {
+            RowLayout {
+                id: turns
                 objectName: "logTurnPicker"
+                Layout.fillWidth: true
+                spacing: 6
                 visible: count>1
-                Layout.preferredWidth: 200; Layout.preferredHeight: 32
-                textRole: "label"
-                model: {
+                readonly property int count: model.length
+                readonly property var model: {
                     const list=[]
                     if(duelLogDialog.visible)duelLogList.model.forEach((entry,index)=>{
-                        if(entry.kind==="turn")list.push({label:"第 "+entry.game+" 局 · 第 "+entry.turn+" 回合",index})
+                        if(entry.kind==="turn")list.push({game:entry.game,turn:entry.turn,index})
                     })
                     return list
                 }
-                displayText: "跳到回合"
+                readonly property bool multiGame: count>1 && model[0].game!==model[count-1].game
+                // 每组最多十回合，常见短局直接点数字。长局翻页只浏览编号，不移动记录。
+                property int page: 0
+                property int selected: -1
+                readonly property int lastPage: Math.max(0,Math.ceil(count/10)-1)
+                function followReading() {
+                    const top=duelLogList.readingIndex
+                    let i=model.length-1
+                    if(top>=0)while(i>0 && model[i].index>top)--i
+                    selected=i
+                    page=Math.max(0,Math.floor(i/10))
+                }
+                onModelChanged: followReading()
+                signal activated(int index)
                 onActivated: index => {
                     if(!model[index])return
+                    selected=index
+                    page=Math.floor(index/10)
                     const start=model[index].index
                     if(index===model.length-1) {
                         // 末回合能整段显示时直接贴底，避免变高行跳转使用估算的滚动范围。
@@ -1231,9 +1246,39 @@ ApplicationWindow {
                     duelLogList.positionViewAtIndex(start,ListView.Beginning)
                     duelLogList.savePosition()
                 }
+                Label { text:"回合";color:Theme.secondary; font.pixelSize:14 }
+                IconAction {
+                    objectName:"previousTurnPage";visible:turns.lastPage>0
+                    symbol:"back";text:"前十回合";enabled:turns.page>0
+                    onClicked:--turns.page
+                }
+                Repeater {
+                    model: Math.max(0,Math.min(10,turns.count-10*turns.page))
+                    UiButton {
+                        required property int index
+                        readonly property int targetIndex: turns.page*10+index
+                        readonly property var modelData: turns.model[targetIndex] || ({game:1,turn:0})
+                        objectName: "logTurn-"+(targetIndex+1)
+                        text: (turns.multiGame ? modelData.game+"·" : "")+modelData.turn
+                        Accessible.name:"第 "+modelData.game+" 局，第 "+modelData.turn+" 回合"
+                        leftPadding:3;rightPadding:3
+                        Layout.preferredWidth:turns.multiGame ? 45 : 40
+                        Layout.preferredHeight:32
+                        font.pixelSize:14
+                        primary: turns.selected===targetIndex
+                        onClicked:turns.activated(targetIndex)
+                    }
+                }
+                IconAction {
+                    objectName:"nextTurnPage";visible:turns.lastPage>0
+                    symbol:"forward";text:"后十回合";enabled:turns.page<turns.lastPage
+                    onClicked:++turns.page
+                }
+                Item { Layout.fillWidth:true }
             }
             HistoryList {
                 id: duelLogList; objectName: "duelLogList"
+                onMovementEnded: Qt.callLater(turns.followReading)
                 Layout.fillWidth: true; Layout.fillHeight: true
                 model: duelLogDialog.visible ? window.session.duelHistory : []
                 delegate: HistoryEntry { expanded: true }
@@ -1250,7 +1295,7 @@ ApplicationWindow {
             anchors.right: parent.right; anchors.rightMargin: 42
             anchors.verticalCenter: parent.verticalCenter
             symbol: "latest"; text: "回到最新记录"; visible: !duelLogList.atYEnd && duelLogList.count>0
-            onClicked: duelLogList.showLatest()
+            onClicked: {duelLogList.showLatest(); turns.followReading()}
         }
         onOpened: duelLogList.showLatest()
     }
@@ -1291,13 +1336,7 @@ ApplicationWindow {
         onSeriesRequested: (name, code) => seriesDialog.lookup(name, code)
         editor: replayLibrary.deckDocument || client.deckEditor
         replayTitle: replayLibrary.deckDocument ? replayLibrary.deckTitle : ""
-        onClosed: {
-            if (replayLibrary.deckDocument) replayLibrary.open()
-            else if (mycardDialog.editingDeck) {
-                mycardDialog.editingDeck=false
-                mycardDialog.openMatch()
-            }
-        }
+        onClosed: if (replayLibrary.deckDocument) replayLibrary.open()
         parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110
     }

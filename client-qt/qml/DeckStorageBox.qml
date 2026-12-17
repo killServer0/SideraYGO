@@ -234,7 +234,15 @@ AbstractButton {
                     event.accepted=true
                 }
                 onEnabledChanged:if(!enabled)resetPageTransition()
-                onModelChanged:resetPageTransition()
+                function locateCurrent(){
+                    if (!box.selectionEnabled || !count) return
+                    const index=box.files.findIndex(d=>box.isCurrent(d.file))
+                    cancelFlick()
+                    positionViewAtIndex(Math.max(0,index), GridView.Beginning)
+                    resetPageTransition()
+                }
+                onModelChanged:{resetPageTransition();Qt.callLater(locateCurrent)}
+                onVisibleChanged:if(visible)Qt.callLater(locateCurrent)
                 onHeightChanged:resetPageTransition()
                 NumberAnimation {
                     id:pageTransition

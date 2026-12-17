@@ -180,7 +180,7 @@ AnimatedDialog {
             Label {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: dialog.transfer.folder
-                textFormat: Text.PlainText; elide: Text.ElideLeft
+                textFormat: Text.PlainText; elide: Text.ElideMiddle
                 font.pixelSize: 13; color: Theme.secondary
                 ToolTip.visible: truncated && folderHover.hovered
                 ToolTip.text: text

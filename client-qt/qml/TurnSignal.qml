@@ -31,6 +31,7 @@ Item {
         const number=part?.text.match(/^\s*([①-⑳])\s*[：:]/)
         return number ? number[1] : ""
     }
+    readonly property bool mandatory: responding && !emptyResponse && !controller.declineOption
     readonly property bool emptyResponse: responding && !controller.chainOptions.length
     readonly property bool effect:request.message===12
     readonly property string timing: {
@@ -59,7 +60,7 @@ Item {
         if(theirs)return "对方思考中"
         if(responding) {
             if(emptyResponse)return "无可发动"
-            if(!controller.declineOption)return "必须发动"
+            if(mandatory)return "必须发动"
             if(trigger)return "是否发动诱发效果？"
             // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
             if(sourceLink)return ""
@@ -357,7 +358,7 @@ Item {
                     anchors.verticalCenter:parent.verticalCenter
                     text:signalBar.question
                     font.pixelSize:cue.docked ? 21 : cue.response ? 19 : 18;font.weight:Font.DemiBold
-                    color:cue.response ? "#fff4db" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
+                    color:signalBar.mandatory ? Theme.gold : cue.response ? "#fff4db" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     elide:Text.ElideRight
                 }

@@ -81,6 +81,7 @@ Rectangle {
                     cardData: !panel.card.name ? {kind: "hidden"} : panel.card.image ? panel.card
                         : Object.assign({}, panel.card, {typeLabel: facts.category.label})
                 }
+                HoverHandler { id: artHover; enabled: panel.printCount > 1 }
                 Repeater {
                     model: panel.printCount > 1 ? 2 : 0
                     IconAction {
@@ -88,10 +89,15 @@ Rectangle {
                         objectName: index ? "nextArtwork" : "previousArtwork"
                         anchors.verticalCenter: parent.verticalCenter
                         x: index ? parent.width-width : 0
-                        width: 26; height: 38
+                        width: 28; height: 42; iconSize: 13
+                        opacity: hovered || visualFocus ? 1 : artHover.hovered ? 0.82 : 0.54
+                        Behavior on opacity { NumberAnimation { duration: 100 } }
                         text: index ? "下一幅" : "上一幅"
                         symbol: index ? "forward" : "back"
-                        background: Rectangle { radius: 5; color: parent.hovered ? Theme.buttonHover : "#cb0b192a" }
+                        background: Rectangle {
+                            anchors.centerIn:parent; width:19; height:27; radius:9
+                            color:parent.hovered ? "#e5162a3c" : "#a7071729"
+                        }
                         onClicked: panel.changePrint(index ? 1 : -1)
                     }
                 }
@@ -100,7 +106,8 @@ Rectangle {
                     anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
                     padding:2; font.pixelSize:11; color: Theme.text
                     background: Rectangle { radius:3; color:"#df091528" }
-                    text: panel.printNumber + "/" + panel.printCount + " · " + panel.card.code
+                    objectName: "artworkIndex"
+                    text: panel.printNumber + "/" + panel.printCount
                 }
             }
             Flickable {

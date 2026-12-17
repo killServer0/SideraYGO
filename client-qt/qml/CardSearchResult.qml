@@ -7,7 +7,6 @@ import "CardTypes.js" as CardTypes
 AbstractButton {
     id: result
     required property var modelData
-    property bool showCode: true
     property bool selected: false
     width: ListView.view ? ListView.view.width - 12 : implicitWidth
     property bool groupStart: false
@@ -47,7 +46,7 @@ AbstractButton {
                 spacing: 8
                 Label {
                     Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
-                    text: CardTypes.describe(result.modelData).label + (result.showCode ? "  ·  " + (result.modelData.prints?.length>1 ? result.modelData.prints.length+" 幅卡图" : result.modelData.code) : "")
+                    text: CardTypes.describe(result.modelData).label + (result.modelData.prints?.length>1 ? "  ·  "+result.modelData.prints.length+" 幅卡图" : "")
                     color: Theme.muted; font.pixelSize: 13
                 }
             }

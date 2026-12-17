@@ -97,18 +97,30 @@ AbstractButton {
                 objectName:"practiceDeckTitle-"+control.deckIndex
                 anchors.fill:parent;anchors.margins:3
                 fullName:control.deckName;color:control.ink
-                font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?9:13;font.weight:Font.Medium
+                // 用固定的常规字号判断是否进入第三行，缩小后不再反向触发重排。
+                TextMetrics {
+                    id: normalName
+                    font.family:"Microsoft YaHei UI";font.weight:Font.Medium
+                    font.pixelSize:control.compact?9:13
+                    text:control.deckName
+                }
+                font.family:normalName.font.family;font.weight:Font.Medium
+                font.pixelSize:normalName.font.pixelSize-(normalName.advanceWidth>2*(width-1)?1:0)
                 horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
                 maximumLineCount:3
             }
         }
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
-            radius:1.5;color:control.current?"#b4e6ff":"#f0ebdc";border.color:control.current?"#74cdfa":"#70695840";border.width:0.5
+            radius:1.5;color:"#f0ebdc";border.color:"#70695840";border.width:0.5
             Rectangle {
+                objectName:"deckActiveLight-"+control.deckIndex
                 visible:control.current
                 anchors.horizontalCenter:parent.horizontalCenter
-                y:parent.height+2; width:parent.width*0.64;height:2;radius:1;color:"#8ce4ff"
+                y:parent.height+1; width:parent.width*0.68;height:4;radius:2;color:"#284555"
+                Rectangle { anchors.fill:parent;anchors.margins:-1;radius:3;color:"#377de9ff" }
+                Rectangle { anchors.fill:parent;anchors.margins:1;radius:1;color:"#70edff" }
+                Rectangle { anchors.centerIn:parent;width:parent.width*0.78;height:1;radius:0.5;color:"#e2feff" }
             }
             Text {
                 anchors.centerIn:parent

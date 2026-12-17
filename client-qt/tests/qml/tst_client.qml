@@ -2359,12 +2359,25 @@ Item {
                 const picker=findChild(dialog.contentItem,"logTurnPicker")
                 const view=findChild(dialog.contentItem,"duelLogList")
                 tryCompare(picker,"count",50)
+                tryCompare(picker,"page",4)
+                mouseClick(findChild(picker,"previousTurnPage"))
+                compare(picker.page,3)
+                mouseClick(findChild(picker,"nextTurnPage"))
+                compare(picker.page,4)
                 picker.activated(0)
                 tryVerify(()=>view.atYBeginning)
                 picker.activated(49)
                 tryVerify(()=>view.atYEnd)
                 session.seekReplayTurn(3)
                 tryCompare(picker,"count",3)
+                tryCompare(picker,"page",0)
+                verify(!findChild(picker,"nextTurnPage").visible)
+                const turnOne=findChild(picker,"logTurn-1")
+                waitForRendering(picker)
+                verify(turnOne && turnOne.visible && turnOne.width>0)
+                mouseClick(turnOne)
+                tryVerify(()=>view.atYBeginning)
+                compare(picker.selected,0)
             } finally {dialog.close();tryCompare(dialog,"visible",false);session.leave()}
         }
         function test_zzzReplayScrub(){
@@ -2776,6 +2789,11 @@ Item {
             verify(card.operable && rim.item.inset && !activity.active,"悬停白光收进普通操作金边")
             card.activatable=true
             verify(!card.operable && rim.item.inset && activity.active,"可响应时仅显示一套黄色提示")
+            const inside=rim.item.hoverInset
+            card.cardData=Object.assign({},card.cardData,{targetSources:[902]})
+            verify(findChild(card,"cardRelationOutline").active && activity.active && rim.item.hoverInset>inside)
+            card.cardData=Object.assign({},card.cardData,{targetSources:[]})
+            compare(rim.item.hoverInset,inside)
             mouseMove(hand,5,5)
             tryVerify(()=>!rim.active && activity.active)
             card.activatable=false
@@ -4856,6 +4874,7 @@ Item {
             const decline=findChild(board.control,"chainNo")
             waitForRendering(board)
             tryCompare(decline,"visible",true)
+            if(captureDirectory)grabImage(board).save(captureDirectory+"/optional.png")
             mouseClick(card);tryCompare(board.control.menu,"opened",true)
             mouseClick(board,50,520,Qt.RightButton)
             tryCompare(board.control.menu,"visible",false)
@@ -4865,6 +4884,8 @@ Item {
             testSession.request={serial:82,message:16,min:1,max:1,options:choices}
             waitForRendering(board)
             tryCompare(decline,"visible",false)
+            compare(findChild(board,"timingQuestion").text,"必须发动")
+            if(captureDirectory)grabImage(board).save(captureDirectory+"/forced.png")
             verify(board.control.selectable(11))
             mouseClick(board, 50, 520, Qt.RightButton)
             compare(testSession.answeredSerial, 81)
@@ -6237,6 +6258,10 @@ Item {
             const order=findChild(findChild(ctl.gallery,"galleryCard-2"),"sortOrder")
             verify(order.visible)
             compare(order.text,"2")
+            const first=findChild(findChild(ctl.gallery,"galleryCard-4"),"sortOrder")
+            compare(first.text,"1")
+            verify(first.background.color!==order.background.color)
+            if(captureDirectory){waitForRendering(board);grabImage(board).save(captureDirectory+"/ordered.png")}
             mouseClick(confirm)
             compare(ctl.selected,[4])
             verify(!order.visible)
@@ -7352,6 +7377,7 @@ Item {
             verify(!sendTip.visible)
             tryCompare(sendTip,"visible",true,3500)
             verify(sendTip.caption && sendTip.text.includes("/tip"))
+            verify(!item("timingQuestion").visible,"服务器等待不能叠加对方思考")
             verify(sendTip.x>=replyWait.leftPadding+replyWait.contentWidth && sendTip.x+sendTip.width<=replyWait.width)
             verifyDockCenter(replyWait)
             compare(testDriver.sentChats,[])

@@ -235,7 +235,7 @@ ColumnLayout {
         clearName: "clearDeckQuery"
         Layout.fillWidth: true
         Layout.preferredHeight: 32
-        placeholderText: "卡名、卡号或卡文"
+        placeholderText: "卡名或卡文"
         onTextChanged: delay.restart()
         onCleared: filters.search()
         onAccepted: filters.search()

@@ -113,18 +113,12 @@ Rectangle {
                 else if (room.session.submitDeckData(client.deckEditor.data)) room.session.setReady(true)
             }
         }
-        // 房主确认准备后不能让开始按钮移动到刚才的点击位置。
-        Item {
+        UiButton {
+            objectName: "roomStart"; text: "开始对战"; primary: true
             visible: room.session.host && !room.session.observer
-            implicitWidth: start.implicitWidth; implicitHeight: 42
-            UiButton {
-                id: start
-                anchors.fill: parent
-                objectName: "roomStart"; text: "开始对战"; primary: true
-                visible: room.canStart; enabled: visible && !room.session.readyPending
-                font.pixelSize: 15; font.bold: true
-                onClicked: room.session.startDuel()
-            }
+            enabled: visible && room.canStart && !room.session.readyPending
+            implicitHeight: 42; font.pixelSize: 15; font.bold: true
+            onClicked: room.session.startDuel()
         }
         IconAction {
             symbol: room.session.observer ? "swap" : "view"; caption: true

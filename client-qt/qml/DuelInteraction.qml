@@ -511,7 +511,7 @@ Item {
         parent:interaction.stage
         anchors.fill:parent;z:20
         controller:interaction
-        waiting:interaction.waiting
+        waiting:interaction.waiting && !replyWait.visible
         enabled:interaction.showSignal
         opacity:enabled ? interaction.opacity : 0
     }

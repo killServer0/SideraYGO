@@ -536,7 +536,7 @@ AnimatedDialog {
                 Layout.preferredWidth: dialog.docked ? 302 : -1
                 Layout.maximumWidth: dialog.docked ? 302 : Infinity
                 Layout.preferredHeight: 44; font.pixelSize: 15
-                placeholderText: dialog.docked ? (dialog.request.title || "宣言卡名") + "　输入卡名或完整卡号" : "输入卡名或完整卡号"
+                placeholderText: dialog.docked ? (dialog.request.title || "宣言卡名") + "　输入卡名" : "输入卡名"
                 onTextChanged: if(dialog.declarationChoice) dialog.declarationMatches=client.declarationSearch(text)
             }
             ListView {

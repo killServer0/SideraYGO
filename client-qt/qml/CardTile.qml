@@ -248,7 +248,9 @@ AbstractButton {
             // 同一张卡切换询问、可操作和悬停状态时刷新一次，不逐帧重画静态框。
             readonly property bool inset: tile.operable || tile.activatable || tile.effectActive || tile.effectPending
                 || tile.effectQuestion || tile.chosen || tile.selectingCandidate || tile.related
-            onInsetChanged: requestPaint()
+            // 取对象时把白色悬停线移到洋红四角内侧，保持卡外的发动流光和波纹不变。
+            readonly property real hoverInset: tile.related || tile.showingTarget ? 6 : inset ? 2.5 : 0
+            onHoverInsetChanged: requestPaint()
             Connections {
                 target: tile
                 function onHoverRimChanged() { rimCanvas.requestPaint() }
@@ -266,7 +268,7 @@ AbstractButton {
                 const w = tile.width / unit, h = tile.height / unit
                 if (tile.effectQuestion) Rim.question(ctx, w, h)
                 else if (tile.operable) Rim.operable(ctx, w, h, Theme.operable)
-                if (tile.hoverRim) Rim.hover(ctx, w, h, inset ? 2.5 : 0)
+                if (tile.hoverRim) Rim.hover(ctx, w, h, hoverInset)
             }
         }
     }

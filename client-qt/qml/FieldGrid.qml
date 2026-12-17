@@ -6,6 +6,9 @@ Canvas {
     id: grid
     objectName: "fieldGrid"
     property real cellOpacity: 1
+    property real cornerOpacity: 1
+    Behavior on cornerOpacity { NumberAnimation { duration: 260 } }
+    onCornerOpacityChanged: requestPaint()
     property var extraMonsters: []
     onExtraMonstersChanged: requestPaint()
     function cornerColor(row,column) {
@@ -58,6 +61,7 @@ Canvas {
             ctx.fillStyle=cell.side?Theme.fieldSide:Theme.fieldCell;ctx.fillRect(x,y,w,h);
             ctx.globalAlpha=1
             ctx.strokeStyle=Theme.fieldLine;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);
+            ctx.globalAlpha=grid.cornerOpacity
             ctx.strokeStyle=cornerColor(cell.row,cell.column);ctx.lineWidth=2.6;
             ctx.beginPath();ctx.moveTo(x,y+12);ctx.lineTo(x,y);ctx.lineTo(x+12,y);
             ctx.moveTo(x+w-12,y+h);ctx.lineTo(x+w,y+h);ctx.lineTo(x+w,y+h-12);ctx.stroke();
