@@ -795,6 +795,80 @@ private slots:
         QCOMPARE(second.size(),1);
         QCOMPARE(second.first().toMap()["cards"].toList(),QVariantList{0u});
     }
+    void journalAttributesSummonDraws() {
+        constexpr quint32 maxx=23434538, fuwalos=42141493, purulia=84192580, nyalus=87126721;
+        DuelSession s;
+        const auto link=[](quint32 code,int n) {
+            return QByteArray::fromHex("46")+wire::integer(code)+QByteArray::fromHex("00020000000200")
+                +wire::integer(code*16)+char(n);
+        };
+        const auto summon=[](int slot,bool normal=false) {
+            return QByteArray(1,normal?60:62)+wire::integer(89631139)+QByteArray::fromHex("0104")+char(slot)+char(1);
+        };
+        const auto success=QByteArray::fromHex("3f"),end=QByteArray::fromHex("4a");
+        const auto activate=[&](quint32 code) {
+            return QList<QByteArray>{link(code,1),QByteArray::fromHex("4701"),QByteArray::fromHex("4801"),
+                                     QByteArray::fromHex("4901"),end};
+        };
+        const QList<QByteArray> first{start(),draw(0,maxx),draw(1,89631139),QByteArray::fromHex("2801")};
+        const auto run=[&](const QList<QByteArray>& frames) {
+            s.leave();
+            QVERIFY2(s.loadReplay(replayCache(frames)),qPrintable(s.error()));
+            s.seekReplay(s.replayLength());
+        };
+        const auto source=[&] {return s.duelHistory().last().toMap().value("source").toUInt();};
+        for(const auto& [zone,code]:QList<QPair<int,quint32>>{{1,fuwalos},{64,fuwalos},{2,purulia},{16,nyalus},{32,nyalus}}) {
+            auto frames=first+activate(code);
+            if(zone==16 || zone==32)frames.append(move(1,2,0,1,zone,0,1,89631139));
+            frames.append(move(1,zone,0,1,4,0,1,89631139));
+            const bool normal=zone==2;
+            frames.append(summon(0,normal));
+            frames.append(normal?QByteArray::fromHex("3d"):success);
+            frames.append(QByteArray::fromHex("060004"));
+            frames.append(draw(0,0));
+            run(frames);
+            QCOMPARE(source(),code);
+            s.swapReplayView();
+            QCOMPARE(s.historyGroups().last().toMap()["side"].toInt(),1);
+            QCOMPARE(source(),code);
+        }
+        // 第二环先生效。第一环的两次特召共三只，G 抽两张，山雀只计一次。
+        const auto frames=first+activate(maxx)+QList<QByteArray>{
+            link(123456,1),QByteArray::fromHex("4701"),link(fuwalos,2),QByteArray::fromHex("4702"),
+            QByteArray::fromHex("4802"),QByteArray::fromHex("4902"),QByteArray::fromHex("4801"),
+            move(1,1,38,1,4,0,1,89631139),summon(0),move(1,64,0,1,4,1,1,89631139),summon(1),success,
+            move(1,2,0,1,4,2,1,89631139),summon(2),success,QByteArray::fromHex("4901"),
+            QByteArray::fromHex("5a00020000000000000000"),draw(0,0),end};
+        run(frames);
+        const auto rows=s.historyGroups();
+        QCOMPARE(rows[rows.size()-2].toMap()["source"].toUInt(),maxx);
+        QCOMPARE(rows[rows.size()-2].toMap()["count"].toInt(),2);
+        QCOMPARE(source(),fuwalos);
+        s.seekReplay(1);
+        s.seekReplay(s.replayLength());
+        QCOMPARE(source(),fuwalos);
+
+        const QList<QByteArray> handSummon{move(1,2,0,1,4,0,1,89631139),summon(0),success};
+        auto negated=activate(maxx);
+        negated.insert(3,QByteArray::fromHex("4c01"));
+        for(const auto& prefix:{negated,activate(fuwalos),activate(maxx)+QList<QByteArray>{QByteArray::fromHex("2800")}}) {
+            run(first+prefix+handSummon+QList<QByteArray>{draw(0,0)});
+            QCOMPARE(source(),0u);
+        }
+        run(first+activate(maxx)+handSummon+QList<QByteArray>{QByteArray::fromHex("290400"),draw(0,0)});
+        QCOMPARE(source(),0u);
+        run(first+activate(maxx)+handSummon+QList<QByteArray>{draw(1,0)});
+        QCOMPARE(source(),0u); // 召唤方自己抽卡
+        run(first+activate(maxx)+activate(purulia)+handSummon+QList<QByteArray>{draw(0,0)});
+        QCOMPARE(source(),0u); // 两种效果都满足，尚未收齐两次抽卡
+        run(first+activate(maxx)+handSummon+QList<QByteArray>{QByteArray::fromHex("5a00020000000000000000")});
+        QCOMPARE(source(),0u);
+        // 两张同名水母在环内共用脚本计数，环后合抽两张。
+        run(first+activate(purulia)+activate(purulia)+QList<QByteArray>{
+            link(123456,1),QByteArray::fromHex("4701"),QByteArray::fromHex("4801")}+handSummon+
+            QList<QByteArray>{QByteArray::fromHex("4901"),QByteArray::fromHex("5a00020000000000000000"),end});
+        QCOMPARE(source(),purulia);
+    }
     void journalGroupsDrawAndFusionUsingOnlyPublicMaterials() {
         DuelJournal journal;
         DuelState state;

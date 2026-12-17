@@ -62,6 +62,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。用 `journalGroupsDrawAndFusionUsingOnlyPublicMaterials` 核对抽卡选择与实际抽卡合并、融合素材并排、展开记录保留去向。回卡组和里侧额外的素材按移动前的公开身份显示，同一环内明确展示的手牌按实例匹配，洗手后失效。排查时不要把录像帧中的私有卡号当作公开信息。
 
+`MSG_DRAW` 不含效果来源。增殖的 G 和欢聚友伴的抽卡按本回合已生效的公开效果、召唤区域、抽卡方和实际张数推断。一次同时特召只计一次，同一环内多次召唤在该环结束后核对。多个效果按生效顺序匹配，未收齐或张数不符时不补来源。换回合或重连后清空推断。用 `journalAttributesSummonDraws` 和 `DuelJournal::test_delayedDrawShowsEffectCard` 检查录像、侧栏和展开记录，对照 `history-draw.png` 和 `history-draw-full.png`。
+
 用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。只有同一环的公开消息匹配盖放实例时才补卡图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
 
 用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。

@@ -11,6 +11,7 @@ public:
         append({{"kind","selection"},{"side",side},{"label",text}});
     }
     void swapView();
+    void resetDrawEffects() {drawEffects_.clear();}
     bool takeChange() {return std::exchange(changed_,false);}
     const QVariantList& entries() const { return rows_; }
     QVariantList groups() const;
@@ -24,6 +25,15 @@ private:
     QMap<int,int> arrivals_;
     QMap<int,QPair<int,int>> handMoves_;
     QMap<int,int> pendingSets_;
+    // 按生效顺序记录，玩家编号不随录像视角变化。
+    struct DrawEffect {
+        quint32 code;
+        int player;
+        int count=0;
+        int serial=0;
+    };
+    QList<DrawEffect> drawEffects_;
+    void matchDraw(int player,int count,int serial);
     int move_=0,turn_=0;
     bool battle_=false,damageStep_=false,changed_=true;
 };

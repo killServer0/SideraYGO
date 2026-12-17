@@ -18,9 +18,10 @@ Item {
     readonly property int size: expanded ? 36 : width<143 ? 24 : tight ? 28 : 32
     readonly property color ink: event.side===0 ? Theme.own : event.side===1 ? Theme.opponent : Theme.muted
     readonly property string who: event.side===0 ? "我方" : event.side===1 ? "对方" : ""
-    readonly property bool source: chain || kind==="attack" || kind==="miss" || kind==="negate"
+    readonly property bool effectDraw: kind==="draw" && !!event.source
+    readonly property bool source: chain || kind==="attack" || kind==="miss" || kind==="negate" || effectDraw
     readonly property bool leadCard: !expanded && !source && !!event.cards?.length
-    readonly property bool grouped: !expanded && (chain || leadCard || kind==="miss")
+    readonly property bool grouped: !expanded && (chain || leadCard || kind==="miss" || effectDraw)
     readonly property var cards: grouped ? [] : event.cards || []
     readonly property var branches: !grouped ? [] : event.branches ||
         (leadCard && event.cards.length>1 ? [{label:"其余",cards:event.cards.slice(1)}] : [])
@@ -142,7 +143,8 @@ Item {
             code: row.leadCard ? row.event.cards?.[0] || 0 : row.event.source || 0
             size: row.size
             compact: row.grouped
-            nameWidth: row.expanded ? 136 : row.grouped ? Math.max(0,row.rightEdge-verbText.implicitWidth-x-size-12) : 0
+            nameWidth: row.expanded ? (row.effectDraw ? 176 : 136)
+                : row.grouped ? Math.max(0,row.rightEdge-verbText.implicitWidth-x-size-12) : 0
             opacity: row.event.invalid ? 0.68 : 1
         }
         Text {

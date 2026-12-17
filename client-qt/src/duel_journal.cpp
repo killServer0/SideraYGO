@@ -1,4 +1,5 @@
 #include "duel_journal.h"
+#include <algorithm>
 
 namespace sidera {
 namespace {
@@ -29,6 +30,17 @@ QString destination(int zone) {
 }
 bool fusionMaterial(const QVariantMap& row) {
     return (row.value("reason").toUInt()&0x40008)==0x40008; // REASON_FUSION | REASON_MATERIAL
+}
+
+constexpr quint32 MaxxC=23434538, Purulia=84192580, Fuwalos=42141493, Nyalus=87126721;
+bool triggersDraw(quint32 code,bool special,int zones,int monsters) {
+    switch(code) {
+    case MaxxC:return special;
+    case Purulia:return zones&2; // 水母也计从手牌的通常召唤
+    case Fuwalos:return special && (monsters&(1|64));
+    case Nyalus:return special && (monsters&(16|32));
+    default:return false;
+    }
 }
 
 void groupDraw(QVariantList& branches,QVariantMap& draw,int sourceSide) {
@@ -162,6 +174,28 @@ QVariantList DuelJournal::groups() const {
     }
     return result;
 }
+void DuelJournal::matchDraw(int player,int count,int serial) {
+    // MSG_DRAW 没有来源。多个效果按本回合注册顺序结算，收齐对应玩家的抽卡后才补图。
+    for(auto& effect:drawEffects_) {
+        if(effect.player!=player || !effect.count || effect.serial)continue;
+        if(effect.count!=count) {
+            for(auto& other:drawEffects_)if(other.player==player)other.count=other.serial=0;
+            return;
+        }
+        effect.serial=serial;
+        break;
+    }
+    for(const auto& effect:std::as_const(drawEffects_))
+        if(effect.player==player && effect.count && !effect.serial)return;
+    for(auto& effect:drawEffects_) {
+        if(effect.player!=player || !effect.serial)continue;
+        if(auto* draw=find(effect.serial)) {
+            (*draw)["source"]=effect.code;
+            (*draw)["detail"]=false;
+        }
+        effect.count=effect.serial=0;
+    }
+}
 void DuelJournal::swapView() {
     changed_=true;
     for(auto& item:rows_) {
@@ -176,10 +210,14 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     if(msg==4 || msg==40 || msg==5) {
         if(msg==4 && game<=1)*this={};
         links_.clear();summons_.clear();handMoves_.clear();arrivals_.clear();pendingSets_.clear();
+        resetDrawEffects();
         declaring_=resolving_=attack_=move_=turn_=0;battle_=damageStep_=false;
     }
     if(!state.turn)return; // 起手抽牌、载入初始场面均不入表。
     const auto side=[&](int p){return p^state.perspectivePlayer;};
+    // 召唤成功或本环处理完毕后只匹配紧接的抽卡，允许中间刷新场面或牌顶。
+    if(!resolving_ && msg!=6 && msg!=7 && msg!=38 && msg!=90)
+        for(auto& effect:drawEffects_)effect.count=effect.serial=0;
     if(msg!=6 && msg!=7 && msg!=50)move_=0;
     if(msg!=6 && msg!=7 && msg!=50 && msg!=31)handMoves_.clear();
     if(msg==70 || msg==71 || msg==72 || msg==73 || msg==74)pendingSets_.clear();
@@ -247,7 +285,13 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             break;
         }
         (*row)["resolving"]=msg==72 && !row->value("invalid").toBool();
-        if(msg==73)(*row)["done"]=true;
+        if(msg==73) {
+            const auto code=row->value("source").toUInt();
+            if(row->value("side").toUInt()<2 && !row->value("invalid").toBool() && !row->value("done").toBool()
+               && (code==MaxxC || code==Purulia || code==Fuwalos || code==Nyalus))
+                drawEffects_.append({code,side(row->value("side").toInt())});
+            (*row)["done"]=true;
+        }
         break;
     }
     case 74: links_.clear();declaring_=resolving_=0;break;
@@ -383,14 +427,41 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         if(msg==54 && id && (declaring_ || resolving_))pendingSets_.insert(id,serial);
         break;
     }
-    case 61: case 63: case 65:
-        for(int serial:summons_)if(auto* row=find(serial))(*row)["pending"]=false;
+    case 61: case 63: case 65: {
+        struct Origins {bool summoned=false;int zones=0,monsters=0;} origins[2];
+        for(int serial:summons_)if(auto* row=find(serial)) {
+            (*row)["pending"]=false;
+            if(msg==65 || drawEffects_.isEmpty())continue;
+            const int p=side(row->value("side").toInt());
+            if(p<0 || p>1)continue;
+            const int from=row->value("from").toInt();
+            origins[p].summoned=true;
+            origins[p].zones|=from;
+            const auto code=row->value("cards").toList().value(0).toUInt();
+            if(code && (!state.cardType || (state.cardType(code)&1)))origins[p].monsters|=from;
+        }
+        // 一次同时特召只计一次。连锁处理中分次特召的次数累加到本环结束。
+        for(auto& effect:drawEffects_) {
+            const auto& opp=origins[1-effect.player];
+            if(!opp.summoned || !triggersDraw(effect.code,msg==63,opp.zones,opp.monsters))continue;
+            // 环内同名效果共用脚本计数，由先注册的那张一次抽完。环外则各抽一次。
+            if(!resolving_) {
+                ++effect.count;
+                continue;
+            }
+            const auto first=std::find_if(drawEffects_.begin(),drawEffects_.end(),[&](const DrawEffect& other) {
+                return other.player==effect.player && other.code==effect.code;
+            });
+            ++first->count;
+        }
         summons_.clear();
         break;
+    }
     case 90: {
         const int p=r.u8(),count=r.u8();
-        append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
+        const int serial=append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
+        if(!resolving_ && !declaring_)matchDraw(p,count,serial);
         break;
     }
     case 91: case 92: case 94: case 100: {
