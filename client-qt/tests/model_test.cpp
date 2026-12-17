@@ -367,7 +367,7 @@ private slots:
             QVERIFY(!doc->renameDeck(source,name).isEmpty());
             QCOMPARE(doc->file(),source);QCOMPARE(doc->data(),draft);
         }
-        doc->beginSide(empty);QVERIFY(!doc->renameDeck(source,"换备").isEmpty());doc->endSide();
+        doc->beginSide(empty,empty);QVERIFY(!doc->renameDeck(source,"换备").isEmpty());doc->endSide();
         QCOMPARE(doc->renameDeck(source,"原名"),QString());
         QCOMPARE(doc->renameDeck(source,"青眼 A #1.ydk"),QString());
         QCOMPARE(doc->file(),target);QCOMPARE(client.deckFiles().size(),2);
@@ -418,7 +418,7 @@ private slots:
         doc.setRecycler([&](const QString& path){
             return ++attempts>1 && QFile::rename(path,dir.filePath("recycled.ydk"));
         });
-        doc.beginSide(original);
+        doc.beginSide(original,original);
         QVERIFY(!doc.saveAs("side").isEmpty());QVERIFY(!doc.recycleDeck(copy).isEmpty());
         doc.endSide();QVERIFY(doc.remove(2,0));
         QVERIFY(!doc.recycleDeck(source).isEmpty());
@@ -698,7 +698,7 @@ private slots:
     }
     void savingDraftDuringSideDeckingDoesNotOverwriteMatchDeck() {
         QTemporaryDir dir;DeckDocument doc;doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",17}};};
-        QVERIFY(doc.add(1));DeckList match;match.zones[0]={2};doc.beginSide(match);
+        QVERIFY(doc.add(1));DeckList match;match.zones[0]={2};doc.beginSide(match,match);
         QVERIFY(doc.hasUnsavedDraft());const auto current=doc.data();
         QVERIFY(!doc.saveDraft(QUrl::fromLocalFile(dir.filePath("missing/deck.ydk"))));QVERIFY(doc.hasUnsavedDraft());
         const auto file=QUrl::fromLocalFile(dir.filePath("draft.ydk"));QVERIFY(doc.saveDraft(file));
@@ -743,7 +743,7 @@ private slots:
         QVERIFY(doc.undo());QCOMPARE(doc.data()["extra"].toList().size(),2);
         QVERIFY(doc.undo());QCOMPARE(doc.data()["extra"].toList().size(),1);
         QVERIFY(doc.move(1,0,2));QVERIFY(doc.remove(0,0));
-        DeckList match;match.zones[0]={1};doc.beginSide(match);
+        DeckList match;match.zones[0]={1};doc.beginSide(match,match);
         QVERIFY(!doc.undo());QVERIFY(!doc.duplicateCard(0,0));QVERIFY(doc.move(0,0,2));
         doc.endSide();QVERIFY(doc.undo());QVERIFY(doc.undo());QVERIFY(doc.undo());
         QCOMPARE(doc.data(),saved);QVERIFY(!doc.dirty());
@@ -937,7 +937,7 @@ private slots:
         DeckList original;QString error;QVERIFY(DeckList::read(file,original,error));
         QCOMPARE(original.zones[0],QVector<quint32>{1});QCOMPARE(original.zones[1],QVector<quint32>{2});
         QVERIFY(doc.add(5));const auto draft=doc.data();
-        doc.beginSide(original);QVERIFY(doc.sideValid());QVERIFY(!doc.add(6));QVERIFY(!doc.remove(0,0));QVERIFY(!doc.save(file));
+        doc.beginSide(original,original);QVERIFY(doc.sideValid());QVERIFY(!doc.add(6));QVERIFY(!doc.remove(0,0));QVERIFY(!doc.save(file));
         QVERIFY(doc.move(0,0,2));QVERIFY(!doc.sideValid());QVERIFY(doc.move(2,0,0));QVERIFY(doc.sideValid());
         QCOMPARE(doc.data()["main"].toList(),QVariantList{3u});doc.resetSide();QCOMPARE(doc.data(),original.data());
         doc.endSide();QCOMPARE(doc.data(),draft);QVERIFY(doc.dirty());QCOMPARE(doc.file(),file);

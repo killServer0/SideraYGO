@@ -364,10 +364,12 @@ void DeckDocument::sortCards() {
     };
     for(auto& zone:deck_.zones)std::stable_sort(zone.begin(),zone.end(),less);
 }
-void DeckDocument::beginSide(const DeckList& deck) {
+void DeckDocument::beginSide(const DeckList& currentDeck,const DeckList& matchDeck) {
     // 换备是本场比赛的临时副本，保留玩家可能尚未保存的编辑稿。
     if(!siding_) {draft_=deck_;draftFile_=file_;draftDirty_=dirty_;}
-    baseline_=deck_=deck;siding_=true;dirty_=false;error_.clear();emit changed();
+    // 从上一局牌表继续换备，重置和校验始终以本场首局为准。
+    deck_=currentDeck;baseline_=matchDeck;
+    siding_=true;dirty_=false;error_.clear();emit changed();
 }
 void DeckDocument::endSide() {
     if(siding_) {siding_=false;deck_=draft_;file_=draftFile_;dirty_=draftDirty_;error_.clear();emit changed();}

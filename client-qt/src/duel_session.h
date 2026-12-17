@@ -93,6 +93,7 @@ public:
     Q_INVOKABLE void seekReplayTurn(int turn);
     Q_INVOKABLE void swapReplayView();
     const DeckList& deck() const {return deck_;}
+    const DeckList& matchDeck() const {return matchDeck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool answerSynchro(int serial, const QVariantList& instances);

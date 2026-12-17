@@ -84,7 +84,7 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         if(homeMode() && !session_.practiceMode())emit sceneChanged();
     });
     deckEditor_.cardInfo=[this](quint32 code){return catalog_.card(code);};
-    connect(&session_,&DuelSession::sideStarted,this,[this]{deckEditor_.beginSide(session_.deck());});
+    connect(&session_,&DuelSession::sideStarted,this,[this]{deckEditor_.beginSide(session_.deck(),session_.matchDeck());});
     connect(&session_,&DuelSession::changed,this,[this]{if(!session_.siding())deckEditor_.endSide();});
     session_.cardName=[this](quint32 id){return catalog_.card(id).value("name").toString();};
     session_.description=[this](quint32 id){return catalog_.description(id);};

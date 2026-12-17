@@ -68,7 +68,7 @@ public:
     int banlistIndex() const {return banlistIndex_;}
     void setBanlistIndex(int index);
     QStringList problems() const;
-    void beginSide(const DeckList& deck);
+    void beginSide(const DeckList& currentDeck,const DeckList& matchDeck);
     void endSide();
     QVariantList sections() const;
     QVariantMap data() const {return deck_.data();}
