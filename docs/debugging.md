@@ -210,6 +210,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 牌桌动效回归
 
+底栏在当前询问需要答复时点亮两端和下沿的金边，不随「星光装饰」关闭。用 `test_tableDividerAndEdgeGlow` 检查小窗和大窗的实际边缘颜色。用 `test_zLiveLayoutAndGraveRefresh` 对照 `dock-phase.png` 和 `dock-response.png`，检查阶段切换到自由时点、临时只读看牌和返回选卡时的变化。普通行动、播报、等待服务器和单纯回看连锁都沿用常驻细框。
+
 临时文字播报时，`DuelRibbon` 让连锁和落点星光一起淡出，保留连锁委托及滚动位置。播报结束后，恢复动画独立于消息队列，后续播报可以接替它。操作询问仍与连锁并排。用 `test_selectionBannerKeepsChainStill` 对照 `chain-choice-two.png` 和 `chain-return-two.png`，检查整栏居中、落点和长连锁手动滚动。用 `test_consecutiveBannersKeepChainHidden` 检查录像解除等待后接续下一条、播报中直接换字两种情况，两条之间连锁透明度始终为零。
 
 连锁卡的 `choiceText` 与卡文定位用的 `selectedOption` 分开。发动手续期间记录发动方的选择，逆序处理期间记录正在处理的那一环的选择，环间提示不关联。用 `chainChoicesFollowDeclarationAndResolution` 检查多个选择、宣言卡名、录像回退和切换视角。用 `test_chainChoiceHover` 对照 `chain-choice-hover.png` 检查单行省略、悬停全文和原对象离场时的排版。

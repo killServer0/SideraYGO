@@ -3381,6 +3381,7 @@ Item {
                     testSession.request={serial:8000+message,message,mode,title,min:1,max:1,
                         options:labels.map((label,i)=>({label,position:1<<i,code:89631139,attributeIndex:i}))}
                     tryCompare(dialog,"opened",true)
+                    verify(item("dockSurface").needsInput)
                     verifyDockCenter(dialog.background)
                     const heading=findChild(dialog.contentItem,"dockChoiceTitle")
                     verify(heading.visible && !heading.truncated,title)
@@ -3400,6 +3401,7 @@ Item {
                 animation.play({kind:"rps",own:1,opponent:3,duration:1500})
                 const result=item("gestureResult")
                 tryCompare(result,"opacity",1)
+                verify(!item("dockSurface").needsInput,"猜拳结果只作播报")
                 verifyDockCenter(result)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-result.png")
             } finally {
@@ -5057,6 +5059,13 @@ Item {
         }
         function test_tableDividerAndEdgeGlow() {
             const control=item("duelInteraction"), stage=item("duelStage"), reserve=item("bottomReserve")
+            const surface=item("dockSurface")
+            function goldEdge() {
+                const frame=grabImage(ui.contentItem), scale=ui.screen.devicePixelRatio
+                const point=surface.mapToItem(ui.contentItem,surface.width/2,surface.height-3)
+                const x=Math.floor(point.x*scale), y=Math.floor(point.y*scale)
+                return frame.red(x,y)>220 && frame.green(x,y)>140 && frame.red(x,y)>frame.blue(x,y)+40
+            }
             const line=item("duelDivider"), rail=item("activeTurnRail"), root=item("workspace")
             const info=item("cardInformationPanel")
             const fixtures=[]
@@ -5077,6 +5086,7 @@ Item {
                     fuzzyCompare(line.mapToItem(root,line.width,0).x,root.width,1)
                     fixtures[2].value=true
                     tryCompare(rail,"visible",true)
+                    verify(!surface.needsInput && !goldEdge(),"对方思考时底栏保持常态")
                     verify(line.visible && rail.mapToItem(root,0,0).y<10)
                     if(captureDirectory && w===1100)grabImage(ui.contentItem).save(captureDirectory+"/divider-wait.png")
                     fixtures[2].value=false
@@ -5090,8 +5100,10 @@ Item {
                     fuzzyCompare(b.mapToItem(root,0,0).y,y,1)
                     ui.appearance.light=false
                     verify(line.visible && rail.visible)
+                    tryVerify(goldEdge,1000,"关闭装饰后，等待我方回应的金边仍然可见")
                     ui.appearance.light=true
                     testSession.request=({})
+                    tryVerify(()=>!goldEdge(),1000,"回答后金边消失")
                 }
             } finally {
                 ui.appearance.light=previous
@@ -7342,11 +7354,13 @@ Item {
             mouseClick(second)
             tryCompare(ctl,"chainExpanded",true)
             verify(ctl.gallery.opened && !ctl.gallery.visible && strip.width>2*second.width)
+            verify(!item("dockSurface").needsInput)
             tryCompare(strip,"contentX",0)
             verify(first.mapToItem(strip,0,0).x>=0 && second.mapToItem(strip,second.width,0).x<=strip.width)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/inspect-chain.png")
             mouseClick(first,20,20,Qt.RightButton)
             tryCompare(ctl.gallery,"visible",true)
+            verify(item("dockSurface").needsInput,"回到选卡后恢复金边")
             compare(ctl.selected,[0])
             compare(grid.contentX,78)
             grid.contentX=0
@@ -7383,6 +7397,14 @@ Item {
             compare(findChild(item("bottomReserve"),"setOpacityControls"),null)
         }
         function checkTimingTransition() {
+            function captureDock(name) {
+                // 单独渲染底栏，避开工作区缩放后的窗口坐标偏移。
+                let saved=false
+                verify(item("bottomReserve").grabToImage(result=>{
+                    saved=result.saveToFile(captureDirectory+"/"+name+".png")
+                }))
+                tryVerify(()=>saved)
+            }
             const clock=item("timingClock"), question=item("timingQuestion"), stage=item("duelStage")
             const cue=item("timingCue"), decline=item("chainNo"), control=item("duelInteraction")
             tryCompare(item("responseDialog"),"visible",false)
@@ -7391,9 +7413,13 @@ Item {
             testDriver.sendFixtureMessage("290800")
             tryCompare(ribbon,"text","战斗阶段")
             tryCompare(ribbon,"opacity",1)
+            verify(!item("dockSurface").needsInput,"战斗阶段的橙金字不点亮底栏")
             verifyDockCenter(ribbon)
             verify(!item("duelAnimations").transitionBusy)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/battle-phase.png")
+            if(captureDirectory) {
+                grabImage(ui.contentItem).save(captureDirectory+"/battle-phase.png")
+                captureDock("dock-phase")
+            }
             testDriver.sendFixtureMessage("290200")
             testDriver.sendFixtureMessage(response+"a3a957050002000000000000")
             tryCompare(decline,"visible",true)
@@ -7403,8 +7429,10 @@ Item {
             compare(item("currentPhaseIndicator").text,"SP")
             verify(!findChild(item("currentPhaseIndicator"),"phaseCaption"),"局数回合牌上方不重复显示中文阶段名")
             compare(ribbon.opacity,0,"底栏询问立即取代阶段过渡")
+            verify(item("dockSurface").needsInput)
             compare(item("timingEvent").text,"自由时点")
             verify(control.activatable(client.scene.ownHand[0].instance))
+            if(captureDirectory)captureDock("dock-response")
             const oldWidth=ui.width,oldHeight=ui.height
             for(const [w,h] of [[1920,1080],[1440,940],[1100,760]]) {
                 ui.width=w;ui.height=h;waitForRendering(ui.contentItem)
@@ -7516,10 +7544,12 @@ Item {
             tryCompare(control.pileView,"opened",true)
             verify(control.pileView.viewOnlyResponse)
             verify(!cue.visible && item("responseDock").width===0)
+            verify(!item("dockSurface").needsInput,"仅查看额外卡组时隐藏金边")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/response-extra.png")
             control.cancelOrFinish()
             tryCompare(control.pileView,"visible",false)
             verifyBottomCue(cue)
+            verify(item("dockSurface").needsInput)
             compare(client.session.request.message,16)
             mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>client.session.request.serial===undefined)
@@ -7527,6 +7557,7 @@ Item {
             testDriver.sendFixtureMessage("0b000001a3a95705004000000000012248990000100000000000010100")
             tryVerify(()=>control.commandRequest)
             compare(question.text,"我方行动")
+            verify(!item("dockSurface").needsInput,"自由行动不点亮底栏")
             compare(item("timingEvent").text,"自由行动")
             verify(control.zoneActivatable(0,16) && control.zoneActivatable(0,64))
             verify(!decline.visible && findChild(item("bottomReserve"),"cardResponseActions")===null)
@@ -7761,6 +7792,7 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-idle.png")
             tryCompare(replyWait,"visible",true,1800)
             verify(surface.visible && surface.opacity===1)
+            verify(!surface.needsInput,"等待服务器时不显示操作金边")
             compare(boundsOf(surface,ui.contentItem),idleBounds)
             verifyDockCenter(replyWait)
             tryVerify(()=>replyWait.text.includes("1 秒"))
@@ -7816,6 +7848,7 @@ Item {
             verify(control.handlesRequest)
             verify(!control.canConfirm)
             verify(control.directSelection)
+            verify(surface.needsInput,"场上直选的询问也需要回应")
             verify(findChild(item("bottomReserve"),"cardResponseActions")===null,"场上能直接选素材时底栏不再列第二份")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/direct-material.png")
             const mandatory=client.session.request.requiredCards[0].instance

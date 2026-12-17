@@ -9,7 +9,8 @@ Item {
     required property var controller
     property bool waiting: false
     readonly property bool responding: controller.chainRequest
-    readonly property real responseWidth: cue.docked && cue.visible ? Math.ceil(cue.width*cue.scale) : 0
+    readonly property bool dockPromptVisible: cue.docked && cue.visible
+    readonly property real responseWidth: dockPromptVisible ? Math.ceil(cue.width*cue.scale) : 0
     readonly property bool choosing: controller.placeRequest || controller.cardRequest
     readonly property bool mine: controller.request.serial !== undefined
     readonly property bool theirs: !mine && waiting

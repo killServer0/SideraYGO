@@ -853,6 +853,10 @@ ApplicationWindow {
                         anchors.fill: parent
                         enabled: false
                         readonly property color surface: sky.surface
+                        readonly property bool needsInput: duelInteraction.dockNeedsInput
+                            || (responseDialog.docked && responseDialog.visible && !responseDialog.covered
+                                && responseDialog.requestSerial === responseDialog.incomingRequest.serial)
+                        onNeedsInputChanged: requestPaint()
                         onSurfaceChanged: requestPaint()
                         onWidthChanged: requestPaint()
                         onHeightChanged: requestPaint()
@@ -868,6 +872,34 @@ ApplicationWindow {
                             base.addColorStop(0.48,Qt.darker(surface,1.13))
                             base.addColorStop(1,Qt.darker(surface,1.38))
                             c.fillStyle=base; c.fill()
+                            if(needsInput) {
+                                // 两端和下沿连成常亮的金色切角，正文背后保留暗底。上沿让给场地时点光条。
+                                c.save()
+                                c.clip()
+                                const glow=c.createLinearGradient(0,h,0,0)
+                                glow.addColorStop(0,"#ccffa32e")
+                                glow.addColorStop(0.10,"#56ff9d25")
+                                glow.addColorStop(0.38,"#15ff9820")
+                                glow.addColorStop(0.85,"#00ff9820")
+                                c.fillStyle=glow; c.fillRect(0,0,w,h)
+                                const reach=Math.min(w/5,240)
+                                const edge=c.createLinearGradient(0,0,reach,0)
+                                edge.addColorStop(0,"#b8ffad32")
+                                edge.addColorStop(0.16,"#53ff9f22")
+                                edge.addColorStop(1,"#00ff9820")
+                                c.fillStyle=edge
+                                c.fillRect(0,0,reach,h)
+                                c.translate(w,0); c.scale(-1,1)
+                                c.fillRect(0,0,reach,h)
+                                c.restore()
+                                c.strokeStyle="#ffcd6a"; c.lineWidth=1.5; c.stroke()
+                                c.beginPath()
+                                c.moveTo(13,3); c.lineTo(3,13); c.lineTo(3,h-13); c.lineTo(13,h-3)
+                                c.lineTo(w-13,h-3); c.lineTo(w-3,h-13); c.lineTo(w-3,13); c.lineTo(w-13,3)
+                                c.strokeStyle="#ffb638"; c.lineWidth=5; c.stroke()
+                                c.strokeStyle="#fff3bb"; c.lineWidth=2; c.stroke()
+                                return
+                            }
                             c.lineWidth=1; c.strokeStyle="#655e86b3"; c.stroke()
                             // 只照亮两端，不在场地分界线下方再叠一道亮边。
                             for(let i=0;i<2;++i) {
