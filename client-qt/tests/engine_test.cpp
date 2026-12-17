@@ -611,6 +611,14 @@ private slots:
             QCOMPARE(animation.state(),QAbstractAnimation::Stopped);
         }
     }
+    void replayVideoQualityBudget() {
+        for(const auto [seconds,width]:{std::pair{3,3840},{15,3840},{33,2560},
+                                       {65,1920},{150,1280},{300,960}}) {
+            const auto rate=video::bitrateForDuration(seconds*1000);
+            QCOMPARE(video::frameSize(rate),QSize(width,width*9/16));
+            QVERIFY((rate+96000)*qint64(seconds)/8<video::limit);
+        }
+    }
     void exportReplayVideo() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
         if(root.isEmpty() || file.isEmpty())QSKIP("需要指定测试录像与本地资源");
@@ -651,6 +659,12 @@ private slots:
         const auto bytes=output.readAll();
         QCOMPARE(bytes.mid(4,4),QByteArray("ftyp"));
         QVERIFY(bytes.contains("avc1") && bytes.contains("mp4a") && bytes.contains("moov"));
+        // 读取视频轨的 AVC 样本描述，检查实际写入的短片分辨率。
+        const auto stsd=bytes.indexOf("stsd");
+        QVERIFY(stsd>=0);
+        const auto avc=bytes.indexOf("avc1",stsd);
+        QVERIFY(avc>=0);
+        QCOMPARE(bytes.mid(avc+28,4),QByteArray::fromHex("0f000870")); // 3840 × 2160
     }
 #endif
 };

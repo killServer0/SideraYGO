@@ -25,11 +25,11 @@ Windows 回放面板默认以 1.5 倍速导出，也可单独选择视频倍速�
 
 `ReplayVideo` 复制本次重建的缓存，独立进程使用临时设置、离屏软件渲染和本地卡库。先按原步号重建到起点前，截断终点后的消息，再按回放时序推进动画。选择用的内部提示不额外停顿，仍可逐步查看。音效由 miniaudio 离线混音，不采集桌面、系统音频或麦克风，不含背景音乐。
 
-系统 Media Foundation 编码 H.264 和 AAC。根据时长预留音轨和封装空间，低码率时从 720p 降到 540p。导出后按实际字节数校验，超过 30,000,000 字节会降低码率重试，无法满足时提示缩短片段或提高倍速，不截断视频。缺少 Windows 媒体功能时仍可正常回放。
+系统 Media Foundation 编码 H.264 High 和 AAC。按所选片段在导出倍速下的预计时长分配码率，预留音轨和封装空间。短片最高使用 4K，随预算降低依次选用 1440p、1080p、720p 和 540p。1080p 及以上按目标分辨率直接绘制牌桌和文字，高分辨率编码失败时可回退到 1080p。导出后按实际字节数校验，超过 30,000,000 字节会降低码率重试，无法满足时提示缩短片段或提高倍速，不截断视频。缺少 Windows 媒体功能时仍可正常回放。
 
 视频中的牌桌居中，从首帧起使用 Tab 展开的牌堆布局，隐藏详情、对局记录和回放控件。离屏时钟持续推进，避免 Qt 的动画计时器在空档后跳过下一段攻击或胜负播报。每帧处理延迟删除事件，清除已经落地的飞牌副本。
 
-用 `-Replay build/dev-data/validation.yrp` 运行 Build 或 Package，`exportReplayVideo` 在临时目录检查取消、重名、退出回放后继续编码、视频和音频轨道。选段边界、批量移动和时序见 `replayClipUsesInclusiveStepsAndFrameTime`、`replayVideoAnimationAfterIdle`，面板和成片布局见 `test_zzzReplayVideoRange`、`test_zzzReplayVideoTable`。
+用 `-Replay build/dev-data/validation.yrp` 运行 Build 或 Package，`exportReplayVideo` 在临时目录检查取消、重名、退出回放后继续编码、短片实际分辨率和音视频轨道。`replayVideoQualityBudget` 检查不同片长的码率与分辨率。选段边界、批量移动和时序见 `replayClipUsesInclusiveStepsAndFrameTime`、`replayVideoAnimationAfterIdle`，面板和成片布局见 `test_zzzReplayVideoRange`、`test_zzzReplayVideoTable`。
 
 ### 场上卡名与指示物
 

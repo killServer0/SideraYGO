@@ -2,6 +2,7 @@
 #include <QDir>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
+#include <codecapi.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
@@ -33,7 +34,7 @@ bool audioType(IMFMediaType* type,GUID format,int bytesPerSecond) {
 }
 }
 struct Mp4Writer::Impl {
-    bool com=false,started=false;
+    bool started=false;
     ComPtr<IMFSinkWriter> sink;
     DWORD video=0,audio=0;
     qint64 index=0;
@@ -41,7 +42,6 @@ struct Mp4Writer::Impl {
     ~Impl() {
         sink.Reset();
         if(started)MFShutdown();
-        if(com)CoUninitialize();
     }
     bool write(DWORD stream,const void* data,DWORD length) {
         ComPtr<IMFMediaBuffer> buffer;
@@ -68,8 +68,7 @@ bool Mp4Writer::open(const QString& path,QSize size,int bitrate) {
         FreeLibrary(module);
     }
     d.size=size;
-    d.com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED));
-    if(!d.com || !check(MFStartup(MF_VERSION)))return false;
+    if(!check(MFStartup(MF_VERSION)))return false;
     d.started=true;
     ComPtr<IMFAttributes> attrs;
     ComPtr<IMFMediaType> video,outVideo,audio,outAudio;
@@ -77,6 +76,7 @@ bool Mp4Writer::open(const QString& path,QSize size,int bitrate) {
         && check(attrs->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING,TRUE))
         && check(MFCreateSinkWriterFromURL(QDir::toNativeSeparators(path).toStdWString().c_str(),nullptr,attrs.Get(),&d.sink))
         && check(MFCreateMediaType(&outVideo)) && videoType(outVideo.Get(),MFVideoFormat_H264,size)
+        && check(outVideo->SetUINT32(MF_MT_MPEG2_PROFILE,eAVEncH264VProfile_High))
         && check(outVideo->SetUINT32(MF_MT_AVG_BITRATE,bitrate))
         && check(d.sink->AddStream(outVideo.Get(),&d.video))
         && check(MFCreateMediaType(&outAudio)) && audioType(outAudio.Get(),MFAudioFormat_AAC,12000)

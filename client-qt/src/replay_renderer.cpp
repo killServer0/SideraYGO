@@ -11,7 +11,11 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QScopeGuard>
 #include <cstdio>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace sidera {
 using namespace video;
@@ -24,7 +28,9 @@ void report(int value) {
 int encode(ClientController& client,const QString& path,int rate) {
     auto& session=client.duelSession();
     const int first=session.replayPosition()+1;
-    const QSize size=rate<800000?QSize(960,540):QSize(1280,720);
+    const QSize size=frameSize(rate);
+    // 高分辨率直接渲染卡图和文字。低分辨率保留原设计窗口，避免触发最小窗口限制。
+    const QSize viewport=size.expandedTo(QSize(1440,810));
     Mp4Writer writer;
     DuelAudio audio;
     if(!writer.open(path,size,rate) || !audio.startOffline())return EncoderError;
@@ -33,7 +39,8 @@ int encode(ClientController& client,const QString& path,int rate) {
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone",new CardToneProvider);
     engine.rootContext()->setContextProperty("client",&client);
-    engine.setInitialProperties({{"videoRendering",true},{"avatarLookupEnabled",false},{"width",1440},{"height",810}});
+    engine.setInitialProperties({{"videoRendering",true},{"avatarLookupEnabled",false},
+                                 {"width",viewport.width()},{"height",viewport.height()}});
     engine.loadFromModule("Sidera.Client","Main");
     auto* window=qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
     if(!window)return LoadError;
@@ -62,7 +69,9 @@ int encode(ClientController& client,const QString& path,int rate) {
         clock.tick(ms);
         processFrameEvents();
         if(session.replayPosition()==session.replayLength() && ms>=due+1000)break;
-        const auto image=window->grabWindow().scaled(size,Qt::IgnoreAspectRatio,Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+        auto image=window->grabWindow();
+        if(image.size()!=size)image=image.scaled(size,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+        image=std::move(image).convertToFormat(QImage::Format_RGB32);
         if(!writer.append(image,audio.mixFrames(Mp4Writer::audioFrames)))return EncoderError;
         const int percent=qBound(0,99*(session.replayPosition()-first+1)/(session.replayLength()-first+1),99);
         if(lastPercent!=percent || frame%240==0){report(percent);lastPercent=percent;}
@@ -74,6 +83,9 @@ int encode(ClientController& client,const QString& path,int rate) {
 int renderReplayVideo(const QStringList& args) {
 #ifdef Q_OS_WIN
     if(args.size()!=8 || QFileInfo::exists("video.mp4"))return LoadError;
+    // Qt 会复用系统语言服务。两次加载牌桌之间释放 COM 会让重试访问失效的服务。
+    if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return EncoderError;
+    const auto com=qScopeGuard([]{CoUninitialize();});
     QTemporaryDir profile;
     if(!profile.isValid())return OutputError;
     QCoreApplication::setOrganizationName("SRDS.Tests");
@@ -95,17 +107,22 @@ int renderReplayVideo(const QStringList& args) {
         if(wait<0)return LoadError;
         duration+=wait;
     }
-    qint64 rate=qMin<qint64>(2400000,limit*7200/duration-96000);
+    int rate=bitrateForDuration(duration);
     for(int attempt=0;attempt<3 && rate>=200000;++attempt) {
         QTemporaryDir stage(QDir::currentPath()+"/encode-XXXXXX");
         if(!stage.isValid())return OutputError;
         const auto path=stage.filePath("output.mp4");
         if(!session.prepareVideoRange(first,last,seat))return LoadError;
-        const int result=encode(client,path,int(rate));
+        const int result=encode(client,path,rate);
+        // 旧版系统编码器可能不支持超过 1080p 的输入。
+        if(result==EncoderError && frameSize(rate).height()>1080) {
+            rate=4900000;
+            continue;
+        }
         if(result!=Ok)return result;
         const auto size=QFileInfo(path).size();
         if(size<=limit)return size>0 && QFile::rename(path,"video.mp4")?Ok:OutputError;
-        rate=(rate+96000)*limit*85/(size*100)-96000;
+        rate=int((rate+audioBitrate)*limit*85/(size*100)-audioBitrate);
     }
     return SizeError;
 #else
