@@ -31,6 +31,32 @@ Item {
 
     function cardAt(zone, index) { return groups.itemAt(zone)?.tiles.itemAt(index) }
 
+    // 点击和拖放共用落牌反馈。拖放被接收时，牌组还没校验目标区域和容量。
+    function addCard(code, zone) {
+        if (editor.add(code, zone)) client.playUiSound("carddrop")
+    }
+    function moveCard(from, index, to, before = -1) {
+        if (!(opening || editor).move(from, index, to, before)) return false
+        client.playUiSound("carddrop")
+        return true
+    }
+    // 改牌后原卡片的委托会被销毁，播放音效必须在网格的上下文里完成。
+    function clickCard(zone, index, card, event) {
+        inspect(card)
+        forceActiveFocus()
+        const right = event.button === Qt.RightButton
+        if (event.button === Qt.MiddleButton) {
+            if (editor.duplicateCard(zone, index)) client.playUiSound("cardpick")
+        } else if ((exchanging && right) || (!right && (event.modifiers & Qt.ShiftModifier))) {
+            const target = zone === 2 ? (Theme.extraDeckType(card) ? 1 : 0) : 2
+            moveCard(zone, index, target)
+        } else if (opening) {
+            opening.toggle(zone, index)
+        } else if (right && editor.remove(zone, index)) {
+            client.playUiSound("carddrop")
+        }
+    }
+
     Repeater {
         id: groups
         model: grid.sections.length
@@ -195,23 +221,8 @@ Item {
                                 // 换备和重置会在悬停计时结束前替换卡片。
                                 if (grid && deckCard && deckCard.visible) grid.inspect(deckCard.modelData)
                             })
-                            onReleased: { if (drag.active && proxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); proxy.x = 0; proxy.y = 0 }
-                            onClicked: event => {
-                                grid.inspect(deckCard.modelData)
-                                grid.forceActiveFocus()
-                                const right = event.button === Qt.RightButton
-                                if (event.button === Qt.MiddleButton) {
-                                    grid.editor.duplicateCard(section.index, deckCard.index)
-                                } else if ((grid.exchanging && right) || (!right && (event.modifiers & Qt.ShiftModifier))) {
-                                    const target = section.index === 2 ? (Theme.extraDeckType(deckCard.modelData) ? 1 : 0) : 2
-                                    if (grid.opening) grid.opening.move(section.index, deckCard.index, target)
-                                    else grid.editor.move(section.index, deckCard.index, target)
-                                } else if (grid.opening) {
-                                    grid.opening.toggle(section.index, deckCard.index)
-                                } else if (right) {
-                                    grid.editor.remove(section.index, deckCard.index)
-                                }
-                            }
+                            onReleased: { if (drag.active) proxy.Drag.drop(); proxy.x = 0; proxy.y = 0 }
+                            onClicked: event => grid.clickCard(section.index, deckCard.index, deckCard.modelData, event)
                         }
                     }
                 }
@@ -230,14 +241,13 @@ Item {
                     // 延后修改模型，避免在正在处理拖放的委托中销毁它自身。
                     const from=source.fromZone,at=source.fromIndex,code=source.code,to=section.zoneIndex
                     grid.forceActiveFocus()
-                    const editor = grid.opening || grid.editor
                     const point = drop.mapToItem(cards.contentItem, event.x, event.y)
                     const column = Math.max(0,Math.min(cards.columns-1,Math.floor(point.x/cards.step)))
                     const target = Math.max(0,Math.floor(point.y/cards.cellHeight))*cards.columns + column
                     Qt.callLater(()=>{
                         if (!grid.enabled || !grid.visible) return
-                        if (from<0) editor.add(code,to)
-                        else editor.move(from,at,to,grid.exchanging ? target : -1)
+                        if (from<0) grid.addCard(code,to)
+                        else grid.moveCard(from,at,to,grid.exchanging ? target : -1)
                     })
                     event.acceptProposedAction()
                 }

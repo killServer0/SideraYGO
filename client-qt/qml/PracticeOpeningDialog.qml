@@ -59,7 +59,7 @@ AnimatedDialog {
         if (selected.includes(id)) selected = selected.filter(key => key !== id)
         else {
             if (selected.length >= maxOpening) return
-            if (zone === 2 && !move(zone,index,0)) return
+            if (zone === 2 && !grid.moveCard(zone,index,0)) return
             selected = selected.concat([id])
         }
         actionError = ""

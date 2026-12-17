@@ -64,6 +64,8 @@ private slots:
         QCOMPARE(c.soundMode(),QStringLiteral("original"));
         QVERIFY(c.soundPaths("resolve").isEmpty());
         QVERIFY(c.soundPaths("chain").isEmpty());
+        QCOMPARE(c.soundPaths("cardpick"),QStringList{dir.filePath("sound/cardpick.wav")});
+        QCOMPARE(c.soundPaths("carddrop"),QStringList{dir.filePath("sound/carddrop.wav")});
         QCOMPARE(c.soundPaths("fusion"),QStringList{dir.filePath("sound/specialsummon.wav")});
         QCOMPARE(c.soundPaths("pay"),QStringList{dir.filePath("sound/damage.wav")});
         QVERIFY(QDir().mkpath(packs+"voice"));

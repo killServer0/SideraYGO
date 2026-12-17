@@ -4,6 +4,7 @@ import "../../qml" as App
 
 Item {
     App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false; visible: false }
+    SignalSpy { id: sounds; target: client; signalName: "uiSoundRequested" }
     TestCase {
         name: "DeckEditing"
         when: windowShown
@@ -22,6 +23,7 @@ Item {
             verify(client.deckEditor.add(46986414))
             item("deckEditorDialog").open()
             waitForRendering(ui.contentItem)
+            sounds.clear()
         }
         function cleanup() {
             item("deckEditorDialog").close()
@@ -151,19 +153,58 @@ Item {
             tryCompare(popup, "opened", false)
             compare(client.deckEditor.data.main.length, 1)
         }
+        function soundNames() { return sounds.signalArguments.map(args => args[0]) }
+        function test_practiceExchangeSounds() {
+            item("deckEditorDialog").close()
+            const dialog = item("practiceOpeningDialog")
+            const control = name => findChild(dialog.contentItem, "practiceOpening" + name)
+            try {
+                dialog.open()
+                tryCompare(dialog, "opened", true)
+                sounds.clear()
+                testDriver.dragCard(control("Card-0"), control("ExtraGrid"))
+                tryCompare(dialog, "actionError", "这张卡属于主卡组")
+                compare(soundNames(), ["cardpick"])
+                mouseClick(control("Card-0"), 5, 5, Qt.RightButton)
+                tryCompare(dialog, "movingId", "")
+                compare(dialog.sideCards.length, 1)
+                mouseClick(control("SideCard-0"))
+                tryCompare(dialog, "movingId", "")
+                compare(dialog.selected.length, 1)
+                compare(soundNames(), ["cardpick", "carddrop", "carddrop"])
+            } finally {
+                dialog.close()
+                tryCompare(dialog, "visible", false)
+            }
+        }
+        function test_searchCardSounds() {
+            const first = item("deckSearchResults").itemAtIndex(0)
+            verify(!!first)
+            mouseClick(first)
+            compare(client.deckEditor.data.main.length, 2)
+            mouseClick(first, 10, 10, Qt.RightButton)
+            compare(client.deckEditor.data.side.length, 1)
+            compare(soundNames(), ["carddrop", "carddrop"])
+        }
         function test_shortcutsAndUndo() {
             const editor = client.deckEditor
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.LeftButton, Qt.ControlModifier)
             compare(editor.data.main.length, 1)
+            compare(sounds.count, 0)
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.MiddleButton)
             compare(editor.data.main.length, 2)
             waitForRendering(ui.contentItem)
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.MiddleButton)
             compare(editor.data.main.length, 3)
+            waitForRendering(ui.contentItem)
+            mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.MiddleButton)
+            compare(editor.data.main.length, 3)
+            compare(soundNames(), ["cardpick", "cardpick"])
             keyClick(Qt.Key_Z, Qt.ControlModifier)
             tryVerify(() => editor.data.main.length === 2)
             mouseClick(item("undoDeckEdit"))
             compare(editor.data.main.length, 1)
+            sounds.clear()
             waitForRendering(ui.contentItem)
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.LeftButton, Qt.ShiftModifier)
             compare(editor.data.side.length, 1)
@@ -173,6 +214,7 @@ Item {
             waitForRendering(ui.contentItem)
             mouseClick(item("editorCardMouse-0-0"), 10, 10, Qt.RightButton)
             compare(editor.data.main.length, 0)
+            compare(soundNames(), ["carddrop", "carddrop", "carddrop"])
             keyClick(Qt.Key_Z, Qt.ControlModifier)
             tryCompare(editor, "data", {main:[46986414], extra:[], side:[]})
         }
@@ -200,6 +242,7 @@ Item {
                 mouseRelease(ui.contentItem,end.x,end.y)
             }
             tryVerify(() => client.deckEditor.data.side.length === 1)
+            compare(soundNames(), ["cardpick", "carddrop"])
             compare(client.deckEditor.data.main.length,data.search ? 1 : 0)
             mouseClick(item("undoDeckEdit"))
             compare(client.deckEditor.data,{main:[46986414],extra:[],side:[]})

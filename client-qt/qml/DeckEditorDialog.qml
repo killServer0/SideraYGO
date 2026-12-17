@@ -566,10 +566,10 @@ FocusScope {
                                 drag.target: searchProxy
                                 drag.smoothed: false
                                 onEntered: Window.window.previewOnHover(searchMouse, () => dialog.preview = result.modelData)
-                                onReleased: { if (drag.active && searchProxy.Drag.drop()!==Qt.IgnoreAction)client.playUiSound("carddrop"); searchProxy.x = 4; searchProxy.y = 4 }
+                                onReleased: { if (drag.active) searchProxy.Drag.drop(); searchProxy.x = 4; searchProxy.y = 4 }
                                 onClicked: event => {
                                     dialog.forceActiveFocus()
-                                    dialog.editor.add(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)
+                                    deckAreas.addCard(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)
                                 }
                             }
                         }

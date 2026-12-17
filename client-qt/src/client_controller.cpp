@@ -194,7 +194,7 @@ QStringList ClientController::soundPaths(const QString& name) const {
         if(soundMode_=="star")paths<<packs+"star/"+name+".wav";
         paths<<packs+"voice/"+name+".wav";
         if(base!=name)paths<<packs+"voice/"+base+".wav";
-    } else if(name=="chain" || name=="target" || name=="menu" || name=="cardpick" || name=="carddrop") {
+    } else if(name=="chain" || name=="target" || name=="menu") {
         return {};
     }
     if(!root_.isEmpty() && name!="resolve")paths<<QDir(root_).filePath("sound/"+base+".wav");
