@@ -27,6 +27,7 @@ class DuelState {
 public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
+    void resumeTurn(const DuelState& previous);
     bool selectChainOption(int player, quint32 option);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
     QVariantList effectUses(quint32 code, int instance, int player) const;

@@ -330,6 +330,10 @@ public slots:
         if(!server_.listen(QHostAddress::LocalHost,0)) qFatal("Cannot start loopback UI fixture");
         connect(&server_,&QTcpServer::newConnection,this,[this] {
             auto peer=server_.nextPendingConnection();
+            if(controller_.duelSession().reconnecting()) {
+                peer->write(wire::packet(2,QByteArray(8,0)));
+                return;
+            }
             fixturePeer_=peer;
             QByteArray messages=wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0'));
             auto own=wire::utf16(QStringLiteral("我方测试玩家"),20);own.append(char(0));
@@ -358,6 +362,12 @@ public slots:
             for(int s=0;s<2;++s) {wire::u32(selection,89631139);for(int value:{0,2,s,0})wire::u8(selection,value);}
             messages+=wire::packet(1,selection);
             peer->write(messages);
+        });
+        connect(&controller_.duelSession(),&DuelSession::changed,this,[this]{
+            auto& session=controller_.duelSession();
+            if(!session.inLobby() || session.observer() || !session.deck().zones[0].isEmpty())return;
+            DeckList deck;deck.zones[0]={89631139};
+            if(!session.submitDeckData(deck.data()))qFatal("Cannot submit fixture deck");
         });
         if(!controller_.duelSession().join("127.0.0.1",server_.serverPort(),"fixture","",false)) qFatal("Cannot join UI fixture");
     }

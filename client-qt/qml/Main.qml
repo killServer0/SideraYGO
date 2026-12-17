@@ -770,7 +770,7 @@ ApplicationWindow {
                             parent: duelStage
                             squareButtons: true; compact: true
                             showSurrender: !window.practiceLayout
-                            surrenderEnabled: window.session.inDuel && !window.session.observer && !window.session.info.finished
+                            surrenderEnabled: window.session.inDuel && window.session.joined && !window.session.reconnecting && !window.session.observer && !window.session.info.finished
                             onSurrenderRequested: surrenderDialog.open()
                             shuffleOption: duelInteraction.shuffleOption
                             onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)

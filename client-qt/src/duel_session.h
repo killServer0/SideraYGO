@@ -41,6 +41,9 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
+    Q_PROPERTY(bool canReconnect READ canReconnect NOTIFY changed)
+    Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
+    Q_PROPERTY(bool reconnectFailed READ reconnectFailed NOTIFY changed)
     Q_PROPERTY(int replyWaitSeconds READ replyWaitSeconds NOTIFY replyWaitChanged)
     Q_PROPERTY(bool siding READ siding NOTIFY changed)
     Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
@@ -60,6 +63,10 @@ public:
                       const QList<QByteArray>& simulatedSums={},const QList<QByteArray>& history={});
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
+    Q_INVOKABLE bool reconnectDuel();
+    bool canReconnect() const;
+    bool reconnecting() const {return resume_.socket!=nullptr;}
+    bool reconnectFailed() const {return reconnectFailed_;}
     Q_INVOKABLE void leave();
     Q_INVOKABLE void confirmResult();
     Q_INVOKABLE bool surrender();
@@ -210,7 +217,26 @@ private:
     void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});
     QMap<int,QVariantMap> pendingOverlayMoves_;
-    QTcpSocket socket_;
+    QTcpSocket* socket_=new QTcpSocket(this);
+    void bindSocket();
+    QByteArray handshake() const;
+    bool resumable() const;
+    void interruptDuel();
+    void cancelReconnect(bool failed=false);
+    void readReconnect();
+    void acceptReconnect();
+    struct Resume {
+        QTcpSocket* socket=nullptr;
+        QByteArray incoming;
+        bool room=false,seat=false,submitted=false,duel=false,start=false,field=false;
+        int names=0,clocks=0,lastClock=-1,seconds[2]={};
+        DuelState snapshot;
+    } resume_;
+    QTimer resumeTimeout_;
+    bool reconnectFailed_=false;
+    quint16 port_=0;
+    QByteArray roomInfo_,initialDeck_;
+
     QTimer timeout_;
     QTimer presentationTimer_;
     QTimer clockTimer_;

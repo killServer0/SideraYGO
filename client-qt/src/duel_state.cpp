@@ -376,6 +376,22 @@ bool DuelState::selectChainOption(int player, quint32 option) {
     link.insert("selectedOption", option);
     return true;
 }
+void DuelState::resumeTurn(const DuelState& previous) {
+    // 服务端只回传回合方。只在明确换人时加一，重建后的新实例不沿用单卡标记。
+    turn=qMax(1,previous.turn+(turnPlayer!=previous.turnPlayer));
+    if(turn!=previous.turn)return;
+    turnEffects_=previous.turnEffects_;
+    for(int p:{0,1})procedureOrigins_[p]=previous.procedureOrigins_[p];
+    for(auto it=previous.chainLinks_.cbegin();it!=previous.chainLinks_.cend();++it) {
+        const auto& old=it.value();
+        auto link=chainLinks_.find(it.key());
+        if(link!=chainLinks_.end() && link->value("code")==old.value("code")
+           && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
+            for(const auto* key:{"selectedOption","solved","negated","activationNegated"})
+                if(old.contains(key))link->insert(key,old.value(key));
+        } else if(old.value("confirmed").toBool())turnEffects_.append(old);
+    }
+}
 void DuelState::resetTurnUses() {
     turnEffects_.clear();
     procedureOrigins_[0].clear();

@@ -1350,6 +1350,94 @@ private slots:
         peer->write(wire::packet(1,QByteArray::fromHex("71"))+wire::packet(1,QByteArray::fromHex("72")));
         QTest::qWait(30);QVERIFY(s.active());QCOMPARE(s.eventText(),QStringLiteral("攻击被无效"));
     }
+    void reconnectKeepsMatchAndAcceptsOnlyNewPrompt() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","match",false,0x1362));
+        QTRY_VERIFY(server.hasPendingConnections());auto first=server.nextPendingConnection();
+        QByteArray host(20,0);host[5]=1;
+        const auto header=wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,0))
+            +wire::packet(0x20,wire::utf16("tester",20)+char(0))+wire::packet(0x20,wire::utf16("other",20)+char(1));
+        first->write(header);QTRY_COMPARE(s.info()["opponentName"].toString(),"other");
+        QTRY_VERIFY(first->bytesAvailable()>0);const auto hello=first->readAll();
+        DeckList deck;deck.zones[0]={10,11};deck.zones[1]={20};deck.zones[2]={12};
+        QVERIFY(s.submitDeckData(deck.data()));QTRY_VERIFY(first->bytesAvailable()>0);
+        const auto initial=first->readAll();
+        first->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray::fromHex("050001"))+wire::packet(7));
+        QTRY_VERIFY(s.siding());s.confirmResult();
+        std::swap(deck.zones[0][0],deck.zones[2][0]);QVERIFY(s.submitDeckData(deck.data()));
+        QByteArray chat;wire::u16(chat,0);chat+=wire::utf16("hi",3);
+        const auto question=wire::packet(1,QByteArray::fromHex("0d0100000000"));
+        first->write(wire::packet(0x15)+wire::packet(1,start(1))+wire::packet(0x19,chat)
+            +wire::packet(1,QByteArray::fromHex("2800"))+wire::packet(1,QByteArray::fromHex("2801"))
+            +wire::packet(1,QByteArray::fromHex("2800"))+wire::packet(1,QByteArray::fromHex("290400"))
+            +wire::packet(1,move(0,1,39,0,16,0,1,123))+wire::packet(1,draw(1,12))+question);
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        const int serial=s.request()["serial"].toInt();
+        QVERIFY(!s.canReconnect());QVERIFY(s.answer(serial,{1}));
+        const auto history=s.duelHistory(),chats=s.chatEntries();
+        const auto scene=s.state().scene();
+        QVERIFY(s.reconnectDuel());QVERIFY(!s.reconnectDuel());QVERIFY(!s.surrender());
+        QTRY_VERIFY(server.hasPendingConnections());auto second=server.nextPendingConnection();
+        QTRY_COMPARE(second->bytesAvailable(),hello.size());QVERIFY(second->readAll()==hello);
+        second->write(header);QTRY_COMPARE(second->bytesAvailable(),initial.size());
+        QVERIFY(second->readAll()==initial); // 只验 G1，不能再发准备或旧回答。
+        first->disconnectFromHost();QTRY_VERIFY(!s.joined());
+        QVERIFY(s.active() && s.inDuel() && s.reconnecting());
+        auto stub=start(1);stub.replace(11,8,QByteArray(8,0));
+        QByteArray field=QByteArray::fromHex("a205");
+        for(int p:{0,1}) {
+            wire::u32(field,p?7200:6400);field.append(15,0);
+            for(int count:{39,p,1-p,0,15,0})wire::u8(field,count);
+        }
+        wire::u8(field,0);
+        second->write(wire::packet(0x15)+wire::packet(1,stub)+wire::packet(1,QByteArray::fromHex("2800"))
+            +wire::packet(1,QByteArray::fromHex("290400"))+wire::packet(1,field)
+            +wire::packet(1,QByteArray::fromHex("06001010000000030000007b00000000100001"))
+            +wire::packet(1,QByteArray::fromHex("06010210000000030000000b0000000102000a"))
+            +wire::packet(0x18,QByteArray::fromHex("00006400")));
+        QTest::qWait(60);QCOMPARE(s.state().scene(),scene);QVERIFY(s.reconnecting());
+        second->write(wire::packet(0x18,QByteArray::fromHex("01005a00"))+question);
+        QTRY_VERIFY(s.joined() && !s.reconnecting());
+        QCOMPARE(s.info()["gameNumber"].toInt(),2);QCOMPARE(s.info()["ownWins"].toInt(),1);
+        QCOMPARE(s.state().turn,3);QCOMPARE(s.state().phase,4);QCOMPARE(s.state().lp[1],7200);
+        QCOMPARE(s.state().scene()["ownHand"].toList().first().toMap()["code"].toInt(),11);
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>{123});
+        QCOMPARE(s.info()["ownTime"].toInt(),90);QCOMPARE(s.deck().data(),deck.data());
+        QCOMPARE(s.duelHistory(),history);QCOMPARE(s.chatEntries(),chats);
+        QCOMPARE(s.request()["message"].toInt(),13);QVERIFY(!s.answer(serial,{1}));
+        QTRY_COMPARE(second->bytesAvailable(),3);QCOMPARE(second->readAll(),wire::packet(0x15));
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QTRY_VERIFY(second->bytesAvailable()>0);QCOMPARE(quint8(second->readAll()[2]),1);
+        second->write(wire::packet(1,QByteArray::fromHex("050101"))+wire::packet(0x16));
+        second->disconnectFromHost();QTRY_VERIFY(s.resultPending() && !s.active());QVERIFY(!s.canReconnect());
+    }
+    void reconnectRejectsOtherRoomAndKeepsLastScene() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto first=server.nextPendingConnection();
+        const auto header=room(0)+wire::packet(0x20,wire::utf16("tester",20)+char(0));
+        first->write(header+wire::packet(0x20,wire::utf16("other",20)+char(1)));
+        QTRY_COMPARE(s.info()["opponentName"].toString(),"other");
+        DeckList deck;deck.zones[0]={10};QVERIFY(s.submitDeckData(deck.data()));
+        first->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,draw(0,10)));
+        QTRY_VERIFY(s.canReconnect());const auto scene=s.state().scene();
+        QVERIFY(s.reconnectDuel());QTRY_VERIFY(server.hasPendingConnections());
+        auto wrong=server.nextPendingConnection();QTRY_VERIFY(wrong->bytesAvailable()>0);wrong->readAll();
+        wrong->write(header+wire::packet(0x20,wire::utf16("stranger",20)+char(1)));
+        QTRY_VERIFY(s.reconnectFailed());QVERIFY(s.joined());QCOMPARE(wrong->bytesAvailable(),0);
+        QVERIFY(s.reconnectDuel());QTRY_VERIFY(server.hasPendingConnections());server.nextPendingConnection();
+        first->write(wire::packet(1,QByteArray::fromHex("0d0000000000")));
+        QTRY_VERIFY(!s.reconnecting());QVERIFY(!s.request().isEmpty());
+        first->disconnectFromHost();QTRY_VERIFY(s.canReconnect());QVERIFY(!s.joined());
+        QVERIFY(s.request().isEmpty());QCOMPARE(s.state().scene(),scene);
+        QVERIFY(s.reconnectDuel());QTRY_VERIFY(server.hasPendingConnections());
+        auto retry=server.nextPendingConnection();
+        retry->write(header+wire::packet(0x20,wire::utf16("other",20)+char(1))+wire::packet(0x15)
+            +wire::packet(1,start())); // 新开局非零初始牌堆不能覆盖原局。
+        QTRY_VERIFY(s.reconnectFailed());QVERIFY(s.canReconnect());QCOMPARE(s.state().scene(),scene);
+        QVERIFY(s.reconnectDuel());s.leave();QVERIFY(!s.active());QVERIFY(!s.reconnecting());QVERIFY(!s.canReconnect());
+    }
     void duelReplyWaitFollowsGamePackets() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));

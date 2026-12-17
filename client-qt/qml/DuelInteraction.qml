@@ -406,7 +406,12 @@ Item {
             interaction.lastZone=null
         }
         function onChanged() {
-            if(!interaction.session.active) {
+            if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
+                if(interaction.session.active && interaction.session.inDuel) {
+                    pileTray.close()
+                    cardGallery.close()
+                    cardMenu.close()
+                }
                 interaction.pickHistory=[]
                 interaction.lastZone=null
             }
@@ -448,21 +453,29 @@ Item {
         parent: interaction.responseHost || interaction.stage
         z: 20
         readonly property int seconds: interaction.session.replyWaitSeconds ?? -1
-        visible: interaction.showSignal && !interaction.trayOpen && seconds >= 0 && interaction.request.serial === undefined
+        readonly property bool connecting: !!interaction.session.reconnecting
+        readonly property bool failed: !!interaction.session.reconnectFailed
+        readonly property bool offline: !!interaction.session.canReconnect && !interaction.session.joined
+        visible: interaction.showSignal && !interaction.trayOpen && (seconds >= 0 || connecting || offline || failed)
+            && interaction.request.serial === undefined
         scale: interaction.sizes.cue / 100
         x: (interaction.responseHost ? parent.width/2 : interaction.cueCenter.x) - width/2
         y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
-        text: "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
-        color: seconds >= 3 ? "#ffb174" : Theme.gold
+        text: connecting ? "正在重连…" : failed ? (offline ? "重连失败" : "重连失败，仍在等待响应")
+            : offline ? "连接已断开" : "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
+        color: onlineIssue ? "#ffb174" : Theme.gold
+        readonly property bool onlineIssue: offline || failed || seconds >= 3
         font.pixelSize: interaction.responseHost ? 25 : 16
         font.weight: interaction.responseHost ? Font.Bold : Font.DemiBold
-        leftPadding: 42; rightPadding: tip.visible ? tip.width + 30 : 16
+        leftPadding: 42
+        rightPadding: 16 + (tip.visible ? tip.width + 14 : 0)
+            + (reconnect.visible ? reconnect.width + 12 : 0) + (exitDuel.visible ? exitDuel.width + 12 : 0)
         topPadding: 9; bottomPadding: 9
         IconAction {
             id: tip
             objectName: "sendTipButton"
-            visible: replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
-            anchors.right: parent.right; anchors.rightMargin: 8
+            visible: !replyWait.connecting && replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
+            anchors.right: reconnect.visible ? reconnect.left : parent.right; anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             height: 34; iconSize: 16; caption: true
             background: DockFace { ink: replyWait.color }
@@ -477,6 +490,27 @@ Item {
                 x: -5; anchors.verticalCenter: parent.verticalCenter
                 width: 1; height: 16; color: Qt.alpha(replyWait.color, 0.5)
             }
+        }
+        IconAction {
+            id: reconnect
+            objectName: "reconnectDuelButton"
+            visible: replyWait.onlineIssue && !!interaction.session.canReconnect
+            anchors.right: exitDuel.visible ? exitDuel.left : parent.right; anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            height: 34; iconSize: 16; caption: true
+            background: DockFace { ink: Theme.own }
+            symbol: "reset"; text: "一键重连"
+            onClicked: interaction.session.reconnectDuel()
+        }
+        IconAction {
+            id: exitDuel
+            objectName: "exitDisconnectedDuel"
+            visible: replyWait.offline
+            anchors.right: parent.right; anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            height: 34; iconSize: 16; caption: true
+            symbol: "exit-practice"; text: "离开"
+            onClicked: interaction.session.leave()
         }
         background: DuelPromptFrame { visible: !interaction.responseHost; accent: replyWait.color; compact: true }
         DockAccent {

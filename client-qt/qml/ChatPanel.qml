@@ -24,6 +24,14 @@ Rectangle {
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
             IconAction {
+                objectName: "chatReconnect"
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                visible: !!panel.session.canReconnect && panel.session.joined && !panel.session.reconnectFailed
+                    && panel.session.info.waiting && panel.session.replyWaitSeconds < 0
+                symbol: "reset"; text: "一键重连"
+                onClicked: panel.session.reconnectDuel()
+            }
+            IconAction {
                 objectName: "chatLatest"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
                 visible: chatMessages.count > 0 && !chatMessages.atYEnd
@@ -57,8 +65,8 @@ Rectangle {
                 implicitHeight: 36; maximumLength: 255
                 font.pixelSize: 16; color: Theme.text
                 leftPadding: 9; rightPadding: 40
-                placeholderText: panel.session.joined ? "输入消息" : "加入房间后聊天"
-                enabled: panel.session.active && panel.session.joined
+                placeholderText: panel.session.joined || panel.session.inDuel ? "输入消息" : "加入房间后聊天"
+                enabled: panel.session.active && panel.session.joined && !panel.session.reconnecting
                 background: Rectangle {
                     radius: 6; color: Theme.input
                     border.color: chatInput.activeFocus ? Theme.own : Theme.borderSoft
