@@ -36,7 +36,7 @@ AnimatedDialog {
     function show(isPractice) {
         saved.close()
         practice = isPractice
-        games = practice ? [] : client.session.replays.slice().reverse()
+        games = practice ? [] : client.session.replays.slice()
         const first = games.find(game => !game.saved) || games[0]
         if (!practice && !first) return
         drafts = ({})
@@ -52,8 +52,8 @@ AnimatedDialog {
         function onChanged() {
             // 新录像到达时保留当前所选局和备注，不因插入行而切换对象。
             const entries = client.session.replays
-            if (entries.length && entries[entries.length - 1].id !== dialog.games[0]?.id)
-                dialog.games = entries.slice().reverse()
+            if (entries.length && entries[entries.length - 1].id !== dialog.games[dialog.games.length - 1]?.id)
+                dialog.games = entries.slice()
         }
     }
     onOpened: {
@@ -70,7 +70,7 @@ AnimatedDialog {
         }
         savedName = result.name
         if (!practice) {
-            games = client.session.replays.slice().reverse()
+            games = client.session.replays.slice()
             const next = games.findIndex(game => !game.saved)
             if (next >= 0) {
                 selectGame(games[next].id)
