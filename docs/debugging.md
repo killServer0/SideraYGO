@@ -220,7 +220,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 星光从卡图朝向底栏的下沿出发。场上发动按投影和表示形式定位，双方墓地发动从场地上对应墓地牌堆的下沿偏外侧起飞，展开后或在底栏标出实际发动的实例。除外区与额外卡组按实体堆位置定位。展开时改从对应实例的投影下沿起飞。手牌发动保留中央展示，星光从实际手牌下沿出发。对方未公开手牌及找不到可见实例的中央展示改用大图下沿，普通展示不会生成连锁。星光沿左右外侧向下收弧，中间位置近似直落，抵达底栏时才显出本环。`ChainStrip` 按连锁编号和卡片实例匹配，未找到可见起点时保留底栏自身的入场动效。快速处理完毕的连锁仅保留不可交互的收尾画面，新组连锁与录像跳转会清除旧轨迹。轨迹不进入飞牌队列，不占用操作和录像的等待时间。`test_zGraveChainTrace` 检查同名墓地卡、手牌发动、落点与连锁按钮，`test_chainTrailBendsOutwardAndSurvivesFastResolution` 检查两侧方向和即时处理，`test_activationTrailTracksItsLinkAndResets` 检查后续环入列时的重排、录像倍速和重置。
 
-手牌发动时，已由发动消息明确公开的实例在手牌行以底边为支点抬起，中央蓝色流光跟随大图播放。大图持续 430 毫秒，最后 95 毫秒可以与送墓等动作重叠。洗牌后的推测位置不参与定位。`MSG_CHAINING` 至 `MSG_CHAINED` 之间，发动方用 `MSG_CONFIRM_CARDS` 再次公开自身时不重播。单独公开另一张手牌时，卡片移到场地中央，金色边缘亮起再收回，全程 680 毫秒，只有发动卡进入连锁。用 `activationRevealUsesInstancesAndDeclarationWindow` 检查同名实例、录像倍速和普通确认，用 `test_zHandActivationAndReveal` 检查对方视角的翻面、落点与洗牌。
+手牌发动时，已由发动消息明确公开的实例在手牌行以底边为支点抬起，中央蓝色流光跟随大图播放。大图持续 430 毫秒，最后 95 毫秒可以与送墓等动作重叠。洗牌后的推测位置不参与定位。`MSG_CHAINING` 至 `MSG_CHAINED` 之间，发动方用 `MSG_CONFIRM_CARDS` 再次公开自身时不重播。
+
+发动时单独公开另一张手牌，卡片移到场地中央，金色边缘亮起再收回，只有发动卡进入连锁。练习和联机中，我方展示已知手牌用 320 毫秒，其中中央停留 128 毫秒。对方展示、观战和原速录像保留 680 毫秒。用 `activationRevealUsesInstancesAndDeclarationWindow` 检查同名实例、录像倍速和普通确认，用 `test_zHandActivationAndReveal` 检查双方视角的时长、翻面和落点。练习可用「能朋克 鹿角仙符」发动并展示「能朋克 世阿弥」，检查洗手牌后能继续选卡。
 
 快速模式下跨区移卡为 167 毫秒。普通手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。我方收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，视角切换后不推断对方手牌。用 `searchedHandReordersFaceUpOnlyForItsOwner` 和 `checkOwnHandShuffle` 检查同名卡、位置不变和移动过程。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
 

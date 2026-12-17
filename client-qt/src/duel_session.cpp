@@ -895,14 +895,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             // 发动卡已在中央展示。同名的另一张仍按不同实例展示，多张同时确认保留手牌行。
             const int source=msg==31 && l==2 && (code&0x7fffffff) ? before.declaringSource(p) : 0;
             if(source && source==id)continue;
+            const bool knownOwnHand=l==2 && p==state_.perspectivePlayer && code && from.value("code").toUInt()==(code&0x7fffffff);
             if(source && count==1) {
                 const auto hand=state_.locationOf(id);
-                events.append(QVariantMap{{"kind","reveal"},{"style","activationReveal"},{"duration",680},
+                // 实战中自己已知的牌只需亮明，旁观和回放仍留足读牌时间。
+                const bool brief=knownOwnHand && !replayMode_ && !observer();
+                events.append(QVariantMap{{"kind","reveal"},{"style","activationReveal"},{"duration",brief?320:680},{"brief",brief},
                     {"from",hand},{"to",hand},{"fromCard",from},{"card",card}});
                 continue;
             }
             // 我方已亮出的手牌不再翻回卡背。只点亮该实例，不延迟下一条操作。
-            if(l==2 && p==state_.perspectivePlayer && from.value("code").toUInt()==(code&0x7fffffff) && code) {
+            if(knownOwnHand) {
                 events.append(QVariantMap{{"kind","localCue"},{"style","handShow"},{"duration",150},{"hold",0},
                     {"from",state_.locationOf(id)},{"card",card}});
                 continue;

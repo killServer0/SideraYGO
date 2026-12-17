@@ -1386,7 +1386,10 @@ Item {
                 client.engine.stopPractice()
             }
         }
-        function test_zHandActivationAndReveal() {
+        function test_zHandActivationAndReveal_data() {
+            return [{tag:"own",own:true},{tag:"opponent",own:false}]
+        }
+        function test_zHandActivationAndReveal(data) {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
@@ -1398,31 +1401,49 @@ Item {
                 tryCompare(session,"joined",true)
                 testDriver.sideTransition(true)
                 send("040005"+le(8000)+le(8000)+"22000e0023000f00")
-                send("2800");send("290400");send("5a0105"+le(0).repeat(5))
-                tryVerify(()=>client.scene.opponentHand.length===5 && !layer.presentationBusy)
+                const p=data.own?"00":"01"
+                const shown=19535693
+                const cards=()=>data.own?client.scene.ownHand:client.scene.opponentHand
+                send("2800");send("290400")
+                send("5a"+p+"05"+(data.own?le(6609736)+le(shown)+le(46986414).repeat(3):le(0).repeat(5)))
+                tryVerify(()=>cards().length===5 && !layer.presentationBusy)
                 waitForRendering(ui.contentItem)
-                send("46"+le(6609736)+"01020000010200"+le(6609736*16)+"01")
+                send("46"+le(6609736)+p+"020000"+p+"0200"+le(6609736*16)+"01")
                 tryVerify(()=>!!layer.handActivation)
-                const trail=item("chainTrail-1"), hand=item("opponentHandRow")
+                const trail=item("chainTrail-1"), hand=item(data.own?"ownHandRow":"opponentHandRow")
                 compare(layer.handActivation.card.code,6609736)
-                verify(trail.origin.y<layer.presentationCenter.y)
-                compare(hand.activationPoint(client.scene.opponentHand[1].instance,layer,6609736),null)
+                verify(data.own?trail.origin.y>layer.presentationCenter.y:trail.origin.y<layer.presentationCenter.y)
+                if(!data.own)compare(hand.activationPoint(cards()[1].instance,layer,6609736),null)
                 tryVerify(()=>layer.handActivation && layer.handActivation.progress>0.3)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hand-activation.png")
+                if(captureDirectory && !data.own)grabImage(ui.contentItem).save(captureDirectory+"/hand-activation.png")
                 tryVerify(()=>!layer.presentationBusy)
-                send("1f000101"+le(19535693)+"010201")
-                tryVerify(()=>layer.flights.some(f=>f.activationReveal && f.progress>0.32))
+                send("1f000101"+le(shown)+p+"0201")
+                tryVerify(()=>layer.flights.some(f=>f.activationReveal))
                 const reveal=layer.flights.find(f=>f.activationReveal)
-                verify(reveal.revealBack && reveal.showingFinal)
-                compare(reveal.presentedCard.cardData.code,19535693)
+                const travel=findChild(reveal,"cardFlightTravel")
+                travel.pause()
+                compare(reveal.duration,data.own?320:680)
+                compare(reveal.revealBack,!data.own)
+                reveal.progress=0.25
+                compare(reveal.displayLift<1,data.own)
+                reveal.progress=0.5
+                verify(reveal.showingFinal)
+                compare(reveal.presentedCard.cardData.code,shown)
                 verify(!reveal.presentedCard.effectActive)
                 fuzzyCompare(reveal.pose.center.x,layer.presentationCenter.x,1)
                 fuzzyCompare(reveal.pose.center.y,layer.presentationCenter.y,1)
                 compare(item("chainStrip").links.length,1)
                 compare(item("chainEntry-1").code,6609736)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hand-reveal.png")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+(data.own?"/own-hand-reveal.png":"/hand-reveal.png"))
+                travel.resume()
+                if(data.own) {
+                    send("4701")
+                    tryVerify(()=>!layer.presentationBusy)
+                    compare(cards()[1].code,shown)
+                    return
+                }
                 send("210105"+le(0).repeat(5));send("4701")
-                tryVerify(()=>client.scene.opponentHand.some(c=>c.inferred && c.code===19535693) && !layer.presentationBusy)
+                tryVerify(()=>client.scene.opponentHand.some(c=>c.inferred && c.code===shown) && !layer.presentationBusy)
                 for(const c of client.scene.opponentHand)
                     compare(hand.activationPoint(c.instance,layer,6609736),null)
             } finally {

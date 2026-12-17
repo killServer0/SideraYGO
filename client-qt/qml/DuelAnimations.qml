@@ -271,6 +271,7 @@ Item {
             opponentTarget: event.to.player===1 && event.to.location===2,
             handReveal: event.kind==="reveal" && event.from.location===2,
             activationReveal:event.style==="activationReveal",
+            revealTravel:event.style==="activationReveal" && !event.brief ? 0.22 : 0.3,
             revealBack: fromBack,
             handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
             handTransfer: handTransfer && !collecting,
@@ -478,9 +479,10 @@ Item {
             property bool handLanding: false
             property bool handReveal: false
             property bool activationReveal: false
+            property real revealTravel: 0.3
             property bool revealBack: false
             // 明牌已经在手中，只抬起展示。对方未公开手牌仍在转到侧边时换面。
-            readonly property real displayLift: handReveal ? animationSurface.smooth(Math.min(progress,1-progress)/(activationReveal ? 0.22 : 0.3)) : 0
+            readonly property real displayLift: handReveal ? animationSurface.smooth(Math.min(progress,1-progress)/revealTravel) : 0
             // 所有状态由同一个进度驱动，避免换面与位移使用两个计时器产生跳帧。
             readonly property real travelProgress: animationSurface.smooth(handLanding ? (progress-0.35)/0.65
                 : departure==="release" ? progress*progress : progress)
