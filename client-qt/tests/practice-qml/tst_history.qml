@@ -49,7 +49,8 @@ Item {
             send("5a0001"+u32(14558127))
             const view=item("historyEntries")
             const panel=item("duelHistory")
-            tryVerify(()=>panel.messages.filter(r=>r.kind==="draw").length===2,10000)
+            tryVerify(()=>panel.messages.filter(r=>r.kind==="draw").length===2
+                      && panel.messages[panel.messages.length-1].source===42141493,10000)
             compare(panel.messages.slice(-2).map(r=>r.source),[23434538,42141493])
             compare(s.duelHistory.slice(-2).map(r=>r.source),[23434538,42141493])
             tryVerify(()=>view.atYEnd && !!view.itemAtIndex(view.count-1))

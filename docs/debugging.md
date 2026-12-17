@@ -62,7 +62,9 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。用 `journalGroupsDrawAndFusionUsingOnlyPublicMaterials` 核对抽卡选择与实际抽卡合并、融合素材并排、展开记录保留去向。回卡组和里侧额外的素材按移动前的公开身份显示，同一环内明确展示的手牌按实例匹配，洗手后失效。排查时不要把录像帧中的私有卡号当作公开信息。
 
-`MSG_DRAW` 不含效果来源。增殖的 G 和欢聚友伴的抽卡按本回合已生效的公开效果、召唤区域、抽卡方和实际张数推断。一次同时特召只计一次，同一环内多次召唤在该环结束后核对。多个效果按生效顺序匹配，未收齐或张数不符时不补来源。换回合或重连后清空推断。用 `journalAttributesSummonDraws` 和 `DuelJournal::test_delayedDrawShowsEffectCard` 检查录像、侧栏和展开记录，对照 `history-draw.png` 和 `history-draw-full.png`。
+网络 `MSG_DRAW` 不含效果来源。用 `publicDrawProbeUsesResolvedScripts` 检查「合乘」的匿名加手、抽卡数量不符、分批多抽和零网络回应。用 `DuelJournal::test_delayedDrawShowsEffectCard` 检查增殖的 G 与山雀同时适用时侧栏和展开记录的异步补图，对照 `history-draw.png` 和 `history-draw-full.png`。换回合或重连后不复用上次的效果。旧缓存和未配置试算资源的会话保留 G 和欢聚友伴的召唤判断，见 `journalAttributesSummonDraws`。
+
+练习和录像用 `practiceEffectResolutionAndUndoAll` 检查引擎读到的实际抽卡来源、撤销、保存、拖动和切换视角。更换核心版本时要核对产生 `MSG_DRAW` 的那次 `process()` 返回后，队首是否仍为第 1 步的 `PROCESSOR_DRAW`。详见[抽卡来源](engine-compatibility.md#抽卡来源)。
 
 用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。只有同一环的公开消息匹配盖放实例时才补卡图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
 

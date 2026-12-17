@@ -145,7 +145,7 @@ void DuelSession::acceptReconnect() {
     r.snapshot.resumeTurn(state_);
     state_=std::move(r.snapshot);
     // 快照缺少断线期间的效果与召唤记录，不能用旧场面的抽卡来源推断新消息。
-    journal_.resetDrawEffects();
+    cancelDrawProbes();journal_.resetDrawEffects();
     if(newTurn)journal_.record(QByteArray(1,40),state_,gameNumber_);
     if(newTurn || newPhase)journal_.record(QByteArray(1,41),state_,gameNumber_);
     timePlayer_=r.lastClock;

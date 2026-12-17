@@ -1,6 +1,8 @@
 #include "config.h"
 #include "content.h"
 #include "data_manager.h"
+#include "../../ocgcore/duel.h"
+#include "../../ocgcore/effect.h"
 #include "duel_protocol.h"
 #include "replay_setup.h"
 #include <QFile>
@@ -46,6 +48,21 @@ QByteArray nextMessage(wire::Reader& input) {
     const int used=int(bytes.size())-r.left();input=wire::Reader(bytes.mid(used));return bytes.left(used);
 }
 QString coreError;
+// process() 产出 MSG_DRAW 时，抽卡处理器仍在队首，下一步才弹出。
+// 仅在客户端临时缓存的抽卡帧末尾写来源，不改变网络消息和 YRP。
+QByteArray cachedEvent(intptr_t handle,const QByteArray& message) {
+    if(quint8(message[0])!=MSG_DRAW)return message;
+    const auto& units=reinterpret_cast<duel*>(handle)->game_field->core.units;
+    if(units.empty())return message;
+    const auto& unit=units.front();
+    if(unit.type!=PROCESSOR_DRAW || unit.step!=1 || !unit.peffect)return message;
+    const auto* c=unit.peffect->get_handler();
+    if(!c || !c->data.code)return message;
+    const auto& pos=c->current;
+    if(pos.location!=LOCATION_GRAVE && !((pos.location&(LOCATION_ONFIELD|LOCATION_REMOVED|LOCATION_EXTRA))
+                                      && (pos.position&POS_FACEUP)))return message;
+    return message+"DSRC"+wire::integer(c->data.code);
+}
 uint32_t logMessage(intptr_t duel,uint32_t type){char text[65536]{};get_log_message(duel,text);if(type==1)coreError=QString::fromUtf8(text);return 0;}
 void checkCore(){if(!coreError.isEmpty() || !engine::contentError().isEmpty())throw std::runtime_error((coreError+engine::contentError()).toUtf8().constData());}
 }
@@ -135,7 +152,7 @@ public:
             const auto message=nextMessage(batch);const int kind=quint8(message[0]);
             if(kind==1)throw wire::Error("练习响应无效，请回退或重新开局");
             if(requests.contains(kind)){request=message;if(batch.left())throw wire::Error("练习请求顺序无效");}
-            else if(kind!=163 && kind!=164 && kind!=170){frame(message);won|=kind==5;}
+            else if(kind!=163 && kind!=164 && kind!=170){frame(cachedEvent(duel,message));won|=kind==5;}
         }
         refresh();checkCore();
         if(won || (result&PROCESSOR_END)){complete=true;break;}
@@ -206,7 +223,7 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
             const auto message=nextMessage(batch);const int kind=quint8(message[0]);
             if(kind==1)throw wire::Error("录像响应与当前卡库或脚本不匹配");
             if(requests.contains(kind)) {if(waiting || batch.left())throw wire::Error("录像请求顺序无效");waiting=true;}
-            else if(kind!=163 && kind!=164 && kind!=170){frame(message);if(kind==5)won=true;}
+            else if(kind!=163 && kind!=164 && kind!=170){frame(cachedEvent(duel,message));if(kind==5)won=true;}
         }
         refresh();checkCore();
         if(won || (result&PROCESSOR_END)){if(response!=responses.size())throw wire::Error("录像结束时仍有未使用的响应");complete=true;break;}

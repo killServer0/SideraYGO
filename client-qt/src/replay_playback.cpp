@@ -4,6 +4,19 @@
 #include <QJsonArray>
 #include <QSignalBlocker>
 namespace sidera {
+namespace {
+QByteArray cachedFrame(wire::Reader& input,QList<quint32>& sources) {
+    auto frame=input.take(int(input.u32()));
+    if(frame.size()>=3 && frame[0]==90) {
+        const int size=3+4*quint8(frame[2]);
+        // 旧缓存没有来源字段。剥离后继续用相同的原始消息校验与播放流程。
+        const bool annotated=frame.size()==size+8 && frame.mid(size,4)=="DSRC";
+        sources.append(annotated?wire::Reader(frame.last(4)).u32():0u);
+        if(annotated)frame.truncate(size);
+    }
+    return frame;
+}
+}
 void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QByteArray>& history) {
     // 引擎完整缓存中的每道旧问题对应一次实际响应（包括自动回答）。只恢复选择产生的状态，
     // 不调用 answer，不向界面发布中间问题，也不增加撤销点。
@@ -66,7 +79,8 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
         wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
         if((magic!="YQPR1\n" && !delta) || (reset && delta) || cache.size()>64*1024*1024)throw wire::Error("练习缓存格式错误");
         QList<QByteArray> frames;
-        while(r.left()){auto frame=r.take(int(r.u32()));if(frame.isEmpty() || frames.size()>200000)throw wire::Error("练习事件无效");frames.append(frame);}
+        QList<quint32> sources;
+        while(r.left()){auto frame=cachedFrame(r,sources);if(frame.isEmpty() || frames.size()>200000)throw wire::Error("练习事件无效");frames.append(frame);}
         if(frames.isEmpty() || (!delta && quint8(frames.first()[0])!=4) || (delta && !practiceMode_))throw wire::Error("缺少练习初始场面");
         const int begin=reset || delta?0:practiceFrames_;
         if(begin>frames.size())throw wire::Error("练习步骤不一致");
@@ -79,6 +93,9 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
         }
+        if(reset)drawIndex_=0;
+        if(delta)drawSources_.append(sources);
+        else drawSources_=std::move(sources);
         practiceSums_=simulatedSums;
         practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
@@ -103,8 +120,9 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         if(names.size()!=2)throw wire::Error("录像玩家信息无效");
         QVector<QList<QByteArray>> steps;QVector<int> turnStarts;
         DuelState validation;validation.cardType=cardType;int frames=0;
+        QList<quint32> sources;
         while(r.left()) {
-            const auto bytes=r.take(int(r.u32()));if(bytes.isEmpty() || ++frames>200000)throw wire::Error("录像事件数量无效");
+            const auto bytes=cachedFrame(r,sources);if(bytes.isEmpty() || ++frames>200000)throw wire::Error("录像事件数量无效");
             validation.apply(bytes);
             const int kind=quint8(bytes[0]);
             if(kind!=6 || steps.isEmpty())steps.append(QList<QByteArray>{});
@@ -114,6 +132,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         }
         if(steps.isEmpty() || quint8(steps[0][0][0])!=4)throw wire::Error("录像缺少初始场面");
         videoDelay_=-1;
+        drawSources_=std::move(sources);drawIndex_=0;
         replaySteps_=std::move(steps);replayTurnStarts_=std::move(turnStarts);
         names_[0]=names[0].toString();names_[1]=names[1].toString();
         active_=true;joined_=inDuel_=host_=ready_=siding_=false;seat_=7;roomMode_=0;gameNumber_=1;
@@ -203,6 +222,7 @@ void DuelSession::stepReplay() {
     } catch(const std::exception& e){replayPlaying_=false;error_=QString::fromUtf8(e.what());emit changed();}
 }
 void DuelSession::restoreReplayPosition(int position) {
+    drawIndex_=0;
     replayTimer_.stop();
     state_={};state_.cardType=cardType;pendingOverlayMoves_.clear();eventText_.clear();emit replayReset();
     // 拖动松开后只重建一次场面和公开记录，不重放音效或动画。

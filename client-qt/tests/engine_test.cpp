@@ -16,6 +16,50 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void publicDrawProbeUsesResolvedScripts() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto game=[](const QByteArray& b){return wire::packet(1,b);};
+        const auto msg=[&](const char* hex){return game(QByteArray::fromHex(hex));};
+        const auto effect=[&](int code,int slot) {
+            const auto at=QByteArray::fromHex("0008")+char(slot);
+            return game(QByteArray(1,50)+wire::integer(code)+wire::integer(0)+at+char(1)+wire::integer(0))
+                +game(QByteArray(1,70)+wire::integer(code)+at+char(0)+at+wire::integer(0)+char(1))
+                +msg("4701")+msg("4801");
+        };
+        const auto add=msg("3200000000010127000102000840000000");
+        const auto draw=msg("5a000100000000");
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400"));
+        QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        // 合乘适用后，对手检索。实际抽卡在检索的连锁环结束后才发生，双方卡号均未知。
+        peer->write(effect(1372887,0)+msg("4901")+msg("4a")+effect(32807846,1)
+            +add+msg("4901")+msg("020a0000000000")+draw+msg("4a"));
+        QTRY_VERIFY(!s.duelHistory().isEmpty() && s.duelHistory().last().toMap()["kind"]=="draw");
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),1372887u);
+        QCOMPARE(s.historyGroups().last().toMap()["source"].toUInt(),1372887u);
+        const auto before=s.duelHistory().size();
+        // 同样一次加手，实收两张，与脚本不符时不标注。
+        peer->write(msg("3200000000010126000102010840000000")+msg("5a00020000000000000000"));
+        QTRY_VERIFY(s.duelHistory().size()>before && s.duelHistory().last().toMap()["count"].toInt()==2);
+        QTRY_VERIFY(s.findChildren<QProcess*>().isEmpty());
+        QVERIFY(!s.duelHistory().last().toMap().contains("source"));
+        // 同一组实际多抽一次，即使第一条已经补过图也要撤回。
+        peer->write(msg("3200000000010125000102020840000000")+draw);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),1372887u);
+        const auto first=s.duelHistory().size()-1;
+        peer->write(draw);
+        QTRY_VERIFY(s.duelHistory().size()>first+1);
+        QVERIFY(!s.duelHistory().at(first).toMap().contains("source"));
+        QVERIFY(!s.duelHistory().last().toMap().contains("source"));
+        QCOMPARE(sent.size(),0);
+        s.leave();
+    }
     void networkSynchroUsesCurrentLevelAndMaterialScript() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
@@ -441,9 +485,27 @@ private slots:
             QVERIFY2(refreshes.size()<=24,"单次练习响应不应反复刷新大量相同场面");
         }
         QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);QCOMPARE(session.state().scene()["ownHand"].toList().size(),6);
+        const auto draws=[](const DuelSession& s) {
+            QList<quint32> result;
+            for(const auto& item:s.duelHistory())if(item.toMap()["kind"]=="draw")result.append(item.toMap()["source"].toUInt());
+            return result;
+        };
+        QCOMPARE(draws(session),QList<quint32>{55144522u});
+        QTemporaryDir temp;
+        const auto replay=QUrl::fromLocalFile(temp.filePath("draw.yrp"));
+        QVERIFY(service->savePracticeReplay(replay));
         int undo=0;
         while(service->canUndo() && undo++<15) {QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);}
         QVERIFY(undo>0 && undo<15);QCOMPARE(session.state().scene(),initial);service->stopPractice();
+        QVERIFY(draws(session).isEmpty());
+        QVERIFY(service->openReplay(replay));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY(session.replayMode());
+        session.seekReplay(session.replayLength());
+        QCOMPARE(draws(session),QList<quint32>{55144522u});
+        session.seekReplay(1);session.swapReplayView();
+        while(session.replayPosition()<session.replayLength())session.stepReplay();
+        QCOMPARE(draws(session),QList<quint32>{55144522u});
     }
     void playbackStepsSeekAndPerspective() {
         QByteArray start;for(int v:{4,0,5})wire::u8(start,v);wire::u32(start,8000);wire::u32(start,8000);

@@ -1,5 +1,11 @@
 #include "duel_session.h"
 #include <QFile>
+#include <QCoreApplication>
+#include <QDir>
+#include <QJsonDocument>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 #include "player_files.h"
 #include <QDateTime>
 #include <QTextStream>
@@ -117,6 +123,7 @@ void DuelSession::finishDisconnect() {
     emit changed();
 }
 DuelSession::~DuelSession() {
+    cancelDrawProbes();
     cancelLiveProbe();
     cancelReconnect();
     timeout_.stop();
@@ -138,6 +145,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     // 进入房间仍可查上一局，直到收到新一局的开局消息。
     if(gameNumber_>0) for(int side:{0,1}) lastGameCards_[side]=recentCards(side);
     earlierOpponentCards_.clear();
+    cancelDrawProbes();
     journal_={};
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
@@ -213,6 +221,7 @@ void DuelSession::confirmResult() {
     }
 }
 void DuelSession::leave() {
+    cancelDrawProbes();
     cancelReconnect();
     error_.clear();
     resultPending_=duelEnded_=drainingDisconnect_=false;
@@ -1001,9 +1010,51 @@ void DuelSession::logSelection(int player,const QString& label) {
     log(text);
     journal_.recordSelection(player^state_.perspectivePlayer,text);
 }
+void DuelSession::cancelDrawProbes() {
+    for(auto* job:std::exchange(drawJobs_,{})) {
+        job->disconnect(this);
+        job->kill();
+        job->deleteLater();
+    }
+}
+void DuelSession::startDrawProbe(const std::shared_ptr<DuelJournal::DrawTrial>& trial) {
+    if(drawJobs_.size()>=3)return;
+    auto* job=new QProcess(this);
+    drawJobs_.append(job);
+#ifdef Q_OS_WIN
+    job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
+#endif
+    const auto finish=[this,job,trial](bool ok) {
+        if(!drawJobs_.removeOne(job))return;
+        if(ok && active_ && !practiceMode_ && !replayMode_) {
+            trial->predictions=QJsonDocument::fromJson(job->readAllStandardOutput()).array();
+            journal_.applyTrial(*trial);
+            if(journal_.takeChange())emit duelHistoryChanged();
+        }
+        if(job->state()!=QProcess::NotRunning)job->kill();
+        job->deleteLater();
+    };
+    connect(job,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){
+        finish(!code && status==QProcess::NormalExit);
+    });
+    connect(job,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError){finish(false);});
+    QTimer::singleShot(1000,job,[finish]{finish(false);});
+    job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
+        {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--draw-probe"});
+    job->write(QJsonDocument(trial->input).toJson(QJsonDocument::Compact)+'\n');
+    job->closeWriteChannel();
+}
 void DuelSession::updateEvent(const QByteArray& message) {
-    journal_.record(message,state_,gameNumber_);
     Reader r(message);const int msg=r.u8();
+    if(msg==4)cancelDrawProbes();
+    const bool local=practiceMode_ || replayMode_;
+    const auto source=local && msg==90?drawSources_.value(drawIndex_++):0u;
+    const auto* scripts=!local && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr;
+    journal_.record(message,state_,gameNumber_,scripts,source);
+    if(msg==90 && scripts) {
+        const auto trial=journal_.pendingTrial();
+        if(trial && trial->serials.size()==1)startDrawProbe(trial);
+    }
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}
     if(msg==2) {
         const int type=r.u8(),player=r.u8();const auto id=r.u32();

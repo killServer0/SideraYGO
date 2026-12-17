@@ -1,17 +1,27 @@
 #pragma once
 #include "duel_state.h"
+#include <QJsonArray>
+#include <memory>
 #include <utility>
 
 namespace sidera {
 // 记录当时公开的卡号，不保存手牌推测，也不按当前位置回查历史。
 class DuelJournal {
 public:
-    void record(const QByteArray& message, const DuelState& state, int game);
+    using CardInfo=std::function<QVariantMap(quint32)>;
+    void record(const QByteArray& message,const DuelState& state,int game,const CardInfo* scripts=nullptr,quint32 localSource=0);
     void recordSelection(int side,const QString& text) {
         append({{"kind","selection"},{"side",side},{"label",text}});
     }
     void swapView();
-    void resetDrawEffects() {drawEffects_.clear();}
+    struct DrawTrial {
+        QJsonObject input;
+        QList<int> serials;
+        QJsonArray predictions;
+    };
+    std::shared_ptr<DrawTrial> pendingTrial() const {return trial_;}
+    void applyTrial(const DrawTrial& trial);
+    void resetDrawEffects();
     bool takeChange() {return std::exchange(changed_,false);}
     const QVariantList& entries() const { return rows_; }
     QVariantList groups() const;
@@ -34,6 +44,9 @@ private:
     };
     QList<DrawEffect> drawEffects_;
     void matchDraw(int player,int count,int serial);
+    QJsonArray effects_,events_;
+    std::shared_ptr<DrawTrial> trial_;
+    int eventLink_=0;
     int move_=0,turn_=0;
     bool battle_=false,damageStep_=false,changed_=true;
 };

@@ -175,6 +175,11 @@ private:
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
     QString probeRoot_,probeSuperPre_;
     QProcess* liveProbe_=nullptr;
+    QList<QProcess*> drawJobs_;
+    void startDrawProbe(const std::shared_ptr<DuelJournal::DrawTrial>& trial);
+    void cancelDrawProbes();
+    QList<quint32> drawSources_;
+    int drawIndex_=0;
     void cancelLiveProbe();
     bool startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details);
     int practiceFrames_=0;

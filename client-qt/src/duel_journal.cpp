@@ -196,6 +196,27 @@ void DuelJournal::matchDraw(int player,int count,int serial) {
         effect.count=effect.serial=0;
     }
 }
+void DuelJournal::resetDrawEffects() {
+    drawEffects_.clear();
+    effects_={};events_={};trial_.reset();eventLink_=0;
+}
+void DuelJournal::applyTrial(const DrawTrial& trial) {
+    // 网络消息和子进程结果可能任一先到。整组顺序、玩家和张数一致才原位补来源。
+    if(trial.serials.size()!=trial.predictions.size())return;
+    for(int i=0;i<trial.serials.size();++i) {
+        const auto result=trial.predictions.at(i).toObject();
+        const int index=trial.serials[i]-next_+int(rows_.size());
+        if(index<0 || index>=rows_.size())return;
+        const auto& row=get<QVariantMap>(rows_.at(index));
+        if(row.value("kind")!="draw" || row.value("side").toInt()!=(result["player"].toInt(-1)^trial.input["view"].toInt())
+           || row.value("count").toInt()!=result["count"].toInt(-1) || result["code"].toInt()<=0)return;
+    }
+    for(int i=0;i<trial.serials.size();++i) {
+        auto* row=find(trial.serials[i]);
+        (*row)["source"]=trial.predictions.at(i).toObject()["code"].toInt();
+        (*row)["detail"]=false;
+    }
+}
 void DuelJournal::swapView() {
     changed_=true;
     for(auto& item:rows_) {
@@ -204,7 +225,7 @@ void DuelJournal::swapView() {
         if(row.contains("recipient"))row["recipient"]=row.value("recipient").toInt()^1;
     }
 }
-void DuelJournal::record(const QByteArray& message,const DuelState& state,int game) {
+void DuelJournal::record(const QByteArray& message,const DuelState& state,int game,const CardInfo* scripts,quint32 localSource) {
     wire::Reader r(message);
     const int msg=r.u8();
     if(msg==4 || msg==40 || msg==5) {
@@ -216,8 +237,10 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     if(!state.turn)return; // 起手抽牌、载入初始场面均不入表。
     const auto side=[&](int p){return p^state.perspectivePlayer;};
     // 召唤成功或本环处理完毕后只匹配紧接的抽卡，允许中间刷新场面或牌顶。
-    if(!resolving_ && msg!=6 && msg!=7 && msg!=38 && msg!=90)
+    if(!resolving_ && msg!=6 && msg!=7 && msg!=38 && msg!=90 && !(msg==2 && message.size()>1 && message[1]==10)) {
         for(auto& effect:drawEffects_)effect.count=effect.serial=0;
+        if(msg!=50 || !move_ || trial_) {events_={};eventLink_=0;trial_.reset();}
+    }
     if(msg!=6 && msg!=7 && msg!=50)move_=0;
     if(msg!=6 && msg!=7 && msg!=50 && msg!=31)handMoves_.clear();
     if(msg==70 || msg==71 || msg==72 || msg==73 || msg==74)pendingSets_.clear();
@@ -286,10 +309,25 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         }
         (*row)["resolving"]=msg==72 && !row->value("invalid").toBool();
         if(msg==73) {
+            eventLink_=n;
             const auto code=row->value("source").toUInt();
-            if(row->value("side").toUInt()<2 && !row->value("invalid").toBool() && !row->value("done").toBool()
-               && (code==MaxxC || code==Purulia || code==Fuwalos || code==Nyalus))
-                drawEffects_.append({code,side(row->value("side").toInt())});
+            if(row->value("side").toUInt()<2 && !row->value("invalid").toBool() && !row->value("done").toBool()) {
+                const int player=side(row->value("side").toInt());
+                if(scripts) {
+                    const auto script=(*scripts)(code).value("script").toString();
+                    // 过滤无关的发动。实际触发条件和计数由独立引擎执行。
+                    if(script.contains("Duel.RegisterEffect") && script.contains("Duel.Draw")
+                       && script.contains("EVENT_FREE_CHAIN") && script.contains("EVENT_CHAIN_SOLVED")
+                       && script.contains("CATEGORY_DRAW")
+                       && (script.contains("EVENT_TO_HAND") || script.contains("EVENT_SUMMON_SUCCESS")
+                           || script.contains("EVENT_SPSUMMON_SUCCESS")))
+                        effects_.append(QJsonObject{{"player",player},{"code",int(code)},
+                            {"description",row->value("description").toInt()}});
+                } else if(code==MaxxC || code==Purulia || code==Fuwalos || code==Nyalus) {
+                    // 旧缓存和没有脚本的客户端保留原有判断。
+                    drawEffects_.append({code,player});
+                }
+            }
             (*row)["done"]=true;
         }
         break;
@@ -346,6 +384,10 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             else if(reason&0x4000)row["why"]=QStringLiteral("丢弃");
             move_=append(row);
             last=find(move_);
+            // 同组加手只构造一个 EVENT_TO_HAND，不携带实际加手卡号。
+            if(nl==2 && !effects_.isEmpty() && events_.size()<=32)
+                events_.append(QJsonObject{{"kind",50},{"cards",QJsonArray{
+                    QJsonObject{{"player",np},{"from",l},{"reason",int(reason)}}}}});
         }
         addCard(*last,"cards",code);
         if(paidBySource)(*last)["paidBySource"]=true;
@@ -429,17 +471,20 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     case 61: case 63: case 65: {
         struct Origins {bool summoned=false;int zones=0,monsters=0;} origins[2];
+        QJsonArray cards;
         for(int serial:summons_)if(auto* row=find(serial)) {
             (*row)["pending"]=false;
-            if(msg==65 || drawEffects_.isEmpty())continue;
+            if(msg==65 || (drawEffects_.isEmpty() && effects_.isEmpty()))continue;
             const int p=side(row->value("side").toInt());
             if(p<0 || p>1)continue;
             const int from=row->value("from").toInt();
             origins[p].summoned=true;
             origins[p].zones|=from;
             const auto code=row->value("cards").toList().value(0).toUInt();
+            if(!effects_.isEmpty())cards.append(QJsonObject{{"player",p},{"from",from},{"code",int(code)}});
             if(code && (!state.cardType || (state.cardType(code)&1)))origins[p].monsters|=from;
         }
+        if(!cards.isEmpty() && events_.size()<=32)events_.append(QJsonObject{{"kind",msg},{"cards",cards}});
         // 一次同时特召只计一次。连锁处理中分次特召的次数累加到本环结束。
         for(auto& effect:drawEffects_) {
             const auto& opp=origins[1-effect.player];
@@ -461,7 +506,26 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int p=r.u8(),count=r.u8();
         const int serial=append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
-        if(!resolving_ && !declaring_)matchDraw(p,count,serial);
+        if(localSource) {
+            auto* draw=find(serial);
+            (*draw)["source"]=localSource;
+            (*draw)["detail"]=false;
+        } else if(!resolving_ && !declaring_ && !events_.isEmpty()) {
+            if(!trial_) {
+                trial_=std::make_shared<DrawTrial>();
+                trial_->input={{"effects",effects_},{"events",events_},{"link",eventLink_},{"view",state.perspectivePlayer},
+                    {"turnPlayer",state.turnPlayer},{"turn",state.turn},{"phase",state.phase},{"rule",state.rule},
+                    {"decks",QJsonArray{state.deckSize(0)+(p==0?count:0),state.deckSize(1)+(p==1?count:0)}}};
+            }
+            // 消息分批送达时，额外的抽卡也会令整组匹配失效。
+            if(trial_->serials.size()==trial_->predictions.size() && !trial_->serials.isEmpty()) {
+                for(int previous:std::as_const(trial_->serials))if(auto* row=find(previous)) {
+                    if(row->remove("source"))(*row)["detail"]=state.phase==1 && row->value("count").toInt()==1;
+                }
+            }
+            trial_->serials.append(serial);
+            applyTrial(*trial_);
+        } else if(!resolving_ && !declaring_)matchDraw(p,count,serial);
         break;
     }
     case 91: case 92: case 94: case 100: {
