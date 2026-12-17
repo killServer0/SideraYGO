@@ -884,7 +884,7 @@ ApplicationWindow {
                             }
                         }
                     }
-                    // 提示紧跟最新环。留足完整的连锁格，过长的连锁仍可横滚。
+                    // 操作紧跟最新环，临时文字独占底栏，播报宽度不参与连锁排版。
                     Item {
                         id: responseDock
                         objectName: "responseDock"
@@ -894,21 +894,16 @@ ApplicationWindow {
                             : duelInteraction.responseWidth
                         width: duelInteraction.trayOpen ? 0 : actionWidth || duelAnimations.noticeWidth
                         height: parent.height
-                        // 连锁落地时就给右侧播报留位，播报的显隐和字数不参与连锁排版。
-                        readonly property bool paired: !duelInteraction.trayOpen && chainStrip.visible
+                        readonly property bool paired: !duelInteraction.trayOpen && chainStrip.visible && actionWidth>0
                         readonly property real gap: 44
-                        readonly property real reservedWidth: actionWidth || 360
-                        readonly property int capacity: Math.max(1,Math.floor((parent.width-reservedWidth-gap-20+chainStrip.gap)/166))
+                        readonly property int capacity: Math.max(1,Math.floor((parent.width-actionWidth-gap-20+chainStrip.gap)/166))
                         x: paired ? chainStrip.x+chainStrip.width+gap : (parent.width-width)/2
                     }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
-                        x: {
-                            if(!responseDock.paired)return 10
-                            const space=parent.width-width-responseDock.gap-responseDock.reservedWidth
-                            return responseDock.actionWidth ? space/2 : Math.min((parent.width-width)/2,space-10)
-                        }
+                        x: responseDock.paired ? (parent.width-width-responseDock.gap-responseDock.actionWidth)/2 : 10
+                        opacity: duelAnimations.chainOpacity
                         canExpand: duelInteraction.trayOpen && showing
                         onExpansionToggled: duelInteraction.chainExpanded=!duelInteraction.chainExpanded
                         onCanExpandChanged: if(!canExpand) duelInteraction.chainExpanded=false
@@ -1084,8 +1079,6 @@ ApplicationWindow {
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
         noticeHost: window.preparingPractice ? null : responseDock
-        noticeLimit: !noticeHost ? width-24 : responseDock.paired ? reserve.width-responseDock.x-10
-            : Math.max(250,reserve.width-244)
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)

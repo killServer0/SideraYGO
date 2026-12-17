@@ -3336,17 +3336,59 @@ Item {
                 }
                 const positions=()=>cards.map(card=>card.mapToItem(dock,card.width/2,0).x)
                 const before=positions()
+                if(data.tag!=="scroll")fuzzyCompare((before[0]+before[data.count-1])/2,dock.width/2,1)
                 animation.play({kind:"banner",text:data.text,duration:667})
                 tryCompare(banner,"opacity",1)
                 compare(positions(),before,"提示出现时连锁保持原位")
                 verifyDockCenter(banner)
+                fuzzyCompare(banner.mapToItem(dock,banner.width/2,0).x,dock.width/2,1)
+                compare(strip.opacity,0)
+                verify(!strip.enabled)
+                if(data.tag!=="scroll")compare(item("chainTrail-"+data.count).parent.opacity,0)
                 verify(!item("duelBannerTitle").truncated)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chain-choice-"+data.tag+".png")
                 strip.resetPulse()
                 tryCompare(banner,"opacity",0)
+                tryCompare(strip,"opacity",1)
+                verify(strip.enabled)
                 compare(positions(),before,"提示消失后连锁保持原位")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chain-return-"+data.tag+".png")
             } finally {
                 strip.resetPulse()
+                animation.clear()
+                fixture.destroy()
+            }
+        }
+        function test_consecutiveBannersKeepChainHidden() {
+            const strip=item("chainStrip"),animation=item("duelAnimations"),banner=item("duelBanner")
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:strip,property:"links",value:[{number:1,instance:702,player:1,code:89631139}]
+            })
+            let watching=false,flash=false
+            const observe=()=>{if(watching && strip.opacity>0)flash=true}
+            strip.opacityChanged.connect(observe)
+            try {
+                tryCompare(strip,"visible",true)
+                animation.play({kind:"banner",text:"已选择：特殊召唤",duration:500})
+                tryCompare(banner,"opacity",1)
+                compare(strip.opacity,0)
+                watching=true
+                // 录像须等前一条解除动画占用，下一条消息才能在后续事件循环送到。
+                tryCompare(animation,"transitionBusy",false)
+                wait(16)
+                animation.play({kind:"banner",text:"已选择：加入手卡",duration:334,playbackRate:2})
+                tryCompare(banner,"opacity",1)
+                compare(banner.text,"已选择：加入手卡")
+                compare(strip.opacity,0)
+                animation.play({kind:"banner",text:"已选择：1",duration:334,playbackRate:2})
+                tryCompare(banner,"opacity",1)
+                verify(!flash,"前一条结束、下一条入场或直接替换文字时都不能闪回连锁")
+                watching=false
+                tryCompare(strip,"opacity",1)
+                compare(banner.opacity,0)
+                verify(strip.enabled)
+            } finally {
+                strip.opacityChanged.disconnect(observe)
                 animation.clear()
                 fixture.destroy()
             }

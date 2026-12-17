@@ -72,7 +72,7 @@ Flickable {
         return -1
     }
     visible: rows.length>0
-    enabled: showing
+    enabled: showing && opacity===1
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     contentWidth: Math.max(width, rows.length * step - gap)
@@ -195,6 +195,7 @@ Flickable {
             // 轨迹在场地与底栏上方独立绘制，不占用飞牌队列，也不参与点击。
             Loader {
                 parent:strip.effectSurface
+                opacity:strip.opacity
                 enabled:false
                 active:entry.receiving && !!strip.effectSurface
                 z:12

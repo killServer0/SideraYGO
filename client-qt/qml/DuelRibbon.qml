@@ -14,6 +14,7 @@ Item {
     property int duration: 500
     property real rate: 1
     property real slide: 0
+    property real chainOpacity: 1
     readonly property int enterTime: Math.round(Math.min(100/rate,duration/4))
     readonly property int exitTime: Math.round(Math.min(180/rate,duration/4))
     readonly property bool blocking: timeline.running && !phase
@@ -28,12 +29,17 @@ Item {
     visible: opacity>0
     opacity: 0
     onOccupiedChanged: if (occupied && phase) clear()
-    function clear() {
+    function stopText() {
+        restoreChain.stop()
         timeline.stop()
         opacity=0
     }
+    function clear() {
+        stopText()
+        chainOpacity=1
+    }
     function play(event) {
-        clear()
+        stopText()
         rate=event.playbackRate || 1
         phase=event.style==="phase"
         light=false
@@ -44,16 +50,16 @@ Item {
         if (phase) {
             const p=event.phase
             // 兼容直接进入战斗步骤的录像。伤害计算后回到战斗步骤不重复播报。
-            if (p===16 && (event.previousPhase & 0xf8)) return
+            if (p===16 && (event.previousPhase & 0xf8)) return clear()
             subtitle=({1:"DRAW PHASE",2:"STANDBY PHASE",4:"MAIN PHASE 1",8:"BATTLE PHASE",
                        16:"BATTLE PHASE",256:"MAIN PHASE 2",512:"END PHASE"})[p] || ""
-            if (!subtitle) return
+            if (!subtitle) return clear()
             light=p===1 || p===2
             if (p===8 || p===16) text="战斗阶段"
             accent=light ? "#b6daff" : p===512 ? "#ceb2ff" : (p===8 || p===16) ? "#ffb45e" : "#66edff"
             duration=Math.round((light ? 460 : 800)/rate)
             phaseStarted(Math.round(1000/rate),accent)
-            if (occupied) return
+            if (occupied) return clear()
         } else if (event.style==="turn") {
             subtitle="TURN"
             accent=Theme.gold
@@ -124,11 +130,22 @@ Item {
     }
     SequentialAnimation {
         id: timeline
+        onFinished: restoreChain.start()
         ParallelAnimation {
-            NumberAnimation { target: notice; property: "opacity"; from: 0; to: 1; duration: notice.enterTime }
+            NumberAnimation { target: notice; property: "chainOpacity"; to: 0; duration: Math.round(notice.enterTime*0.58) }
+            SequentialAnimation {
+                PauseAnimation { duration: Math.round(notice.enterTime*0.4) }
+                NumberAnimation { target: notice; property: "opacity"; from: 0; to: 1; duration: Math.round(notice.enterTime*0.6) }
+            }
             NumberAnimation { target: notice; property: "slide"; from: 1; to: 0; duration: notice.enterTime; easing.type: Easing.OutCubic }
         }
         PauseAnimation { duration: notice.duration-notice.enterTime-notice.exitTime }
         NumberAnimation { target: notice; property: "opacity"; to: 0; duration: notice.exitTime }
+    }
+    // 下一条录像消息可能在 blocking 解除后的下一帧才送达。收尾不占用消息队列。
+    SequentialAnimation {
+        id: restoreChain
+        PauseAnimation { duration: Math.round(100/notice.rate) }
+        NumberAnimation { target: notice; property: "chainOpacity"; to: 1; duration: Math.round(80/notice.rate) }
     }
 }
