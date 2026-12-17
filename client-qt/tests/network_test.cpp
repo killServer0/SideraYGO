@@ -2344,8 +2344,37 @@ private slots:
         auto damaged=wire::integer(1000);damaged.prepend(char(1));damaged.prepend(char(91));s.apply(damaged);
         QCOMPARE(s.info()["ownLP"].toInt(),7000);
     }
+    void handMemoryIsOptInAndDiscardsOnlyGuesses() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession session;
+        QVERIFY(!session.handMemory());
+        session.cardType=[](quint32){return 4u;};
+        QVERIFY(session.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto& state=session.state();
+        const auto card=[&](int l,int s){return state.card(state.instanceAt(1,l,s));};
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(1,101))+wire::packet(1,draw(1,102))
+            +wire::packet(1,shuffleHand(1,2))+wire::packet(1,QByteArray::fromHex("2800")));
+        QTRY_COMPARE(state.turn,1);
+        QCOMPARE(card(2,0)["code"].toUInt(),0u);
+        QCOMPARE(card(2,1)["code"].toUInt(),0u);
+        session.setHandMemory(true);
+        QCOMPARE(card(2,0)["code"].toUInt(),0u);
+        peer->write(wire::packet(1,confirmHand(1,0,101))+wire::packet(1,confirmHand(1,1,102))
+            +wire::packet(1,shuffleHand(1,2))+wire::packet(1,move(1,2,0,1,8,0,8,0))
+            +wire::packet(1,draw(1,103))+wire::packet(1,QByteArray::fromHex("2801")));
+        QTRY_COMPARE(state.turn,2);
+        QVERIFY(card(8,0)["inferred"].toBool());QVERIFY(card(2,0)["inferred"].toBool());
+        QSignalSpy refresh(&session,&DuelSession::stateChanged);
+        session.setHandMemory(false);
+        QVERIFY(!refresh.isEmpty());
+        QCOMPARE(card(8,0)["code"].toUInt(),0u);QCOMPARE(card(2,0)["code"].toUInt(),0u);
+        QCOMPARE(card(2,1)["code"].toUInt(),103u);
+        session.setHandMemory(true);
+        QCOMPARE(card(8,0)["code"].toUInt(),0u);QCOMPARE(card(2,0)["code"].toUInt(),0u);
+    }
     void liveHandKeepsRevealsAcrossMaskedRefreshAndShuffle() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession session;
+        session.setHandMemory(true);
         QVERIFY(session.join("127.0.0.1",server.serverPort(),"tester",""));
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         const auto& state=session.state();
@@ -2376,7 +2405,7 @@ private slots:
         QVERIFY(!hand(0)["inferred"].toBool());
     }
     void mixedHandMatchesSetKindsAndReconcilesReveals() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         state.cardType=[](quint32 code){return code==101 ? 1u : code==102 ? 0x80002u : 4u;};
         for(int code:{101,102,103,0,0}) state.apply(draw(1,code));
         state.apply(shuffleHand(1,5));
@@ -2400,7 +2429,7 @@ private slots:
         QCOMPARE(card(8,5)["code"].toUInt(),0u);
     }
     void mixedHandPrefersTrapsThenQuickPlayWhenSetting() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         state.cardType=[](quint32 code){return code==101 ? 2u : code==102 ? 0x10002u : 4u;};
         for(int code:{101,102,103,104,0}) state.apply(draw(1,code));
         state.apply(shuffleHand(1,5));
@@ -2424,7 +2453,7 @@ private slots:
         QCOMPARE(card(8,1)["code"].toInt(),103);QVERIFY(card(8,1)["inferred"].toBool());
     }
     void mixedHandKeepsOriginalSetGuessOnEqualPriority() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         state.cardType=[](quint32){return 4u;};
         for(int code:{101,102,0}) state.apply(draw(1,code));
         state.apply(shuffleHand(1,3));
@@ -2433,7 +2462,7 @@ private slots:
         QCOMPARE(state.card(state.instanceAt(1,2,0))["code"].toInt(),101);
     }
     void hiddenDrawOnlyInheritsAnUnshuffledRevealedTop() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         const auto top=QByteArray::fromHex("1e01017b000000010127");
         state.apply(top);state.apply(draw(1,0));
         QCOMPARE(state.card(state.instanceAt(1,2,0))["code"].toUInt(),123u);
@@ -2442,7 +2471,7 @@ private slots:
         QCOMPARE(state.card(state.instanceAt(1,2,0))["code"].toUInt(),123u);
     }
     void activationCorrectsHandAndPositionChangeCorrectsSet() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         state.cardType=[](quint32){return 1u;};
         for(int code:{101,102,0,0}) state.apply(draw(1,code));
         state.apply(shuffleHand(1,4));
@@ -2460,7 +2489,7 @@ private slots:
         QCOMPARE(card(2,2)["code"].toUInt(),102u);QVERIFY(!card(2,2)["inferred"].toBool());
     }
     void mixedHandPreservesCopiesAndNewArrivals() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         for(int code:{123,123,456,0}) state.apply(draw(1,code));
         state.apply(shuffleHand(1,4));state.apply(shuffleHand(1,4));
         const auto copies=[&](int code){
@@ -2482,7 +2511,7 @@ private slots:
         state.apply(start());state.apply(draw(1,0));QCOMPARE(copies(123),0);
     }
     void unknownDeckReturnForgetsOnlyUncertainHandAndSets() {
-        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;state.setHandInference(true);
         state.cardType=[](quint32){return 1u;};
         state.apply(draw(1,111));state.apply(move(1,2,0,1,4,0,8,0));
         for(int code:{222,333,0,0})state.apply(draw(1,code));

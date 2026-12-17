@@ -50,6 +50,10 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     connect(&engine_,&EngineService::replayAvailable,this,keepReplay);
     connect(&session_,&DuelSession::replaySaved,this,keepReplay);
     if(!QCoreApplication::organizationName().isEmpty()) {
+        session_.setHandMemory(QSettings().value("duel/handMemory",false).toBool());
+        connect(&session_,&DuelSession::handMemoryChanged,this,[this]{
+            QSettings().setValue("duel/handMemory",session_.handMemory());
+        });
         autoSaveReplays_=QSettings().value("replay/autoSave",false).toBool();
         connect(this,&ClientController::autoSaveReplaysChanged,this,[this]{
             QSettings().setValue("replay/autoSave",autoSaveReplays_);

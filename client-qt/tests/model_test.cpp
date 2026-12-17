@@ -274,6 +274,24 @@ private slots:
         migration.preview();QTRY_VERIFY(!migration.busy());QCOMPARE(migration.folder(),lib+"/ygopro2");
         QCOMPARE(migration.decks(),QStringList{"other.ydk"});
     }
+    void handMemoryPreferenceSurvivesRestart() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QCoreApplication::setOrganizationName("SRDS.Tests");
+        QCoreApplication::setApplicationName("HandMemoryPreferences");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        {
+            ClientController client;
+            QVERIFY(!client.duelSession().handMemory());
+            client.duelSession().setHandMemory(true);
+        }
+        {
+            ClientController restored;
+            QVERIFY(restored.duelSession().handMemory());
+            restored.duelSession().setHandMemory(false);
+        }
+        QVERIFY(!ClientController().duelSession().handMemory());
+    }
     void replayAutoSavePreferenceSurvivesRestart() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         QCoreApplication::setOrganizationName("SRDS.Tests");

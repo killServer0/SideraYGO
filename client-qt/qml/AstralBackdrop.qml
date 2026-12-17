@@ -177,9 +177,20 @@ Item {
                     Label {text:"显示";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
-                        OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
+                        OptionSwitch {id: starSwitch;text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
                         OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
                         OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
+                    }
+                    Label {objectName:"assistanceTitle";text:"辅助功能";font.pixelSize:15;font.bold:true}
+                    OptionSwitch {
+                        objectName: "handMemory"
+                        Layout.maximumWidth: starSwitch.width
+                        text: "明牌记录"
+                        checked: client.session.handMemory
+                        onToggled: client.session.handMemory=checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 320
+                        ToolTip.text: "位置为推测"
                     }
                 }
                 ColumnLayout {
@@ -309,8 +320,8 @@ Item {
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
                     text:"恢复默认"
-                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
-                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}
+                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust" || client.session.handMemory
+                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults;client.session.handMemory=false}
                 }
                 Item {Layout.fillWidth:true}
 

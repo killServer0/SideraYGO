@@ -40,6 +40,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QList<quint32> matchOpponentCards READ matchOpponentCards NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
+    Q_PROPERTY(bool handMemory READ handMemory WRITE setHandMemory NOTIFY handMemoryChanged)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
     Q_PROPERTY(bool canReconnect READ canReconnect NOTIFY changed)
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
@@ -114,6 +115,8 @@ public:
     Q_INVOKABLE void cancelRequest(int serial);
     int chainMode() const { return chainMode_; }
     void setChainMode(int mode);
+    bool handMemory() const { return handMemory_; }
+    void setHandMemory(bool enabled);
     QString eventText() const { return eventText_; }
     int replyWaitSeconds() const {return replyWaitSeconds_;}
     bool active() const { return active_; }
@@ -158,6 +161,7 @@ signals:
     void practiceResponse(const QByteArray& response,bool userAction);
     void changed();
     void stateChanged();
+    void handMemoryChanged();
     void duelHistoryChanged();
     void shadowSynchronized(int cards,int unknown,bool checkedDraw);
     void requestChanged();
@@ -296,6 +300,7 @@ private:
         int hand=-1,instance=0,location=0,zone=-1;
     };
     HandPlacement handPlacement_;
+    bool handMemory_=false;
     int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、显示、可用。
     bool summoning_=false;
     quint32 chainCode_=0;

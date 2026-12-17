@@ -141,6 +141,14 @@ void DuelSession::setChainMode(int mode) {
     if(mode<0 || mode>3 || mode==chainMode_) return;
     chainMode_=mode;emit changed();
 }
+void DuelSession::setHandMemory(bool enabled) {
+    if(handMemory_==enabled) return;
+    handMemory_=enabled;
+    state_.setHandInference(enabled);
+    if(reconnecting()) resume_.snapshot.setHandInference(enabled);
+    emit handMemoryChanged();
+    if(!enabled && state_.rememberOpponentHand) emit stateChanged();
+}
 bool DuelSession::join(const QString& address,int port,const QString& nickname,const QString& password,bool spectate,int version) {
     if(active_ || resultPending_) return false;
     try {
@@ -575,6 +583,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 ++gameNumber_;
                 resultPending_=duelEnded_=false;
                 state_.rememberOpponentHand=!observer() && !practiceMode_;
+                state_.setHandInference(handMemory_);
             }
             if(msg==3)waiting_=true;else if(msg==4 || msg==5)waiting_=false;
             if(msg==5 && before.winner<0) {

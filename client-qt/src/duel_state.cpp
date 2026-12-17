@@ -93,6 +93,13 @@ void DuelState::reveal(int p,DuelCard& card,quint32 code) {
         }
     }
 }
+void DuelState::setHandInference(bool enabled) {
+    if(inferHand_==enabled) return;
+    inferHand_=enabled;
+    // 关闭时只清除推测，保留仍能确定位置的明牌。
+    if(!enabled && rememberOpponentHand)
+        for(int l:{2,4,8}) for(auto& c:zone(perspectivePlayer^1,l)) c.handGuess.reset();
+}
 void DuelState::forgetHand(int p) {
     // 无法确定哪一张回到卡组。保留持续公开的手牌、独立确认的盖卡。
     for(int l:{2,4,8}) for(auto& c:zone(p,l)) {
@@ -746,7 +753,7 @@ void DuelState::parse(Reader& r) {
             if(msg==33) c.position=0xa; // 洗手后由后续位置查询重新确认公开状态。
         }
         if(read!=count) throw Error("洗额外卡组数量与里侧卡片不一致");
-        if(msg==33 && tracksHand(p)) {
+        if(msg==33 && tracksHand(p) && inferHand_) {
             // 只沿用卡图的显示位置，不沿用实例。公开卡号可能随洗手包或随后的查询到达。
             for(int i=0;i<count;++i) z[i].handGuess=previous[i].handGuess.value_or(previous[i].code);
             for(auto& c:z) if(c.code) reveal(p,c,c.code);

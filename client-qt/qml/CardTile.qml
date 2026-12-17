@@ -88,7 +88,7 @@ AbstractButton {
     }
     focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
-    Accessible.description: concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
+    Accessible.description: cardData.inferred ? "位置为推测" : concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
     property bool actionMenuOpen:false
     readonly property alias hoverTip: cardTip
     ToolTip.text: (!concealed && cardData.changedName
@@ -98,6 +98,7 @@ AbstractButton {
         + (muted && !concealed ? "\n已无效" : "")
         + (!concealed && cardData.overlayCount ? "\n超量素材：" + cardData.overlayCount : "")
         + (!concealed && cardData.counterText ? "\n" + cardData.counterText : "")
+        + (cardData.inferred ? "\n位置为推测" : "")
     ToolTip {
         id: cardTip
         parent: Overlay.overlay

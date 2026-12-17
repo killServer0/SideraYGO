@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../../qml" as App
 import "../../qml/Theme.js" as Theme
@@ -499,6 +500,23 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/appearance.png")
             const theme=findChild(settings.contentItem,"themeChoice-3")
             const reset=findChild(settings.contentItem,"appearanceReset")
+            const memory=findChild(settings.contentItem,"handMemory")
+            const assistance=findChild(settings.contentItem,"assistanceTitle")
+            compare(assistance.text,"辅助功能")
+            verify(assistance.visible && memory.y>=assistance.y+assistance.height)
+            compare(memory.text,"明牌记录")
+            verify(memory.visible && !memory.checked && !client.session.handMemory)
+            mouseMove(memory,memory.width/2,memory.height/2)
+            tryVerify(()=>memory.ToolTip.visible)
+            compare(memory.ToolTip.text,"位置为推测")
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/hand-memory.png")}
+            mouseClick(memory)
+            verify(memory.checked && client.session.handMemory && reset.enabled)
+            mouseClick(memory)
+            verify(!memory.checked && !client.session.handMemory)
+            mouseClick(memory)
+            mouseClick(reset)
+            verify(!memory.checked && !client.session.handMemory)
             mouseClick(theme)
             verify(theme.checked && !findChild(settings.contentItem,"themeChoice-0").checked)
             verify(reset.enabled)
@@ -1442,11 +1460,13 @@ Item {
                     compare(cards()[1].code,shown)
                     return
                 }
+                session.handMemory=true
                 send("210105"+le(0).repeat(5));send("4701")
                 tryVerify(()=>client.scene.opponentHand.some(c=>c.inferred && c.code===shown) && !layer.presentationBusy)
                 for(const c of client.scene.opponentHand)
                     compare(hand.activationPoint(c.instance,layer,6609736),null)
             } finally {
+                session.handMemory=false
                 session.leave()
             }
         }

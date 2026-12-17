@@ -7337,7 +7337,9 @@ Item {
             verify(item("card-"+hand()[1].instance).concealed)
             mouseMove(remembered,remembered.width/2,remembered.height/2)
             tryVerify(()=>client.detail.code===89631139 && client.detail.inferred)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/opponent-hand-memory.png")
+            tryVerify(()=>remembered.hoverTip.visible)
+            verify(remembered.hoverTip.text.includes("位置为推测"))
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/opponent-hand-memory.png")}
             testDriver.sendFixtureMessage("3200000000010204000101000800000000")
             tryVerify(()=>hand().length===4 && hand().every(c=>!c.code))
             tryVerify(()=>!client.detail.code)
@@ -8015,7 +8017,8 @@ Item {
             checkTimingTransition()
             checkGraveTargetHover()
             checkChainStrip()
-            checkOpponentHandMemory()
+            client.session.handMemory=true
+            try { checkOpponentHandMemory() } finally { client.session.handMemory=false }
             checkOwnHandShuffle()
             testDriver.disconnectFixture()
             tryCompare(client.session,"joined",false)
