@@ -27,6 +27,7 @@ Item {
         })
     }
     property Item noticeHost
+    property alias noticeLimit: banner.maximumWidth
     readonly property real noticeWidth: banner.visible ? Math.ceil(banner.width)
         : !centerOccupied && flights.some(f=>f.motion==="rps") ? 380 : 0
     property point presentationCenter: Qt.point(width/2, height/2)
@@ -933,7 +934,6 @@ Item {
         parent: animationSurface.noticeHost || animationSurface
         docked: !!animationSurface.noticeHost
         center: animationSurface.noticeHost ? Qt.point(parent.width/2,parent.height/2) : animationSurface.presentationCenter
-        maximumWidth: animationSurface.noticeHost ? Math.max(250,parent.parent.width-244) : animationSurface.width-24
         maximumHeight: animationSurface.noticeHost ? parent.height-12 : animationSurface.height
         visible: opacity>0 && (!animationSurface.noticeHost || !occupied)
         occupied: animationSurface.centerOccupied

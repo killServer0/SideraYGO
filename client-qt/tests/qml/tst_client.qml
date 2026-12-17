@@ -3209,6 +3209,50 @@ Item {
                 fixture.destroy()
             }
         }
+        function test_selectionBannerKeepsChainStill_data() {
+            return [{tag:"two",count:2,w:1100,h:760,text:"已选择：特殊召唤"},
+                    {tag:"single",count:1,w:2560,h:1360,text:"已选择：1"},
+                    {tag:"scroll",count:12,w:1100,h:760,text:"已选择：从卡组把一张同名卡加入手卡，然后洗切卡组"}]
+        }
+        function test_selectionBannerKeepsChainStill(data) {
+            ui.width=data.w
+            ui.height=data.h
+            const strip=item("chainStrip"),animation=item("duelAnimations"),banner=item("duelBanner")
+            const dock=item("bottomReserve")
+            const links=Array.from({length:data.count},(_,i)=>({number:i+1,instance:702+i,player:i%2,code:89631139}))
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{target:strip,property:"links",value:links})
+            try {
+                tryCompare(strip,"visible",true)
+                const cards=links.map(link=>item("chainEntry-"+link.number))
+                const latest=cards[data.count-1]
+                tryCompare(latest,"arrival",1)
+                if(data.tag==="scroll") {
+                    tryVerify(()=>strip.contentX>100)
+                    strip.contentX=80
+                } else {
+                    strip.pulse({kind:"showCard",style:"activate",number:data.count,card:latest.link,duration:320})
+                    const guide=findChild(latest,"chainGuide")
+                    guide.pause()
+                    latest.travel=0.85
+                    verify(latest.landing>0.95)
+                }
+                const positions=()=>cards.map(card=>card.mapToItem(dock,card.width/2,0).x)
+                const before=positions()
+                animation.play({kind:"banner",text:data.text,duration:667})
+                tryCompare(banner,"opacity",1)
+                compare(positions(),before,"提示出现时连锁保持原位")
+                verifyDockCenter(banner)
+                verify(!item("duelBannerTitle").truncated)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chain-choice-"+data.tag+".png")
+                strip.resetPulse()
+                tryCompare(banner,"opacity",0)
+                compare(positions(),before,"提示消失后连锁保持原位")
+            } finally {
+                strip.resetPulse()
+                animation.clear()
+                fixture.destroy()
+            }
+        }
         function test_duelBannerFollowsDock() {
             const animation = item("duelAnimations"), banner = item("duelBanner")
             try {

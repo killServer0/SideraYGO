@@ -888,25 +888,31 @@ ApplicationWindow {
                         id: responseDock
                         objectName: "responseDock"
                         // 询问接替阶段播报，查看卡堆时完整让出可用宽度。
-                        width: duelInteraction.trayOpen ? 0
-                            : responseDialog.docked && responseDialog.visible ? responseDialog.width
+                        readonly property real actionWidth: responseDialog.docked && responseDialog.visible ? responseDialog.width
                             : sideWaiting.visible ? sideWaiting.width
-                            : duelInteraction.responseWidth || duelAnimations.noticeWidth
+                            : duelInteraction.responseWidth
+                        width: duelInteraction.trayOpen ? 0 : actionWidth || duelAnimations.noticeWidth
                         height: parent.height
-                        readonly property bool paired: width>0 && chainStrip.showing
+                        // 连锁落地时就给右侧播报留位，播报的显隐和字数不参与连锁排版。
+                        readonly property bool paired: !duelInteraction.trayOpen && chainStrip.visible
                         readonly property real gap: 44
-                        readonly property int capacity: Math.max(1,Math.floor((parent.width-width-gap-20+chainStrip.gap)/166))
+                        readonly property real reservedWidth: actionWidth || 360
+                        readonly property int capacity: Math.max(1,Math.floor((parent.width-reservedWidth-gap-20+chainStrip.gap)/166))
                         x: paired ? chainStrip.x+chainStrip.width+gap : (parent.width-width)/2
                     }
                     ChainStrip {
                         id: chainStrip
                         objectName: "chainStrip"
-                        x: responseDock.paired ? (parent.width-width-responseDock.gap-responseDock.width)/2 : 10
+                        x: {
+                            if(!responseDock.paired)return 10
+                            const space=parent.width-width-responseDock.gap-responseDock.reservedWidth
+                            return responseDock.actionWidth ? space/2 : Math.min((parent.width-width)/2,space-10)
+                        }
                         canExpand: duelInteraction.trayOpen && showing
                         onExpansionToggled: duelInteraction.chainExpanded=!duelInteraction.chainExpanded
                         onCanExpandChanged: if(!canExpand) duelInteraction.chainExpanded=false
                         width: canExpand && !duelInteraction.chainExpanded ? 144 : responseDock.paired
-                            ? Math.min(responseDock.capacity,links.length)*166-gap : parent.width - 20
+                            ? Math.min(responseDock.capacity,rows.length)*166-gap : parent.width - 20
                         anchors.top:parent.top
                         anchors.topMargin:10
                         anchors.bottom:parent.bottom;anchors.bottomMargin:10
@@ -1075,6 +1081,8 @@ ApplicationWindow {
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
         noticeHost: window.preparingPractice ? null : responseDock
+        noticeLimit: !noticeHost ? width-24 : responseDock.paired ? reserve.width-responseDock.x-10
+            : Math.max(250,reserve.width-244)
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
