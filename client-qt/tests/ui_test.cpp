@@ -9,6 +9,7 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QImage>
+#include <QInputMethodEvent>
 #include <QBuffer>
 #include <QDir>
 #include <QTcpServer>
@@ -43,7 +44,9 @@ public slots:
         QList<QByteArray> frames{start};
         for(int i=0;i<draws;++i) {
             if(withTurns)frames.append(QByteArray::fromHex(i%2?"2801":"2800"));
-            frames.append(draw);
+            auto nextDraw=draw;
+            if(i>=40)nextDraw[1]=1; // 长录像用双方各自的牌库，避免抽空。
+            frames.append(nextDraw);
         }
         if (targetMonster) {
             // 表侧怪兽入场后被无效，连续两次成为对象，中间只刷新攻击力。
@@ -193,6 +196,11 @@ public slots:
     }
     void disconnectFixture() {fixturePeer_->disconnectFromHost();}
     QStringList sentChats() const { return sentChats_; }
+    void composeText(QQuickItem* input,const QString& preedit,const QString& commit) {
+        QInputMethodEvent event(preedit,{});
+        if(!commit.isEmpty())event.setCommitString(commit);
+        QCoreApplication::sendEvent(input,&event);
+    }
     void pressReturn(QQuickItem* input) {
         // Main 是独立窗口，键盘事件应发给输入框所在窗口。
         QTest::keyClick(input->window(), Qt::Key_Return);

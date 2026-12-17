@@ -53,15 +53,15 @@ Item {
         motion.duration=Math.round(600*Math.abs(motion.to-travel))
         motion.start()
     }
-    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile=String(client.deckEditor.file);targetOpen=true}
+    function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile=Qt.url(client.deckEditor.file).toString();targetOpen=true}
     function close(){targetOpen=false;previewDelay.stop()}
     function preview(file){
-        if(!opened || String(file)===previewFile)return
-        previewFile=String(file)
+        if(!opened || Qt.url(file).toString()===previewFile)return
+        previewFile=Qt.url(file).toString()
         previewDelay.stop()
         if(previewFile!==loadedPreviewFile)previewDelay.start()
     }
-    function cancelPreview(file){if(previewDelay.running && String(file)===previewFile){previewDelay.stop();previewFile=""}}
+    function cancelPreview(file){if(previewDelay.running && Qt.url(file).toString()===previewFile){previewDelay.stop();previewFile=""}}
     function updateProjection(){
         if(!projectionItem || !sourceBox)return
         const p=sourceBox.projectionSource

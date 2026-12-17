@@ -121,7 +121,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     // 进入房间仍可查上一局，直到收到新一局的开局消息。
     if(gameNumber_>0) for(int side:{0,1}) lastGameCards_[side]=recentCards(side);
     earlierOpponentCards_.clear();
-    socket_.abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
+    socket_.abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
     gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
@@ -211,7 +211,7 @@ void DuelSession::fail(const QString& message) {
     error_=message; status_=QStringLiteral("连接已停止"); active_=joined_=inDuel_=ready_=siding_=sideSubmitted_=false;createPacket_.clear();
     password_.clear(); timeout_.stop(); clearRequest(); socket_.abort(); emit changed();
 }
-void DuelSession::log(const QString& message) { messages_.append(message); while(messages_.size()>500) messages_.removeFirst(); }
+void DuelSession::log(const QString& message) { messages_.append(message); while(messages_.size()>500) {messages_.removeFirst();++messageOffset_;} }
 void DuelSession::receive() {
     incoming_+=socket_.readAll();
     try {
@@ -488,7 +488,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             {"self",isPlayer&&!observer()&&authorSeat==seat_},{"seat",authorSeat}});
         chatMessages_.append(QStringLiteral("%1：%2").arg(author,text));
         while(chatMessages_.size()>100) chatMessages_.removeFirst();
-        while(chatEntries_.size()>100) chatEntries_.removeFirst();
+        while(chatEntries_.size()>100) {chatEntries_.removeFirst();++chatOffset_;}
         emit soundRequested("chatmessage");
         break;
     }

@@ -803,11 +803,13 @@ Item {
             }
         }
         function test_roomDialogFitsBothModes() {
+            ui.requestActivate()
             const dialog=item("connectionDialog")
             dialog.open();tryCompare(dialog,"opened",true)
             verify(dialog.height * ui.uiScale<=ui.height-32)
             const button=findChild(dialog.contentItem,"joinRoomButton")
             verify(button.enabled)
+            if(!dialog.creating)tryVerify(()=>findChild(dialog.contentItem,"roomParameter").activeFocus)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/join-room.png")
             const tabs=findChild(dialog.contentItem,"roomTabs");tabs.currentIndex=1;waitForRendering(ui.contentItem)
             verify(dialog.height * ui.uiScale<=ui.height-32)
@@ -2345,7 +2347,28 @@ Item {
                 compare(speed.currentText,"0.5×")
             } finally {session.leave()}
         }
+        function test_zzzReplayHistoryAfterSeek(){
+            const session=client.session
+            const dialog=item("duelLogDialog")
+            try {
+                verify(testDriver.startFastReplayFixture(false,50,true))
+                session.seekReplay(session.replayLength)
+                compare(session.replayTurnStarts.length,50)
+                dialog.open()
+                tryCompare(dialog,"opened",true)
+                const picker=findChild(dialog.contentItem,"logTurnPicker")
+                const view=findChild(dialog.contentItem,"duelLogList")
+                tryCompare(picker,"count",50)
+                picker.activated(0)
+                tryVerify(()=>view.atYBeginning)
+                picker.activated(49)
+                tryVerify(()=>view.atYEnd)
+                session.seekReplayTurn(3)
+                tryCompare(picker,"count",3)
+            } finally {dialog.close();tryCompare(dialog,"visible",false);session.leave()}
+        }
         function test_zzzReplayScrub(){
+            ui.requestActivate()
             const session=client.session
             let resets=0
             const observe=()=>++resets
@@ -2369,6 +2392,17 @@ Item {
                 verify(session.replayPosition>1 && session.replayPosition<21)
                 compare(resets,2)
                 compare(session.replayPosition,Math.round(slider.value))
+                const pos=session.replayPosition
+                item("replayFieldKeys").forceActiveFocus()
+                tryCompare(item("replayFieldKeys"),"activeFocus",true)
+                keyClick(Qt.Key_Left)
+                compare(session.replayPosition,pos-1)
+                keyClick(Qt.Key_Right)
+                tryCompare(session,"replayPosition",pos)
+                keyClick(Qt.Key_Space)
+                verify(session.replayPlaying)
+                keyClick(Qt.Key_Space)
+                verify(!session.replayPlaying)
                 mouseClick(item("replayNext"))
                 tryCompare(slider,"value",session.replayPosition)
                 session.seekReplay(session.replayLength)
@@ -3907,6 +3941,20 @@ Item {
             entries.value=rows.concat([rows[0],rows[1]])
             tryVerify(()=>list.count===34 && list.atYEnd)
         }
+        function test_repeatedHistoryPreservesSerial() {
+            const view=item("historyEntries"),panel=item("duelHistory")
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:panel,property:"messages",value:Array(500).fill("我方抽卡")})
+            const first=createTemporaryObject(temporaryBinding,ui.contentItem,{target:panel,property:"messageOffset",value:10})
+            tryVerify(()=>view.count===500 && view.atYEnd)
+            view.positionViewAtIndex(40,ListView.Beginning)
+            view.savePosition()
+            const old=view.readingIndex
+            verify(old>10)
+            first.value=14
+            tryCompare(view,"readingIndex",old-4)
+            verify(view.unread)
+            view.showLatest()
+        }
         function test_historyReadingWhileOldRowsExpire() {
             for (const chat of [true,false]) {
                 const view=item(chat?"chatMessages":"historyEntries")
@@ -3929,9 +3977,10 @@ Item {
                 fuzzyCompare(view.itemAtIndex(old-1).y-view.contentY,offset,2)
                 const latest=item(chat?"chatLatest":"historyLatest")
                 if(captureDirectory){wait(120);grabImage(ui.contentItem).save(captureDirectory+"/history-"+view.objectName+".png")}
+                verify(view.unread)
                 verify(latest.mapToItem(view,0,latest.height).y<=0)
                 mouseClick(latest)
-                tryVerify(()=>view.atYEnd && !latest.visible)
+                tryVerify(()=>view.atYEnd && !latest.visible && !view.unread)
             }
         }
         function test_windowSizeProfile() {
@@ -5676,18 +5725,26 @@ Item {
             compare(testSession.answeredSerial, 64)
             compare(testSession.answeredChoices, [1])
         }
-        function test_middlePinsDuelDetail() {
+        function test_effectButtonPinsDuelDetail() {
             const panel=item("cardInformationPanel"), first=item("card-42"), other=item("card-13")
             mouseMove(first,first.width/2,first.height/2)
             mouseClick(first,first.width/2,first.height/2,Qt.MiddleButton)
+            verify(!ui.pinnedDetail)
+            tryVerify(()=>panel.card.code===89631139)
+            const lock=item("detailLock")
+            verify(lock.visible && lock.enabled)
+            mouseClick(lock)
+            verify(lock.checked)
             mouseMove(other,other.width/2,other.height/2)
             tryVerify(()=>client.detail.code===14558127)
             compare(panel.card.code,89631139)
-            verify(item("releaseDetail").visible)
+            compare(lock.text,"解锁")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/pinned.png")
             mouseClick(other,other.width/2,other.height/2,Qt.MiddleButton)
+            compare(panel.card.code,89631139)
+            mouseClick(lock)
             compare(panel.card.code,14558127)
-            verify(!item("releaseDetail").visible)
+            verify(!lock.checked)
         }
         function test_pointerSelectionAndConfirmation() {
             mouseClick(item("beginSelectionButton"))
@@ -6444,6 +6501,16 @@ Item {
             tryCompare(dialog, "opened", true)
             verify(dialog.background.mapToItem(ui.contentItem,0,0).y >= 0 && dialog.background.mapToItem(ui.contentItem,0,dialog.height).y <= ui.height)
             const input = findChild(dialog.contentItem, "homeSearchInput")
+            for (const candidate of ["ceshi","テスト"]) {
+                testDriver.composeText(input,candidate,"")
+                verify(input.inputMethodComposing)
+                compare(dialog.matches.length,0)
+                testDriver.composeText(input,"","")
+                verify(!input.inputMethodComposing)
+                compare(input.text,"")
+            }
+            testDriver.composeText(input,"","89631139")
+            compare(dialog.matches.length,1)
             for (const term of ["测试卡 8963","测试卡 89631139"]) {
                 input.text = term
                 compare(dialog.matches.map(c=>c.code),[89631139,23434538])
@@ -6454,7 +6521,18 @@ Item {
             const results = findChild(dialog.contentItem, "homeSearchResults")
             tryVerify(() => !!results.itemAtIndex(0))
             mouseClick(results.itemAtIndex(0))
-            tryCompare(findChild(dialog.contentItem,"homeSearchPreview").card,"code",89631139)
+            const preview=findChild(dialog.contentItem,"homeSearchPreview")
+            tryCompare(preview.card,"code",89631139)
+            const card=dialog.matches[0]
+            dialog.matches=[card,Object.assign({},card,{alias:card.code,code:card.code+1}),
+                            Object.assign({},card,{code:1234,mentioned:true})]
+            tryCompare(results,"count",2)
+            results.currentIndex=0
+            mouseClick(findChild(preview,"nextArtwork"))
+            compare(preview.card.code,card.code+1)
+            mouseClick(findChild(preview,"previousArtwork"))
+            compare(preview.card.code,card.code)
+            tryVerify(()=>!!results.itemAtIndex(1)?.groupStart)
             verify(dialog.opened)
             dialog.close()
             tryCompare(dialog, "visible", false)

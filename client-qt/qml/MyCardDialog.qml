@@ -24,6 +24,7 @@ AnimatedDialog {
     height: Math.min(content.implicitHeight+header.implicitHeight+topPadding+bottomPadding,parent.height-24)
     padding:24;topPadding:showingHistory?12:20
     modal: true; closePolicy: Popup.NoAutoClose
+    signal editDeckRequested()
     property var account: client.mycard
     onOpened: {
         awaitingLogin=!account.loggedIn
@@ -132,9 +133,16 @@ AnimatedDialog {
             visible:!dialog.loginForm && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
             color:Theme.input;radius:6
             Column {
-                x:14;y:10;width:parent.width-28;spacing:5
+                x:14;y:10;width:parent.width-28-(editDeck.visible?editDeck.width:0);spacing:5
                 Label {text:"当前卡组";color:Theme.muted;font.pixelSize:11}
-                Label {text:client.deckEditor.title;color:Theme.text;textFormat:Text.PlainText;width:parent.width;elide:Text.ElideRight}
+                Label {text:client.deckEditor.title;color:Theme.text;textFormat:Text.PlainText;width:parent.width;elide:Text.ElideMiddle}
+            }
+            IconAction {
+                id:editDeck;objectName:"matchEditDeck"
+                visible:client.deckEditor.matchDeckValid===false && !dialog.account.busy && !dialog.account.matching
+                anchors.right:parent.right;anchors.rightMargin:6;anchors.verticalCenter:parent.verticalCenter
+                symbol:"edit";caption:true;text:"编辑卡组"
+                onClicked:dialog.editDeckRequested()
             }
         }
         RowLayout {
@@ -153,7 +161,7 @@ AnimatedDialog {
                 spacing: 8
                 RowLayout {
                     Layout.fillWidth:true;Layout.rightMargin:12;Layout.leftMargin:10;spacing:8
-                    Label {text:"时间";color:Theme.muted;Layout.preferredWidth:116}
+                    Label {text:dialog.account.monthOffset?"最近 · 时间":"时间";color:Theme.muted;Layout.preferredWidth:116}
                     Label {text:"对手";color:Theme.muted;Layout.fillWidth:true}
                     Label {text:"结果";color:Theme.muted;Layout.preferredWidth:42}
                     Label {text:"PT 变动";color:Theme.muted;Layout.preferredWidth:70;horizontalAlignment:Text.AlignRight}

@@ -22,6 +22,7 @@ class DeckDocument : public QObject {
     Q_PROPERTY(QVariantList sections READ sections NOTIFY changed)
     Q_PROPERTY(QVariantMap data READ data NOTIFY changed)
     Q_PROPERTY(QString title READ title NOTIFY changed)
+    Q_PROPERTY(bool matchDeckValid READ matchDeckValid NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool dirty READ dirty NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
@@ -78,6 +79,7 @@ public:
     bool hasUnsavedDraft() const {return siding_?draftDirty_:dirty_;}
     QUrl draftFile() const {return siding_?draftFile_:file_;}
     bool siding() const {return siding_;}
+    bool matchDeckValid() const {return deck_.zones[0].size()>=40 && deck_.validate().isEmpty();}
     bool sideValid() const {return siding_ && deck_.validate(&baseline_).isEmpty();}
     QString sideHint() const {return siding_?deck_.validate(&baseline_):QString();}
     QUrl file() const {return file_;}

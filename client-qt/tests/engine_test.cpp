@@ -275,6 +275,10 @@ private slots:
         const auto initial=session.state().scene();QCOMPARE(initial["ownHand"].toList().size(),7);QCOMPARE(initial["ownDeck"].toList().size(),33);
         QMap<quint32,int> counts;for(const auto& card:initial["ownHand"].toList())++counts[card.toMap()["code"].toUInt()];
         QCOMPARE(counts[14558127],1);QCOMPARE(counts[55144522],2);QCOMPARE(counts[89631139],4);
+        QVERIFY(service->restartCurrentPractice());QTRY_VERIFY(!service->busy());
+        QTRY_VERIFY(!session.request().isEmpty());
+        QCOMPARE(session.state().scene()["ownHand"].toList(),initial["ownHand"].toList());
+        QVERIFY(!service->canUndo());
         QTRY_VERIFY(!session.request().isEmpty());const auto request=session.request();
         QVERIFY(session.answer(request["serial"].toInt(),{0}));
         QCOMPARE(session.request()["message"].toInt(),18);
@@ -289,7 +293,11 @@ private slots:
         QCOMPARE(session.state().scene()["ownHand"].toList().size(),1);QCOMPARE(session.state().scene()["ownDeck"].toList().size(),39);
         QVERIFY(service->startPractice(deck.data()));QTRY_VERIFY(!service->busy());
         QCOMPARE(session.state().scene()["ownHand"].toList().size(),5);QVERIFY(!service->canUndo());
+        QVERIFY(service->restartCurrentPractice());QTRY_VERIFY(!service->busy());
+        QTRY_COMPARE(session.state().scene()["ownHand"].toList().size(),5);
+        QVERIFY(!service->canUndo());
         service->stopPractice();
+        QVERIFY(!service->restartCurrentPractice());
     }
     void practiceSynchroDraft() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");

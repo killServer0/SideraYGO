@@ -10,11 +10,19 @@ AbstractButton {
     property bool showCode: true
     property bool selected: false
     width: ListView.view ? ListView.view.width - 12 : implicitWidth
-    implicitHeight: 76
+    property bool groupStart: false
+    implicitHeight: groupStart ? 104 : 76
+    topPadding: groupStart ? 34 : 6
+    Label {
+        visible:result.groupStart
+        x:6; y:4; text:"记述卡名"
+        color:"#ffbf9f";font.pixelSize:13
+    }
     padding: 6
     hoverEnabled: true
     Accessible.name: modelData.name
     background: Rectangle {
+        y:result.groupStart?28:0; height:result.height-y
         radius: 7
         color: result.selected ? Qt.alpha(Theme.own,0.14)
             : result.hovered ? Theme.buttonHover : Theme.input
@@ -38,13 +46,8 @@ AbstractButton {
                 Layout.fillWidth: true
                 spacing: 8
                 Label {
-                    visible: !!result.modelData.mentioned
-                    text: "记述卡名"
-                    color: "#ffbf9f"; font.pixelSize: 13
-                }
-                Label {
                     Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
-                    text: CardTypes.describe(result.modelData).label + (result.showCode ? "  ·  " + result.modelData.code : "")
+                    text: CardTypes.describe(result.modelData).label + (result.showCode ? "  ·  " + (result.modelData.prints?.length>1 ? result.modelData.prints.length+" 幅卡图" : result.modelData.code) : "")
                     color: Theme.muted; font.pixelSize: 13
                 }
             }

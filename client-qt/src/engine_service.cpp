@@ -165,6 +165,11 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
     practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
     return runPractice(true,true);
 }
+bool EngineService::restartCurrentPractice() {
+    if(!session_.practiceMode() || practiceDeck_.isEmpty())return false;
+    const auto opening=practiceDeck_.value("opening").toList();
+    return beginPractice(practiceDeck_,opening.isEmpty()?nullptr:&opening);
+}
 bool EngineService::undoPractice() {
     if(!canUndo())return false;
     practiceResponses_.resize(practiceCheckpoints_.takeLast());return runPractice(true);
@@ -188,6 +193,6 @@ void EngineService::stopPractice() {
     if(!practiceJob_ && !session_.practiceMode())return;
     delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
-    session_.leave();practiceJob_=false;busy_=false;practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
+    session_.leave();practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
 }
 }

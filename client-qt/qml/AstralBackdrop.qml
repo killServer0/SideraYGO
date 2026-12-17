@@ -22,9 +22,14 @@ Item {
     readonly property color surface: Qt.alpha(current.panel,glass ? 0.88 : 1)
     readonly property color accent: current.accent
     readonly property alias cardBacks: backs
+    property string updateState:""
+    property string updateStatus:""
+    property real updateProgress:-1
+    signal updateRequested()
     signal resourceFolderRequested()
     signal importRequested()
     readonly property bool settingsOpen: settings.visible
+    function configureResources() { pages.currentIndex=1;settings.open() }
     function configure() { pages.currentIndex=0; settings.open() }
     function closeSettings() { settings.close() }
 
@@ -207,7 +212,20 @@ Item {
                     RowLayout {
                         Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }
                         Item { Layout.fillWidth: true }
-                        Label { text: client.cardCount + " 张卡片"; color: sky.accent }
+                        Label {
+                            objectName:"settingsResourceProgress"
+                            Layout.fillWidth:true;Layout.minimumWidth:0;horizontalAlignment:Text.AlignRight
+                            elide:Text.ElideRight
+                            text:sky.updateState==="installing" ? (sky.updateStatus + (sky.updateProgress<0?"":"  "+Math.round(sky.updateProgress*100)+"%"))
+                                : sky.updateState==="pending" ? "回到首页生效" : client.cardCount + " 张卡片"
+                            color:sky.accent
+                        }
+                        UiButton {
+                            objectName:"settingsInstallResource"
+                            visible:sky.updateState==="failed" || sky.updateState==="available"
+                            text:sky.updateState==="failed"?"重试更新":"下载并安装"
+                            onClicked:sky.updateRequested()
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true; spacing: 12

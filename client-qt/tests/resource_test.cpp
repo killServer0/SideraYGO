@@ -60,7 +60,7 @@ public:
     bool baseUnavailable=false,primaryUnavailable=false;
     QStringList catalogHosts;
     int extraFailures=0,baseChecks=0,extraChecks=0;
-    bool offline=false,corrupt=false,cancelOnDownload=false;
+    bool offline=false,corrupt=false,cancelOnDownload=false,diskFull=false;
     int downloads=0,extraRequests=0;
     ~FixtureUpdate(){requestInterruption();wait();}
 protected:
@@ -83,6 +83,7 @@ protected:
         else if(url.path().contains("metalinks") || url.path().contains("/update/update/")){bytes=metalink;lastChanges=body;}
         else {bytes=archive;++downloads;if(corrupt)bytes[0]=char(bytes[0]^1);if(cancelOnDownload)requestInterruption();}
         if(bytes.size()>limit)throw std::runtime_error("fixture response exceeds limit");
+        if(output && diskFull)throw std::runtime_error("fixture disk full");
         if(output){if(output->write(bytes)!=bytes.size())throw std::runtime_error("fixture write failed");return {};}
         return bytes;
     }
@@ -293,7 +294,11 @@ private slots:
     }
     void failedDownloadDoesNotActivateOrDamageOldResources() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);
-        const auto first=update.resultRoot;prepareFixture(update,temp.path(),2);update.corrupt=true;execute(update);
+        const auto first=update.resultRoot;prepareFixture(update,temp.path(),2);
+        update.diskFull=true;execute(update);
+        QVERIFY(!update.succeeded);QVERIFY(update.error.contains("disk full"));
+        QCOMPARE(sidera::activeResourceRoot(update.home()),first);
+        update.diskFull=false;update.corrupt=true;execute(update);
         QVERIFY(!update.succeeded);QCOMPARE(sidera::activeResourceRoot(update.home()),first);
         QFile old(first+"/strings.conf");QVERIFY(old.open(QIODevice::ReadOnly));QCOMPARE(old.readAll(),QByteArray("strings.conf1"));
         update.offline=true;execute(update);QVERIFY(!update.succeeded);QCOMPARE(sidera::activeResourceRoot(update.home()),first);

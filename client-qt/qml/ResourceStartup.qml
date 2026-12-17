@@ -13,6 +13,24 @@ ApplicationWindow {
     property string statusText: "正在检查资源…"
     property real fraction: -1
     property bool failed: false
+    property int currentPack: 0
+    property int completedPacks: 0
+    property string waitingPack: ""
+    property bool delayed: false
+    onWaitingPackChanged: {
+        delayed=false
+        if(waitingPack)waitTimer.restart()
+        else waitTimer.stop()
+    }
+    Timer { id:waitTimer;interval:3000;onTriggered:startup.delayed=true }
+    readonly property string recovery: {
+        if (/磁盘|空间|写入|不可写|暂存目录|保存下载/.test(statusText))return "请检查目录写入权限和磁盘剩余空间后重试。"
+        if (/解包|解压|资源包|校验/.test(statusText))return "资源包不完整或无法解包，请重新下载。"
+        if (/连接|网络|HTTP|超时/.test(statusText))return "无法连接资源服务器，请检查网络后重试。"
+        if (/另一版本决斗核心/.test(statusText))return "请先更新 Sidera 客户端。"
+        if (/另一个 Sidera/.test(statusText))return "请等待另一个窗口更新完成后重试。"
+        return "暂时无法准备游戏资源，请稍后重试。"
+    }
     signal retryRequested()
     signal quitRequested()
     onClosing: function(event) { event.accepted = false; quitRequested() }
@@ -48,15 +66,27 @@ ApplicationWindow {
             text: startup.failed ? "资源下载未完成" : "正在准备游戏资源"
             color: "#edf3ff"; font.pixelSize: 23; font.bold: true
         }
-        Text {
-            text: startup.failed ? "请检查网络和磁盘空间，然后重试。" : "正式版资源和超先行卡包就绪后，将自动进入首页。"
-            color: "#b4c8e5"; font.pixelSize: 14
+        RowLayout {
+            Layout.fillWidth:true
+            Repeater {
+                model:["正式版资源","超先行卡包"]
+                Text {
+                    required property string modelData
+                    required property int index
+                    readonly property bool ready:index<startup.completedPacks
+                    readonly property bool active:index+1===startup.currentPack
+                    Layout.fillWidth:true
+                    text:modelData+"  ·  "+(ready?"已就绪":active?(startup.failed?"待重试":"处理中"):"待处理")
+                    color:ready?"#89e6c8":active?(startup.failed?"#ffad9f":"#9de9ff"):"#b4c8e5"
+                    font.pixelSize:14
+                }
+            }
         }
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true
             Text {
-                objectName: "resourceStatus"; text: startup.statusText; textFormat: Text.PlainText
+                objectName: "resourceStatus"; text: startup.failed ? startup.recovery : startup.delayed ? "正在等待"+startup.waitingPack+"下载…" : startup.statusText; textFormat: Text.PlainText
                 color: startup.failed ? "#ffad9f" : "#edf3ff"; font.pixelSize: 15
                 Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; maximumLineCount: 2; elide: Text.ElideRight
             }

@@ -6,7 +6,11 @@ import "CardGeometry.js" as Geometry
 // 所有面均由同一个三维盒体生成，沿场地相机射线投回桌面，再统一投影。
 AbstractButton {
     id: box
+    function isCurrent(file) {
+        return !!file && Qt.url(file).toString()===Qt.url(client.deckEditor.file).toString()
+    }
     property string deckName: ""
+    property bool showTitleTip:true
     property bool locked: false
     property bool selectionEnabled:false
     property bool interactionReady:false
@@ -76,7 +80,7 @@ AbstractButton {
     padding:0;hoverEnabled:true
     opacity:enabled?1:0.6
     Accessible.name:"当前卡组："+deckName+"，"+switchLabel.text
-    ToolTip.visible: deckTitle.truncated && !selectionEnabled && opening === 0 && (hovered || lidMouse.containsMouse)
+    ToolTip.visible: showTitleTip && enabled && deckTitle.text!==deckName && !selectionEnabled && opening === 0 && (hovered || lidMouse.containsMouse)
     ToolTip.delay: 450
     ToolTip.text: deckName
     function pointAt(px,py,z) {
@@ -188,6 +192,7 @@ AbstractButton {
                         enabled:false;compact:true
                         // 最后一页不足五盒时，多余位置随过渡淡出，不在结束帧突然消失。
                         opacity:index<box.files.length-Math.floor((deckGrid.contentY-deckGrid.originY)/deckGrid.cellHeight)*5?1:1-deckGrid.opacity
+                        current:box.isCurrent(modelData.file)
                         deckName:modelData.name;modified:modelData.modified;boxKind:modelData.boxKind || "normal"
                     }
                 }
@@ -200,7 +205,8 @@ AbstractButton {
                 boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
                 property real pendingScrollY:0
                 readonly property bool changingPage:pageTransition.running
-                function resetPageTransition(){pageTransition.stop();opacity=1;pendingScrollY=contentY}
+                property real wheelRemainder:0
+                function resetPageTransition(){wheelRemainder=0;pageTransition.stop();opacity=1;pendingScrollY=contentY}
                 function startPageTransition(){
                     // 旧组留在底层，新组直接覆盖淡入；整个过程不露出空盒底。
                     const first=Math.round((contentY-originY)/cellHeight)*5
@@ -217,8 +223,14 @@ AbstractButton {
                     if(!changingPage)startPageTransition()
                 }
                 function scrollWheel(event){
-                    const delta=event.pixelDelta.y || event.angleDelta.y/120*cellHeight
-                    scrollBy(delta)
+                    const delta=event.pixelDelta.y ? event.pixelDelta.y/48 : event.angleDelta.y/120
+                    if(event.phase===Qt.ScrollBegin || delta*wheelRemainder<0)wheelRemainder=0
+                    wheelRemainder+=delta
+                    if(Math.abs(wheelRemainder)>=0.9999){
+                        scrollBy(Math.sign(wheelRemainder)*cellHeight)
+                        wheelRemainder=0
+                    }
+                    if(event.phase===Qt.ScrollEnd)wheelRemainder=0
                     event.accepted=true
                 }
                 onEnabledChanged:if(!enabled)resetPageTransition()
@@ -245,7 +257,8 @@ AbstractButton {
                     DeckCaseButton {
                         x:0;y:0;width:parent.width;height:parent.height
                         enabled:!deckGrid.changingPage
-                        compact:true;deckIndex:index;deckName:modelData.name;modified:modelData.modified
+                        compact:true;deckIndex:index;current:box.isCurrent(modelData.file)
+                        deckName:modelData.name;modified:modelData.modified
                         boxKind:modelData.boxKind || "normal"
                         onHoveredChanged:{if(hovered)box.previewRequested(modelData.file);else if(!activeFocus)box.previewCancelled(modelData.file)}
                         onActiveFocusChanged:if(activeFocus)box.previewRequested(modelData.file)
@@ -380,14 +393,14 @@ AbstractButton {
                     }
                     Item {
                         anchors.fill:parent;opacity:Math.max(0,1-box.opening*4)
-                        Text {
+                        DeckTitle {
                             id:deckTitle;objectName:"practiceDeckName"
                             x:24;y:15;width:parent.width-48;height:62
                             horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-                            text:box.deckName;textFormat:Text.PlainText;elide:Text.ElideRight
+                            fullName:box.deckName; maximumLineCount:2
                             color:"#f8f3e8";font.family:"Microsoft YaHei UI"
-                            font.pixelSize:26;font.bold:true;font.letterSpacing:0.8
-                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:18
+                            font.pixelSize:single.advanceWidth<=width?26:21;font.bold:true;font.letterSpacing:0.8
+                            TextMetrics { id:single;text:box.deckName;font.family:"Microsoft YaHei UI";font.pixelSize:26;font.bold:true;font.letterSpacing:0.8 }
                             style:Text.Raised;styleColor:"#b6091427"
                         }
                         Text {

@@ -15,11 +15,11 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
         const int begin=reset || delta?0:practiceFrames_;
         if(begin>frames.size())throw wire::Error("练习步骤不一致");
         if(reset) {
-            if(practiceMode_ && !animateOpening) {
-                // 撤销保持练习会话有效，只替换最终场面，避免短暂返回首页。
+            if(practiceMode_) {
+                // 撤销和重新开始都在原牌桌上进行，避免闪回首页。
                 presentationTimer_.stop();pendingPresentation_.clear();clearRequest();emit replayReset();
             } else leave();
-            state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messages_.clear();
+            state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messageOffset_=0;messages_.clear();
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
         }
@@ -69,7 +69,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         matchWins_[0]=matchWins_[1]=matchDraws_=0;timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;clockTimer_.stop();
         replayMode_=true;replayPlaying_=replayLength()>1;replayPerspective_=0;replayPosition_=0;state_={};state_.cardType=cardType;
         pendingOverlayMoves_.clear();presentationTimer_.stop();pendingPresentation_.clear();clearRequest();
-        error_.clear();messages_.clear();chatMessages_.clear();chatEntries_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
+        error_.clear();messageOffset_=chatOffset_=0;messages_.clear();chatMessages_.clear();chatEntries_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
         emit replayReset();stepReplay();return true;
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
@@ -122,8 +122,19 @@ void DuelSession::stepReplay() {
 void DuelSession::restoreReplayPosition(int position) {
     replayTimer_.stop();
     state_={};state_.cardType=cardType;pendingOverlayMoves_.clear();eventText_.clear();emit replayReset();
-    for(int i=0;i<position;++i)for(const auto& message:replaySteps_[i])state_.apply(message);
-    state_.perspectivePlayer=replayPerspective_;replayPosition_=position;
+    // 拖动松开后只重建一次场面和公开记录，不重放音效或动画。
+    messages_.clear();messageOffset_=0;chainCode_=0;
+    for(int i=0;i<position;++i) {
+        const auto& step=replaySteps_[i];
+        for(const auto& message:step)state_.apply(message);
+        state_.perspectivePlayer=replayPerspective_;
+        try {updateEvent(step.first());}
+        catch(const wire::Error&) {
+            // 场面已通过载入校验，缺失的附加提示不能让一次定位退出客户端。
+            eventText_.clear();
+        }
+    }
+    eventText_.clear();replayPosition_=position;
 }
 void DuelSession::seekReplay(int position) {
     if(!replayMode_)return;

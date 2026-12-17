@@ -276,7 +276,7 @@ AbstractButton {
         anchors.fill: parent
         enabled: false
         active: tile.visible && tile.effectPending && !tile.effectActive
-        opacity: 0.58
+        opacity: tile.trace ? 0.14 : 0.58
         sourceComponent: CardActivity { effectActive: true; trailDuration: 4500 }
     }
     Loader {
@@ -296,7 +296,8 @@ AbstractButton {
         // 只动边框，不改变卡图、蓝色发动流光或点击区域。
         scale: 1 - 0.10 * pulse
         // 等待分批取对象时不提前亮框，只在自己的提示时段闪烁。
-        opacity: tile.targetHint ? (tile.showingTarget ? tile.targetHint.pulse : 0) : 1
+        opacity: tile.targetHint ? (tile.showingTarget ? tile.targetHint.pulse : 0)
+            : tile.trace && !tile.tracedTarget ? 0.28 : 1
         sourceComponent: Canvas {
             antialiasing: true
             readonly property real inset: 2.5 * tile.markerScale

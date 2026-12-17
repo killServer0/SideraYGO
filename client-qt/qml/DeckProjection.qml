@@ -50,10 +50,11 @@ Item {
     property real sourceX:width/2
     property var beamOccluder:null
     function refreshBeam(){beam.requestPaint()}
+    signal importRequested()
     signal editRequested()
     property real hoverLift:pointer.containsMouse?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
-    MouseArea {id:pointer;objectName:"deckProjectionPointer";anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
+    MouseArea {id:pointer;objectName:"deckProjectionPointer";enabled:projection.sectionCount>0;anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
     readonly property int mainCount: displayedSections.length ? displayedSections[0].cards.length : 0
     readonly property int sectionCount: displayedSections.filter(section=>section.cards.length>0).length
     readonly property int rows:displayedSections.reduce((n,s,i)=>n+Geometry.deckRows(s.cards.length,i===0),0)
@@ -76,7 +77,11 @@ Item {
         Behavior on border.color {ColorAnimation {duration:160}}
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
     }
-    Text {anchors.centerIn:parent;visible:projection.sectionCount===0;text:"点击编辑卡组";color:Theme.secondary;font.pixelSize:13}
+    Row {
+        anchors.centerIn:parent; visible:projection.sectionCount===0
+        IconAction { objectName:"emptyDeckNew";symbol:"new";text:"新建卡组";caption:true;onClicked:projection.editRequested() }
+        IconAction { objectName:"emptyDeckImport";symbol:"import";text:"导入";caption:true;onClicked:projection.importRequested() }
+    }
     Repeater {
         id:buffers;model:2
         delegate:Column {

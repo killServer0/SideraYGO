@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE bool savePracticeReplay(const QUrl& file);
     Q_INVOKABLE bool startPractice(const QVariantMap& deck);
     Q_INVOKABLE bool startCustomPractice(const QVariantMap& deck,const QVariantList& opening);
+    Q_INVOKABLE bool restartCurrentPractice();
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
     Q_INVOKABLE bool openReplay(const QUrl& file);

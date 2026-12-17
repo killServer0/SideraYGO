@@ -23,6 +23,24 @@ AnimatedDialog {
     property bool searchable: false
     signal seriesRequested(string name, int code)
     property var matches: []
+    // 卡名相同且指向同一原卡才合并，卡号直查仍只显示命中的卡。
+    function groupPrints(rows) {
+        const groups = new Map(), list = []
+        for (const card of rows) {
+            const key = JSON.stringify([card.name,card.alias || card.code,!!card.mentioned])
+            if (!groups.has(key)) {
+                const entry = Object.assign({},card,{prints:[]})
+                groups.set(key,entry)
+                list.push(entry)
+            }
+            groups.get(key).prints.push(card)
+        }
+        return list
+    }
+    readonly property var rows: searchable ? groupPrints(matches) : matches
+    readonly property var chosen: rows[results.currentIndex]
+    property int printIndex: 0
+    onMatchesChanged: printIndex = 0
     // 预览使用本地卡库记录，不替换场上正在读的卡片或其效果状态。
     function lookup(name, code) {
         matches = client.deckSearch("", {series:name})
@@ -86,24 +104,29 @@ AnimatedDialog {
                 objectName: dialog.searchable ? "homeSearchResults" : "seriesResults"
                 Layout.preferredWidth: 342; Layout.fillHeight: true
                 clip: true
-                model: dialog.matches
+                model: dialog.rows
+                onCurrentIndexChanged: dialog.printIndex = 0
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
                 delegate: CardSearchResult {
                     required property int index
                     showCode: dialog.searchable
+                    groupStart: !!modelData.mentioned && !dialog.rows[index-1]?.mentioned
                     selected: ListView.isCurrentItem
                     onClicked: results.currentIndex = index
                 }
             }
             Loader {
                 Layout.fillWidth: true; Layout.fillHeight: true
-                active: results.currentIndex >= 0 && !!dialog.matches[results.currentIndex]
+                active: results.currentIndex >= 0 && !!dialog.chosen
                 sourceComponent: CardInformationPanel {
                     objectName: dialog.searchable ? "homeSearchPreview" : "seriesPreview"
                     inSidebar: true
-                    card: dialog.matches[results.currentIndex] || ({})
+                    card: dialog.chosen?.prints?.[dialog.printIndex] || dialog.chosen || ({})
+                    printCount: dialog.chosen?.prints?.length || 1
+                    printNumber: dialog.printIndex + 1
+                    onChangePrint: delta => dialog.printIndex = (dialog.printIndex + delta + printCount) % printCount
                     onSeriesRequested: name => {
                         if (dialog.searchable) dialog.seriesRequested(name,card.code)
                         else dialog.lookup(name,card.code)

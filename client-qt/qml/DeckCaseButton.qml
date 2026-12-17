@@ -5,6 +5,7 @@ import "Theme.js" as Theme
 AbstractButton {
     id:control
     property bool compact:false
+    property bool current:false
     property string deckName:""
     property string modified:""
     property int deckIndex:0
@@ -92,18 +93,23 @@ AbstractButton {
                 GradientStop {position:0;color:"#fffdf1"}
                 GradientStop {position:1;color:"#e4dfce"}
             }
-            Text {
+            DeckTitle {
                 objectName:"practiceDeckTitle-"+control.deckIndex
                 anchors.fill:parent;anchors.margins:3
-                text:control.deckName;textFormat:Text.PlainText;color:control.ink
+                fullName:control.deckName;color:control.ink
                 font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?9:13;font.weight:Font.Medium
                 horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
-                wrapMode:Text.WrapAnywhere;maximumLineCount:3;elide:Text.ElideRight
+                maximumLineCount:3
             }
         }
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
-            radius:1.5;color:"#f0ebdc";border.color:"#70695840";border.width:0.5
+            radius:1.5;color:control.current?"#b4e6ff":"#f0ebdc";border.color:control.current?"#74cdfa":"#70695840";border.width:0.5
+            Rectangle {
+                visible:control.current
+                anchors.horizontalCenter:parent.horizontalCenter
+                y:parent.height+2; width:parent.width*0.64;height:2;radius:1;color:"#8ce4ff"
+            }
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex

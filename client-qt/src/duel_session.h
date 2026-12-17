@@ -26,6 +26,9 @@ class DuelSession : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
+    Q_PROPERTY(int messageOffset READ messageOffset NOTIFY changed)
+    Q_PROPERTY(int chatOffset READ chatOffset NOTIFY changed)
+    Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
@@ -79,6 +82,7 @@ public:
     int replayLength() const {return int(replaySteps_.size());}
     int replayTurnCount() const {return int(replayTurnStarts_.size());}
     double replaySpeed() const {return replaySpeed_;}
+    QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     void setReplaySpeed(double speed);
     bool loadReplay(const QByteArray& cache);
     Q_INVOKABLE void playReplay(bool playing);
@@ -112,6 +116,8 @@ public:
     QVariantList players() const;
     QStringList messages() const { return messages_; }
     QStringList chatMessages() const { return chatMessages_; }
+    int messageOffset() const {return messageOffset_;}
+    int chatOffset() const {return chatOffset_;}
     QVariantList chatEntries() const { return chatEntries_; }
     QVariantMap info() const;
     QList<quint32> recentOwnCards() const {return recentCards(0);}
@@ -224,6 +230,7 @@ private:
     int chatSeatSwap_=0; // 按网络顺序更新，不使用可能仍在播放上一阶段的场面状态。
     QVariantMap request_;
     QVector<QByteArray> responses_;
+    int messageOffset_=0,chatOffset_=0;
     int serial_=0, responseOpcode_=1, requestMessage_=0;
     QByteArray lastPrompt_;
     // command 非空时还在本地选格，提交后只匹配紧接着的这张手牌的放置请求。

@@ -36,6 +36,21 @@ AnimatedDialog {
     readonly property int handWidth: Math.floor(playerWidth * 0.54)
     property string deleteError: ""
     property bool loading: false
+    signal resourcesRequested()
+    property bool restorePlayback: false
+    property bool fromLibrary: false
+    property real savedScroll: 0
+    property bool restoring: false
+    function restorePosition() {
+        if (!restoring || catalog.busy || !visible) return
+        list.forceLayout()
+        list.contentY=list.originY+Math.max(0,Math.min(savedScroll,list.contentHeight-list.height))
+        restoring=false
+    }
+    Connections {
+        target:library.catalog
+        function onProgressChanged(){ if(library.restoring)Qt.callLater(library.restorePosition) }
+    }
     property string playbackName: ""
     onOpened: search.forceActiveFocus()
     onAboutToShow: {
@@ -44,11 +59,20 @@ AnimatedDialog {
             return
         }
         deleteError = ""
+        if (restorePlayback) {
+            restorePlayback=false
+            restoring=true
+            client.refreshReplays()
+            catalog.filter(search.text)
+            Qt.callLater(restorePosition)
+            return
+        }
         search.clear()
         client.refreshReplays()
         list.positionViewAtBeginning()
     }
     onAboutToHide: {
+        restoring=false
         if (loading) {
             loading = false
             client.engine.cancel()
@@ -69,9 +93,11 @@ AnimatedDialog {
     function tip(value) {
         return "<span>" + value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>") + "</span>"
     }
-    function play(file) {
+    function play(file,externalFile=false) {
         if (loading) return
         if (client.session.practiceMode) client.engine.stopPractice()
+        fromLibrary=!externalFile
+        savedScroll=list.contentY-list.originY
         playbackName = decodeURIComponent(file.toString().split("/").pop())
         loading = true
         if (!client.engine.openReplay(file))
@@ -82,6 +108,7 @@ AnimatedDialog {
         function onReplayAvailable(file) {
             if (!library.loading) return
             library.loading = false
+            library.restorePlayback=library.fromLibrary
             library.close()
         }
         function onReplayFailed(detail) {
@@ -172,6 +199,12 @@ AnimatedDialog {
                 }
                 Item { Layout.fillWidth: true }
                 IconAction {
+                    objectName:"replayFailureResources"
+                    visible:/卡库缺少卡片/.test(failure.detail)
+                    symbol:"folder";text:"游戏资源";caption:true
+                    onClicked:{ failure.close(); library.resourcesRequested() }
+                }
+                IconAction {
                     symbol: "back"; caption: true
                     objectName: "replayFailureBack"
                     text: "返回录像库"; primary: true
@@ -184,7 +217,7 @@ AnimatedDialog {
         id: external
         title: "打开录像并保存本地副本"
         nameFilters: ["YGOPro 录像 (*.yrp)"]
-        onAccepted: library.play(selectedFile)
+        onAccepted: library.play(selectedFile,true)
     }
 
     AnimatedDialog {
@@ -330,7 +363,7 @@ AnimatedDialog {
                         x: 21; width: parent.width - x
                         anchors.verticalCenter: parent.verticalCenter
                         text: library.seriesName(player.info) || (deckButton.enabled ? "查看卡组" : "—")
-                        color: player.ink; font.pixelSize: 14
+                        color: player.ink; font.pixelSize: 14; elide: Text.ElideMiddle
                         font.underline: deckButton.hovered || deckButton.visualFocus
                     }
                 }

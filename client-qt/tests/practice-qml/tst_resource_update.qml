@@ -57,6 +57,13 @@ Item {
             verify(!install.visible)
             mouseClick(later)
             tryCompare(dialog,"visible",false)
+            compare(ui.updateState,"installing")
+            ui.appearance.configureResources()
+            const progress=findChild(ui,"settingsResourceProgress")
+            tryVerify(()=>progress.visible && progress.text.includes("46%"))
+            compare(installs.count,1)
+            if(captureDirectory){wait(180);grabImage(ui.contentItem).save(captureDirectory+"/resource-settings.png")}
+            ui.appearance.closeSettings()
             ui.resourcePhase = "failed"
             tryCompare(dialog,"opened",true)
             mouseClick(install)

@@ -142,7 +142,8 @@ void extractPackage(const QString& archivePath,const QString& destination,const 
         QCryptographicHash hash(QCryptographicHash::Sha256);qint64 copied=0;char buffer[128*1024];
         for(;;){
             checkCancelled();const auto bytes=archive_read_data(reader.get(),buffer,sizeof(buffer));if(bytes==0)break;
-            if(bytes<0 || copied+bytes>size || file.write(buffer,bytes)!=bytes)fail(QStringLiteral("资源解包或磁盘写入失败。"));
+            if(bytes<0 || copied+bytes>size)fail(QStringLiteral("资源解包失败。"));
+            if(file.write(buffer,bytes)!=bytes)fail(QStringLiteral("磁盘写入失败。"));
             copied+=bytes;hash.addData(QByteArrayView(buffer,bytes));
         }
         if(copied!=size || hash.result().toHex()!=manifest.value(name))fail(QStringLiteral("资源文件校验失败：")+name);
@@ -349,6 +350,7 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
             for(const auto& url:package.urls){
                 try {
                     QSaveFile output(archive);if(!output.open(QIODevice::WriteOnly))fail(QStringLiteral("无法写入下载缓存。"));
+                    emit waitingForPackage(label);
                     fetch(network,url,package.size,&output,{},[&](qint64 n){emit progress(QStringLiteral("正在下载%1  %2 / %3 MB").arg(label).arg((completed+n)/1048576.0,0,'f',1).arg(total/1048576.0,0,'f',1),double(completed+n)/qMax<qint64>(1,total));});
                     if(output.size()!=package.size)fail(QStringLiteral("资源包下载不完整。"));
                     if(!output.commit())fail(QStringLiteral("无法保存下载包。"));
@@ -401,6 +403,7 @@ void ResourceUpdate::run() {
             return QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex());
         };
         const auto previous=activeResourceRoot(home_),previousExtra=activeSuperPreRoot(home_);
+        emit packState(2,0);
         const auto extra=checksums("ygopro-super-pre",superVersion);
         const auto extraRoot=home_+"/super-pre/"+id(extra);
         auto compat=replayScriptRoot(home_);
@@ -414,6 +417,7 @@ void ResourceUpdate::run() {
             const auto bytes=manifest.readAll();
             return id(bytes)==QFileInfo(previous).fileName()?bytes:QByteArray();
         };
+        emit packState(1,0);
         QByteArray base;
         if(previousExtra.isEmpty() && !checkOnly) {
             base=cachedBase();
@@ -438,7 +442,9 @@ void ResourceUpdate::run() {
             resultRoot=previous;succeeded=true;return;
         }
         install(network,"ygopro",version,base,previous,destination,QStringLiteral("正式版资源"));
+        emit packState(2,1);
         install(network,"ygopro-super-pre",superVersion,extra,previousExtra,extraRoot,QStringLiteral("超先行卡包"));
+        emit packState(0,2);
         // 30.10 起官方包移除了旧融合流程。仅保留已验证的 30.9 脚本供录像失败时重试。
         if(compat.isEmpty() || verifyInstalled_) {
             try {

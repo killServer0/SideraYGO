@@ -98,7 +98,7 @@ AnimatedDialog {
             Layout.minimumWidth: 0
             text: dialog.practice ? client.deckEditor.title : (dialog.games[0]?.title || "")
             textFormat: Text.PlainText
-            elide: Text.ElideRight; color: Theme.secondary; font.pixelSize: 14
+            elide: dialog.practice ? Text.ElideMiddle : Text.ElideRight; color: Theme.secondary; font.pixelSize: 14
         }
         ListView {
             id: choices

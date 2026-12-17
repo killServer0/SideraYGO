@@ -6,6 +6,7 @@ import "Theme.js" as Theme
 Rectangle {
     id: history
     required property var messages
+    property int messageOffset: 0
     signal expand()
     color: Theme.surface(Window.window)
     radius: 15
@@ -25,6 +26,11 @@ Rectangle {
                 symbol: "latest"; text: "回到最新记录"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
                 visible: !view.atYEnd && view.count > 0
+                Rectangle {
+                    visible: view.unread
+                    anchors.right: parent.right; anchors.top: parent.top
+                    width: 6; height: 6; radius: 3; color: Theme.gold
+                }
                 onClicked: view.showLatest()
             }
             IconAction {
@@ -36,6 +42,7 @@ Rectangle {
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
         HistoryList {
+            firstSerial: history.messageOffset || 0
             id: view
             objectName: "historyEntries"
             Layout.fillWidth: true

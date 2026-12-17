@@ -5,6 +5,7 @@ import "Theme.js" as Theme
 AbstractButton {
     id: action
     required property string symbol
+    property bool compactCaption: false
     property bool caption: false
     property bool iconAfter: false
     property bool primary: false
@@ -14,7 +15,7 @@ AbstractButton {
     readonly property color accent: Theme.accent(Window.window)
     readonly property color ink: !enabled ? Theme.disabledText : primary ? Theme.primaryInk
         : dangerous && hovered ? Theme.error : checked || hovered ? accent : Theme.text
-    implicitWidth: caption ? label.implicitWidth + iconSize + 30 : 34
+    implicitWidth: caption ? label.implicitWidth + iconSize + (compactCaption ? 12 : 30) : 34
     implicitHeight: 34
     hoverEnabled: true
     font.pixelSize: 14

@@ -102,19 +102,17 @@ AnimatedDialog {
                 text: notice.running ? "后台下载" : "稍后再说"
                 primary: notice.running
                 implicitHeight: 36; font.pixelSize: 14
-                onClicked: notice.host.resourcePhase = ""
+                onClicked: {
+                    notice.host.deferredResourcePhase=notice.host.resourcePhase
+                    notice.host.resourcePhase=""
+                }
             }
             UiButton {
                 objectName: "installResourceUpdate"
                 visible: !notice.running
                 text: notice.failed ? "重试" : "下载并安装"
                 primary: true; implicitHeight: 36; font.pixelSize: 14
-                onClicked: {
-                    notice.host.resourceStatus = "正在准备下载…"
-                    notice.host.resourceProgress = -1
-                    notice.host.resourcePhase = "installing"
-                    notice.host.installResources()
-                }
+                onClicked: notice.host.beginResourceInstall()
             }
         }
     }

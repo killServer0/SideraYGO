@@ -322,7 +322,10 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-box.png")
                 mouseClick(choice);tryCompare(picker,"visible",false)
                 compare(box.deckName,picker.files[0].name)
+                verify(box.isCurrent(picker.files[0].file))
                 compare(commands(),[])
+                const before=ready.mapToItem(bar,ready.width/2,ready.height/2)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/room-before.png")
                 mouseClick(ready)
                 compare(commands(),[2,0x22])
                 compare(session.submittedDeck,client.deckEditor.data)
@@ -334,7 +337,14 @@ Item {
                 waitForRendering(ui.contentItem)
                 verify(start.mapToItem(bar,0,0).x>=ready.mapToItem(bar,ready.width,0).x)
                 verify(leave.mapToItem(bar,leave.width,0).x<=bar.width)
+                for (const target of [start,leave]) {
+                    const point=target.mapFromItem(bar,before.x,before.y)
+                    verify(!target.contains(point),"准备中心不能变为开始或离开")
+                }
                 if(captureDirectory){wait(140);grabImage(ui.contentItem).save(captureDirectory+"/room-ready.png")}
+                testDriver.roomPacket(0x21,"1b");tryCompare(start,"visible",false)
+                waitForRendering(ui.contentItem)
+                fuzzyCompare(ready.mapToItem(bar,ready.width/2,ready.height/2).x,before.x,1)
                 mouseClick(ready);verify(!box.enabled)
                 testDriver.roomPacket(0x21,"0a");tryCompare(box,"enabled",true)
                 verify(client.deckEditor.remove(0,0))
@@ -856,7 +866,10 @@ Item {
             const up=undo.mapToItem(stage,0,0),tp=timing.mapToItem(stage,0,0)
             verify(up.y+undo.height<tp.y,JSON.stringify({up:up,undoH:undo.height,tp:tp}))
             const ignore=item("timingMode-1").mapToItem(stage,0,0)
-            verify(Math.abs(up.x-ignore.x)<1,"撤销与忽略时点对齐")
+            const again=item("practiceRestart")
+            verify(!item("chatPanel").visible && again.visible)
+            verify(Math.abs(again.mapToItem(stage,0,0).x-up.x)<1,"重新开始与撤销对齐")
+            verify(up.x>stage.width*.70 && again.mapToItem(stage,0,0).y>up.y)
             verify(item("shuffleHandButton").visible && item("shuffleHandButton").mapToItem(stage,0,0).x<ignore.x)
             const save=item("practiceSaveReplay"),sp=save.mapToItem(stage,0,0)
             verify(save.visible);tryCompare(save,"enabled",true);compare(save.text,"保存录像")
@@ -876,7 +889,10 @@ Item {
             } finally {
                 saveDialog.close();testDriver.useTemporaryReplayLibrary(false)
             }
-            const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");verify(ep.x>sp.x);verify(Math.abs(ep.y-up.y)<1);verify(Math.abs(ep.x+restart.width-tp.x-timing.width)<1)
+            const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");fuzzyCompare(ep.x,sp.x,1)
+            fuzzyCompare(ep.y,again.mapToItem(stage,0,0).y,1)
+            verify(ep.y+restart.height<tp.y && ep.x+restart.width<=stage.width)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/practice-panel.png")
             mouseClick(item("homeRestart"))
             verify(client.session.active);verify(item("duelAnimations").exitingPractice)
             if(captureDirectory){wait(160);grabImage(ui.contentItem).save(captureDirectory+"/practice-collecting.png")}

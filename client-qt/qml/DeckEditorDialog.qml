@@ -128,7 +128,7 @@ FocusScope {
             text: choice.displayText
             color: Theme.text
             font: choice.font
-            elide: Text.ElideRight
+            elide: choice===deckList ? Text.ElideMiddle : Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
         indicator: Item {
@@ -170,6 +170,8 @@ FocusScope {
         RowLayout {
             visible: !dialog.editor.siding
             Layout.fillWidth: true
+            id: editorToolbar
+            readonly property bool narrow: width < 1580
             objectName: "editorToolbar"
             spacing: width < 1300 ? 2 : 4
             Loader {
@@ -185,7 +187,7 @@ FocusScope {
                     }
                     Label {
                         Layout.fillWidth: true; Layout.minimumWidth: 0
-                        text: dialog.title; textFormat: Text.PlainText; elide: Text.ElideRight
+                        text: dialog.title; textFormat: Text.PlainText; elide: Text.ElideMiddle
                         font.pixelSize: 16; font.bold: true; color: Theme.text
                     }
                 }
@@ -194,7 +196,7 @@ FocusScope {
                 id: deckList
                 visible: !dialog.fromReplay
                 objectName: "editorDeckList"
-                Layout.preferredWidth: 320; Layout.maximumWidth: 440; Layout.minimumWidth: 174
+                Layout.preferredWidth: editorToolbar.narrow ? 372 : 320; Layout.maximumWidth: 440; Layout.minimumWidth: editorToolbar.narrow ? 220 : 174
                 Layout.preferredHeight: 38
                 Accessible.name: "切换卡组 " + dialog.title
                 leftPadding: 42
@@ -336,22 +338,22 @@ FocusScope {
             IconAction {
                 objectName: "renameDeckButton"
                 visible: !dialog.fromReplay
-                symbol: "edit"; caption: true; text: "重命名"; hint: "重命名当前卡组"
+                symbol: "edit"; compactCaption: editorToolbar.narrow; caption: true; text: "重命名"; hint: "重命名当前卡组"
                 enabled: !!dialog.currentEntry
                 onClicked: libraryDialog.show("rename")
             }
             IconAction {
                 objectName: "deleteDeckButton"
                 visible: !dialog.fromReplay
-                symbol: "delete"; caption: true; text: "删除"; hint: "删除当前卡组"; dangerous: true
+                symbol: "delete"; compactCaption: editorToolbar.narrow; caption: true; text: "删除"; hint: "删除当前卡组"; dangerous: true
                 enabled: !!dialog.currentEntry
                 onClicked: libraryDialog.show("delete")
             }
-            IconAction { visible: !dialog.fromReplay; symbol: "import"; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            IconAction { symbol: "export"; caption: true; text: "导出"; hint: "导出 YDK 文件"; onClicked: exportFile.open() }
+            IconAction { visible: !dialog.fromReplay; symbol: "import"; compactCaption: editorToolbar.narrow; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
+            IconAction { symbol: "export"; compactCaption: editorToolbar.narrow; caption: true; text: "导出"; hint: "导出 YDK 文件"; onClicked: exportFile.open() }
             IconAction {
                 objectName: "copyDeckLink"
-                symbol: copied.running ? "confirm" : "link"; caption: true; text: "复制链接"; hint: "复制卡组链接"
+                symbol: copied.running ? "confirm" : "link"; compactCaption: editorToolbar.narrow; caption: true; text: "复制链接"; hint: "复制卡组链接"
                 enabled: dialog.editor.sections.some(section => section.cards.length > 0)
                 onClicked: {
                     linkText.text = dialog.editor.deckLink()
@@ -362,6 +364,7 @@ FocusScope {
                 TextEdit { id: linkText; visible: false; readOnly: true; textFormat: TextEdit.PlainText }
                 Timer { id: copied; interval: 1200 }
             }
+            Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction {
                 objectName: "saveDeckAsButton"
                 visible: !dialog.fromReplay || !!String(dialog.editor.file)
@@ -710,7 +713,10 @@ FocusScope {
             anchors.fill: parent; spacing: 18
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
-                text: "「" + (dialog.fromReplay ? dialog.replayTitle : dialog.editor.title) + "」的修改将丢失。"
+                id:discardMessage
+                FontMetrics { id: discardMetrics; font: discardMessage.font }
+                text: "「" + discardMetrics.elidedText(dialog.fromReplay ? dialog.replayTitle : dialog.editor.title,
+                    Qt.ElideMiddle,Math.max(0,width*2-32)) + "」的修改将丢失。"
                 color: Theme.secondary; maximumLineCount: 3; elide: Text.ElideRight
             }
             RowLayout {

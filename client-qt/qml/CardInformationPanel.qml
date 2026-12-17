@@ -16,6 +16,12 @@ Rectangle {
     readonly property real detailHeight: artwork.Layout.preferredHeight + body.contentHeight
                                          + 2 * (stack.anchors.margins + stack.spacing) + 1
     property real effectPercent: Theme.duelSizes.effect
+    property int printNumber: 1
+    property int printCount: 1
+    signal changePrint(int delta)
+    property alias effectView: scroll.contentItem
+    property bool locked: false
+    signal lockRequested()
     property var effectLink: null
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
@@ -61,19 +67,41 @@ Rectangle {
             columns: panel.inSidebar && !panel.stacked ? 2 : 1
             columnSpacing: 10
             rowSpacing: stack.spacing
-            CardTile {
+            Item {
                 id: artwork
-                objectName: panel.inSidebar ? "detailArtwork" : "editorArtwork"
                 Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
                 Layout.preferredWidth: panel.inSidebar
                     ? stack.sidebarImageWidth
                     : Math.max(30, Math.floor(Math.min(stack.width * 0.8, stack.height * 0.32)))
                 Layout.preferredHeight: Math.round(Layout.preferredWidth * 254 / 177)
                 Layout.minimumWidth: 0; Layout.minimumHeight: 0
-                enabled: false
-                knownBackAmount: 0
-                cardData: !panel.card.name ? {kind: "hidden"} : panel.card.image ? panel.card
-                    : Object.assign({}, panel.card, {typeLabel: facts.category.label})
+                CardTile {
+                    objectName: panel.inSidebar ? "detailArtwork" : "editorArtwork"
+                    anchors.fill: parent; enabled: false; knownBackAmount: 0
+                    cardData: !panel.card.name ? {kind: "hidden"} : panel.card.image ? panel.card
+                        : Object.assign({}, panel.card, {typeLabel: facts.category.label})
+                }
+                Repeater {
+                    model: panel.printCount > 1 ? 2 : 0
+                    IconAction {
+                        required property int index
+                        objectName: index ? "nextArtwork" : "previousArtwork"
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: index ? parent.width-width : 0
+                        width: 26; height: 38
+                        text: index ? "下一幅" : "上一幅"
+                        symbol: index ? "forward" : "back"
+                        background: Rectangle { radius: 5; color: parent.hovered ? Theme.buttonHover : "#cb0b192a" }
+                        onClicked: panel.changePrint(index ? 1 : -1)
+                    }
+                }
+                Label {
+                    visible: panel.printCount>1
+                    anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
+                    padding:2; font.pixelSize:11; color: Theme.text
+                    background: Rectangle { radius:3; color:"#df091528" }
+                    text: panel.printNumber + "/" + panel.printCount + " · " + panel.card.code
+                }
             }
             Flickable {
                 id: factsView
@@ -226,13 +254,25 @@ Rectangle {
                 }
             }
         }
-        IconAction {
-            objectName: panel.showSearch ? "searchButton" : ""
+        RowLayout {
             visible: panel.showSearch
-            symbol: "search"; text: "卡片查询"; caption: true
             Layout.fillWidth: true; Layout.preferredHeight: 26
-            enabled: client.cardCount > 0
-            onClicked: panel.searchRequested()
+            IconAction {
+                objectName: panel.showSearch ? "detailLock" : ""
+                symbol: "pin"; text: panel.locked ? "解锁" : "锁定"; caption: true
+                checked: panel.locked
+                hint: panel.locked ? "解锁「" + panel.card.name + "」" : "锁定当前卡片"
+                enabled: panel.locked || !!panel.card.code
+                Layout.preferredHeight: 26
+                onClicked: panel.lockRequested()
+            }
+            IconAction {
+                objectName: panel.showSearch ? "searchButton" : ""
+                symbol: "search"; text: "卡片查询"; caption: true
+                Layout.fillWidth: true; Layout.preferredHeight: 26
+                enabled: client.cardCount > 0
+                onClicked: panel.searchRequested()
+            }
         }
     }
 }

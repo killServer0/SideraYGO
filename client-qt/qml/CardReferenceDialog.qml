@@ -27,14 +27,26 @@ AnimatedDialog {
     }
     function showCard(source, code) {
         if (!visible) origin = source
+        if (page && preview.item) {
+            page.scroll = preview.item.effectView.contentY
+            page.list = mentionsView.contentY-mentionsView.originY
+        }
         const index = trail.findIndex(entry => entry.code === code)
         const previous = index < 0 ? trail : trail.slice(0,index)
         trail = previous.concat([{code, selected:-1}])
         if (!visible) open()
     }
     function back() {
-        if (trail.length > 1) trail = trail.slice(0,-1)
-        else close()
+        if (trail.length <= 1) { close(); return }
+        trail = trail.slice(0,-1)
+        const returning = page
+        Qt.callLater(function() {
+            if (page !== returning || !preview.item) return
+            const view=preview.item.effectView
+            view.contentY=Math.max(0,Math.min(returning.scroll || 0,view.contentHeight-view.height))
+            mentionsView.forceLayout()
+            mentionsView.contentY=mentionsView.originY+Math.max(0,Math.min(returning.list || 0,mentionsView.contentHeight-mentionsView.height))
+        })
     }
     onClosed: {
         trail = []
@@ -81,6 +93,7 @@ AnimatedDialog {
                     color: Theme.secondary; font.pixelSize: 14
                 }
                 ListView {
+                    id: mentionsView
                     objectName: "referenceMentions"
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true; spacing: 4

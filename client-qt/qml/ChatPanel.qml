@@ -28,11 +28,17 @@ Rectangle {
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
                 visible: chatMessages.count > 0 && !chatMessages.atYEnd
                 symbol: "latest"; text: "回到最新消息"
+                Rectangle {
+                    visible: chatMessages.unread
+                    anchors.right: parent.right; anchors.top: parent.top
+                    width: 6; height: 6; radius: 3; color: Theme.gold
+                }
                 onClicked: chatMessages.showLatest()
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft; opacity: 0.5 }
         HistoryList {
+            firstSerial: panel.session.chatOffset || 0
             id: chatMessages; objectName: "chatMessages"
             Layout.fillWidth: true; Layout.fillHeight: true
             spacing: 10

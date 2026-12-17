@@ -103,6 +103,10 @@ AnimatedDialog {
         field.selectAll()
     }
     onLocalRoomChanged: resetFeedback()
+    function focusParameter() {
+        if (opened && !creating && !showSession && joinButton.enabled) password.forceActiveFocus()
+    }
+    onOpened: Qt.callLater(focusParameter)
     onAboutToShow: {
         resetFeedback()
         if (!nickname.text.trim() || lastAccountName !== accountName) {
@@ -125,7 +129,7 @@ AnimatedDialog {
             id: tabs; objectName: "roomTabs"; visible: !dialog.showSession
             labels: ["加入房间","创建房间"]; symbols: ["join","new"]
             enabled: !dialog.session.active && !client.engine.busy
-            onCurrentIndexChanged: dialog.resetFeedback()
+            onCurrentIndexChanged: { dialog.resetFeedback(); Qt.callLater(dialog.focusParameter) }
         }
         Section { title: "连接信息"; visible: dialog.creating && !dialog.showSession }
         Fields {
@@ -160,6 +164,8 @@ AnimatedDialog {
             FieldLabel { text: dialog.creating ? "房间密码" : "密码" }
             Field {
                 id: password; objectName: "roomParameter"; maximumLength: 19
+                onAccepted: if (!dialog.creating && !inputMethodComposing && joinButton.visible && joinButton.enabled)
+                    joinButton.click()
                 placeholderText: dialog.creating ? "可留空" : "房间名或入房参数"
                 Layout.preferredWidth: 180
                 // 入房参数可能包含房名和规则，不能沿用为新房间的密码。
@@ -253,7 +259,7 @@ AnimatedDialog {
             }
             UiButton {
                 primary: true; implicitHeight: 38; implicitWidth: 118
-                objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
+                id:joinButton;objectName:"joinRoomButton";text:tabs.currentIndex===0?"加入房间":"创建房间"
                 visible:!dialog.showSession;enabled:!dialog.session.active && !client.engine.busy
                 onClicked:{
                     dialog.resetFeedback()

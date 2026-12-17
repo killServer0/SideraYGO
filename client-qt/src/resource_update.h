@@ -47,6 +47,8 @@ public slots:
     }
 signals:
     void progress(const QString& message, double fraction);
+    void packState(int current,int completed);
+    void waitingForPackage(const QString& label);
 protected:
     void run() override;
     virtual QByteArray fetch(QNetworkAccessManager& network, const QUrl& url, qint64 limit,

@@ -345,7 +345,7 @@ Item {
                     Image {width: parent.width;height: parent.split?parent.height/2:parent.height;source: parent.split?parent.opponentImage:(parent.ownImage || parent.opponentImage);fillMode: Image.Stretch;opacity: 0.65}
                     Image {visible: parent.split;y: parent.height/2;width: parent.width;height: parent.height/2;source: parent.ownImage;fillMode: Image.Stretch;opacity: 0.65}
                 }
-                FieldGrid { anchors.fill: parent; extraMonsters:field.scene.extraMonsters || []; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
+                FieldGrid { anchors.fill: parent; opacity: field.homeMode ? 0.26 : 1; Behavior on opacity { NumberAnimation { duration: 260 } } extraMonsters:field.scene.extraMonsters || []; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
                 Repeater {
                     id:zoneRows
                     model: [

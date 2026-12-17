@@ -7,6 +7,9 @@ Rectangle {
     id: panel
     required property var session
     readonly property color accent: Theme.accent(Window.window)
+    readonly property var turns: session.replayTurnStarts || []
+    readonly property int previewTurn: slider.pressed
+        ? turns.filter(step=>step<=Math.round(slider.value)).length : session.info.turn || 0
     readonly property bool playing: session.replayPlaying
     readonly property bool atEnd: session.replayLength > 0 && session.replayPosition >= session.replayLength
     readonly property real inset: Math.min(16, width * 0.055)
@@ -72,7 +75,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
             Label {
-                text: panel.session.info.turn > 0 ? "第 " + panel.session.info.turn + " 回合" : "开局"
+                text: panel.previewTurn > 0 ? "第 " + panel.previewTurn + " 回合" : "开局"
                 color: Theme.gold; font.pixelSize: 15; font.weight: Font.DemiBold
             }
             Label {
@@ -100,6 +103,21 @@ Rectangle {
                 Rectangle {
                     width: slider.visualPosition * parent.width; height: parent.height
                     color: panel.accent; radius: parent.radius
+                }
+                Repeater {
+                    model: {
+                        const ticks=[]
+                        for(const step of panel.turns) {
+                            const x=(step-1)*slider.availableWidth/Math.max(1,slider.to-1)
+                            if(!ticks.length || x-ticks[ticks.length-1]>=6)ticks.push(x)
+                        }
+                        return ticks
+                    }
+                    Rectangle {
+                        required property real modelData
+                        x:modelData; width:1; height:9; y:-2
+                        color:Theme.secondary
+                    }
                 }
             }
             handle: Rectangle {
