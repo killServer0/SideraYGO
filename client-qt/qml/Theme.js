@@ -64,10 +64,8 @@ var active = "#a5f5ff"
 var relation = "#ff36b3"
 var relationShadow = "#101627"
 var relationHighlight = "#ffffff"
-function backSource(path, knownCard) {
-    if (!path) return ""
-    const mode = !knownCard ? "back" : knownCard.location === 4 && knownCard.kind === "xyz" ? "xyzCover" : "cover"
-    return "image://cardtone/" + mode + "/" + encodeURIComponent(path)
+function backSource(path, known) {
+    return path ? "image://cardtone/" + (known ? "cover/" : "back/") + encodeURIComponent(path) : ""
 }
 function extraDeckType(card) {
     return !!(Number(card?.type) & (0x40 | 0x2000 | 0x800000 | 0x4000000))

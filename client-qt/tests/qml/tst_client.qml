@@ -1269,7 +1269,7 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/card-back-settings.png")
                 compare(hidden.backIndex,2);compare(known.backIndex,2)
                 tryCompare(overlay,"status",Image.Ready)
-                compare(overlay.source.toString(),Theme.backSource(slots[2].path,known.cardData))
+                compare(overlay.source.toString(),Theme.backSource(slots[2].path,true))
                 compare(backs.selected,"stardust")
                 mouseClick(findChild(dialog.contentItem,"backChoice-classic"))
                 tryCompare(hidden,"backPath",client.assets.cover)
@@ -1293,7 +1293,7 @@ Item {
                 hand.visible=false
                 ui.appearance.configure()
                 tryCompare(dialog,"opened",true)
-                compare(overlay.source.toString(),Theme.backSource(local,known.cardData))
+                compare(overlay.source.toString(),Theme.backSource(local,true))
                 compare(backs.choices,[local,local,local,local])
                 backs.choose("invalid")
                 tryCompare(slots[2],"failed",true)
@@ -1348,18 +1348,18 @@ Item {
             const back=pixel(hidden,0.5,0.4),face=pixel(shown,0.5,0.4)
             verify(face.r-back.r>0.3)
             for(const tile of [known,spell,trap]) {
-                // 插画中心清晰，上下的原卡框与文字区要比插画透出更多卡背纹理。
-                for(const [y,amount] of [[0.12,0.29],[0.40,0.08],[0.82,0.29]]) {
+                // 两端以卡背为主，插画中心保留原来的清晰度。
+                for(const [y,amount] of [[0.12,0.90],[0.40,0.08],[0.82,0.96]]) {
                     const color=pixel(tile,0.5,y)
                     for(const channel of ["r","g","b"])
                         fuzzyCompare(color[channel],face[channel]*(1-amount)+back[channel]*amount,2/255,"各区域的卡背占比")
                 }
-                for(const p of [[0.23,0.26],[0.77,0.26],[0.23,0.63],[0.77,0.63]])
+                for(const p of [[0.23,0.26],[0.77,0.26],[0.23,0.60],[0.77,0.60]])
                     verify(pixel(tile,p[0],p[1]).r>face.r*0.85+back.r*0.15,"插画四角保持清晰")
                 for(const p of [[0.03,0.5],[0.97,0.5],[0.5,0.02],[0.5,0.98]])
                     compare(pixel(tile,p[0],p[1]),back,"四边保留原卡背 "+tile.objectName+" "+p)
                 // 同一张纯色测试图切换卡种后只应混合原图和卡背，不引入其他框色。
-                const outer=pixel(tile,0.085,0.44),inner=pixel(tile,0.135,0.44),center=pixel(tile,0.5,0.44)
+                const outer=pixel(tile,0.105,0.44),inner=pixel(tile,0.165,0.44),center=pixel(tile,0.5,0.44)
                 for(const channel of ["r","g","b"])
                     verify(back[channel]<outer[channel] && outer[channel]<inner[channel] && inner[channel]<center[channel],
                         "卡背与原卡面逐渐过渡 "+tile.objectName+" "+channel)
@@ -1379,7 +1379,7 @@ Item {
             compare(hand.pointFor(0,hand).rotation,0)
             hand.opponentHand=false;compare(known.contentItem.opacity,1);compare(known.backOpacity,0)
         }
-        function test_setXyzShowsSleeveAcrossBothEnds() {
+        function test_knownSetsShareCoverAcrossZones() {
             const backs=ui.appearance.cardBacks, saved=backs.choices
             try {
                 backs.choices=["classic","classic","classic","classic"]
@@ -1401,11 +1401,12 @@ Item {
                 verify(red(0.5,0.43)>158 && red(0.24,0.43)>150,"插画主体保持明亮")
                 verify(red(0.07,0.43)<85 && red(0.15,0.43)>100,"卡背从两侧渐变到插画")
                 const fieldCover=cover.source.toString()
-                tile.cardData=Object.assign({},card,{location:32})
-                const normalCover=cover.source.toString()
-                verify(normalCover && normalCover!==fieldCover,"里侧除外仍用普通遮罩")
-                tile.cardData=Object.assign({},card,{kind:"synchro",type:0x2021})
-                compare(cover.source.toString(),normalCover,"其他里侧怪兽仍用普通遮罩")
+                for(const [kind,type,location] of [["xyz",0x800021,32],["synchro",0x2021,4],
+                        ["monster",0x21,4],["spell",2,8],["trap",4,8]]) {
+                    tile.cardData=Object.assign({},card,{kind,type,location,defensePosition:location===4})
+                    compare(cover.source.toString(),fieldCover,"已知里侧卡共用同一遮罩 "+kind)
+                    compare(tile.backOpacity,1)
+                }
                 tile.cardData=Object.assign({},card,{faceDown:false})
                 compare(tile.backOpacity,0)
             } finally {

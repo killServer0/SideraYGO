@@ -200,7 +200,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 星尘磨砂的纹理直接保存在内置卡背上，飞牌时由现有动画进度驱动亮星，关闭「星光装饰」可停用反光。卡堆数字在暗心内显示，表侧额外数量在总数下方。「原版」读取当前资源的 `textures/cover.jpg`，缺少时不可选。本地图片只保存文件路径，居中裁切并为透明区域铺底。下次启动读不到图片时回退到星尘磨砂。卡组外的未知牌不按隐藏卡号推断卡背。
 
-`test_cardBackChoices` 检查位置映射、换图、裁切和回退，配置 `YGO_TEST_CAPTURE_DIR` 后输出 `card-back-settings.png`、`card-back-table.png`。已知盖卡和未知卡共用卡背图源，前者再套用透视遮罩，`test_knownHandKeepsCoverRimAndReadableArt` 使用纯色原版夹具验证像素混合。
+`test_cardBackChoices` 检查位置映射、换图、裁切和回退，配置 `YGO_TEST_CAPTURE_DIR` 后输出 `card-back-settings.png`、`card-back-table.png`。未知卡显示完整卡背，身份已知的里侧卡统一使用两端以卡背为主、中央透出插画的渐变遮罩。`test_knownHandKeepsCoverRimAndReadableArt` 使用纯色夹具验证对方手牌的像素混合，`test_knownSetsShareCoverAcrossZones` 检查横放怪兽、盖放魔陷和里侧除外卡共用遮罩，翻正后移除遮罩。
 
 ## 牌桌动效回归
 

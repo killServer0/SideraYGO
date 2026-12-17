@@ -439,7 +439,7 @@ Item {
                     }
                     Image {
                         anchors.fill: fragment
-                        source: dissolve.knownSet ? Theme.backSource(dissolve.backPath, dissolve.card) : ""
+                        source: dissolve.knownSet ? Theme.backSource(dissolve.backPath, true) : ""
                         sourceSize: fragment.sourceSize; asynchronous:true; mipmap:true
                     }
                 }
