@@ -73,7 +73,7 @@ private:
     void reveal(int player, DuelCard& card, quint32 code);
     void recordPublic(int player, quint32 code);
     void forgetHand(int player);
-    bool fitsSet(quint32 code, int location, int sequence) const;
+    int setPriority(quint32 code, int location, int sequence) const;
     void inferSet(int player, DuelCard& card, int location, int sequence);
     QVariantMap present(const DuelCard& card, int location) const;
     void clearRelations(int id);

@@ -2399,6 +2399,39 @@ private slots:
         state.apply(QByteArray::fromHex("2408010108050800000000"));
         QCOMPARE(card(8,5)["code"].toUInt(),0u);
     }
+    void mixedHandPrefersTrapsThenQuickPlayWhenSetting() {
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        state.cardType=[](quint32 code){return code==101 ? 2u : code==102 ? 0x10002u : 4u;};
+        for(int code:{101,102,103,104,0}) state.apply(draw(1,code));
+        state.apply(shuffleHand(1,5));
+        state.apply(confirmHand(1,3,104));
+        state.apply(draw(1,105));
+        const auto card=[&](int l,int s){return state.card(state.instanceAt(1,l,s));};
+        // 前两次都从猜为普通魔法的位置盖放，最后从未知位置盖。
+        for(auto [hand,slot,expected]:{std::tuple{0,0,103},std::tuple{1,1,102},std::tuple{2,2,101}}) {
+            const int instance=state.instanceAt(1,2,hand);
+            state.apply(move(1,2,hand,1,8,slot,8,0));
+            QCOMPARE(state.instanceAt(1,8,slot),instance);
+            QCOMPARE(card(8,slot)["code"].toInt(),expected);
+            QVERIFY(card(8,slot)["inferred"].toBool());
+        }
+        QCOMPARE(card(2,0)["code"].toInt(),0);
+        QCOMPARE(card(2,1)["code"].toInt(),104);
+        QCOMPARE(card(2,2)["code"].toInt(),105);
+        // 实际翻开的是速攻魔法，原先猜在另一格的速攻魔法应换成陷阱。
+        state.confirmIdentity(1,8,0,0,102);
+        QCOMPARE(card(8,0)["code"].toInt(),102);QVERIFY(!card(8,0)["inferred"].toBool());
+        QCOMPARE(card(8,1)["code"].toInt(),103);QVERIFY(card(8,1)["inferred"].toBool());
+    }
+    void mixedHandKeepsOriginalSetGuessOnEqualPriority() {
+        DuelState state;state.apply(start());state.rememberOpponentHand=true;
+        state.cardType=[](quint32){return 4u;};
+        for(int code:{101,102,0}) state.apply(draw(1,code));
+        state.apply(shuffleHand(1,3));
+        state.apply(move(1,2,1,1,8,0,8,0));
+        QCOMPARE(state.card(state.instanceAt(1,8,0))["code"].toInt(),102);
+        QCOMPARE(state.card(state.instanceAt(1,2,0))["code"].toInt(),101);
+    }
     void hiddenDrawOnlyInheritsAnUnshuffledRevealedTop() {
         DuelState state;state.apply(start());state.rememberOpponentHand=true;
         const auto top=QByteArray::fromHex("1e01017b000000010127");

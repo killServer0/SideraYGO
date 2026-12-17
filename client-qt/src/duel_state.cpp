@@ -29,26 +29,33 @@ void DuelState::confirmIdentity(int p,int l,int s,int sub,quint32 code) {
     if(!code || !instanceAt(p,l,s,sub))return;
     reveal(p,at(p,l,s,sub),code);
 }
-bool DuelState::fitsSet(quint32 code,int l,int s) const {
+int DuelState::setPriority(quint32 code,int l,int s) const {
     const auto type=code && cardType ? cardType(code) : 0;
     if(l==4) return type & 1;
-    if(s==5) return type & 0x80000; // 场地魔法
-    return (type & 6) && !(type & 0x80000);
+    if(s==5) return (type & 0x80000) ? 1 : 0; // 场地魔法
+    if(type & 0x80000) return 0;
+    if(type & 4) return 3; // 陷阱
+    if(type & 2) return (type & 0x10000) ? 2 : 1; // 速攻魔法优先于其他魔法
+    return 0;
 }
 void DuelState::inferSet(int p,DuelCard& card,int l,int s) {
     // 只交换洗手后推测的卡名，不交换实例、连锁关系、已确认的卡或新抽的手牌。
-    if(!card.handGuess || fitsSet(*card.handGuess,l,s)) return;
+    if(!card.handGuess) return;
+    int priority=setPriority(*card.handGuess,l,s);
+    DuelCard* best=nullptr;
     DuelCard* unknown=nullptr;
     for(auto& other:zone(p,2)) {
         if(!other.handGuess) continue;
-        if(fitsSet(*other.handGuess,l,s)) {
-            card.handGuess.swap(other.handGuess);
-            return;
+        const int candidate=setPriority(*other.handGuess,l,s);
+        if(candidate>priority) {
+            priority=candidate;
+            best=&other;
         }
         if(!*other.handGuess) unknown=&other;
     }
-    if(unknown) card.handGuess.swap(unknown->handGuess);
-    else card.handGuess=0; // 没有合法位置时不把不匹配的卡种画到场上。
+    if(best) card.handGuess.swap(best->handGuess);
+    else if(!priority && unknown) card.handGuess.swap(unknown->handGuess);
+    else if(!priority) card.handGuess=0; // 没有合法位置时不把不匹配的卡种画到场上。
 }
 // 只接受明确公开的卡号。选择候选、普通区域刷新和洗牌后的推测不能算作公开。
 void DuelState::recordPublic(int player,quint32 code) {
@@ -79,7 +86,7 @@ void DuelState::reveal(int p,DuelCard& card,quint32 code) {
     for(int l:{4,8,2}) {
         auto& cards=zone(p,l);
         for(int i=0;i<cards.size();++i) {
-            if(cards[i].handGuess==0 && (l==2 || fitsSet(*previous,l,i))) {
+            if(cards[i].handGuess==0 && (l==2 || setPriority(*previous,l,i)>0)) {
                 cards[i].handGuess=previous;
                 return;
             }
