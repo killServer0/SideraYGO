@@ -44,6 +44,12 @@
 - 多选卡片或区域尚未满足确认条件时，右键撤回最近一次本地点选。空选后按请求权限取消，已可确认的选卡保留右键确认。
 - 用 `handActivationWaitsForPlaceAndRestoresChain`、`handActivationDistinguishesSpellsAndHandEffects` 和 `monsterSetWaitsForPlaceAndChecksServerPrompt` 检查联机收发、限制与重试。用 `test_zMonsterSetCancelBeforePlacement`、`test_rightClickUndoesIncompleteCardsAndPlaces` 检查练习中的右键、取消按钮、实际落点、撤销和多选顺序。
 
+### 练习撤销
+
+撤销按玩家提交的操作回退。引擎返回完整记录，客户端将每道历史询问与对应的实际回答配对，按当时的选项还原召唤目标、落点和逐张选材的顺序。重建期间不发送回答，只显示最后一道询问。当前的时点设置从后续询问开始生效。同调试选只针对最后一道符合条件的询问，完整记录和增量记录都可触发。
+
+用 `test_undoRestoresPositionInChosenZone` 核对撤销后在原格改选守备和局数记录，用 `test_parallelTunerChoicesStayLocal` 核对先点非调整再完成同调，用 `test_undoRestoresLinkMaterialOrder` 核对逐张撤回，用 `test_undoRestoresChainAfterTimingChange` 核对切到忽略后仍可撤回已经跳过的询问。
+
 ### 额外召唤与选材
 
 - 客户端只在引擎明确允许取消的请求中提供「取消」。点按钮直接退出这次额外召唤。右键优先撤回最近一张同调预选素材，预选为空时再取消召唤。取消后回到场地，不自动打开额外列表。「完成」仍按引擎原意处理。

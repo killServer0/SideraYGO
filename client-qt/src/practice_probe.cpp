@@ -19,7 +19,9 @@ QByteArray readBounded(const QString& path,qint64 limit) {
 QByteArray lastSelection(const QByteArray& cache,const QByteArray& expected={}) {
     try {
         wire::Reader input(cache);
-        if(input.take(6)!=(expected.isEmpty()?"YQPD1\n":"YQPR1\n"))return {};
+        const auto magic=input.take(6);
+        // 正常推进收到增量，撤销和试选收到从开局开始的完整记录。
+        if(magic!="YQPR1\n" && !(expected.isEmpty() && magic=="YQPD1\n"))return {};
         QByteArray previous,last;
         quint32 hint=0;
         while(input.left()) {

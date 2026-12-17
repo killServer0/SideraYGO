@@ -313,6 +313,26 @@ private slots:
         service->stopPractice();
         QVERIFY(!service->restartCurrentPractice());
     }
+    void practiceAutoFinishDoesNotCreateUndoStep() {
+        for(bool more:{false,true}) {
+            DuelSession session;
+            QSignalSpy sent(&session,&DuelSession::practiceResponse);
+            QByteArray cache("YQPR1\n");
+            auto frame=[&](const QByteArray& bytes){cache+=wire::integer(int(bytes.size()))+bytes;};
+            frame(QByteArray::fromHex("040005401f0000401f000028000f0028000100"));
+            auto selection=QByteArray::fromHex("1a0001000102");
+            selection+=QByteArray::fromHex(more?"010000000000040100":"00");
+            selection+=QByteArray::fromHex("010000000000040000");
+            frame(selection);
+            QVERIFY(session.loadPractice(cache,true));
+            QCOMPARE(sent.size(),0);
+            QVERIFY(session.request()["finishable"].toBool());
+            session.cancelRequest(session.request()["serial"].toInt());
+            QCOMPARE(sent.size(),1);
+            QCOMPARE(sent.first().at(0).toByteArray(),wire::integer(-1));
+            QCOMPARE(sent.first().at(1).toBool(),more);
+        }
+    }
     void practiceSynchroDraft() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;

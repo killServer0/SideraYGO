@@ -2,9 +2,65 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include <QScopedValueRollback>
+#include <QSignalBlocker>
 namespace sidera {
-bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening,const QList<QByteArray>& simulatedSums) {
+void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QByteArray>& history) {
+    // 引擎完整缓存中的每道旧问题对应一次实际响应（包括自动回答）。只恢复选择产生的状态，
+    // 不调用 answer，不向界面发布中间问题，也不增加撤销点。
+    const QSignalBlocker silent(this);
+    gameNumber_=1;
+    qsizetype answered=0;
+    QVariantMap zone;
+    QVariantList picks;
+    for(int i=0;i<frames.size();++i) {
+        const bool current=i==frames.size()-1;
+        const auto& frame=frames[i];
+        if(!prompt(frame,current?PromptMode::Restore:PromptMode::History)) {
+            state_.apply(frame);
+            updateEvent(frame);
+            continue;
+        }
+        const int kind=requestMessage_;
+        if(kind!=26)picks.clear();
+        else if(!picks.isEmpty()) {
+            QSet<int> selected;
+            for(const auto& value:request_.value("options").toList()) {
+                const auto item=value.toMap();
+                if(item.value("alreadySelected").toBool())selected.insert(item.value("instance").toInt());
+            }
+            picks.removeIf([&](const QVariant& pick){return !selected.contains(pick.toMap().value("instance").toInt());});
+        }
+        if(current) {
+            if(kind==19 && !zone.isEmpty())request_.insert("restoredZone",zone);
+            if(kind==26)request_.insert("restoredPicks",picks);
+            break;
+        }
+        if(answered>=history.size())throw wire::Error("练习响应记录缺失");
+        const auto& response=history[answered++];
+        zone.clear();
+        if(kind!=11 && kind!=14 && kind!=18 && kind!=26)continue;
+        // 逐张选择也按 cards 编码，单个选项前还有一字节张数。
+        if(kind==26 && (response.size()!=2 || response[0]!=1))continue;
+        const auto index=responses_.indexOf(kind==26?response.mid(1):response);
+        if(index<0)continue; // 取消、结束或多格选择没有单个对应选项。
+        const auto choice=request_.value("options").toList().at(index).toMap();
+        if(kind==11 || kind==26)nextSynchro_=summonStep(choice);
+        if(kind==14)state_.selectChainOption(choice.value("player").toInt(),choice.value("descriptionId").toUInt());
+        if(kind==18 && choice.value("location").toInt()==4)
+            zone={{"player",choice.value("relativePlayer")},{"location",4},{"sequence",choice.value("sequence")}};
+        if(kind==26) {
+            const int id=choice.value("instance").toInt();
+            if(!id)continue;
+            const bool material=request_.contains("materialHint") || (!picks.isEmpty() && picks.last().toMap().value("material").toBool());
+            picks.removeIf([id](const QVariant& pick){return pick.toMap().value("instance").toInt()==id;});
+            if(!choice.value("alreadySelected").toBool())
+                picks.append(QVariantMap{{"instance",id},{"material",material}});
+        }
+    }
+    if(answered!=history.size())throw wire::Error("练习响应步骤不一致");
+}
+bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening,const QList<QByteArray>& simulatedSums,
+                               const QList<QByteArray>& history) {
     if(active_ && !practiceMode_)return false;
     try {
         wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
@@ -28,14 +84,8 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
         // 新开局也走消息队列，保证抽卡、准备、主要阶段依次展示；只有撤销才立即恢复。
         if(reset && !animateOpening) {
-            const QScopedValueRollback<bool> presentation(presentationEnabled_,false);
-            for(int i=0;i<frames.size();++i) {
-                const int kind=quint8(frames[i][0]);
-                if((kind>=10 && kind<=26) || kind==132 || (kind>=140 && kind<=143)) {
-                    if(i==frames.size()-1)prompt(frames[i]);
-                } else {state_.apply(frames[i]);updateEvent(frames[i]);}
-            }
-            gameNumber_=1;emit stateChanged();emit changed();
+            restorePractice(frames,history);
+            emit stateChanged();emit requestChanged();emit changed();
         } else {
             for(int i=begin;i<frames.size();++i)pendingPresentation_.append({1,frames[i]});
             drainPresentation();

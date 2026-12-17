@@ -393,12 +393,18 @@ Item {
         else if(needsGallery) showChoices()
     }
     onRequestChanged: {
-        if(request.serial!==undefined && request.mode!=="position")lastZone=null
+        if(request.restoredZone)lastZone=request.restoredZone
+        else if(request.serial!==undefined && request.mode!=="position")lastZone=null
+        if(request.restoredPicks)pickHistory=request.restoredPicks
         Qt.callLater(syncRequest)
     }
     Connections {
         target:interaction.session
         ignoreUnknownSignals:true
+        function onReplayReset() {
+            interaction.pickHistory=[]
+            interaction.lastZone=null
+        }
         function onChanged() {
             if(!interaction.session.active) {
                 interaction.pickHistory=[]

@@ -1082,10 +1082,78 @@ Item {
             item("mycardDialog").close()
             client.engine.stopPractice()
         }
-        function test_parallelTunerChoicesStayLocal_data() {
-            return [{tag:"attack",defense:false},{tag:"defense",defense:true}]
+        function test_undoRestoresChainAfterTimingChange() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,engine=client.engine,mode=session.chainMode
+            try {
+                session.chainMode=3
+                // 召唤喷气同调士后，可以从手牌发动月之书。
+                const cards=[9742784,14087893]
+                verify(engine.startCustomPractice({main:cards.concat(Array(38).fill(89631139)),extra:[],side:[]},cards))
+                tryVerify(()=>!engine.busy && session.request.message===11,10000)
+                verify(session.answer(session.request.serial,[session.request.options.find(o=>o.action==="通常召唤").index]))
+                compare(session.request.message,18)
+                verify(session.answer(session.request.serial,[0]))
+                tryVerify(()=>!engine.busy && session.request.serial!==undefined,8000)
+                compare(session.request.message,16)
+                const question=session.request
+                session.chainMode=1
+                verify(session.answer(question.serial,[question.options.find(o=>o.decline).index]))
+                tryVerify(()=>!engine.busy && session.request.message===11,8000)
+                verify(engine.undoPractice())
+                tryVerify(()=>!engine.busy && session.request.serial!==undefined,8000)
+                compare(session.request.message,16,"撤销时不能按当前时点设置自动跳过原询问")
+                compare(session.request.title,question.title)
+                verify(engine.undoPractice())
+                tryVerify(()=>!engine.busy && session.request.message===11,8000)
+                compare(ui.scene.ownHand.length,2)
+                verify(!engine.canUndo)
+            } finally {engine.stopPractice();session.chainMode=mode}
         }
-        function test_parallelTunerChoicesStayLocal(data) {
+        function test_undoRestoresPositionInChosenZone() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,engine=client.engine
+            const cards=[65367484]
+            verify(engine.startCustomPractice({main:cards.concat(Array(39).fill(89631139)),extra:[],side:[]},cards))
+            try {
+                tryVerify(()=>!engine.busy && session.request.message===11,10000)
+                const summon=session.request.options.find(o=>o.code===cards[0] && o.action==="特殊召唤")
+                verify(!!summon)
+                verify(session.answer(session.request.serial,[summon.index]))
+                tryVerify(()=>session.request.message===18,8000)
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                tryVerify(()=>!!findChild(ui.contentItem,"fieldSlot-0-4-3"))
+                waitForRendering(ui.contentItem)
+                const cell=item("fieldSlot-0-4-3")
+                mouseClick(cell)
+                tryVerify(()=>session.request.message===19,8000)
+                const log=session.messages.slice()
+                waitForRendering(ui.contentItem)
+                const split=findChild(cell,"diagonalChoice")
+                verify(split && split.visible)
+                mouseClick(split,29,39)
+                tryVerify(()=>!engine.busy && session.request.message===11,8000)
+                compare(ui.scene.ownMonsters[3].code,cards[0])
+                verify(engine.undoPractice())
+                tryVerify(()=>!engine.busy && session.request.message===19,10000)
+                tryVerify(()=>!!findChild(ui.contentItem,"fieldSlot-0-4-3"))
+                waitForRendering(ui.contentItem)
+                const restored=findChild(item("fieldSlot-0-4-3"),"diagonalChoice")
+                verify(!item("positionChoices").visible,"撤销后不应在底栏显示攻守二选一")
+                verify(restored && restored.visible)
+                compare(session.messages,log)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/undo-position.png")
+                mouseClick(restored,89,99)
+                tryVerify(()=>!engine.busy && session.request.message===11,8000)
+                compare(ui.scene.ownMonsters[3].code,cards[0])
+                verify(ui.scene.ownMonsters[3].defensePosition)
+            } finally {engine.stopPractice()}
+        }
+        function beginExtraMaterialChoice(target) {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
@@ -1093,13 +1161,13 @@ Item {
             // 二重召唤后，两张同名调整都可以与光子斩击者同调。
             const cards=[65367484,43422537,9742784,9742784]
             const actions=["特殊召唤","发动效果","通常召唤","通常召唤","特殊召唤"]
-            const commands=cards.concat(90953320)
-            verify(client.engine.startCustomPractice({main:cards.concat(Array(36).fill(89631139)),extra:[90953320],side:[]},cards))
+            const commands=cards.concat(target)
+            verify(client.engine.startCustomPractice({main:cards.concat(Array(36).fill(89631139)),extra:[target],side:[]},cards))
             let cmd=0
             for(let step=0;step<24;++step) {
                 tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
                 const r=session.request
-                if(r.message===15 && cmd===5)break
+                if(cmd===commands.length)return r
                 let option=r.options[0]
                 if(r.message===11) {
                     option=r.options.find(o=>o.code===commands[cmd] && o.action===actions[cmd])
@@ -1108,7 +1176,39 @@ Item {
                 verify(!!option,JSON.stringify(r))
                 verify(session.answer(r.serial,[option.index]))
             }
-            const r=session.request
+            fail("未进入额外召唤选材")
+        }
+        function test_undoRestoresLinkMaterialOrder() {
+            const session=client.session
+            try {
+                const r=beginExtraMaterialChoice(22862454) // 代理龙
+                compare(r.message,26)
+                const first=r.options[1].instance
+                const control=item("duelInteraction")
+                control.toggle(r.options[1].index)
+                tryVerify(()=>session.request.message===26 && session.request.serial!==r.serial)
+                const second=session.request
+                control.toggle(second.options.find(o=>!o.alreadySelected).index)
+                tryVerify(()=>session.request.message===18)
+                verify(client.engine.undoPractice())
+                tryVerify(()=>!client.engine.busy && session.request.message===26)
+                compare(session.request.extraSummonName,second.extraSummonName)
+                tryVerify(()=>control.undoPick?.instance===first)
+                mouseClick(ui.contentItem,180,520,Qt.RightButton)
+                tryVerify(()=>session.request.message===26 && !session.request.options.some(o=>o.alreadySelected))
+            } finally {client.engine.stopPractice()}
+        }
+        function test_parallelTunerChoicesStayLocal_data() {
+            return [{tag:"attack",defense:false},{tag:"defense",defense:true}]
+        }
+        function test_parallelTunerChoicesStayLocal(data) {
+            try {checkParallelTunerChoices(data)}
+            finally {client.engine.stopPractice()}
+        }
+        function checkParallelTunerChoices(data) {
+            const session=client.session
+            const r=beginExtraMaterialChoice(90953320)
+            compare(r.message,15)
             verify(r.enginePreview===true,JSON.stringify(r))
             compare(r.synchroPlans.length,2)
             const [a,b]=r.synchroPlans
@@ -1125,6 +1225,22 @@ Item {
             compare(ui.scene.ownExtra.length,1)
             compare(ui.scene.ownGrave.length,1)
             mouseClick(item("card-"+b[1]))
+            tryVerify(()=>session.request.message===18,8000)
+            verify(client.engine.undoPractice())
+            tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+            compare(session.request.message,15)
+            compare(session.request.extraSummonName,r.extraSummonName)
+            compare(session.request.enginePreview,true)
+            compare(session.request.synchroPlans,r.synchroPlans)
+            waitForRendering(ui.contentItem)
+            verify(item("card-"+b[1]).selectable,"撤销选材后非调整仍可先选")
+            mouseClick(item("card-"+b[1]))
+            verify(item("card-"+b[1]).chosen)
+            if(captureDirectory) {
+                waitForRendering(ui.contentItem)
+                grabImage(ui.contentItem).save(captureDirectory+"/undo-non-tuner.png")
+            }
+            mouseClick(item("card-"+b[0]))
             tryVerify(()=>session.request.message===18,8000)
             const zone=session.request.options[0]
             const cell=item(zone.sequence<5 ? "fieldSlot-0-4-"+zone.sequence : "fieldSlot-extra-"+(zone.sequence-5))
@@ -1160,7 +1276,6 @@ Item {
             verify(ui.scene.ownMonsters.some(c=>c.instance===a[0]))
             verify(ui.scene.ownMonsters.concat(ui.scene.extraMonsters).some(c=>c.code===90953320 && !!c.defensePosition===data.defense))
             verify(ui.scene.ownGrave.some(c=>c.instance===b[0]))
-            client.engine.stopPractice()
         }
         function test_realBatchMoves_data() {
             return [

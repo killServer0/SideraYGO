@@ -56,7 +56,7 @@ public:
     explicit DuelSession(QObject* parent=nullptr);
     bool practiceMode() const {return practiceMode_;}
     bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false,
-                      const QList<QByteArray>& simulatedSums={});
+                      const QList<QByteArray>& simulatedSums={},const QList<QByteArray>& history={});
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE void leave();
@@ -177,7 +177,9 @@ private:
     void drainPresentation();
     bool presentMoveBatch();
     void handle(quint8 opcode, const QByteArray& body);
-    bool prompt(const QByteArray& body, bool restoring=false);
+    enum class PromptMode { Normal, Restore, History };
+    bool prompt(const QByteArray& body, PromptMode mode=PromptMode::Normal);
+    void restorePractice(const QList<QByteArray>& frames,const QList<QByteArray>& history);
     void send(quint8 opcode, const QByteArray& body={});
     void fail(const QString& message);
     void log(const QString& message);
@@ -265,6 +267,7 @@ private:
         bool removing = false;
     };
     SynchroStep nextSynchro_;
+    SynchroStep summonStep(const QVariantMap& choice);
     QVariantMap synchroPreview(quint32 target, const QVariantList& tuners) const;
     bool finishSynchro(const SynchroStep& step);
 };

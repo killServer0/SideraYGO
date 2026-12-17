@@ -102,7 +102,7 @@ void EngineService::publishResult() {
 }
 void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArray>& sums) {
     busy_=false;
-    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums))error_=session_.error();
+    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums,practiceResponses_))error_=session_.error();
     else {
         // 录像与撤销点只来自正式练习，不包含试选。
         QFile replay(work_.filePath("practice.bin.yrp"));
