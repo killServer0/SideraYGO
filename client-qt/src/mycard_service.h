@@ -55,6 +55,7 @@ signals:
     void monthStatsChanged();
     void historyChanged();
     void loginSucceeded();
+    void matchFinished();
 private:
     void restoreSession();
     bool saveSession() const;
@@ -91,6 +92,7 @@ private:
     int historyGeneration_=0;
     QUrl endpoint_;
     QString token_,username_,secret_,status_,error_;
+    QString arenaPlayer_;
     QVariantMap deck_;
     bool busy_=false,matching_=false,joining_=false;
     int generation_=0;

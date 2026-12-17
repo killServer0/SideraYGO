@@ -43,10 +43,18 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
         sessionFile_=QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("mycard-session.bin");
     restoreSession();
     connect(&session_,&DuelSession::changed,this,[this]{
+        // 小局结算和换备共用连接，整场离房时才查分。断开和确认可能先后触发 changed。
+        if(!arenaPlayer_.isEmpty() && !session_.active()) {
+            const bool samePlayer=arenaPlayer_==username_;
+            arenaPlayer_.clear();
+            if(samePlayer && !session_.observer() && (session_.state().winner>=0 || session_.state().started || session_.resultPending()))
+                emit matchFinished();
+        }
         if(!joining_)return;
         if(!session_.active()){joining_=false;fail(QStringLiteral("竞技房间连接已断开，请重新匹配以尝试重连"));}
         else if(session_.joined() && !session_.observer()) {
             joining_=false;
+            arenaPlayer_=username_;
             if(session_.submitDeckData(deck_)){session_.setReady(true);status_=QStringLiteral("已进入竞技房间");error_.clear();}
             else error_=session_.error();
             deck_.clear();emit changed();

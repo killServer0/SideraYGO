@@ -10,8 +10,9 @@ Item {
     property real homeScale: hudScale
     property bool practiceMode: false
     readonly property string uiFontFamily: "Microsoft YaHei UI"
-    property bool accountLoggedIn: false
-    property string accountUsername: ""
+    property var account: null
+    property bool accountLoggedIn: account?.loggedIn ?? false
+    property string accountUsername: account?.username ?? ""
     signal accountClicked()
     property int ownHandCount: 0
     property int opponentHandCount: 0
@@ -124,6 +125,13 @@ Item {
             objectName: "playerRating-" + player.relativePlayer
             accountName: player.accountName
             lookupEnabled: player.avatarLookup
+        }
+        Connections {
+            target: player.opponent ? null : status.account
+            function onMatchFinished() {
+                if(status.accountLoggedIn && rating.accountName === status.accountUsername)
+                    rating.refreshAfterMatch()
+            }
         }
         Rectangle {
             id: frame

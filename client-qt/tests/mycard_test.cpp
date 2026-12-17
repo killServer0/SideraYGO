@@ -258,7 +258,16 @@ private slots:
         account.login("fixture","fixture-password");QTRY_VERIFY(!account.busy());
         QCOMPARE(account.error(),QStringLiteral("MyCard 服务器拒绝连接，请稍后重试"));QVERIFY(!account.loggedIn());
     }
+    void loginCancelAndJoin_data() {
+        QTest::addColumn<bool>("play");
+        QTest::addColumn<bool>("disconnectFirst");
+        QTest::newRow("lobby") << false << false;
+        QTest::newRow("confirm") << true << false;
+        QTest::newRow("disconnect") << true << true;
+    }
     void loginCancelAndJoin() {
+        QFETCH(bool,play);
+        QFETCH(bool,disconnectFirst);
         QTcpServer http,game;QVERIFY(http.listen(QHostAddress::LocalHost));QVERIFY(game.listen(QHostAddress::LocalHost));
         bool hold=true;int authCalls=0,matchCalls=0;QPointer<QTcpSocket> held;
         connect(&http,&QTcpServer::newConnection,this,[&]{
@@ -286,12 +295,43 @@ private slots:
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(14558127);
         QVERIFY(account.match(deck.data()));QTRY_COMPARE(matchCalls,1);QVERIFY(account.matching());account.cancel();QVERIFY(!account.matching());QTRY_VERIFY(held.isNull() || held->state()==QAbstractSocket::UnconnectedState);QVERIFY(!session.active());
         hold=false;QSignalSpy sent(&session,&DuelSession::packetSent);
+        QSignalSpy finished(&account,&MyCardService::matchFinished);
         QVERIFY(account.match(deck.data()));QTRY_VERIFY(game.hasPendingConnections());auto* peer=game.nextPendingConnection();
-        peer->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0')));
+        QByteArray host(20,'\0');host[5]=1;
+        peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));
         QTRY_VERIFY(session.joined());QTRY_VERIFY(!session.submittedDeck()["main"].toList().isEmpty());
         QCOMPARE(session.submittedDeck(),deck.data());QVERIFY(!account.matching());QCOMPARE(authCalls,3);
         QVERIFY(std::any_of(sent.begin(),sent.end(),[](const auto& row){return row[0].toInt()==0x22;}));
-        session.leave();account.logout();QVERIFY(!account.loggedIn());
+        if(!play) {
+            session.leave();
+            QCOMPARE(finished.count(),0);
+            account.logout();QVERIFY(!account.loggedIn());
+            return;
+        }
+        const auto start=wire::packet(0x15)+wire::packet(1,QByteArray::fromHex("040005401f0000401f000028000f0028000f00"));
+        const auto win=wire::packet(1,QByteArray::fromHex("050001"));
+        peer->write(start+win+wire::packet(7));
+        QTRY_VERIFY(session.siding());
+        session.confirmResult();
+        QCOMPARE(finished.count(),0);
+        QVERIFY(session.submitDeckData(deck.data()));
+        // 等第二局真正开局，避免模拟服务器在换备包还没发出时就关闭连接。
+        peer->write(start);
+        QTRY_COMPARE(session.info()["gameNumber"].toInt(),2);
+        QCOMPARE(finished.count(),0);
+        peer->write(win+wire::packet(0x16));
+        if(disconnectFirst)peer->disconnectFromHost();
+        QTRY_VERIFY(session.resultPending() && !session.inDuel());
+        if(disconnectFirst) {
+            QTRY_VERIFY(!session.active());
+            QCOMPARE(finished.count(),1);
+        }
+        session.confirmResult();
+        QTRY_VERIFY(!session.active());
+        QCOMPARE(finished.count(),1);
+        session.leave();
+        QCOMPARE(finished.count(),1);
+        account.logout();QVERIFY(!account.loggedIn());
     }
 };
 QTEST_GUILESS_MAIN(MyCardTest)

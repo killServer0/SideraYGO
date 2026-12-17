@@ -560,8 +560,7 @@ ApplicationWindow {
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
                         practiceMode:window.practiceLayout
-                        accountLoggedIn:client.mycard.loggedIn
-                        accountUsername:client.mycard.username
+                        account:client.mycard
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                         anchors.leftMargin: window.preparingPractice?24:10; anchors.rightMargin: 10

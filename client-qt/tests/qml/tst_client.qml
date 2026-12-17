@@ -16,6 +16,12 @@ Item {
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: ratingComponent; App.AccountRating {} }
+    QtObject {
+        id: ratedAccount
+        property bool loggedIn: true
+        property string username: "settling"
+        signal matchFinished()
+    }
     Component { id: timingComponent; App.TimingControls { session: testSession } }
     Component { id: promptComponent; App.FieldPrompt { maximumWidth: 164; uiScale: 0.85; horizontalAlignment: Text.AlignLeft } }
     Component { id: chatMessageComponent; App.ChatMessage {} }
@@ -865,6 +871,40 @@ Item {
             rating.accountName="zero";tryCompare(rating,"points",0)
             wait(200);compare(rating.points,0);verify(rating.available)
             rating.lookupEnabled=false;tryCompare(rating,"available",false)
+        }
+        function test_homeRatingAfterMatch() {
+            testDriver.resetAvatarRequests()
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{
+                account:ratedAccount,
+                live:true,info:{ownName:"settling",ownLP:8000}})
+            const rating=findChild(hud,"playerRating-0")
+            rating.endpoint=testDriver.ratingFixtureEndpoint()
+            rating.lookupEnabled=true
+            tryCompare(rating,"points",1100)
+            ratedAccount.matchFinished()
+            hud.homeProfile=true
+            tryVerify(()=>testDriver.avatarRequestCount("/rating/settling")===2)
+            compare(findChild(hud,"homePoints").text,"D.P 1100")
+            tryCompare(rating,"points",1186)
+            compare(findChild(hud,"homePoints").text,"D.P 1186")
+            compare(findChild(hud,"homeAccountMetric-0").text,"排名 552")
+            compare(findChild(hud,"homeAccountMetric-1").text,"胜率 60.0%")
+            if(captureDirectory)grabImage(hud).save(captureDirectory+"/home-after-match.png")
+        }
+        function test_ratingRetryStopsOnAccountChange() {
+            testDriver.resetAvatarRequests()
+            const rating=createTemporaryObject(ratingComponent,ui.contentItem,{
+                endpoint:testDriver.ratingFixtureEndpoint(),accountName:"offline"})
+            tryVerify(()=>testDriver.avatarRequestCount("/rating/offline")===1 && !rating.pendingRequest)
+            rating.points=1100
+            rating.refreshAfterMatch()
+            tryVerify(()=>testDriver.avatarRequestCount("/rating/offline")===2 && !rating.pendingRequest)
+            compare(rating.points,1100)
+            rating.accountName="zero"
+            tryCompare(rating,"points",0)
+            wait(1700)
+            compare(testDriver.avatarRequestCount("/rating/zero"),1)
+            compare(testDriver.avatarRequestCount("/rating/offline"),2)
         }
         function test_liveAccountRating() {
             if(!testDriver.liveAvatarProbeEnabled()) { skip("仅显式启用时访问 MyCard 分数接口"); return }
