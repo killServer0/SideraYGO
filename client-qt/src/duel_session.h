@@ -159,6 +159,7 @@ signals:
     void changed();
     void stateChanged();
     void duelHistoryChanged();
+    void shadowSynchronized(int cards,int unknown,bool checkedDraw);
     void requestChanged();
     void replyWaitChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
@@ -175,9 +176,15 @@ private:
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
     QString probeRoot_,probeSuperPre_;
     QProcess* liveProbe_=nullptr;
-    QList<QProcess*> drawJobs_;
-    void startDrawProbe(const std::shared_ptr<DuelJournal::DrawTrial>& trial);
-    void cancelDrawProbes();
+    struct ShadowRequest {QJsonObject scene;std::shared_ptr<DuelJournal::DrawTrial> trial;};
+    QList<ShadowRequest> shadowRequests_;
+    QTimer shadowSync_,shadowTimeout_;
+    QProcess* shadow_=nullptr;
+    int shadowSequence_=0;
+    bool shadowBusy_=false;
+    void stopShadow();
+    void syncShadow();
+    void pumpShadow();
     QList<quint32> drawSources_;
     int drawIndex_=0;
     void cancelLiveProbe();
@@ -218,7 +225,7 @@ private:
     QString desc(quint32 code) const;
     QString selectionLabel(int type,quint32 value) const;
     void logSelection(int player,const QString& label);
-    void updateEvent(const QByteArray& message);
+    void updateEvent(const QByteArray& message,const DuelState* before=nullptr);
     void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});
     QMap<int,QVariantMap> pendingOverlayMoves_;

@@ -20,6 +20,7 @@ public:
         QJsonArray predictions;
     };
     std::shared_ptr<DrawTrial> pendingTrial() const {return trial_;}
+    QJsonArray lingeringEffects() const {return effects_;}
     void applyTrial(const DrawTrial& trial);
     void resetDrawEffects();
     bool takeChange() {return std::exchange(changed_,false);}

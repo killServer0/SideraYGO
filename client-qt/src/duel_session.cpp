@@ -42,8 +42,14 @@ int locationString(int location,int sequence) {
 }
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
+    shadowSync_.setSingleShot(true);
+    shadowTimeout_.setSingleShot(true);
+    connect(&shadowSync_,&QTimer::timeout,this,&DuelSession::syncShadow);
+    connect(&shadowTimeout_,&QTimer::timeout,this,&DuelSession::stopShadow);
     // 同一批移动或录像跳转只刷新一次，普通场面刷新不打断回看和悬停。
     connect(this,&DuelSession::stateChanged,this,[this] {
+        if(state_.started && !practiceMode_ && !replayMode_ && !probeRoot_.isEmpty() && !shadowSync_.isActive())
+            shadowSync_.start(35);
         if(journal_.takeChange())emit duelHistoryChanged();
     });
     replayTimer_.setSingleShot(true);
@@ -113,6 +119,7 @@ bool DuelSession::hasQueuedResult() const {
     });
 }
 void DuelSession::finishDisconnect() {
+    stopShadow();
     cancelReconnect();
     if(joined_)error_.clear();
     drainingDisconnect_=false;
@@ -123,7 +130,7 @@ void DuelSession::finishDisconnect() {
     emit changed();
 }
 DuelSession::~DuelSession() {
-    cancelDrawProbes();
+    stopShadow();
     cancelLiveProbe();
     cancelReconnect();
     timeout_.stop();
@@ -145,7 +152,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     // 进入房间仍可查上一局，直到收到新一局的开局消息。
     if(gameNumber_>0) for(int side:{0,1}) lastGameCards_[side]=recentCards(side);
     earlierOpponentCards_.clear();
-    cancelDrawProbes();
+    stopShadow();
     journal_={};
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
@@ -221,7 +228,7 @@ void DuelSession::confirmResult() {
     }
 }
 void DuelSession::leave() {
-    cancelDrawProbes();
+    stopShadow();
     cancelReconnect();
     error_.clear();
     resultPending_=duelEnded_=drainingDisconnect_=false;
@@ -238,6 +245,7 @@ bool DuelSession::sendChat(const QString& message) {
     return active_ && joined_;
 }
 void DuelSession::fail(const QString& message) {
+    stopShadow();
     cancelReconnect();
     drainingDisconnect_=false;
     presentationTimer_.stop();pendingPresentation_.clear();
@@ -330,7 +338,7 @@ bool DuelSession::presentMoveBatch() {
         // 弃牌后手牌序号不断前移，用实例找回最初的起点和最终落点。
         if(message[0]==50)moved.append(state_.instanceAt(quint8(message[5]),quint8(message[6]),quint8(message[7])));
         state_.apply(message);
-        journal_.record(message,state_,gameNumber_);
+        journal_.record(message,state_,gameNumber_,!replayMode_ && !practiceMode_ && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr);
     }
     if(replayMode_)replayPosition_+=steps;
     else {
@@ -575,7 +583,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 if(winner<2 && winner>=0)++matchWins_[winner];else ++matchDraws_;
                 if(!practiceMode_) {resultPending_=true;clearRequest();}
             }
-            updateEvent(body);
+            updateEvent(body,&before);
             playMessageSound(body);
             emit stateChanged();
             int duration=0;
@@ -1010,50 +1018,84 @@ void DuelSession::logSelection(int player,const QString& label) {
     log(text);
     journal_.recordSelection(player^state_.perspectivePlayer,text);
 }
-void DuelSession::cancelDrawProbes() {
-    for(auto* job:std::exchange(drawJobs_,{})) {
+void DuelSession::stopShadow() {
+    shadowSync_.stop();
+    shadowTimeout_.stop();
+    shadowRequests_.clear();
+    shadowBusy_=false;
+    if(auto* job=std::exchange(shadow_,nullptr)) {
         job->disconnect(this);
+        // 终止是异步的。等待退出通知再释放，避免退房时在 GUI 线程析构运行中的进程。
+        job->setParent(QCoreApplication::instance());
+        connect(job,&QProcess::finished,job,&QObject::deleteLater);
         job->kill();
-        job->deleteLater();
+        if(job->state()==QProcess::NotRunning)job->deleteLater();
     }
 }
-void DuelSession::startDrawProbe(const std::shared_ptr<DuelJournal::DrawTrial>& trial) {
-    if(drawJobs_.size()>=3)return;
-    auto* job=new QProcess(this);
-    drawJobs_.append(job);
-#ifdef Q_OS_WIN
-    job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
-#endif
-    const auto finish=[this,job,trial](bool ok) {
-        if(!drawJobs_.removeOne(job))return;
-        if(ok && active_ && !practiceMode_ && !replayMode_) {
-            trial->predictions=QJsonDocument::fromJson(job->readAllStandardOutput()).array();
-            journal_.applyTrial(*trial);
-            if(journal_.takeChange())emit duelHistoryChanged();
-        }
-        if(job->state()!=QProcess::NotRunning)job->kill();
-        job->deleteLater();
-    };
-    connect(job,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){
-        finish(!code && status==QProcess::NormalExit);
-    });
-    connect(job,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError){finish(false);});
-    QTimer::singleShot(1000,job,[finish]{finish(false);});
-    job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
-        {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--draw-probe"});
-    job->write(QJsonDocument(trial->input).toJson(QJsonDocument::Compact)+'\n');
-    job->closeWriteChannel();
+
+void DuelSession::syncShadow() {
+    if(!state_.started || !active_ || !joined_ || practiceMode_ || replayMode_ || probeRoot_.isEmpty() || !materialInfo)return;
+    // 同一批查询只发最后一个完整场面。抽卡使用收到 MSG_DRAW 之前的状态，不能被之后的刷新覆盖。
+    if(shadowRequests_.size()>int(shadowBusy_) && !shadowRequests_.last().trial)shadowRequests_.removeLast();
+    auto scene=state_.shadowSnapshot();
+    scene["effects"]=journal_.lingeringEffects();
+    shadowRequests_.append(ShadowRequest{std::move(scene),{}});
+    pumpShadow();
 }
-void DuelSession::updateEvent(const QByteArray& message) {
+
+void DuelSession::pumpShadow() {
+    if(shadowBusy_ || shadowRequests_.isEmpty())return;
+    if(!shadow_) {
+        auto* job=shadow_=new QProcess(this);
+#ifdef Q_OS_WIN
+        job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
+#endif
+        connect(job,&QProcess::errorOccurred,this,[this]{stopShadow();});
+        connect(job,&QProcess::finished,this,[this]{stopShadow();});
+        connect(job,&QProcess::readyReadStandardOutput,this,[this,job] {
+            if(!job->canReadLine())return;
+            const auto reply=QJsonDocument::fromJson(job->readLine()).object();
+            if(!shadowBusy_ || shadowRequests_.isEmpty() || reply["seq"].toInt()!=shadowSequence_){stopShadow();return;}
+            shadowTimeout_.stop();
+            shadowBusy_=false;
+            const auto trial=shadowRequests_.takeFirst().trial;
+            if(reply["ready"].toBool()) {
+                if(trial) {
+                    trial->predictions=reply["draws"].toArray();
+                    journal_.applyTrial(*trial);
+                    if(journal_.takeChange())emit duelHistoryChanged();
+                }
+                emit shadowSynchronized(reply["cards"].toInt(),reply["unknown"].toInt(),bool(trial));
+            }
+            pumpShadow();
+        });
+        job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
+            {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--shadow-duel"});
+        if(!shadow_)return;
+    }
+    const auto& request=shadowRequests_.constFirst();
+    auto input=request.trial?request.trial->input:QJsonObject{};
+    auto scene=request.scene;
+    if(!request.trial)input["effects"]=scene.take("effects");
+    input["scene"]=scene;
+    input["seq"]=++shadowSequence_;
+    shadowBusy_=true;
+    shadowTimeout_.start(2000);
+    shadow_->write(QJsonDocument(input).toJson(QJsonDocument::Compact)+'\n');
+}
+void DuelSession::updateEvent(const QByteArray& message,const DuelState* before) {
     Reader r(message);const int msg=r.u8();
-    if(msg==4)cancelDrawProbes();
+    if(msg==4 || msg==5)stopShadow();
     const bool local=practiceMode_ || replayMode_;
     const auto source=local && msg==90?drawSources_.value(drawIndex_++):0u;
     const auto* scripts=!local && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr;
     journal_.record(message,state_,gameNumber_,scripts,source);
-    if(msg==90 && scripts) {
+    if(msg==90 && scripts && before) {
         const auto trial=journal_.pendingTrial();
-        if(trial && trial->serials.size()==1)startDrawProbe(trial);
+        if(trial && trial->serials.size()==1 && shadowRequests_.size()<8) {
+            shadowRequests_.append(ShadowRequest{before->shadowSnapshot(),trial});
+            pumpShadow();
+        }
     }
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}
     if(msg==2) {

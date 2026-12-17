@@ -64,6 +64,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 网络 `MSG_DRAW` 不含效果来源。用 `publicDrawProbeUsesResolvedScripts` 检查「合乘」的匿名加手、抽卡数量不符、分批多抽和零网络回应。用 `DuelJournal::test_delayedDrawShowsEffectCard` 检查增殖的 G 与山雀同时适用时侧栏和展开记录的异步补图，对照 `history-draw.png` 和 `history-draw-full.png`。换回合或重连后不复用上次的效果。旧缓存和未配置试算资源的会话保留 G 和欢聚友伴的召唤判断，见 `journalAttributesSummonDraws`。
 
+影子决斗用 `shadowContinuousDraws` 检查开局占位数量、「娱乐决斗」受到伤害后的 LP 和「便乘」跨回合抽卡。用 `shadowUsesOnlySynchronizedCards` 在隔离资源目录验证洗手后占位、持有者变化、装备、取对象、指示物、超量素材和服务器覆盖的数值。只记录汇总数量，避免将快照、手牌和卡组内容写入调试日志。
+
 练习和录像用 `practiceEffectResolutionAndUndoAll` 检查引擎读到的实际抽卡来源、撤销、保存、拖动和切换视角。更换核心版本时要核对产生 `MSG_DRAW` 的那次 `process()` 返回后，队首是否仍为第 1 步的 `PROCESSOR_DRAW`。详见[抽卡来源](engine-compatibility.md#抽卡来源)。
 
 用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。只有同一环的公开消息匹配盖放实例时才补卡图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。

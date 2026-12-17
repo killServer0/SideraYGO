@@ -190,6 +190,58 @@ QJsonObject DuelState::synchroSnapshot(quint32 target,int extra) const {
     return {{"player",perspectivePlayer},{"turn",turn},{"phase",phase},{"rule",rule},{"lp",QJsonArray{lp[0],lp[1]}},
         {"disabled",double(disabledField)},{"target",int(target)},{"extra",extra},{"cards",cards}};
 }
+QJsonObject DuelState::shadowSnapshot() const {
+    // 使用协议坐标与稳定实例编号，绝不从界面卡图、洗牌前的位置或牌表补全未知槽位。
+    QJsonArray cards,chain,uses;
+    const auto entry=[&](const DuelCard& c,int p,int l,int slot) {
+        const bool locked=l==16 && cannotCheckGrave_[perspectivePlayer];
+        const auto code=locked || c.handGuess.has_value()?0u:c.code;
+        QJsonObject a=code?QJsonObject::fromVariantMap(c.values):QJsonObject{};
+        a["id"]=c.id;a["player"]=p;a["owner"]=c.owner<0?p:c.owner;
+        a["zone"]=l;a["slot"]=slot;a["code"]=int(code);
+        a["position"]=l==1?(c.reversed?1:8):c.position;
+        if(c.previousZone) {
+            a["from"]=c.previousZone;a["previousPlayer"]=c.previousPlayer;
+            a["previousSlot"]=c.previousSlot;a["previousPosition"]=c.previousPosition;
+        }
+        if(c.summonKind) {
+            a["summonedBy"]=c.summonedBy;a["summonKind"]=c.summonKind;a["summonTurn"]=c.summonTurn;
+        }
+        if(c.reason)a["reason"]=double(c.reason);
+        if(c.reasonCard)a["reasonCard"]=c.reasonCard;
+        if(equipTargets_.contains(c.id))a["equip"]=equipTargets_.value(c.id);
+        if(cardTargets_.contains(c.id)) {
+            QJsonArray ids;
+            for(int target:cardTargets_.value(c.id))ids.append(target);
+            a["targets"]=ids;
+        }
+        return a;
+    };
+    for(auto it=zones_.cbegin();it!=zones_.cend();++it) {
+        const int p=it.key()/256,l=it.key()%256;
+        for(int i=0;i<it->size();++i) {
+            const auto& c=it.value()[i];
+            if(!c.id)continue;
+            cards.append(entry(c,p,l,i));
+            for(int j=0;j<c.overlays.size();++j) {
+                auto a=entry(c.overlays[j],p,128,j);
+                a["host"]=c.id;
+                cards.append(a);
+            }
+        }
+    }
+    for(auto it=chainLinks_.cbegin();it!=chainLinks_.cend();++it) {
+        auto link=QJsonObject::fromVariantMap(it.value());
+        QJsonArray ids;
+        for(int id:chainTargets_.value(it.key()))ids.append(id);
+        link["targets"]=ids;
+        chain.append(link);
+    }
+    for(const auto& use:turnEffects_)uses.append(QJsonObject::fromVariantMap(use));
+    return {{"turnPlayer",turnPlayer},{"turn",turn},{"phase",phase},{"rule",rule},{"view",perspectivePlayer},
+        {"lp",QJsonArray{lp[0],lp[1]}},{"disabled",double(disabledField)},{"reversed",deckReversed},
+        {"cards",cards},{"chain",chain},{"uses",uses}};
+}
 QVariantMap DuelState::scene() const {
     QVariantMap result;
     const QList<QPair<QString,int>> fields = {{"Hand",2},{"Monsters",4},{"Spells",8},{"Grave",16},{"Banished",32},{"Deck",1},{"Extra",64}};
@@ -344,7 +396,10 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
             else if(bit == 0x200) c.values.insert("defense",qint32(value));
             else if(bit == 0x400) c.values.insert("baseAttack",qint32(value));
             else if(bit == 0x800) c.values.insert("baseDefense",qint32(value));
+            else if(bit == 0x1000) c.reason=value;
+            else if(bit == 0x2000) c.reasonCard=value?packedInstance(value):0;
             else if(bit == 0x4000) {const int target=packedInstance(value);if(target) equipTargets_[c.id]=target;else equipTargets_.remove(c.id);}
+            else if(bit == 0x40000 && value<2) c.owner=int(value);
             else if(bit == 0x80000) c.values.insert("status",value);
             else if(bit == 0x200000) c.values.insert("lscale",value);
             else if(bit == 0x400000) c.values.insert("rscale",value);
@@ -530,7 +585,10 @@ void DuelState::parse(Reader& r) {
             if(!hand && !set && !(nl==32 && (npos&0xA))) c.code=0;
             if(p!=np || (!hand && !set)) c.handGuess.reset();
         }
-        c.previousZone=l;
+        if(c.owner<0)c.owner=l?p:np;
+        c.previousZone=l;c.previousPlayer=p;c.previousSlot=s;c.previousPosition=l&128?0:pos;
+        c.reason=reason;c.reasonCard=0;
+        if(l!=nl)c.summonKind=0;
         c.fromFaceUpExtra=l==64 && (pos&5);
         c.position = npos;
         if(l!=nl || set) c.values.remove("currentNameCode");
@@ -562,6 +620,7 @@ void DuelState::parse(Reader& r) {
             else if(summonAttempt_.instance) summonAttempt_.announced=true;
         }
         auto& c=at(p,l,s); reveal(p,c,code); c.position=pos;
+        if(msg==60 || msg==62 || msg==64) {c.summonedBy=p;c.summonKind=msg;c.summonTurn=turn;}
         if(pos&5) recordPublic(p,code);
         if(msg==62) {
             // 特召消息没有召唤方式。仅使用本次公开的卡号和移动来源，避免把苏生播成额外召唤。
@@ -600,6 +659,8 @@ void DuelState::parse(Reader& r) {
         for(int i=0;i<count;++i) {
             const auto raw=r.u32();
             auto c=remove(p,1,int(zone(p,1).size())-1,0);
+            c.previousZone=1;c.previousPlayer=p;c.previousSlot=int(zone(p,1).size());c.previousPosition=c.position;
+            c.reason=0x2000000;c.reasonCard=0;
             if((raw & 0x7fffffff) || !tracksHand(p)) c.code=raw & 0x7fffffff;
             c.position=(raw & 0x80000000) ? 0x5 : 0xa;
             if(raw & 0x80000000) recordPublic(p,raw);

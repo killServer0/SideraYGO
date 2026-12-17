@@ -13,6 +13,7 @@ bool DuelSession::canReconnect() const {
 void DuelSession::interruptDuel() {
     // 会话仍在，只有传输断开。使旧询问和异步选材结果立即过期。
     if(!joined_)return;
+    stopShadow();
     joined_=false;
     clearReplyWait();
     clockTimer_.stop();
@@ -145,7 +146,7 @@ void DuelSession::acceptReconnect() {
     r.snapshot.resumeTurn(state_);
     state_=std::move(r.snapshot);
     // 快照缺少断线期间的效果与召唤记录，不能用旧场面的抽卡来源推断新消息。
-    cancelDrawProbes();journal_.resetDrawEffects();
+    stopShadow();journal_.resetDrawEffects();
     if(newTurn)journal_.record(QByteArray(1,40),state_,gameNumber_);
     if(newTurn || newPhase)journal_.record(QByteArray(1,41),state_,gameNumber_);
     timePlayer_=r.lastClock;

@@ -2,6 +2,7 @@
 #include "data_manager.h"
 #include "../../ocgcore/duel.h"
 #include "../../ocgcore/effect.h"
+#include "../../ocgcore/group.h"
 #include "content.h"
 #include "duel_protocol.h"
 #include <QJsonArray>
@@ -9,6 +10,7 @@
 #include <QJsonObject>
 #include <QSet>
 #include <iostream>
+#include <memory>
 
 namespace sidera::engine {
 namespace {
@@ -18,13 +20,168 @@ uint32_t onMessage(intptr_t,uint32_t type) {
     return 0;
 }
 
-// 每次只重建一组公开事件。引擎负责判断条件、计数和处理顺序，绝不代答选择。
-struct Trial {
+void alignValue(card* c,const QJsonObject& a,const char* key,uint32_t kind,int current) {
+    if(!a.contains(key) || current==a[key].toInt())return;
+    auto* e=c->pduel->new_effect();
+    e->owner=e->handler=c;
+    e->type=EFFECT_TYPE_SINGLE;
+    e->code=kind;e->value=a[key].toInt();
+    e->flag[0]=EFFECT_FLAG_CANNOT_DISABLE;
+    c->add_effect(e);
+}
+
+// 先还原区域和实例，再连接跨卡关系。以实战回传的当前数值覆盖脚本重算后的差异。
+struct Shadow {
     intptr_t handle=create_duel(1);
-    ~Trial(){if(handle)end_duel(handle);}
+    ~Shadow(){if(handle)end_duel(handle);}
     duel* game=reinterpret_cast<duel*>(handle);
-    QJsonArray draws;
+    QHash<int,card*> cards;
     QSet<card*> sources;
+    QJsonArray draws;
+    int unknown=0;
+
+    bool place(const QJsonObject& a) {
+        auto& board=*game->game_field;
+        const int p=a["player"].toInt(-1),owner=a["owner"].toInt(p),id=a["id"].toInt();
+        const int l=a["zone"].toInt(),s=a["slot"].toInt(-1),pos=a["position"].toInt();
+        const int code=a["code"].toInt();
+        if(p<0 || p>1 || owner<0 || owner>1 || id<=0 || cards.contains(id) || code<0
+           || s<0 || s>255 || l<=0 || l>128 || (l&(l-1)))return false;
+        auto* c=game->new_card(code?code:TEMP_CARD_ID);
+        if(!code)++unknown;
+        if(c->data.type&TYPE_LINK) {
+            if(a["link"].toInt()>0)c->data.level=a["link"].toInt();
+            if(a.contains("linkMarkers"))c->data.link_marker=a["linkMarkers"].toInt();
+        }
+        cards.insert(id,c);
+        c->owner=owner;
+        c->current.position=pos;
+        c->current.reason=uint32_t(a["reason"].toDouble());
+        c->previous.location=a["from"].toInt();
+        c->previous.controler=a["previousPlayer"].toInt(PLAYER_NONE);
+        c->previous.position=a["previousPosition"].toInt();
+        c->previous.sequence=a["previousSlot"].toInt();
+        if(l==LOCATION_OVERLAY) {
+            auto* host=cards.value(a["host"].toInt());
+            if(!host || host->current.location!=LOCATION_MZONE || host->xyz_materials.size()!=size_t(s))return false;
+            host->xyz_materials.push_back(c);
+            c->overlay_target=host;c->current.location=l;c->current.sequence=s;c->current.controler=PLAYER_NONE;
+            c->apply_field_effect();
+            return true;
+        }
+        const bool pendulum=l==LOCATION_SZONE && (c->data.type&TYPE_PENDULUM) && (pos&POS_FACEUP)
+            && (board.core.duel_rule==3?(s==6 || s==7):(s==0 || s==4));
+        c->sendto_param.position=pos;
+        board.add_card(p,c,l,l==LOCATION_DECK?SEQ_DECKTOP:s,pendulum);
+        if(c->current.location!=l || c->current.sequence!=s)return false;
+        if(code && ((l&LOCATION_ONFIELD) || l==LOCATION_REMOVED || l==LOCATION_EXTRA || l==LOCATION_GRAVE)
+           && (pos&POS_FACEUP))sources.insert(c);
+        if(a.contains("summonedBy")) {
+            const int kind=a["summonKind"].toInt();
+            c->summon_player=a["summonedBy"].toInt();
+            c->summon_info=(kind==MSG_SUMMONING?SUMMON_TYPE_NORMAL:kind==MSG_FLIPSUMMONING?SUMMON_TYPE_FLIP:SUMMON_TYPE_SPECIAL)
+                | (uint32_t(c->previous.location)<<16);
+            c->turnid=a["summonTurn"].toInt();
+            if(c->turnid==board.infos.turn_id)c->set_status(kind==MSG_SUMMONING?STATUS_SUMMON_TURN:
+                kind==MSG_FLIPSUMMONING?STATUS_FLIP_SUMMON_TURN:STATUS_SPSUMMON_TURN,true);
+        }
+        const auto counters=a["counters"].toObject();
+        for(auto it=counters.begin();it!=counters.end();++it)c->counters[it.key().toUShort()]=it.value().toInt();
+        return true;
+    }
+
+    effect* action(card* c,const QJsonObject& a,bool registration=false) {
+        if(!c || c->data.code!=uint32_t(a["code"].toInt()))return nullptr;
+        effect* selected=nullptr;
+        const auto description=uint32_t(a["description"].toDouble());
+        for(auto* e:c->initial_effect) {
+            if(!(e->type&EFFECT_TYPE_ACTIONS) || (e->type&EFFECT_TYPE_CONTINUOUS))continue;
+            if(description && e->description!=description)continue;
+            if(registration && (e->code!=EVENT_FREE_CHAIN || !(e->category&CATEGORY_DRAW) || !e->operation || e->target))continue;
+            if(selected)return nullptr;
+            selected=e;
+        }
+        return selected;
+    }
+
+    void restoreLink(const QJsonObject& a,bool current) {
+        auto& board=*game->game_field;
+        auto* c=cards.value(a["instance"].toInt());
+        auto* e=action(c,a);
+        const int p=a["player"].toInt();
+        if(!e || p<0 || p>1)return;
+        if(a["confirmed"].toBool() && !a["activationNegated"].toBool())e->dec_count(p);
+        if(!current)return;
+        chain link{};
+        link.triggering_effect=e;link.triggering_player=p;
+        link.chain_count=a["number"].toInt();
+        link.set_triggering_state(c);
+        link.triggering_location=a["location"].toInt();
+        link.triggering_sequence=a["sequence"].toInt();
+        e->set_active_type();
+        card_set targets;
+        for(auto id:a["targets"].toArray())if(auto* target=cards.value(id.toInt()))targets.insert(target);
+        if(!targets.empty())link.target_cards=game->new_group(targets);
+        board.core.current_chain.push_back(link);
+    }
+
+    bool restore(const QJsonObject& scene) {
+        if(!game)return false;
+        auto& board=*game->game_field;
+        board.core.duel_rule=scene["rule"].toInt(5);
+        board.infos.turn_player=scene["turnPlayer"].toInt();
+        board.infos.turn_id=scene["turn"].toInt();
+        board.infos.phase=scene["phase"].toInt();
+        board.core.deck_reversed=scene["reversed"].toBool();
+        const auto lp=scene["lp"].toArray(),entries=scene["cards"].toArray();
+        if(lp.size()!=2 || entries.size()>1024 || board.infos.turn_player>1)return false;
+        for(int p=0;p<2;++p) {
+            set_player_info(handle,p,lp[p].toInt(),0,0);
+            if(board.core.duel_rule==3)board.player[p].szone_size=8;
+        }
+        for(const auto& entry:entries)if(!place(entry.toObject()))return false;
+        for(const auto& entry:entries) {
+            const auto a=entry.toObject();
+            auto* c=cards.value(a["id"].toInt());
+            c->current.reason_card=cards.value(a["reasonCard"].toInt());
+            if(auto* target=cards.value(a["equip"].toInt()))c->equip(target,FALSE);
+            for(auto id:a["targets"].toArray())if(auto* target=cards.value(id.toInt()))c->add_card_target(target);
+            if(c->current.location!=LOCATION_OVERLAY && (!(c->current.location&LOCATION_ONFIELD)
+                || c->is_position(POS_FACEUP)))c->enable_field_effect(true);
+        }
+        board.adjust_disable_check_list();
+        for(const auto& entry:entries) {
+            const auto a=entry.toObject();
+            auto* c=cards.value(a["id"].toInt());
+            if(!c->data.code || !(c->current.location&LOCATION_ONFIELD) || !c->is_position(POS_FACEUP))continue;
+            if(a.contains("status")) {
+                const uint32_t status=uint32_t(a["status"].toDouble());
+                for(auto flag:{STATUS_DISABLED,STATUS_FORBIDDEN,STATUS_PROC_COMPLETE})c->set_status(flag,!!(status&flag));
+            }
+            if(a["currentNameCode"].toInt())alignValue(c,a,"currentNameCode",EFFECT_CHANGE_CODE,c->get_code());
+            alignValue(c,a,"type",EFFECT_CHANGE_TYPE,c->get_type());
+            if(c->current.location==LOCATION_SZONE) {
+                alignValue(c,a,"lscale",EFFECT_CHANGE_LSCALE,c->get_lscale());
+                alignValue(c,a,"rscale",EFFECT_CHANGE_RSCALE,c->get_rscale());
+                continue;
+            }
+            alignValue(c,a,"currentRace",EFFECT_CHANGE_RACE,c->get_race());
+            alignValue(c,a,"currentAttribute",EFFECT_CHANGE_ATTRIBUTE,c->get_attribute());
+            alignValue(c,a,"level",EFFECT_CHANGE_LEVEL,c->get_level());
+            alignValue(c,a,"rank",EFFECT_CHANGE_RANK,c->get_rank());
+            alignValue(c,a,"baseAttack",EFFECT_SET_BASE_ATTACK_FINAL,c->get_base_attack());
+            alignValue(c,a,"baseDefense",EFFECT_SET_BASE_DEFENSE_FINAL,c->get_base_defense());
+            alignValue(c,a,"attack",EFFECT_SET_ATTACK_FINAL,c->get_attack());
+            alignValue(c,a,"defense",EFFECT_SET_DEFENSE_FINAL,c->get_defense());
+        }
+        const auto disabled=uint32_t(scene["disabled"].toDouble());
+        for(int p=0;p<2;++p)board.player[p].disabled_location=(disabled>>(p*16))&0xffff;
+        for(auto a:scene["uses"].toArray())restoreLink(a.toObject(),false);
+        for(auto a:scene["chain"].toArray())restoreLink(a.toObject(),true);
+        board.core.shuffle_hand_check[0]=board.core.shuffle_hand_check[1]=FALSE;
+        game->clear_buffer();
+        return !failed && contentError().isEmpty();
+    }
 
     bool drain() {
         auto& board=*game->game_field;
@@ -39,6 +196,7 @@ struct Trial {
                 while(r.left()) {
                     const int kind=r.u8();
                     if(kind==MSG_HINT){r.skip(6);continue;}
+                    if(kind==MSG_DECK_TOP){r.skip(6);continue;}
                     if(kind!=MSG_DRAW || board.core.units.empty())return false;
                     const auto& unit=board.core.units.front();
                     if(unit.type!=PROCESSOR_DRAW || unit.step!=1 || !unit.peffect)return false;
@@ -54,78 +212,80 @@ struct Trial {
         return false;
     }
 
-    bool run(const QJsonObject& input) {
-        if(!game)return false;
+    bool registerEffects(const QJsonArray& effects) {
+        if(effects.size()>32)return false;
         auto& board=*game->game_field;
-        const auto effects=input["effects"].toArray(),events=input["events"].toArray();
-        if(effects.isEmpty() || effects.size()>16 || events.isEmpty() || events.size()>32)return false;
-        board.core.duel_rule=input["rule"].toInt(5);
-        board.infos.turn_player=input["turnPlayer"].toInt();
-        board.infos.turn_id=input["turn"].toInt(1);
-        board.infos.phase=input["phase"].toInt(PHASE_MAIN1);
-        const auto decks=input["decks"].toArray();
-        if(decks.size()!=2 || board.infos.turn_player>1)return false;
-        for(int p=0;p<2;++p) {
-            const int n=decks[p].toInt(-1);
-            if(n<0 || n>255)return false;
-            for(int j=0;j<n;++j)new_card(handle,TEMP_CARD_ID,p,p,LOCATION_DECK,0,POS_FACEDOWN_DEFENSE);
-        }
         for(const auto& value:effects) {
             const auto a=value.toObject();
             const int p=a["player"].toInt(-1),code=a["code"].toInt();
             if(p<0 || p>1 || code<=0)return false;
-            auto* source=game->new_card(code);
-            source->owner=source->current.controler=p;
-            source->current.location=LOCATION_GRAVE;
-            source->current.position=POS_FACEUP_ATTACK;
-            // 只接受能唯一定位且不需要目标的自由时点效果。费用已由服务器处理。
-            effect* activation=nullptr;
-            for(auto* e:source->initial_effect) {
-                if(e->code!=EVENT_FREE_CHAIN || !(e->category&CATEGORY_DRAW) || !e->operation || e->target)continue;
-                if(a["description"].toInt() && e->description!=quint32(a["description"].toInt()))continue;
-                if(activation)return false;
-                activation=e;
+            // 已公开的残留效果可能在卡片洗回后依旧有效。独立来源不占用任何未知槽位。
+            auto* source=cards.value(a["instance"].toInt());
+            if(!source || !sources.contains(source) || source->data.code!=uint32_t(code)) {
+                source=game->new_card(code);
+                source->owner=source->current.controler=p;
+                sources.insert(source);
             }
-            if(!activation)return false;
-            sources.insert(source);
+            auto* activation=action(source,a,true);
+            if(!activation)continue;
             board.core.sub_solving_event.push_back(board.nil_event);
             board.add_process(PROCESSOR_EXECUTE_OPERATION,0,activation,nullptr,p,0);
             if(!drain() || !draws.isEmpty())return false;
         }
+        return true;
+    }
+
+    bool run(const QJsonObject& input) {
+        auto& board=*game->game_field;
+        const auto events=input["events"].toArray();
         const int link=input["link"].toInt();
-        board.core.chain_solving=link!=0;
+        if(events.size()>64 || (events.isEmpty() && !link))return false;
+        auto& core=board.core;
+        effect* reason=nullptr;
+        int rp=PLAYER_NONE;
+        for(auto& item:core.current_chain)if(item.chain_count==link) {
+            reason=item.triggering_effect;rp=item.triggering_player;
+        }
+        core.chain_solving=link!=0;
         for(const auto& item:events) {
             const auto event=item.toObject();
             const int kind=event["kind"].toInt();
-            if(kind!=MSG_SUMMONED && kind!=MSG_SPSUMMONED && kind!=MSG_MOVE)return false;
-            const auto cards=event["cards"].toArray();
-            if(cards.isEmpty() || cards.size()>80)return false;
+            const int player=event["player"].toInt(PLAYER_NONE);
+            if(player!=PLAYER_NONE && player!=0 && player!=1)return false;
             card_set group;
-            for(const auto& entry:cards) {
-                const auto a=entry.toObject();
-                const int p=a["player"].toInt(-1),from=a["from"].toInt();
-                if(p<0 || p>1 || from<0 || from>255)return false;
-                // 加手只需要去向和原因。未知牌不加载脚本，也不传送手牌卡号。
-                auto* c=game->new_card(TEMP_CARD_ID);
-                // 事件中的怪兽只提供已公开的卡片资料，不执行其登场脚本。
-                const int code=a["code"].toInt();
-                if(kind!=MSG_MOVE && code>0)ygo::DataManager::CardReader(code,&c->data);
-                c->owner=c->current.controler=p;
-                c->current.location=kind==MSG_MOVE?LOCATION_HAND:LOCATION_MZONE;
-                c->current.reason=a["reason"].toInt();
-                c->previous.location=from;
-                c->summon_player=p;
-                c->summon_info=uint32_t(from)<<16;
+            for(const auto& value:event["cards"].toArray()) {
+                const auto a=value.toObject();
+                auto* c=cards.value(a["id"].toInt());
+                if(!c)return false;
                 group.insert(c);
             }
-            const int trigger=kind==MSG_MOVE?EVENT_TO_HAND:kind==MSG_SUMMONED?EVENT_SUMMON_SUCCESS:EVENT_SPSUMMON_SUCCESS;
-            board.raise_event(group,trigger,nullptr,0,PLAYER_NONE,PLAYER_NONE,0);
+            int trigger=0;
+            switch(kind) {
+            case MSG_SUMMONED:trigger=EVENT_SUMMON_SUCCESS;break;
+            case MSG_SPSUMMONED:trigger=EVENT_SPSUMMON_SUCCESS;break;
+            case MSG_FLIPSUMMONED:trigger=EVENT_FLIP_SUMMON_SUCCESS;break;
+            case MSG_MOVE:trigger=event["release"].toBool()?EVENT_RELEASE:EVENT_TO_HAND;break;
+            case MSG_POS_CHANGE:trigger=EVENT_CHANGE_POS;break;
+            case MSG_DAMAGE:trigger=EVENT_DAMAGE;break;
+            case MSG_RECOVER:trigger=EVENT_RECOVER;break;
+            case MSG_DRAW:trigger=EVENT_DRAW;break;
+            default:return false;
+            }
+            if(group.empty() && kind!=MSG_DAMAGE && kind!=MSG_RECOVER)return false;
+            board.raise_event(group,trigger,reason,uint32_t(event["reason"].toDouble()),rp,player,event["value"].toInt());
             board.process_instant_event();
             if(!drain())return false;
         }
         if(link) {
-            board.core.chain_solving=false;
-            board.raise_event(nullptr,EVENT_CHAIN_SOLVED,nullptr,0,PLAYER_NONE,PLAYER_NONE,link);
+            // 按核心 solve_chain 第 5 步处理延迟永续效果，再发出本环已处理事件。
+            core.chain_solving=false;
+            auto& pending=core.delayed_continuous_tp.empty()?core.delayed_continuous_ntp:core.delayed_continuous_tp;
+            if(!pending.empty()) {
+                core.conti_player=board.infos.turn_player^int(core.delayed_continuous_tp.empty());
+                core.sub_solving_continuous.splice(core.sub_solving_continuous.end(),pending,pending.begin());
+                board.add_process(PROCESSOR_SOLVE_CONTINUOUS,0,nullptr,nullptr,0,0);
+            }
+            board.raise_event(nullptr,EVENT_CHAIN_SOLVED,reason,0,rp,rp,link);
             board.process_instant_event();
             if(!drain())return false;
         }
@@ -134,15 +294,31 @@ struct Trial {
 };
 }
 
-void probeDraw() {
-    std::string line;
-    if(!std::getline(std::cin,line) || line.size()>65536)throw wire::Error("抽卡事件无效");
+// 已同步的场面可直接用于下一次试算。试算修改了核心，下一帧必须以服务器状态重新建场。
+void shadowDuel() {
     set_card_reader(ygo::DataManager::CardReader);
     set_script_reader(ygo::DataManager::ScriptReaderEx);
     set_message_handler(onMessage);
-    Trial trial;
-    const auto input=QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
-    const auto draws=trial.run(input)?trial.draws:QJsonArray{};
-    std::cout<<QJsonDocument(draws).toJson(QJsonDocument::Compact).constData()<<std::endl;
+    std::unique_ptr<Shadow> shadow;
+    QJsonObject scene;
+    QJsonArray effects;
+    std::string line;
+    while(std::getline(std::cin,line)) {
+        if(line.size()>1048576)throw wire::Error("场面快照过长");
+        const auto input=QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
+        failed=false;
+        bool ready=true;
+        if(!shadow || scene!=input["scene"].toObject() || effects!=input["effects"].toArray()) {
+            scene=input["scene"].toObject();
+            effects=input["effects"].toArray();
+            shadow=std::make_unique<Shadow>();
+            ready=shadow->restore(scene) && shadow->registerEffects(effects);
+        }
+        QJsonObject reply{{"seq",input["seq"]},{"ready",ready},{"cards",int(shadow->cards.size())},{"unknown",shadow->unknown}};
+        if(input.contains("events") && ready && shadow->run(input))reply["draws"]=shadow->draws;
+        if(!ready || input.contains("events"))shadow.reset();
+        std::cout<<QJsonDocument(reply).toJson(QJsonDocument::Compact).constData()<<std::endl;
+        if(!contentError().isEmpty())break;
+    }
 }
 }

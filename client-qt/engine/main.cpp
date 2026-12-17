@@ -17,7 +17,7 @@ int main(int argc,char** argv) {
         sidera::engine::loadContent(option("--data"),option("--super-pre"),
             args.contains("--replay")?option("--replay-scripts"):QString(),args.contains("--formal"));
         if(args.contains("--synchro-probe")){sidera::engine::probeSynchro();return 0;}
-        if(args.contains("--draw-probe")){sidera::engine::probeDraw();return 0;}
+        if(args.contains("--shadow-duel")){sidera::engine::shadowDuel();return 0;}
         if(args.contains("--practice-live")){sidera::engine::practiceStream(option("--practice-live"),option("--output"));return 0;}
         if(args.contains("--practice")){sidera::engine::practice(option("--practice"),option("--output"));return 0;}
         if(args.contains("--replay")){sidera::engine::replay(option("--replay"),option("--output"),option("--player-root"));return 0;}

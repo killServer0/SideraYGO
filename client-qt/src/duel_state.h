@@ -19,6 +19,9 @@ struct DuelCard {
     QVariantMap values;
     QVector<DuelCard> overlays;
     int previousZone = 0;
+    int owner = -1, previousPlayer = -1, previousSlot = 0, previousPosition = 0;
+    quint32 reason = 0;
+    int reasonCard = 0, summonedBy = -1, summonKind = 0, summonTurn = 0;
     bool fromFaceUpExtra = false;
 };
 
@@ -35,11 +38,12 @@ public:
     int declaringSource(int player) const;
     QVariantMap scene() const;
     QJsonObject synchroSnapshot(quint32 target,int extra) const;
+    QJsonObject shadowSnapshot() const;
     QVariantMap info() const;
     QVariantMap card(int id) const;
     QVariantMap locationOf(int id) const;
     int instanceAt(int player, int location, int sequence, int sub = 0) const;
-    int deckSize(int player) const {return int(zone(player,1).size());}
+    int handSize(int player) const {return int(zone(player,2).size());}
     void confirmIdentity(int player, int location, int sequence, int sub, quint32 code);
     std::function<quint32(quint32)> cardType;
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。

@@ -16,6 +16,92 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void shadowUsesOnlySynchronizedCards() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QTemporaryDir pack;
+        QVERIFY(pack.isValid() && QDir(pack.path()).mkpath("expansions/script"));
+        // 隔离脚本同时检查不同实例间的引用、服务器覆盖值和洗手后的占位卡。
+        QFile script(pack.filePath("expansions/script/c19162134.lua"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(R"lua(
+function c19162134.initial_effect(c)
+    local e=Effect.CreateEffect(c)
+    e:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_CONTINUOUS)
+    e:SetRange(LOCATION_FZONE)
+    e:SetCode(EVENT_DAMAGE)
+    e:SetOperation(function(e,tp,eg,ep,ev)
+        local m=Duel.GetFieldCard(0,LOCATION_MZONE,2)
+        local eq=Duel.GetFieldCard(0,LOCATION_SZONE,0)
+        local h=Duel.GetFieldCard(1,LOCATION_HAND,0)
+        if m and eq and h and m:GetOwner()==1 and m:GetLevel()==6 and m:GetAttack()==1777
+            and m:GetOverlayCount()==1 and m:GetCounter(1)==3 and e:GetHandler():IsHasCardTarget(m)
+            and eq:GetEquipTarget()==m and h:GetOriginalCode()==0
+            and Duel.GetCurrentPhase()==PHASE_MAIN1 and Duel.GetTurnPlayer()==1
+            and Duel.GetLP(0)==7000 and Duel.GetFieldGroupCount(1,LOCATION_DECK,0)==39
+            then Duel.Draw(tp,1,REASON_EFFECT) end
+    end)
+    c:RegisterEffect(e)
+end
+)lua");
+        script.close();
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        s.setProbeDataRoot(root,pack.path());
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto msg=[](const char* hex){return wire::packet(1,QByteArray::fromHex(hex));};
+        const auto place=[](int code,const char* loc) {
+            return wire::packet(1,QByteArray(1,50)+wire::integer(code)+wire::integer(0)
+                +QByteArray::fromHex(loc)+wire::integer(0));
+        };
+        QSignalSpy sync(&s,&DuelSession::shadowSynchronized);
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400")
+            +wire::packet(1,QByteArray::fromHex("5a0101")+wire::integer(89631139))
+            +msg("21010100000000")+place(19162134,"00080501")+place(89631139,"00040201")
+            +place(83764718,"00080001")+place(89631139,"00840200")
+            +msg("07000402140000001001040006000000f106000001000000")
+            +msg("6501000004020300")+msg("5d0008000100040201")+msg("600008050100040201"));
+        QTRY_COMPARE(s.state().handSize(1),1);
+        QTRY_VERIFY(s.state().instanceAt(0,132,2)!=0);
+        QTRY_VERIFY(!sync.isEmpty() && sync.last()[0].toInt()==114 && sync.last()[1].toInt()==110);
+        peer->write(msg("5b00e8030000")+msg("5a000100000000"));
+        QTRY_COMPARE(s.state().lp[0],7000);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
+        s.leave();
+    }
+    void shadowContinuousDraws() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto msg=[](const char* hex){return wire::packet(1,QByteArray::fromHex(hex));};
+        const auto field=[](int code,int slot) {
+            return wire::packet(1,QByteArray(1,50)+wire::integer(code)+wire::integer(0)
+                +QByteArray::fromHex("0008")+char(slot)+char(1)+wire::integer(0));
+        };
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400"));
+        QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QSignalSpy synced(&s,&DuelSession::shadowSynchronized);
+        QTRY_VERIFY(!synced.isEmpty());
+        QCOMPARE(synced.last()[0].toInt(),110);
+        QCOMPARE(synced.last()[1].toInt(),110);
+        const auto two=msg("5a00020000000000000000");
+        // 娱乐决斗留在场地区，受到伤害后剩 500 LP，常驻脚本自行判断能否抽二。
+        peer->write(field(19162134,5)+msg("5b004c1d0000")+msg("020a0000000000")+two);
+        QTRY_COMPARE(s.state().lp[0],500);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
+        // 便乘跨回合。对方在主要阶段抽卡，卡号全未知。
+        peer->write(field(48539234,1)+msg("2800")+msg("290400")+msg("5a010100000000")+two);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),48539234u);
+        QCOMPARE(sent.size(),0);
+        s.leave();
+    }
     void publicDrawProbeUsesResolvedScripts() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
@@ -44,10 +130,11 @@ private slots:
         QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),1372887u);
         QCOMPARE(s.historyGroups().last().toMap()["source"].toUInt(),1372887u);
         const auto before=s.duelHistory().size();
+        QSignalSpy checked(&s,&DuelSession::shadowSynchronized);
         // 同样一次加手，实收两张，与脚本不符时不标注。
         peer->write(msg("3200000000010126000102010840000000")+msg("5a00020000000000000000"));
         QTRY_VERIFY(s.duelHistory().size()>before && s.duelHistory().last().toMap()["count"].toInt()==2);
-        QTRY_VERIFY(s.findChildren<QProcess*>().isEmpty());
+        QTRY_VERIFY(std::any_of(checked.cbegin(),checked.cend(),[](const auto& args){return args[2].toBool();}));
         QVERIFY(!s.duelHistory().last().toMap().contains("source"));
         // 同一组实际多抽一次，即使第一条已经补过图也要撤回。
         peer->write(msg("3200000000010125000102020840000000")+draw);
