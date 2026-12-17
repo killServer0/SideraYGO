@@ -1096,6 +1096,31 @@ private slots:
         QTRY_VERIFY(!s.request().isEmpty());QVERIFY(s.active());
         s.leave();QVERIFY(!s.active());
     }
+    void graveTopTracksCardsPresentAtActivation() {
+        DuelState s;s.apply(start());
+        for(int i=0;i<3;++i) s.apply(move(0,0,0,0,16,i,1,100+i));
+        const auto activate=[&](int slot,int number) {
+            QByteArray chain(1,char(70));wire::u32(chain,100+slot);
+            for(int v:{0,16,slot,0,0,16,slot}) wire::u8(chain,v);
+            wire::u32(chain,0);wire::u8(chain,number);s.apply(chain);
+        };
+        const auto top=[&](int number) {
+            return s.info()["chainLinks"].toList().at(number-1).toMap().value("graveTop",-1).toInt();
+        };
+        activate(0,1);
+        s.apply(move(0,0,0,0,16,3,1,103));
+        activate(1,2);
+        s.apply(QByteArray::fromHex("4802"));
+        s.apply(move(0,0,0,0,16,4,1,104));
+        s.apply(move(1,0,0,1,16,0,1,200));
+        s.apply(move(1,16,0,1,32,0,1,200));
+        QCOMPARE(top(1),2);QCOMPARE(top(2),3);
+        s.apply(move(0,16,3,0,32,0,1,103));
+        QCOMPARE(top(1),2);QCOMPARE(top(2),2);
+        s.apply(move(0,16,2,0,32,1,1,102));
+        QCOMPARE(top(1),1);QCOMPARE(top(2),1);
+        QCOMPARE(s.scene()["ownGrave"].toList().last().toMap()["code"].toUInt(),104u);
+    }
     void graveChainDoesNotPromoteReturningCard() {
         DuelState s;s.apply(start());
         s.apply(move(0,0,0,0,16,0,1,100));

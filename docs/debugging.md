@@ -108,7 +108,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 按住 Tab 时，`DuelField` 在同一透视平面内展开双方墓地、除外及对方已公开的表侧额外。`PileLayout.js` 根据卡组投影边缘决定续排起点，按矩形重叠区域求每张牌的支撑高度。对方表侧额外先移出里侧牌堆的投影范围再落桌铺开，用 `test_opponentExtraLandsBesideStack` 检查离堆、落桌和叠放高度。`test_heldTabSpreadsAndReleases` 向主窗口发送按下和松开事件，检查底牌、方向、点击定位和焦点，设置截图目录后查看 `held-tab.png`。`test_gravesClearDeck` 在不同尺寸下取样 6、18、40、60 张墓地的路径。展开和收回使用相同的路径、时长和缓动。用 `test_openPileMotion` 检查 19 张换排、连续入墓、转除外、回手、公开、取对象、发动起点和飞行中切换 Tab，比较起落四角与展开卡面。
 
-墓地发动只在牌桌上临时置顶，按未处理的连锁顺序叠放。底栏和对局数据保留真实顺序。用 `test_graveChainDisplayOrder` 检查双方、多环、重复来源、逐环归位和临时堆顶的离墓起点，用 `graveChainDoesNotPromoteReturningCard` 检查同一实例离墓后再入墓不继承旧环的置顶。
+墓地发动时，牌桌把发动卡移到当时的堆顶。每环的 `graveTop` 记录这个位置，原有卡离墓时下移，后来入墓的卡直接叠在上面。底栏和对局数据保留真实顺序。用 `graveTopTracksCardsPresentAtActivation` 检查各环位置，用 `test_graveArrivalDuringResolution` 和 `test_zGraveChainTrace` 检查新卡落下和移走后的堆顶及展开顺序。用 `test_graveChainDisplayOrder` 检查双方、多环、重复来源、逐环归位和离墓起点，用 `graveChainDoesNotPromoteReturningCard` 检查同一实例再入墓不继承旧环的置顶。
 
 `DuelInteraction` 分开管理底栏选卡和临时浏览，两者共用 `DuelTray`，只向服务器提交原始选项索引。`test_trayPreservesPendingChoices` 检查横向滚动、临时浏览后返回、移除指示物和公开确认。`test_extraDeckFitsWithChain` 检查预留连锁后额外 15 张仍按原尺寸叠放、可逐张悬停和点选。`test_zzSearchShowsSharedSummonUse` 在曲奇饼猫按①特殊召唤后检索双方同名卡，核对已用效果的归属和编号。
 

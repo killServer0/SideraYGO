@@ -1307,6 +1307,17 @@ Item {
                 send("4801")
                 tryVerify(()=>session.info.chainLinks[0]?.resolving)
                 compare(item("cardPile-0-16").topCard.instance,first)
+                // 处理途中入墓的卡盖住发动卡，移走后仍能看到尚未处理完的发动卡。
+                const arrival=le(53129443)
+                send("32"+arrival+"000000000010020100000000")
+                tryVerify(()=>item("cardPile-0-16").topCard.code===53129443)
+                compare(item("spread-0-16").order.join(),[originalTop,first,client.scene.ownGrave[2].instance].join())
+                if(captureDirectory) {
+                    waitForRendering(ui.contentItem)
+                    grabImage(ui.contentItem).save(captureDirectory+"/grave-arrival-live.png")
+                }
+                send("32"+arrival+"001002010020000100000000")
+                tryVerify(()=>item("cardPile-0-16").topCard.instance===first)
                 send("4901")
                 tryVerify(()=>item("cardPile-0-16").topCard.instance===originalTop)
                 send("4a")

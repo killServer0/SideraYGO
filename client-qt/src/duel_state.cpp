@@ -430,10 +430,15 @@ void DuelState::apply(const QByteArray& b) {
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
     // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
-    const auto leaveGrave = [this](int id) {
-        for(auto& link : chainLinks_)
-            if(link.value("location").toInt()==16 && link.value("instance").toInt()==id)
-                link["leftGrave"]=true;
+    const auto leaveGrave = [this](int id, int player=-1, int sequence=-1) {
+        for(auto& link : chainLinks_) {
+            if(link.value("location").toInt()!=16) continue;
+            if(link.value("instance").toInt()==id) link["leftGrave"]=true;
+            // 移走发动前已在墓地的卡才降低当时的堆顶。原位交换不抽走位置。
+            const int top=link.value("graveTop").toInt();
+            if(sequence>=0 && sequence<=top && link.value("player").toInt()==player)
+                link["graveTop"]=top-1;
+        }
     };
     switch(msg) {
     case 4: {
@@ -469,7 +474,7 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
-        if(l==16 && (nl!=16 || p!=np || s!=ns)) leaveGrave(c.id);
+        if(l==16 && (nl!=16 || p!=np || s!=ns)) leaveGrave(c.id,p,s);
         if(c.id==summonAttempt_.instance || !summonAttempt_.announced) summonAttempt_={};
         // 对手和录像没有本地选择。可能是灵摆召唤时，仅接受明确选中的手卡特召指令。
         if((l==2 || l==16) && nl==4 && p==np && p==turnPlayer && (phase==4 || phase==256)
@@ -682,6 +687,7 @@ void DuelState::parse(Reader& r) {
         chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);
         chainLinks_[link]={{"number",link},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
             {"player",cp},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};
+        if(cl==16) chainLinks_[link]["graveTop"]=int(zone(cp,16).size())-1;
         break;
     }
     case 71: {const int link=r.u8();if(chainLinks_.contains(link)) chainLinks_[link]["confirmed"]=true;break;}
@@ -743,6 +749,7 @@ void DuelState::parse(Reader& r) {
             chainCards_[i]=instanceAt(p,l,s,sub);
             chainLinks_[i]={{"number",i},{"instance",chainCards_[i]},{"code",code},{"description",desc},{"player",cp},
                 {"location",cl},{"sequence",cs},{"position",1},{"confirmed",true},{"solved",false}};
+            if(cl==16) chainLinks_[i]["graveTop"]=int(zone(cp,16).size())-1;
         }
         break;
     }

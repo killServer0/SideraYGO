@@ -53,7 +53,7 @@ Item {
         return !!card.instance && chainLinks.some(link => link.traceInstance === card.instance
             && !link.solved && !link.negated && !link.resolving)
     }
-    // 只改变桌面上的叠放。连锁按环号递增，同一卡多次发动以最后一个未结算的环为准。
+    // 按环号重放各次提牌，只移到发动当时的堆顶，后来入墓的卡留在上面。
     function graveDisplay(cards,player) {
         if (!chainLinks.length || cards.length<2) return cards
         const order=cards.slice()
@@ -61,7 +61,8 @@ Item {
             if (link.player!==player || link.location!==16 || !link.traceInstance
                 || link.leftGrave || link.solved || link.negated) continue
             const index=order.findIndex(c=>c.instance===link.traceInstance)
-            if (index>=0) order.push(order.splice(index,1)[0])
+            const top=link.graveTop ?? order.length-1
+            if (index>=0 && index<top) order.splice(top,0,order.splice(index,1)[0])
         }
         return order
     }

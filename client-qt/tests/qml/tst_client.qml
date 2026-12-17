@@ -3462,13 +3462,44 @@ Item {
             fuzzyCompare(flight.from.corners[0].x,origin.x,0.5)
             fuzzyCompare(flight.from.corners[0].y,origin.y,0.5)
             layer.clear()
-            field.chainLinks=[c1,Object.assign({},c2,{leftGrave:true})]
+            field.chainLinks=[Object.assign({},c1,{graveTop:4}),Object.assign({},c2,{leftGrave:true})]
             field.scene={ownGrave:cards.slice(1).concat(cards[0])}
-            check([911,912,914,915,910,913])
+            check([911,912,914,915,913,910])
             field.chainLinks=[Object.assign({},c1,{negated:true})]
             check([911,912,913,914,915,910])
             field.chainLinks=[]
             check([911,912,913,914,915,910])
+        }
+        function test_graveArrivalDuringResolution() {
+            const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1100,height:720})
+            const field=view.field
+            field.width=1100;field.height=620
+            const cards=[89631139,46986414,53129443,83764718].map((code,i)=>Object.assign({},client.cardInfo(code),
+                {instance:910+i,known:true,faceDown:false,location:16}))
+            const link={number:1,instance:910,traceInstance:910,player:0,location:16,graveTop:1}
+            field.scene={ownGrave:cards.slice(0,2)}
+            field.chainLinks=[link]
+            const pile=findChild(field,"cardPile-0-16"),fan=findChild(field,"spread-0-16")
+            compare(pile.topCard.instance,910)
+            field.scene={ownGrave:cards.slice(0,3)}
+            compare(pile.topCard.instance,912)
+            compare(fan.order.join(),"911,910,912")
+            const next=Object.assign({},link,{number:2,instance:911,traceInstance:911,graveTop:2,resolving:true})
+            field.chainLinks=[link,next]
+            compare(fan.order.join(),"910,912,911")
+            field.movingInstances=[913]
+            field.scene={ownGrave:cards}
+            compare(pile.topCard.instance,911)
+            field.movingInstances=[]
+            compare(pile.topCard.instance,913)
+            field.spreadHeld=true
+            tryCompare(field,"spreadProgress",1)
+            compare(fan.order.join(),"910,912,911,913")
+            if(captureDirectory)grabImage(view).save(captureDirectory+"/grave-arrival.png")
+            field.chainLinks=[Object.assign({},link,{resolving:true}),Object.assign({},next,{solved:true,resolving:false})]
+            compare(fan.order.join(),"911,910,912,913")
+            field.chainLinks=[]
+            compare(fan.order.join(),"910,911,912,913")
         }
         function test_openPileMotion() {
             const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1100,height:720})
