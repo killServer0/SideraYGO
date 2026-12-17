@@ -512,8 +512,9 @@ Item {
                     opacity: field.entryProgress
                     visible: field.live && text.length > 0
                     x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
-                    width: 100; height: 68; topPadding: 24
-                    text: field.phaseLabel(field.phase); font.pixelSize: 22
+                    width: 100; height: 68; topPadding: 26
+                    text: field.phaseLabel(field.phase)
+                    font.pixelSize: 29; font.weight: Font.Bold; font.letterSpacing: 1
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     color: Theme.number; font.family: numberFont.name
                     background: Rectangle {
@@ -528,9 +529,21 @@ Item {
                     Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
                     Text {
                         objectName: "currentGameTurn"
-                        anchors.top: parent.top; anchors.topMargin: 8; anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top; anchors.topMargin: 7; anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
                         text: "G"+field.gameNumber+" · T"+field.turn
-                        font.pixelSize: 14; font.family: numberFont.name; color: Theme.muted
+                        font.pixelSize: 18; font.family: numberFont.name; font.weight: Font.DemiBold
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
+                        color: "#acd9ff"
+                    }
+                    Rectangle {
+                        y: 27; height: 1; width: 80; anchors.horizontalCenter: parent.horizontalCenter
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: "transparent" }
+                            GradientStop { position: 0.5; color: "#a48acbff" }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
                     }
                 }
                 Repeater {
