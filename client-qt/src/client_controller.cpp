@@ -1,6 +1,7 @@
 #include "client_controller.h"
 #include "player_files.h"
 #include "resource_update.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -48,6 +49,17 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     };
     connect(&engine_,&EngineService::replayAvailable,this,keepReplay);
     connect(&session_,&DuelSession::replaySaved,this,keepReplay);
+    if(!QCoreApplication::organizationName().isEmpty()) {
+        autoSaveReplays_=QSettings().value("replay/autoSave",false).toBool();
+        connect(this,&ClientController::autoSaveReplaysChanged,this,[this]{
+            QSettings().setValue("replay/autoSave",autoSaveReplays_);
+        });
+    }
+    connect(&session_,&DuelSession::replayReceived,this,[this](quint64 id){
+        if(!autoSaveReplays_ || session_.observer())return;
+        if(saveLocalReplay(id,{}).contains("error"))
+            emit libraryWarning(QStringLiteral("本局录像未能自动保存，可在录像库中手动保存。"));
+    });
     connect(&session_,&DuelSession::deckSubmitted,this,[this](const QUrl& file){
         // --join --deck 指定的卡组也显示在首页盒子中。手动准备直接使用盒内数据。
         if(session_.inLobby() && !deckEditor_.hasUnsavedDraft() && !deckEditor_.open(file))
@@ -102,6 +114,12 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         emit sceneChanged(); emit selectionChanged();
         emit hoveredChanged();
     });
+}
+
+void ClientController::setAutoSaveReplays(bool enabled) {
+    if(autoSaveReplays_==enabled)return;
+    autoSaveReplays_=enabled;
+    emit autoSaveReplaysChanged();
 }
 
 QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& name) {

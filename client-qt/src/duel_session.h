@@ -152,6 +152,7 @@ signals:
     void soundRequested(const QString& sound);
     void sideStarted();
     void replayReset();
+    void replayReceived(quint64 id);
     void replaySaved(const QUrl& file);
     void deckSubmitted(const QUrl& file);
 private:

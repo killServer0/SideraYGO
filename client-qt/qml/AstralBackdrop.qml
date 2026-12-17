@@ -208,6 +208,12 @@ Item {
                             }
                         }
                     }
+                    OptionSwitch {
+                        objectName: "autoSaveReplays"
+                        text: "自动保存录像"
+                        checked: client.autoSaveReplays
+                        onToggled: client.autoSaveReplays=checked
+                    }
                     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
                     RowLayout {
                         Label { text: "游戏资源"; font.pixelSize: 16; font.bold: true }

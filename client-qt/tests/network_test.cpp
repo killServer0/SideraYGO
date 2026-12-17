@@ -622,6 +622,41 @@ private slots:
         QVERIFY(!session.saveReplay(0,QUrl::fromLocalFile(dir.filePath("replay/"+name+".yrp"))));
         QCOMPARE(read(name),replay(2));
     }
+    void autoSaveOnlyNewPlayerReplays() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        ClientController client;
+        auto& session=client.duelSession();
+        QSignalSpy warning(&client,&ClientController::libraryWarning);
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(session.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto replay=[](int n){return wire::packet(0x17,QByteArray("yrp1")+QByteArray(28,char(n)));};
+        QVERIFY(!client.autoSaveReplays());
+        peer->write(room(0)+replay(1));
+        QTRY_COMPARE(session.unsavedReplayCount(),1);
+        client.setAutoSaveReplays(true);
+        // 暂时没有可写的录像库，保留录像供手动补存。
+        peer->write(replay(2));
+        QTRY_COMPARE(warning.count(),1);
+        QCOMPARE(session.unsavedReplayCount(),2);
+        client.setManagedUserRoot(dir.path());
+        peer->write(wire::packet(0x17,"bad")+replay(3)+replay(4));
+        QTRY_COMPARE(client.replayFiles().size(),2);
+        QCOMPARE(session.replays().size(),4);
+        QCOMPARE(session.unsavedReplayCount(),2);
+        QVERIFY(session.replays()[2].toMap()["saved"].toBool());
+        QVERIFY(session.replays()[3].toMap()["saved"].toBool());
+        const auto failedId=session.replays()[1].toMap()["id"].toULongLong();
+        QVERIFY(!client.saveLocalReplay(failedId,"retry").contains("error"));
+        QCOMPARE(session.unsavedReplayCount(),1);
+        peer->write(wire::packet(0x13,QByteArray(1,char(7)))+replay(5));
+        QTRY_COMPARE(session.unsavedReplayCount(),2);
+        client.setAutoSaveReplays(false);
+        peer->write(wire::packet(0x13,QByteArray(1,char(0)))+replay(6));
+        QTRY_COMPARE(session.unsavedReplayCount(),3);
+        QCOMPARE(client.replayFiles().size(),3);
+        QCOMPARE(warning.count(),1);
+    }
     void replaySelectionSurvivesListRollover() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

@@ -491,8 +491,19 @@ Item {
                 compare(findChild(settings.contentItem,"settingsData").visible,i===1)
                 compare(findChild(settings.contentItem,"settingsAbout").visible,i===2)
                 compare(bounds,[settings.x,settings.y,settings.width,settings.height])
+                if(i===1){
+                    const toggle=findChild(settings.contentItem,"autoSaveReplays")
+                    verify(toggle.visible && !toggle.checked)
+                    mouseClick(toggle)
+                    verify(toggle.checked && client.autoSaveReplays)
+                }
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/settings-"+i+".png")}
             }
+            mouseClick(findChild(settings.contentItem,"settingsTab-1"))
+            const toggle=findChild(settings.contentItem,"autoSaveReplays")
+            verify(toggle.checked)
+            mouseClick(toggle)
+            verify(!client.autoSaveReplays)
             settings.close();tryCompare(settings,"visible",false)
             ui.width=1440;ui.height=940
             const sound=item("soundSettings")

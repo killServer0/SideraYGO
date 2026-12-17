@@ -585,7 +585,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const auto magic=r.u32();if(magic!=0x31707279u && magic!=0x32707279u) {log(QStringLiteral("收到的录像格式无法识别，未加入保存列表。"));break;}
         replays_.append({body,QStringLiteral("%1 · G%2 · %3 / %4").arg(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")).arg(gameNumber_).arg(names_[0],names_[1]),false,nextReplayId_++});
         // 保留服务器原始录像，换备、离房和重连均不覆盖已收到的各局录像。
-        if(replays_.size()>100)replays_.removeFirst();log(QStringLiteral("本局录像已收到，可在录像列表保存。"));break;
+        if(replays_.size()>100)replays_.removeFirst();
+        emit replayReceived(replays_.last().id);
+        if(!replays_.last().saved)log(QStringLiteral("本局录像已收到，可在录像列表保存。"));
+        break;
     }
     case 5: {
         const int a=r.u8(),b=r.u8();r.end();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};

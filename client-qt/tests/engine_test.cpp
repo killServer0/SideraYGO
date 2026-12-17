@@ -460,6 +460,9 @@ private slots:
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("显式指定本地卡库后运行真实引擎联机测试");
         QTcpServer reservation;QVERIFY(reservation.listen(QHostAddress::LocalHost,0));const int port=reservation.serverPort();reservation.close();
         ClientController first,second;QVERIFY(first.loadData(QUrl::fromLocalFile(root)));QVERIFY(second.loadData(QUrl::fromLocalFile(root)));
+        QTemporaryDir autoLibrary;QVERIFY(autoLibrary.isValid());
+        second.setManagedUserRoot(autoLibrary.path());
+        second.setAutoSaveReplays(true);
         auto& a=first.duelSession();auto& b=second.duelSession();auto* service=qobject_cast<EngineService*>(first.engine());
         QVERIFY(service->hostRoom(port,"first","test match","",{{"mode",1},{"noShuffle",true},{"time",0}}));
         QTRY_VERIFY_WITH_TIMEOUT(a.joined() || !service->error().isEmpty(),15000);QVERIFY2(a.joined(),qPrintable(service->error()+a.error()));
@@ -521,6 +524,9 @@ private slots:
                 QTest::qWait(50);expectedScene=a.state().scene();expectedLp[0]=a.state().lp[0];expectedLp[1]=a.state().lp[1];expectedTurn=a.state().turn;
             }
             QVERIFY((game==2?b:a).surrender());
+            QTRY_COMPARE(second.replayFiles().size(),game);
+            QCOMPARE(b.unsavedReplayCount(),0);
+            QTRY_COMPARE(a.unsavedReplayCount(),game);
             if(game<3){QTRY_VERIFY(a.siding() && b.siding());QVERIFY(a.submitDeckData(deck.data()));QVERIFY(b.submitDeckData(deck.data()));}
             else {QTRY_VERIFY(!a.inDuel() && !b.inDuel());}
         }
