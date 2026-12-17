@@ -425,15 +425,49 @@ FocusScope {
                 enabled: !dialog.session.sideSubmitted
                 onInspect: card => dialog.preview = card
             }
-            PublicCardGrid {
+            ColumnLayout {
+                id: opponent
                 objectName: "sideOpponent"
                 anchors.right: parent.right
                 width: dialog.opponentWidth
-                height: parent.height
-                title: "对方已公开"
-                siding: true
-                codes: dialog.opponentCards
-                onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
+                height: Math.min(parent.height,implicitHeight)
+                visible: codes.length>0
+                spacing: 10
+                readonly property var codes: dialog.opponentCards
+                readonly property var groups: {
+                    const result={main:[],extra:[],other:[]}
+                    for(const code of codes) {
+                        const card=client.cardInfo(code)
+                        // 按原始卡种归组。衍生物和未收录卡不能据出现区域推断牌组归属。
+                        if(!card.type || (card.type&0x4000)) result.other.push(code)
+                        else if(Theme.extraDeckType(card)) result.extra.push(code)
+                        else result.main.push(code)
+                    }
+                    return result
+                }
+                component OpponentSection: PublicCardGrid {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: Math.min(implicitHeight,160)
+                    Layout.maximumHeight: implicitHeight
+                    siding: true
+                    onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
+                }
+                OpponentSection {
+                    objectName: "sideOpponentMain"
+                    title: "对方 · 主卡组"
+                    codes: opponent.groups.main
+                }
+                OpponentSection {
+                    objectName: "sideOpponentExtra"
+                    title: "对方 · 额外卡组"
+                    codes: opponent.groups.extra
+                }
+                OpponentSection {
+                    objectName: "sideOpponentOther"
+                    title: "对方 · 其他"
+                    codes: opponent.groups.other
+                }
             }
             Rectangle {
                 id: searchPane

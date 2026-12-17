@@ -168,7 +168,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 首页和对局的卡片查询按完整卡名、直接记述、部分卡名、部分卡名对应的记述依次显示，完整卡号直接定位。用 `test_searchAndInspect` 检查部分输入和全名，用 `test_cardReferenceNavigation` 检查记述列表、连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。可用「宿神像 凯尔多」卡文中的「现世与冥界的逆转」和搜索词「现世与」对照两个入口。
 
-查卡窗口每方列出本局最近公开的 16 种卡，同名异画保留最新一张。返回首页后保留在内存中。换备右栏合并本场比赛各局的对方公开记录，不限 16 种。用 `publicCardsFollowRevealsAndPerspective`、`publicCardsIgnorePrivateAndRepeatedRefreshes` 和 `sideCardsSpanGamesUntilNextMatch` 检查隐藏信息、录像跳转、先后攻互换和新比赛清空。用 `PublicCards::test_searchAndSide` 检查搜索、详情和只读换备栏，对照 `lookup-empty.png`、`lookup-recent.png` 和 `side-public-1100.png`。
+查卡窗口每方列出本局最近公开的 16 种卡，同名异画保留最新一张。返回首页后保留在内存中。换备右栏合并本场比赛各局的对方公开记录，不限 16 种。主卡和额外按原始卡种分组，衍生物和类型未知的卡归入「其他」。空组隐藏，各组可独立滚动。用 `publicCardsFollowRevealsAndPerspective`、`publicCardsIgnorePrivateAndRepeatedRefreshes` 和 `sideCardsSpanGamesUntilNextMatch` 检查隐藏信息、录像跳转、先后攻互换和新比赛清空。用 `PublicCards::test_searchAndSide` 和 `PublicCards::test_scrollAllOpponentCards` 检查搜索、分组、详情和滚动，对照 `lookup-empty.png`、`lookup-recent.png` 和 `side-public-1100.png`。
 
 用 `test_duelDetailsKeepPositions` 核对卡图、基本信息与卡文视口在切卡时的位置。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。系列换行时可在资料区单独滚动。
 
