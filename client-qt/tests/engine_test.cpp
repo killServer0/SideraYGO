@@ -1,5 +1,7 @@
 #include "client_controller.h"
 #include "replay_video.h"
+#include "replay_frame_clock.h"
+#include <QVariantAnimation>
 #include "../../gframe/config.h"
 #include "../../gframe/replay.h"
 #include <QtTest>
@@ -589,6 +591,26 @@ private slots:
         qInfo()<<"replay events"<<session.replayLength()<<"turn"<<session.state().turn<<"LP"<<session.state().lp[0]<<session.state().lp[1];
     }
 #ifdef Q_OS_WIN
+    void replayVideoAnimationAfterIdle() {
+        video::FrameClock clock;
+        QVariantAnimation animation;
+        animation.setStartValue(0.);
+        animation.setEndValue(1.);
+        const auto tick=[&](int ms){clock.tick(ms);video::processFrameEvents();};
+        // 两次攻击后显示胜负。中间没有其他动效也要保留每段的中间帧。
+        for(int base:{0,2000,4000}) {
+            const int duration=base==4000?1000:160;
+            animation.setDuration(duration);
+            tick(base);
+            animation.start();
+            video::processFrameEvents();
+            for(int ms=40;ms<2000;ms+=40) {
+                tick(base+ms);
+                if(ms==80)QVERIFY(qAbs(animation.currentTime()-ms)<=1);
+            }
+            QCOMPARE(animation.state(),QAbstractAnimation::Stopped);
+        }
+    }
     void exportReplayVideo() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
         if(root.isEmpty() || file.isEmpty())QSKIP("需要指定测试录像与本地资源");

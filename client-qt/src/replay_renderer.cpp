@@ -3,7 +3,7 @@
 #include "card_tone_provider.h"
 #include "duel_audio.h"
 #include "mp4_writer.h"
-#include <QAnimationDriver>
+#include "replay_frame_clock.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -17,13 +17,6 @@ namespace sidera {
 using namespace video;
 #ifdef Q_OS_WIN
 namespace {
-// 动画、录像与音效使用同一条时间轴，编码速度不影响成片速度。
-class FrameClock final : public QAnimationDriver {
-    qint64 time_=0;
-public:
-    qint64 elapsed() const override {return time_;}
-    void tick(qint64 ms) {time_=ms;advanceAnimation();}
-};
 void report(int value) {
     std::printf("%d\n",value);
     std::fflush(stdout);
@@ -37,7 +30,6 @@ int encode(ClientController& client,const QString& path,int rate) {
     if(!writer.open(path,size,rate) || !audio.startOffline())return EncoderError;
     QObject::connect(&session,&DuelSession::soundRequested,&audio,[&](const QString& name){audio.play(client.soundPaths(name));});
     FrameClock clock;
-    clock.install();
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone",new CardToneProvider);
     engine.rootContext()->setContextProperty("client",&client);

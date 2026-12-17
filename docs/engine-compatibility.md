@@ -27,7 +27,9 @@ Windows 回放面板默认以 1.5 倍速导出，也可单独选择视频倍速�
 
 系统 Media Foundation 编码 H.264 和 AAC。根据时长预留音轨和封装空间，低码率时从 720p 降到 540p。导出后按实际字节数校验，超过 30,000,000 字节会降低码率重试，无法满足时提示缩短片段或提高倍速，不截断视频。缺少 Windows 媒体功能时仍可正常回放。
 
-用 `-Replay build/dev-data/validation.yrp` 运行 Build 或 Package，`exportReplayVideo` 在临时目录检查取消、重名、退出回放后继续编码、视频和音频轨道。选段边界、批量移动和时序见 `replayClipUsesInclusiveStepsAndFrameTime`，面板操作见 `test_zzzReplayVideoRange`。
+视频中的牌桌居中，从首帧起使用 Tab 展开的牌堆布局，隐藏详情、对局记录和回放控件。离屏时钟持续推进，避免 Qt 的动画计时器在空档后跳过下一段攻击或胜负播报。每帧处理延迟删除事件，清除已经落地的飞牌副本。
+
+用 `-Replay build/dev-data/validation.yrp` 运行 Build 或 Package，`exportReplayVideo` 在临时目录检查取消、重名、退出回放后继续编码、视频和音频轨道。选段边界、批量移动和时序见 `replayClipUsesInclusiveStepsAndFrameTime`、`replayVideoAnimationAfterIdle`，面板和成片布局见 `test_zzzReplayVideoRange`、`test_zzzReplayVideoTable`。
 
 ### 场上卡名与指示物
 

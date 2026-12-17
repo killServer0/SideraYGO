@@ -347,7 +347,7 @@ ApplicationWindow {
         Item {
             id: duelBody
             Layout.fillWidth: true; Layout.fillHeight: true
-            readonly property real inset: window.preparingPractice ? 0 : window.sidePanelWidth+10
+            readonly property real inset: window.preparingPractice || window.videoRendering ? 0 : window.sidePanelWidth+10
             // 牌桌底色铺满整个工作区，面板独立浮在桌上。收起右栏不重新计算镜头。
             Rectangle {
                 anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
@@ -365,7 +365,7 @@ ApplicationWindow {
                 enabled: false
                 visible: !window.preparingPractice
                 opacity: homeTransition.panels
-                anchors.left: parent.left; anchors.leftMargin: details.width
+                anchors.left: parent.left; anchors.leftMargin: window.videoRendering ? -workspaceLayout.frameInset : details.width
                 anchors.right: parent.right; anchors.rightMargin: -workspaceLayout.frameInset
                 y: -workspaceLayout.frameInset
                 height: duelStage.height-y
@@ -387,7 +387,7 @@ ApplicationWindow {
                 anchors.left: parent.left; anchors.top: parent.top
                 width: window.sidePanelWidth; height: parent.height
                 z: 2
-                visible: !window.preparingPractice
+                visible: !window.preparingPractice && !window.videoRendering
                 opacity: homeTransition.panels
                 transform: Translate { x: -120 * (1 - homeTransition.panels) }
                 CardInformationPanel {
@@ -425,7 +425,7 @@ ApplicationWindow {
                     readonly property real opponentHandSize:116*layoutDepthScale(10)
                     readonly property real sceneHeight:720*Math.cos(20*Math.PI/180)/(1+layoutDepthRatio)+ownHandSize+opponentHandSize-45
                     // 拉开信息栏与场地、实体卡堆的距离。
-                    function topSpace(h) { return 24 + Math.max(24, Math.min(48, h * 0.055)) }
+                    function topSpace(h) { return window.videoRendering ? 24 : 24 + Math.max(24, Math.min(48, h * 0.055)) }
                     readonly property real handTopSpace: topSpace(height)
                     readonly property real handControlSpace: Math.max(180, 220 * sceneScale)
                     readonly property real handControlScale: Math.max(0.85, Math.min(1.35, sceneScale))
@@ -630,6 +630,7 @@ ApplicationWindow {
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DuelField {
+                            spreadForVideo: window.videoRendering
                             spreadHeld: (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
                                 && !deckEditorDialog.visible && (!responseDialog.visible || responseDialog.docked) && !surrenderDialog.visible
                                 && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible

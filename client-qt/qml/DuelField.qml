@@ -20,11 +20,16 @@ Item {
     property bool live: false
     property bool homeMode: false
     property bool spreadHeld: false
-    readonly property bool showPiles: spreadHeld && !homeMode && !collectingPractice
+    property bool spreadForVideo: false
+    readonly property bool showPiles: (spreadHeld || spreadForVideo) && !homeMode && !collectingPractice
     property real spreadProgress: 0
     // 收放都从当前位置立即出发，短按按剩余距离缩短用时。
     onShowPilesChanged: {
         spreadMotion.stop()
+        if (showPiles && spreadForVideo) {
+            spreadProgress=1
+            return
+        }
         spreadMotion.to = showPiles ? 1 : 0
         spreadMotion.duration = Math.round(168 * Math.abs(spreadMotion.to-spreadProgress))
         spreadMotion.start()

@@ -2320,6 +2320,29 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayVideoTable(){
+            const s=client.session, field=item("duelField")
+            ui.width=1440;ui.height=810
+            try {
+                verify(testDriver.startFastReplayFixture(false,12))
+                s.playReplay(false)
+                s.seekReplay(13)
+                waitForRendering(field)
+                const normal=field.width
+                ui.videoRendering=true
+                compare(field.spreadProgress,1,"片段第一帧就应完全展开")
+                waitForRendering(field)
+                for(const name of ["cardInformationPanel","duelHistory","replayPanel","spreadToggle"])
+                    verify(!item(name).visible,name)
+                verify(field.width>normal)
+                fuzzyCompare(field.mapToItem(ui.contentItem,field.width/2,0).x,ui.width/2,2)
+                fuzzyCompare(item("duelDivider").width*ui.uiScale,ui.width,2)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/video-table.png")
+                ui.videoRendering=false
+                tryCompare(field,"spreadProgress",0)
+                verify(item("cardInformationPanel").visible && item("duelHistory").visible && item("replayPanel").visible)
+            } finally {ui.videoRendering=false;s.leave()}
+        }
         function test_zzzReplayVideoRange(){
             const s=client.session, panel=item("replayPanel")
             const recorder={busy:false,progress:0,folder:"",error:"",range:[],
