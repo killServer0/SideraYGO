@@ -28,6 +28,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
     Q_PROPERTY(QVariantList duelHistory READ duelHistory NOTIFY duelHistoryChanged)
+    Q_PROPERTY(QVariantList historyGroups READ historyGroups NOTIFY duelHistoryChanged)
     Q_PROPERTY(int messageOffset READ messageOffset NOTIFY changed)
     Q_PROPERTY(int chatOffset READ chatOffset NOTIFY changed)
     Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
@@ -122,6 +123,7 @@ public:
     QVariantList players() const;
     QStringList messages() const { return messages_; }
     QVariantList duelHistory() const {return journal_.entries();}
+    QVariantList historyGroups() const {return journal_.groups();}
     QStringList chatMessages() const { return chatMessages_; }
     int messageOffset() const {return messageOffset_;}
     int chatOffset() const {return chatOffset_;}

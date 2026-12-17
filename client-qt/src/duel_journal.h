@@ -13,6 +13,7 @@ public:
     void swapView();
     bool takeChange() {return std::exchange(changed_,false);}
     const QVariantList& entries() const { return rows_; }
+    QVariantList groups() const;
 private:
     int append(QVariantMap row);
     QVariantMap* find(int serial);

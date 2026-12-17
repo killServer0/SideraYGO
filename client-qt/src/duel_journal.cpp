@@ -30,6 +30,11 @@ QString destination(int zone) {
 }
 int DuelJournal::append(QVariantMap row) {
     changed_=true;
+    // 不同连锁会复用环数。用发动事件的序号记录归属，回放时也不必按相邻行猜测。
+    if(row.value("kind")!="chain") {
+        const int link=links_.value(declaring_?declaring_:resolving_);
+        if(link)row["linkSerial"]=link;
+    }
     row["serial"]=next_++;
     rows_.append(row);
     if(rows_.size()>500) rows_.removeFirst();
@@ -40,6 +45,83 @@ QVariantMap* DuelJournal::find(int serial) {
     if(index<0 || index>=rows_.size())return nullptr;
     changed_=true;
     return get_if<QVariantMap>(&rows_[index]);
+}
+QVariantList DuelJournal::groups() const {
+    QVariantList result;
+    QHash<int,int> links;
+    QVariantMap turn;
+    QString phase;
+    for(const auto& item:rows_) {
+        auto row=item.toMap();
+        const auto kind=row.value("kind").toString();
+        if(kind=="turn") {turn=row;phase.clear();}
+        if(kind=="phase")phase=row.value("label").toString();
+        const int link=row.value("linkSerial").toInt();
+        const bool cost=row.value("why")==QStringLiteral("费用");
+        if(row.value("detail").toBool() && !cost)continue;
+        if(kind=="chain") {
+            // 只合并同一张盖卡紧接着的翻开发动。
+            if(!result.isEmpty()) {
+                const auto& last=get<QVariantMap>(result.constLast());
+                if(last.value("label")==QStringLiteral("翻开") && last.value("instance").toInt()
+                   && last.value("instance")==row.value("instance"))result.removeLast();
+            }
+            links.insert(row.value("serial").toInt(),result.size());
+        }
+        if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="selection" || kind=="reveal")) {
+            auto& parent=get<QVariantMap>(result[links.value(link)]);
+            const auto cards=row.value("cards").toList();
+            if(cost && row.value("paidBySource").toBool() && cards.size()==1)continue;
+            parent["latestSerial"]=row.value("serial");
+            auto branches=parent.value("branches").toList();
+            if(row.contains("destroyed")) {
+                // 同名不同卡、部分对象被破坏时仍保留完整的取对象记录。
+                if(row.value("destroyed")==parent.value("targets") && cards==parent.value("cards").toList())
+                    parent["targetDestroyed"]=true;
+                for(int i=branches.size()-1;i>=0;--i)
+                    if(branches.at(i).toMap().value("label")==QStringLiteral("已选择：破坏"))branches.removeAt(i);
+            }
+            if(!branches.isEmpty() && kind=="summon" && !row.value("invalid").toBool()) {
+                auto& last=get<QVariantMap>(branches.last());
+                if(last.value("kind")==kind && last.value("label")==row.value("label")
+                   && last.value("side")==row.value("side") && !last.value("invalid").toBool()) {
+                    last["cards"]=last.value("cards").toList()+cards;
+                    parent["branches"]=branches;
+                    continue;
+                }
+            }
+            branches.append(row);
+            parent["branches"]=branches;
+            continue;
+        }
+        if(kind=="summon" && !link) {
+            QVariantList materials;
+            while(!result.isEmpty()) {
+                const auto& last=get<QVariantMap>(result.constLast());
+                if(last.value("why")!=QStringLiteral("素材") || last.contains("linkSerial"))break;
+                materials=last.value("cards").toList()+materials;
+                result.removeLast();
+            }
+            if(!materials.isEmpty()) {
+                row["branches"]=QVariantList{QVariantMap{{"label",QStringLiteral("素材")},{"cards",materials}}};
+                if(!row.value("method").toString().isEmpty())row["label"]=row.value("method");
+            }
+        }
+        row["turn"]=turn.value("turn");
+        row["turnSide"]=turn.value("side");
+        row["phaseName"]=phase;
+        result.append(row);
+    }
+    for(int index:links) {
+        auto& row=get<QVariantMap>(result[index]);
+        if(!row.contains("cards") || row.value("targetDestroyed").toBool())continue;
+        auto branches=row.value("branches").toList();
+        int at=0;
+        while(at<branches.size() && branches.at(at).toMap().value("why")==QStringLiteral("费用"))++at;
+        branches.insert(at,QVariantMap{{"label",QStringLiteral("对象")},{"cards",row.value("cards")}});
+        row["branches"]=branches;
+    }
+    return result;
 }
 void DuelJournal::swapView() {
     changed_=true;
@@ -82,12 +164,16 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     case 70: {
         const auto code=r.u32()&0x7fffffffu;
-        r.skip(4);
+        const int cp=r.u8(),cl=r.u8(),cs=r.u8(),sub=r.u8();
         const int p=r.u8(),l=r.u8();r.u8();
         const auto desc=r.u32();
         const int n=r.u8();
         declaring_=n;
+        if(n==2) {
+            if(auto* first=find(links_.value(1)))(*first)["chainStart"]=true;
+        }
         links_[n]=append({{"kind","chain"},{"side",side(p)},{"number",n},{"source",code},
+            {"instance",state.instanceAt(cp,cl,cs,sub)},
             {"from",l},{"description",desc},{"label",QStringLiteral("发动")}});
         break;
     }
@@ -97,7 +183,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int count=r.u8();
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
-            addCard(*row,"cards",visibleCode(state,p,l,s,sub));
+            const auto code=visibleCode(state,p,l,s,sub);
+            addCard(*row,"cards",code);
+            if(code)addCard(*row,"targets",state.instanceAt(p,l,s,sub));
         }
         if(count)(*row)["label"]=QStringLiteral("对象");
         break;
@@ -144,9 +232,11 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         if(nl==16 && code!=raw)code=0;
         const bool cost=(reason&0x80)!=0,material=(reason&8)!=0;
         const int n=declaring_?declaring_:resolving_;
-        bool attached=false;
+        bool attached=false,paidBySource=false;
         if(cost && declaring_ && code) {
             if(auto* chain=find(links_.value(declaring_))) {
+                const int source=chain->value("instance").toInt();
+                paidBySource=source && source==state.instanceAt(np,nl,ns,pos);
                 if(chain->value("source").toUInt()!=code) {
                     addCard(*chain,"costs",code);
                     if(reason&0x4000)(*chain)["costLabel"]=QStringLiteral("丢弃");
@@ -171,6 +261,8 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             last=find(move_);
         }
         addCard(*last,"cards",code);
+        if(paidBySource)(*last)["paidBySource"]=true;
+        if(code && (reason&1))addCard(*last,"destroyed",state.instanceAt(np,nl,ns,pos));
         if(nl==2) {
             const int id=state.instanceAt(np,nl,ns);
             if(id)handMoves_[id]={move_,int(last->value("cards").toList().size())-1};
@@ -226,7 +318,16 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         else label=msg==60?QStringLiteral("通常召唤"):msg==62?QStringLiteral("特召"):QStringLiteral("反转召唤");
         const int id=state.instanceAt(p,l,s);
         const int from=arrivals_.take(id);
+        QString method;
+        if(msg==62 && from==64 && code && state.cardType) {
+            const auto type=state.cardType(code);
+            if(type&0x4000000)method=QStringLiteral("连接召唤");
+            else if(type&0x2000)method=QStringLiteral("同调召唤");
+            else if(type&0x800000)method=QStringLiteral("超量召唤");
+            else if(type&0x40)method=QStringLiteral("融合召唤");
+        }
         const int serial=append({{"kind",msg>=60?"summon":"position"},{"side",side(p)},{"label",label},
+            {"instance",hidden?0:id},{"method",method},
             {"cards",QVariantList{code}},{"number",resolving_},{"pending",msg>=60},{"from",from}});
         if(msg>=60)summons_.insert(id,serial);
         break;

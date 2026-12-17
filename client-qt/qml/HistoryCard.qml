@@ -7,7 +7,8 @@ AbstractButton {
     required property int code
     required property int size
     property int nameWidth: 0
-    readonly property var card: code ? client.cardInfo(code) : ({})
+    property bool compact: false
+    readonly property var card: code ? (compact ? client.cardDetails(code) : client.cardInfo(code)) : ({})
     readonly property string title: code ? card.name || "未知卡片" : "未公开"
     objectName: "historyCard-"+code
     width: size + (nameWidth ? 7 + nameWidth : 0)
@@ -22,7 +23,7 @@ AbstractButton {
     }
     onClicked: Window.window.showCardReference(thumb,code)
     ToolTip.text: title
-    ToolTip.visible: hovered && (!nameWidth || label.truncated)
+    ToolTip.visible: hovered && (!nameWidth || label.truncated || label.text!==title)
     ToolTip.delay: 380
     background: null
     contentItem: Item {
@@ -66,8 +67,27 @@ AbstractButton {
             x: thumb.size + 7; width: thumb.nameWidth
             anchors.verticalCenter: parent.verticalCenter
             visible: width > 0
-            text: thumb.title; textFormat: Text.PlainText; elide: Text.ElideRight
-            font.pixelSize: 14; color: thumb.hovered ? Theme.gold : Theme.text
+            text: {
+                const name=thumb.title
+                if(!thumb.compact)return name
+                const star=name.search(/[☆★]/)
+                if(star>0 && name.length>=7) {
+                    const head=name.slice(0,star),tail=name.slice(star+1)
+                    for(const series of thumb.card.series || []) {
+                        if(head.startsWith(series) && tail.length>=3)return tail
+                        if(tail.startsWith(series) && head.length>=3)return head+(name[star]==="★" ? "★" : "")
+                    }
+                }
+                if(name.length*font.pixelSize<=width)return name
+                // 长名优先保留独立的专名，完整卡名仍可悬停查看。
+                const parts=name.split(/[ ·]/)
+                const tail=parts[parts.length-1]
+                if(tail.length>=3 && tail.length*font.pixelSize<=width)return tail
+                return name
+            }
+            textFormat: Text.PlainText; elide: Text.ElideRight
+            font.pixelSize: thumb.compact && thumb.size<30 ? 13 : 14
+            color: thumb.hovered ? Theme.gold : Theme.text
         }
     }
 }

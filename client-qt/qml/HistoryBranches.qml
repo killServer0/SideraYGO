@@ -1,0 +1,70 @@
+import QtQuick
+import "Theme.js" as Theme
+
+Column {
+    id: tree
+    required property var branches
+    readonly property bool tight: width<160
+    readonly property int size: tight ? 20 : 23
+    function zone(n) {
+        if(n&128)return "素材"
+        return ({1:"卡组",2:"手卡",4:"场上",8:"场上",16:"墓地",32:"除外",64:"额外"})[n] || ""
+    }
+    Repeater {
+        model: tree.branches.length
+        delegate: Item {
+            id: line
+            required property int index
+            readonly property var entry: tree.branches[index] || ({})
+            readonly property var cards: entry.cards || []
+            readonly property bool hiddenCards: cards.length>0 && !cards.some(c=>!!c)
+            readonly property bool route: !!tree.zone(entry.from) && !!tree.zone(entry.to)
+                && (entry.why==="费用" || (hiddenCards && cards.length===1))
+            readonly property string action: entry.kind==="selection" ? (entry.label || "").replace(/^已选择：/,"")
+                : entry.why || (route ? "结果" : entry.label || "")
+            width: tree.width
+            height: Math.max(tree.size+4,arts.height+4,verb.implicitHeight+4)
+            Rectangle {
+                width: 1; y: -3
+                height: (line.index===tree.branches.length-1 ? Math.round(line.height/2) : line.height)+3
+                color: Theme.borderSoft
+            }
+            Rectangle {
+                y: Math.round(parent.height/2); height: 1
+                width: tree.tight ? 7 : 11; color: Theme.borderSoft
+            }
+            Text {
+                id: verb
+                x: tree.tight ? 10 : 16
+                anchors.verticalCenter: parent.verticalCenter
+                width: line.cards.length ? Math.min(implicitWidth,48) : parent.width-x
+                text: line.action; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
+                color: Theme.secondary; font.pixelSize: 12
+            }
+            Flow {
+                id: arts
+                x: verb.x+verb.width+(tree.tight ? 4 : 9)
+                width: Math.max(1,line.width-x)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Repeater {
+                    model: line.hiddenCards ? 1 : line.cards.length
+                    delegate: HistoryCard {
+                        required property int index
+                        size: tree.size
+                        code: line.cards[index] || 0
+                        compact: true
+                        nameWidth: code && line.cards.length===1 && !line.route ? Math.max(0,arts.width-size-7) : 0
+                    }
+                }
+                Text {
+                    visible: !!text
+                    text: line.hiddenCards && line.cards.length>1 ? "× "+line.cards.length
+                        : line.route ? tree.zone(line.entry.from)+" → "+tree.zone(line.entry.to) : ""
+                    height: tree.size; verticalAlignment: Text.AlignVCenter
+                    color: Theme.secondary; font.pixelSize: 12
+                }
+            }
+        }
+    }
+}

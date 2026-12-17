@@ -17,18 +17,25 @@ ListView {
     // 对局记录按公开事件的序号增删。保留重叠区的行，避免整表替换时卡图重新加载。
     property var journal: []
     property var bySerial: null
+    property int latestSerial: 0
     ListModel { id: keys }
     model: bySerial ? keys : journal
     onJournalChanged: {
         if (!journal[0]?.serial) {
             bySerial = null
+            latestSerial = 0
             keys.clear()
             return
         }
         const next = {}
-        for (const entry of journal) next[entry.serial] = entry
-        const tail = journal[journal.length-1].serial
-        const previous = keys.count ? keys.get(keys.count-1).serial : 0
+        let tail = 0
+        for (const entry of journal) {
+            next[entry.serial] = entry
+            // 逆序处理连锁时，新增结果可能只更新了前面的某一环。
+            tail = Math.max(tail,entry.latestSerial || entry.serial)
+        }
+        const previous = latestSerial
+        latestSerial = tail
         let expired = 0
         while (expired < keys.count && keys.get(expired).serial < journal[0].serial) ++expired
         if (expired) keys.remove(0,expired)

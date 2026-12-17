@@ -1041,7 +1041,7 @@ ApplicationWindow {
                         objectName: "duelHistory"
                         readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
-                        messages: window.session.duelHistory.filter(entry=>!entry.detail)
+                        messages: window.session.historyGroups
                         onExpand: duelLogDialog.open()
                     }
                 }

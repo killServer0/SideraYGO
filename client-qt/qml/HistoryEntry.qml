@@ -14,24 +14,26 @@ Item {
     readonly property bool phase: kind==="phase"
     readonly property bool chain: kind==="chain"
     readonly property bool tight: width<186
-    readonly property int gap: tight ? 4 : 8
-    readonly property int size: expanded ? 36 : width<143 ? 26 : tight ? 30 : 34
+    readonly property int gap: tight ? 4 : expanded ? 8 : 6
+    readonly property int size: expanded ? 36 : width<143 ? 24 : tight ? 28 : 32
     readonly property color ink: event.side===0 ? Theme.own : event.side===1 ? Theme.opponent : Theme.muted
     readonly property string who: event.side===0 ? "我方" : event.side===1 ? "对方" : ""
-    readonly property bool costs: chain && !expanded && !event.cards?.length && !!event.costs?.length
     readonly property bool source: chain || kind==="attack" || kind==="miss" || kind==="negate"
-    // 侧栏把本次动作的主卡固定在同一列。连锁与攻击仍由来源指向对象。
     readonly property bool leadCard: !expanded && !source && !!event.cards?.length
-    readonly property var cards: costs ? event.costs : leadCard ? event.cards.slice(1) : event.cards || []
-    readonly property bool hasFrom: (kind==="move" || kind==="summon") && !!zoneName(event.from)
-        && !tight && (expanded || !cards.length)
+    readonly property bool grouped: !expanded && (chain || leadCard || kind==="miss")
+    readonly property var cards: grouped ? [] : event.cards || []
+    readonly property var branches: !grouped ? [] : event.branches ||
+        (leadCard && event.cards.length>1 ? [{label:"其余",cards:event.cards.slice(1)}] : [])
+    readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon") && !!zoneName(event.from)
     readonly property bool life: event.lp!==undefined
-    readonly property int prefix: expanded ? 76 : 20
+    readonly property int prefix: expanded ? 76 : 19
     readonly property string verb: {
-        if(costs)return event.costLabel || "费用"
+        if(grouped && event.invalid)return event.result || "无效"
+        if(grouped && chain)return ([2,16,32,64].includes(event.from) && !tight ? zoneName(event.from) : "")+"发动"
         if(tight && kind==="attack")return cards.length ? "" : "直攻"
         if(chain && !cards.length && event.from===2 && !tight)return "手卡发动"
         if(kind==="move" && event.why)return event.why+(expanded ? "·" : "")+event.label
+        if(grouped && kind==="summon" && event.label==="特召" && !tight)return zoneName(event.from)+"特召"
         if(kind==="summon" && event.pending)return event.label+"中"
         return event.label || ""
     }
@@ -53,8 +55,11 @@ Item {
     readonly property bool damageBelow: life && kind==="attack" && !expanded
         && result.x < verbText.x+verbText.implicitWidth+verbText.after+gap
     readonly property real rightEdge: damageBelow ? width : result.x
-    readonly property real bodyHeight: Math.max(size+12,actions.height+10,verbText.implicitHeight+8)
-    height: turn ? 37 : phase ? 31 : bodyHeight+(damageBelow ? result.height : 0)
+    readonly property bool chainStart: !expanded && !!event.chainStart
+    readonly property int heading: chainStart ? 24 : 0
+    readonly property real bodyHeight: Math.max(size+(branches.length ? 9 : 14),actions.height+10,verbText.implicitHeight+8)
+    height: turn ? 37 : phase ? 31 : heading+bodyHeight+(damageBelow ? result.height : 0)
+            +(branches.length ? tree.height+6 : 0)
     Rectangle {
         anchors.fill: parent; anchors.topMargin: row.turn ? 3 : 0; anchors.bottomMargin: row.turn ? 3 : 0
         radius: 5
@@ -63,9 +68,9 @@ Item {
     }
     HoverHandler {id:hover}
     Rectangle {
-        width: parent.width; height: 1; y: parent.height-1
+        width: parent.width; height: 1; y: row.expanded ? parent.height-1 : 0
         color: Theme.borderSoft; opacity: 0.6
-        visible: row.expanded && !row.chain && !row.turn && !row.phase
+        visible: !row.turn && !row.phase && (!row.chain || (!row.expanded && !row.chainStart && row.event.number===1))
     }
     Text {
         anchors.right: parent.right; anchors.rightMargin: 8
@@ -83,10 +88,11 @@ Item {
         color: row.ink
     }
     Item {
-        anchors.fill: parent; visible: row.phase
+        width: parent.width; height: row.phase ? parent.height : row.heading
+        visible: row.phase || row.chainStart
         Text {
             id: phaseName; anchors.centerIn: parent
-            text: row.phase ? row.verb : ""
+            text: row.phase ? row.verb : "连锁"
             font.pixelSize: 13; font.weight: Font.DemiBold
             color: text==="战斗阶段" ? Theme.gold : Theme.secondary
         }
@@ -94,6 +100,7 @@ Item {
         Rectangle { anchors.right:parent.right;anchors.rightMargin:4;y:parent.height/2;height:1;width:Math.max(0,phaseName.x-14);color:Qt.alpha(phaseName.color,0.32) }
     }
     Item {
+        y: row.heading
         width: parent.width; height: row.bodyHeight; visible: !row.turn && !row.phase
         Text {
             visible: row.expanded
@@ -102,18 +109,13 @@ Item {
             color: row.ink; font.pixelSize: 13
         }
         Item {
-            x: row.expanded ? 39 : row.tight ? -1 : 1
-            width: 24; height: parent.height
+            x: row.expanded ? 39 : 0
+            width: row.expanded ? 24 : row.prefix; height: parent.height
             readonly property bool numbered: row.chain || (row.expanded && !!row.event.number)
-            Rectangle {
-                visible: row.chain && !row.expanded && row.event.number>1
-                x: 11.5; width: 1; height: Math.max(0,parent.height-22); y: -height/2
-                color: Theme.muted; opacity: 0.55
-            }
             Rectangle {
                 visible: parent.numbered
                 anchors.centerIn: parent
-                width: row.tight ? 19 : 22; height: width; radius: width/2
+                width: row.expanded ? 22 : 19; height: width; radius: width/2
                 color: Theme.panelRaised
                 border.color: row.event.resolving ? Theme.gold : row.ink
                 Text {
@@ -125,7 +127,7 @@ Item {
             Rectangle {
                 anchors.centerIn: parent
                 visible: !parent.numbered && !row.expanded
-                width: 3; height: 13; radius: 1.5; color: row.ink
+                width: 6; height: 6; radius: 3; color: row.ink
             }
             ControlIcon {
                 anchors.centerIn: parent
@@ -139,7 +141,8 @@ Item {
             visible: row.source || row.leadCard
             code: row.leadCard ? row.event.cards?.[0] || 0 : row.event.source || 0
             size: row.size
-            nameWidth: row.expanded ? 136 : 0
+            compact: row.grouped
+            nameWidth: row.expanded ? 136 : row.grouped ? Math.max(0,row.rightEdge-verbText.implicitWidth-x-size-12) : 0
             opacity: row.event.invalid ? 0.68 : 1
         }
         Text {
@@ -158,16 +161,18 @@ Item {
         }
         Text {
             id: verbText
-            x: row.hasFrom ? fromZone.x+fromZone.width+arrow.width+10
-                : row.source || row.leadCard ? origin.x+origin.width+row.gap : origin.x
+            readonly property real start: row.hasFrom ? fromZone.x+fromZone.width+arrow.width+10
+                : row.source ? origin.x+origin.width+row.gap : origin.x
+            x: row.grouped ? row.rightEdge-implicitWidth : start
             anchors.verticalCenter: parent.verticalCenter
             readonly property int after: row.cards.length ? row.size+row.gap+(row.source && arrow.visible ? arrow.width+4 : 0) : 0
-            width: Math.max(0,Math.min(implicitWidth, row.rightEdge-x-after))
+            width: row.grouped ? implicitWidth : Math.max(0,Math.min(implicitWidth, row.rightEdge-start-after))
             text: row.turn || row.phase ? "" : row.verb
             textFormat: Text.PlainText
-            color: row.event.resolving ? Theme.gold : row.kind==="negate" ? Theme.opponent : Theme.text
+            color: row.event.resolving ? Theme.gold : row.kind==="negate" || (row.grouped && row.event.invalid) ? Theme.opponent
+                   : row.grouped ? row.ink : Theme.text
             wrapMode: Text.WrapAnywhere
-            font.pixelSize: row.tight ? 12 : 14
+            font.pixelSize: row.tight || row.grouped ? 12 : 14
         }
         Flow {
             id: actions
@@ -195,13 +200,13 @@ Item {
         }
         Row {
             id: result
-            anchors.right: parent.right; anchors.rightMargin: row.tight ? 1 : 3
+            anchors.right: parent.right; anchors.rightMargin: row.grouped ? 0 : row.tight ? 1 : 3
             y: row.damageBelow ? parent.height-4 : (parent.height-height)/2
             spacing: 3
             ControlIcon {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !!row.event.invalid || !!row.event.done
-                width: 17; height: 17; ink: row.event.invalid ? Theme.opponent : Theme.increased
+                width: row.grouped ? 19 : 17; height: 17; ink: row.event.invalid ? Theme.opponent : Theme.increased
                 kind: row.event.invalid ? "close" : "history-ok"
             }
             Text {
@@ -220,5 +225,12 @@ Item {
                 font.pixelSize: row.tight ? 13 : 16; font.weight: Font.DemiBold
             }
         }
+    }
+    HistoryBranches {
+        id: tree
+        x: row.tight ? 13 : 19
+        y: row.heading+row.bodyHeight
+        width: row.width-x
+        branches: row.branches
     }
 }

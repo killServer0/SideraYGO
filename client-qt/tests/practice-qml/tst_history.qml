@@ -31,7 +31,8 @@ Item {
                 {kind:"summon",from:2,label:"通常召唤",cards:[14558127]},
                 {kind:"move",from:4,to:16,why:"素材",label:"送墓",cards:[14558127]},
                 {kind:"summon",from:64,label:"特召",cards:[89631139]},
-                {kind:"chain",number:1,source:14558127,label:"发动",done:true},
+                {kind:"chain",number:1,source:14558127,label:"发动",done:true,
+                 branches:[{label:"加手",cards:[53129443]}]},
                 {kind:"move",from:1,to:2,label:"加手",cards:[53129443]},
                 {kind:"position",side:0,label:"翻开",cards:[10045474]},
                 {kind:"chain",side:0,number:1,source:10045474,label:"对象",cards:[53129443],done:true},
@@ -65,11 +66,16 @@ Item {
             verify(view.unread)
             if(captureDirectory)grabImage(panel).save(captureDirectory+"/history-reading.png")
             const link=view.itemAtIndex(16)
+            const child=findChild(link,"historyCard-53129443")
+            verify(!!child)
             const updated=panel.messages.slice()
-            updated[16]=Object.assign({},updated[16],{invalid:true})
+            view.unread=false
+            updated[16]=Object.assign({},updated[16],{invalid:true,latestSerial:62})
             panel.messages=updated
             tryCompare(link.event,"invalid",true)
             compare(view.itemAtIndex(16),link)
+            compare(findChild(link,"historyCard-53129443"),child)
+            verify(view.unread)
             const attack={serial:62,kind:"attack",side:0,label:"攻击",source:14558127,cards:[89631139],amount:-3000,lp:5000}
             panel.messages=updated.slice(2).concat([attack])
             tryCompare(view,"count",60)
@@ -134,8 +140,14 @@ Item {
             tryVerify(()=>view.atYEnd && view.count>5)
             const links=panel.messages.filter(r=>r.kind==="chain")
             compare(links.length,3)
+            verify(links[0].chainStart)
+            compare(links[0].branches[0].why,"费用")
+            compare(links[0].branches[1].cards.join(","),"89631139,38517737")
             verify(links[1].invalid)
             compare(links[2].cards[0],14558127)
+            compare(links[2].branches[0].label,"对象")
+            compare(links[2].branches[1].label,"除外")
+            verify(!panel.messages.some(r=>r.kind==="move" && r.linkSerial))
             verify(!panel.messages.some(r=>r.kind==="draw" && r.side===0))
             compare(panel.messages[panel.messages.length-1].amount,-3000)
             waitForRendering(ui.contentItem)
