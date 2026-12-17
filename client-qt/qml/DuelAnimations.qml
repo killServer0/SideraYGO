@@ -251,7 +251,9 @@ Item {
             flights=flights.concat([hint])
             return
         }
-        const knownSet=!!event.card.code && event.card.known!==false && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0
+        const fieldReveal=event.style==="fieldReveal"
+        const knownSet=!fieldReveal && event.style!=="deckSet" && !!event.card.code && event.card.known!==false
+            && !!event.card.faceDown && [4,8].indexOf(event.to.location)>=0
         const turnToSet=knownSet && (event.kind==="move" || event.kind==="position")
             && !([4,8].indexOf(event.from.location)>=0 && !!event.fromCard.faceDown)
         const move=event.kind==="move"
@@ -278,8 +280,8 @@ Item {
             knownSet: knownSet,
             tableMove: tableMove, departure:event.departure || "",
             turningDown: flip && (event.kind==="position" ? !!event.card.faceDown : toBack),
-            tableFlip: event.kind==="position" && flip && [4,8].includes(event.from.location)
-                && (!!from.table || !!event.fromCard.faceDown),
+            tableFlip: fieldReveal || (event.kind==="position" && flip && [4,8].includes(event.from.location)
+                && (!!from.table || !!event.fromCard.faceDown)),
             flip: flip
         })
         if(flight) flights = flights.concat([flight])
@@ -507,8 +509,9 @@ Item {
             readonly property real faceAngle: opening ? 0 : (handTransfer && !turningDown ? 180 : -180) * (showingFinal ? faceTurn-1 : faceTurn)
             readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
             readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget) ? 1 : 0
+            readonly property bool closingReveal: motion==="reveal" && (opponentSource || tableFlip) && progress>0.75
             readonly property real shownBack: {
-                if(motion==="reveal")return showingFinal ? 0 : opponentSource && progress>0.75 ? targetBack : sourceBack
+                if(motion==="reveal")return showingFinal ? 0 : closingReveal ? targetBack : sourceBack
                 // 翻到侧边时同步切换两层。洗牌时跟随当前实际绘制的牌面。
                 if(flip)return showingFinal ? targetBack : sourceBack
                 if(knownSet || motion==="move")return targetBack
@@ -566,7 +569,7 @@ Item {
                     return Geometry.pose(value.corners.map(p=>({
                         x:p.x+(p.x-value.center.x)*lift,y:p.y+(p.y-value.center.y)*lift-arc*5})),value.rotation)
                 }
-                if(motion==="peek" || motion==="reveal")dx=Math.sin(progress*Math.PI)*25
+                if(motion==="peek" || (motion==="reveal" && !tableFlip))dx=Math.sin(progress*Math.PI)*25
                 else if(motion==="shuffle")dx=Math.sin(progress*Math.PI*10)*(12+(instance%7))*Math.sin(progress*Math.PI)
                 else if(motion==="shuffleHand" || motion==="shuffleSet")dx=(animationSurface.width/2-value.center.x)*Math.sin(progress*Math.PI)
                 return Geometry.pose(value.corners.map(p=>({x:p.x+dx,y:p.y})),value.rotation)
@@ -630,7 +633,7 @@ Item {
                     : flight.motion==="move" && !flight.flip && flight.initialCard.kind==="hidden"
                         && flight.targetBack && flight.progress<1 ? flight.initialCard
                     : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
-                    : flight.showingFinal || flight.motion==="reveal" && flight.opponentSource && flight.progress>0.75 ? flight.finalCard : flight.initialCard
+                    : flight.showingFinal || flight.closingReveal ? flight.finalCard : flight.initialCard
                 effectActive: flight.motion==="highlight"
                 Loader {
                     objectName: "flightGlints"

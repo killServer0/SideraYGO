@@ -842,7 +842,7 @@ private slots:
         const auto fusion=rows.last().toMap()["branches"].toList();
         QCOMPARE(fusion.size(),3);
         QCOMPARE(fusion.at(1).toMap()["cards"].toList(),QVariantList({94977269u,3717252u,0u,0u,14558127u}));
-        QCOMPARE(fusion.last().toMap()["label"].toString(),QStringLiteral("融合召唤"));
+        QCOMPARE(fusion.last().toMap()["label"].toString(),QStringLiteral("融合"));
         QCOMPARE(journal.entries().size(),12);
         QCOMPARE(journal.entries().at(5).toMap()["to"].toInt(),64);
         QCOMPARE(journal.entries().at(6).toMap()["to"].toInt(),1);
@@ -851,6 +851,75 @@ private slots:
         send(shuffleHand(0,1));
         material(2,1,0,14558127);
         QCOMPARE(journal.entries().last().toMap()["cards"].toList(),QVariantList{0u});
+    }
+    void replayEffectSetKeepsCoverUntilFieldReveal() {
+        for(double speed:{1.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QSignalSpy animations(&s,&DuelSession::animationRequested);
+            QVERIFY(s.loadReplay(replayCache({start(),draw(0,88570003),QByteArray::fromHex("2800"),
+                QByteArray::fromHex("46")+wire::integer(88570003)+QByteArray::fromHex("000200000002000000000001"),
+                QByteArray::fromHex("4701"),QByteArray::fromHex("4801"),move(0,1,0,0,8,2,10,41350417),
+                QByteArray::fromHex("36")+wire::integer(41350417)+QByteArray::fromHex("0008020a"),
+                QByteArray::fromHex("1f000001")+wire::integer(41350417)+QByteArray::fromHex("000802")})));
+            s.playReplay(false);
+            s.seekReplay(6);
+            animations.clear();
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QCOMPARE(animations.size(),2);
+            const auto moveEvent=animations[0][0].toMap(),show=animations[1][0].toMap();
+            QCOMPARE(moveEvent["style"].toString(),QStringLiteral("deckSet"));
+            QCOMPARE(show["style"].toString(),QStringLiteral("fieldReveal"));
+            QCOMPARE(show["duration"].toInt(),qRound(600/speed));
+            QCOMPARE(show["from"],show["to"]);
+            QCOMPARE(show["from"],moveEvent["to"]);
+            QVERIFY(show["card"].toMap()["faceDown"].toBool());
+        }
+    }
+    void journalGroupsEffectSetWithMatchingConfirmation() {
+        DuelJournal journal;
+        DuelState state;
+        auto send=[&](const QByteArray& frame) {
+            state.apply(frame);
+            journal.record(frame,state,1);
+        };
+        const auto confirm=[](int slot,quint32 code) {
+            return QByteArray::fromHex("1f000001")+wire::integer(code)+QByteArray::fromHex("0008")+char(slot);
+        };
+        send(start());
+        send(draw(0,88570003));
+        send(draw(0,53129443));
+        send(QByteArray::fromHex("2800"));
+        send(QByteArray::fromHex("46")+wire::integer(88570003)+QByteArray::fromHex("000200000002000000000001"));
+        send(confirmHand(0,1,53129443));
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        send(move(0,2,0,0,4,2,1,88570003));
+        send(QByteArray::fromHex("3e")+wire::integer(88570003)+QByteArray::fromHex("00040201"));
+        send(QByteArray::fromHex("3f"));
+        send(move(0,1,0,0,8,2,10,41350417));
+        send(QByteArray::fromHex("36")+wire::integer(41350417)+QByteArray::fromHex("0008020a"));
+        QCOMPARE(journal.groups().size(),2);
+        const auto before=journal.groups().last().toMap()["branches"].toList();
+        QCOMPARE(before.size(),3);
+        QCOMPARE(before.last().toMap()["cards"].toList(),QVariantList{0u});
+        send(confirm(2,41350417));
+        const auto branches=journal.groups().last().toMap()["branches"].toList();
+        QCOMPARE(branches.size(),3);
+        QCOMPARE(branches[0].toMap()["cards"].toList(),QVariantList{53129443u});
+        QCOMPARE(branches[1].toMap()["kind"].toString(),QStringLiteral("summon"));
+        QCOMPARE(branches[2].toMap()["label"].toString(),QStringLiteral("盖放"));
+        QCOMPARE(branches[2].toMap()["cards"].toList(),QVariantList{41350417u});
+        QCOMPARE(branches.last().toMap()["serial"],before.last().toMap()["serial"]);
+        // 另一张卡在处理结束后才公开，不回填旧环。
+        send(move(0,1,0,0,8,1,10,123456));
+        send(QByteArray::fromHex("36")+wire::integer(123456)+QByteArray::fromHex("0008010a"));
+        send(QByteArray::fromHex("4901"));
+        send(QByteArray::fromHex("4a"));
+        send(confirm(1,123456));
+        const auto groups=journal.groups();
+        QCOMPARE(groups.size(),3);
+        QCOMPARE(groups.at(1).toMap()["branches"].toList().last().toMap()["cards"].toList(),QVariantList{0u});
+        QCOMPARE(groups.last().toMap()["kind"].toString(),QStringLiteral("reveal"));
     }
     void journalHidesPrivateMovesAndCombinesBattleDamage() {
         DuelSession s;

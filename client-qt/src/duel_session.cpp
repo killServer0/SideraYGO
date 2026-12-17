@@ -700,6 +700,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                 {"duration",!l||!nl?333:220},{"card",nl?cardAt(state_,np,nl,ns,npos):cardAt(before,p,l,s,pos)},
                 {"fromCard",l?cardAt(before,p,l,s,pos):cardAt(state_,np,nl,ns,npos)}};
             departure(event,l,nl,reason);
+            // 效果从卡组里侧盖放时保持卡背朝上。是否公开由后续确认消息决定。
+            if(before.chainCount && l==1 && nl==8 && (npos&10) && event["fromCard"].toMap()["faceDown"].toBool())
+                event["style"]="deckSet";
             if(l==1 && nl==8 && (npos&5) && event["fromCard"].toMap()["faceDown"].toBool()
                 && event["card"].toMap()["code"].toUInt()) {
                 event["deckPlacement"]=true;
@@ -929,12 +932,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                     {"from",state_.locationOf(id)},{"card",card}});
                 continue;
             }
-            // 此条确认消息明确公开身份；只在公开表现期间显示牌面。
-            card["code"]=code&0x7fffffff;card["known"]=true;card["faceDown"]=false;
-            if(l==1 || l==64 || from.value("faceDown").toBool()) {from["known"]=false;from["code"]=0;}
+            // 场上里侧卡临时翻开再盖回，起止都沿用实际场面的可见性。
+            const bool fieldReveal=(l==4 || l==8) && from.value("faceDown").toBool() && (code&0x7fffffff);
+            if(!fieldReveal) {
+                card["code"]=code&0x7fffffff;card["known"]=true;card["faceDown"]=false;
+                if(l==1 || l==64 || from.value("faceDown").toBool()) {from["known"]=false;from["code"]=0;}
+            }
             const int duration=count>5?367:917;
-            events.append(QVariantMap{{"kind","reveal"},{"from",state_.locationOf(id)},{"to",state_.locationOf(id)},
-                {"fromCard",from},{"card",card},{"duration",duration},{"delay",l==2?0:i*duration}});
+            QVariantMap event{{"kind","reveal"},{"from",state_.locationOf(id)},{"to",state_.locationOf(id)},
+                {"fromCard",from},{"card",card},{"duration",duration},{"delay",l==2?0:i*duration}};
+            if(fieldReveal)event["style"]="fieldReveal";
+            events.append(event);
         }
     } else if(msg==160) {
         const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int type=r.u8();const auto value=r.u32();
@@ -968,7 +976,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             event["duration"]=qMin(200,event.value("duration").toInt());
         else if(kind=="reveal" && event.value("style")!="activationReveal") {
             event["delay"]=event.value("delay").toInt()/event.value("duration").toInt()*367;
-            event["duration"]=367;
+            event["duration"]=event.value("style")=="fieldReveal" && events.size()==1 ? 600 : 367;
         }
         else if(kind=="life")event["duration"]=383;
         value=event;

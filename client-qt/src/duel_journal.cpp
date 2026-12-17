@@ -88,7 +88,8 @@ QVariantList DuelJournal::groups() const {
             }
             links.insert(row.value("serial").toInt(),result.size());
         }
-        if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="selection" || kind=="reveal" || kind=="draw")) {
+        if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="set"
+                                    || kind=="selection" || kind=="reveal" || kind=="draw")) {
             auto& parent=get<QVariantMap>(result[links.value(link)]);
             const auto cards=row.value("cards").toList();
             if(cost && row.value("paidBySource").toBool() && cards.size()==1)continue;
@@ -120,7 +121,7 @@ QVariantList DuelJournal::groups() const {
             if(!branches.isEmpty() && kind=="summon") {
                 auto& last=get<QVariantMap>(branches.last());
                 if(fusionMaterial(last) && row.value("method")==QStringLiteral("融合召唤"))
-                    row["label"]=row.value("method");
+                    row["label"]=QStringLiteral("融合");
                 if(last.value("kind")==kind && last.value("label")==row.value("label")
                    && last.value("side")==row.value("side") && !last.value("invalid").toBool() && !row.value("invalid").toBool()) {
                     last["cards"]=last.value("cards").toList()+cards;
@@ -174,13 +175,14 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     const int msg=r.u8();
     if(msg==4 || msg==40 || msg==5) {
         if(msg==4 && game<=1)*this={};
-        links_.clear();summons_.clear();handMoves_.clear();arrivals_.clear();
+        links_.clear();summons_.clear();handMoves_.clear();arrivals_.clear();pendingSets_.clear();
         declaring_=resolving_=attack_=move_=turn_=0;battle_=damageStep_=false;
     }
     if(!state.turn)return; // 起手抽牌、载入初始场面均不入表。
     const auto side=[&](int p){return p^state.perspectivePlayer;};
     if(msg!=6 && msg!=7 && msg!=50)move_=0;
     if(msg!=6 && msg!=7 && msg!=50 && msg!=31)handMoves_.clear();
+    if(msg==70 || msg==71 || msg==72 || msg==73 || msg==74)pendingSets_.clear();
     switch(msg) {
     case 40:
         turn_=append({{"kind","turn"},{"game",qMax(1,game)},{"turn",state.turn},{"side",side(state.turnPlayer)}});
@@ -254,6 +256,8 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int p=r.u8(),l=r.u8();r.skip(2);
         const int np=r.u8(),nl=r.u8(),ns=r.u8(),pos=r.u8();
         const auto reason=r.u32();
+        if(!pendingSets_.isEmpty() && (l==4 || l==8) && nl)
+            pendingSets_.remove(state.instanceAt(np,nl,ns,pos));
         const auto label=destination(nl);
         if(nl==4 && l!=4)arrivals_[state.instanceAt(np,nl,ns)]=l;
         if(reason&0x1000) {
@@ -317,6 +321,13 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             const auto code=r.u32()&0x7fffffffu;
             const int p=r.u8(),l=r.u8(),s=r.u8();
             if(!code)continue;
+            // 效果盖放后可能另发公开消息。只补同一环、同一实体的盖放记录。
+            if(msg==31 && (l==4 || l==8)) {
+                if(auto* set=find(pendingSets_.take(state.instanceAt(p,l,s)))) {
+                    (*set)["cards"]=QVariantList{code};
+                    continue;
+                }
+            }
             if(msg==31 && l==2) {
                 const auto ref=handMoves_.take(state.instanceAt(p,l,s));
                 if(auto* move=find(ref.first)) {
@@ -365,10 +376,11 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             else if(type&0x800000)method=QStringLiteral("超量召唤");
             else if(type&0x40)method=QStringLiteral("融合召唤");
         }
-        const int serial=append({{"kind",msg>=60?"summon":"position"},{"side",side(p)},{"label",label},
+        const int serial=append({{"kind",msg>=60?"summon":msg==54?"set":"position"},{"side",side(p)},{"label",label},
             {"instance",hidden?0:id},{"method",method},
             {"cards",QVariantList{code}},{"number",resolving_},{"pending",msg>=60},{"from",from}});
         if(msg>=60)summons_.insert(id,serial);
+        if(msg==54 && id && (declaring_ || resolving_))pendingSets_.insert(id,serial);
         break;
     }
     case 61: case 63: case 65:

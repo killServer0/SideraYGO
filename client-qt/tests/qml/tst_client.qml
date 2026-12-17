@@ -1602,6 +1602,38 @@ Item {
             compare(card.backOpacity,1)
             animation.clear()
         }
+        function test_effectSetRevealsInPlace() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,{
+                locate:l=>Geometry.rectangle(l.location===1?350:150,80,90,130,0)})
+            const zone={player:0,location:8},card={code:41350417,known:true,location:8,instance:91,faceDown:true}
+            animation.play({kind:"move",style:"deckSet",from:{player:0,location:1},to:zone,
+                fromCard:{code:41350417,known:true,faceDown:true,location:1},card:card})
+            const move=animation.flights[0]
+            findChild(move,"cardFlightTravel").pause()
+            verify(!move.flip)
+            for(const p of [0,0.5,0.95]){move.progress=p;verify(move.presentedCard.concealed)}
+            move.progress=1
+            compare(move.presentedCard.backOpacity,1)
+            animation.clear()
+            for(const known of [false,true]) {
+                animation.play({kind:"reveal",style:"fieldReveal",from:zone,to:zone,
+                    fromCard:known?card:{code:0,known:false,faceDown:true,location:8},card:card})
+                const flight=animation.flights[0]
+                findChild(flight,"cardFlightTravel").pause()
+                verify(flight.tableFlip)
+                flight.progress=0
+                compare(flight.presentedCard.concealed,!known)
+                flight.progress=0.5
+                compare(flight.pose.center.x,195)
+                verify(flight.opening.faceUp)
+                compare(flight.presentedCard.cardData.code,card.code)
+                compare(flight.presentedCard.backOpacity,0)
+                flight.progress=1
+                verify(!flight.opening.faceUp)
+                compare(flight.presentedCard.backOpacity,1)
+                animation.clear()
+            }
+        }
         function test_facedownOpensRight_data() {
             return [{tag:"monster",location:4,known:true},{tag:"spellTrap",location:8,known:false}]
         }

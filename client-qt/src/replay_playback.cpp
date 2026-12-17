@@ -183,6 +183,8 @@ void DuelSession::stepReplay() {
         // 选择提示和内部描述没有画面。保留原步号和事件，自动播放时不单独停顿。
         int gap=160;
         if(kind==2 && (message[1]==1 || message[1]==3))gap=0;
+        // 盖放动作已经落地，紧随的公开直接在原位翻牌。
+        else if(kind==54 && replayPosition_<replayLength() && replaySteps_[replayPosition_].first()[0]==31)gap=0;
         else if(kind==70)gap=340; // 发动及入链轨迹
         else if(kind==75 || kind==76)gap=380; // 无效结果
         else if(kind==61 || kind==63 || kind==65 || kind==71)gap=80; // 前一动作已演出

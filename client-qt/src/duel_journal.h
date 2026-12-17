@@ -23,6 +23,7 @@ private:
     QMap<int,int> summons_;
     QMap<int,int> arrivals_;
     QMap<int,QPair<int,int>> handMoves_;
+    QMap<int,int> pendingSets_;
     int move_=0,turn_=0;
     bool battle_=false,damageStep_=false,changed_=true;
 };
