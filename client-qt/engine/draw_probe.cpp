@@ -20,14 +20,17 @@ uint32_t onMessage(intptr_t,uint32_t type) {
     return 0;
 }
 
-void alignValue(card* c,const QJsonObject& a,const char* key,uint32_t kind,int current) {
-    if(!a.contains(key) || current==a[key].toInt())return;
+void snapshotEffect(card* c,uint32_t kind,int value) {
     auto* e=c->pduel->new_effect();
     e->owner=e->handler=c;
     e->type=EFFECT_TYPE_SINGLE;
-    e->code=kind;e->value=a[key].toInt();
+    e->code=kind;e->value=value;
     e->flag[0]=EFFECT_FLAG_CANNOT_DISABLE;
     c->add_effect(e);
+}
+
+void alignValue(card* c,const QJsonObject& a,const char* key,uint32_t kind,int current) {
+    if(a.contains(key) && current!=a[key].toInt())snapshotEffect(c,kind,a[key].toInt());
 }
 
 // 先还原区域和实例，再连接跨卡关系。以实战回传的当前数值覆盖脚本重算后的差异。
@@ -109,9 +112,23 @@ struct Shadow {
         auto* c=cards.value(a["instance"].toInt());
         auto* e=action(c,a);
         const int p=a["player"].toInt();
-        if(!e || p<0 || p>1)return;
-        if(a["confirmed"].toBool() && !a["activationNegated"].toBool())e->dec_count(p);
+        if(p<0 || p>1)return;
+        if(e && a["confirmed"].toBool() && !a["activationNegated"].toBool())e->dec_count(p);
         if(!current)return;
+        if(!e) {
+            // 发动卡可能已离场，或多个效果共用描述。保留公开的来源供
+            // EVENT_CHAIN_SOLVED 查询，不执行无法确定的操作，也不覆盖未知槽位。
+            const int code=a["code"].toInt();
+            if(code<=0)return;
+            if(!c || c->data.code!=uint32_t(code)) {
+                c=game->new_card(code);
+                c->owner=c->current.controler=p;
+            }
+            e=game->new_effect();
+            e->owner=e->handler=c;
+            e->type=(c->data.type&TYPE_MONSTER)?EFFECT_TYPE_TRIGGER_O:EFFECT_TYPE_ACTIVATE;
+            e->description=uint32_t(a["description"].toDouble());
+        }
         chain link{};
         link.triggering_effect=e;link.triggering_player=p;
         link.chain_count=a["number"].toInt();
@@ -174,9 +191,22 @@ struct Shadow {
             alignValue(c,a,"attack",EFFECT_SET_ATTACK_FINAL,c->get_attack());
             alignValue(c,a,"defense",EFFECT_SET_DEFENSE_FINAL,c->get_defense());
         }
-        // 只还原所在格时，核心调整场面会把借来的怪兽交还持有者，额外要求选择落点。
-        for(int player=0;player<2;++player)for(auto* c:board.player[player].list_mzone)
-            if(c && c->owner!=player)board.set_control(c,player,0,0);
+        // 补齐已生效的动态关系，避免核心在调整场面时自行归还、破坏或翻转卡片。
+        for(int p=0;p<2;++p) {
+            for(auto* c:board.player[p].list_mzone)if(c) {
+                if(c->owner!=p)board.set_control(c,p,0,0);
+                effect_set positions;
+                c->filter_effect(EFFECT_SET_POSITION,&positions);
+                if(!positions.empty() && (positions.back()->get_value()&0xff)!=c->current.position)
+                    snapshotEffect(c,EFFECT_SET_POSITION,c->current.position);
+            }
+            for(auto* c:board.player[p].list_szone)
+                if(c && c->equiping_target && !c->is_affected_by_effect(EFFECT_EQUIP_LIMIT,c->equiping_target))
+                    snapshotEffect(c,EFFECT_EQUIP_LIMIT,1);
+            for(auto* c:board.player[p].list_hand)
+                if(c->is_position(POS_FACEUP) && !c->is_affected_by_effect(EFFECT_PUBLIC))
+                    snapshotEffect(c,EFFECT_PUBLIC,1);
+        }
         const auto disabled=uint32_t(scene["disabled"].toDouble());
         for(int p=0;p<2;++p)board.player[p].disabled_location=(disabled>>(p*16))&0xffff;
         for(auto a:scene["uses"].toArray())restoreLink(a.toObject(),false);
@@ -238,6 +268,35 @@ struct Shadow {
         return true;
     }
 
+    card* eventCard(const QJsonObject& event,const QJsonObject& a) {
+        auto* c=cards.value(a["id"].toInt());
+        const int kind=event["kind"].toInt(),p=a["player"].toInt(-1),from=a["from"].toInt();
+        if(p<0 || p>1)return c;
+        if(kind==MSG_MOVE) {
+            const int zone=a["zone"].toInt();
+            if(c && c->current.location==zone && c->current.controler==p && c->previous.location==from)return c;
+            // 加手后可能已经洗牌。事件只需当时的移动信息，不绑定现在的手牌。
+            c=game->new_card(TEMP_CARD_ID);
+            c->owner=c->current.controler=p;
+            c->current.location=zone;
+            c->previous.location=from;
+            c->current.reason=uint32_t(event["reason"].toDouble());
+        } else if(kind==MSG_SUMMONED || kind==MSG_SPSUMMONED || kind==MSG_FLIPSUMMONED) {
+            const int by=a["by"].toInt(-1),code=a["code"].toInt();
+            if(by<0 || by>1 || code<0)return nullptr;
+            if(!c || c->current.location!=LOCATION_MZONE || c->current.controler!=p || c->previous.location!=from) {
+                // 特召后在同一环内离场的卡仅参与事件组，不重新放回场上。
+                c=game->new_card(code?code:TEMP_CARD_ID);
+                c->owner=c->current.controler=p;
+                c->previous.location=from;
+            }
+            c->summon_player=by;
+            c->summon_info=(kind==MSG_SUMMONED?SUMMON_TYPE_NORMAL:kind==MSG_FLIPSUMMONED?SUMMON_TYPE_FLIP:SUMMON_TYPE_SPECIAL)
+                | (uint32_t(from)<<16);
+        }
+        return c;
+    }
+
     bool run(const QJsonObject& input) {
         auto& board=*game->game_field;
         const auto events=input["events"].toArray();
@@ -257,8 +316,7 @@ struct Shadow {
             if(player!=PLAYER_NONE && player!=0 && player!=1)return false;
             card_set group;
             for(const auto& value:event["cards"].toArray()) {
-                const auto a=value.toObject();
-                auto* c=cards.value(a["id"].toInt());
+                auto* c=eventCard(event,value.toObject());
                 if(!c)return false;
                 group.insert(c);
             }

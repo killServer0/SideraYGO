@@ -198,7 +198,29 @@ void DuelJournal::matchDraw(int player,int count,int serial) {
 }
 void DuelJournal::resetDrawEffects() {
     drawEffects_.clear();
+    drawHint_=flipped_[0]=flipped_[1]=0;
     effects_={};events_={};trial_.reset();eventLink_=0;
+}
+int DuelJournal::hintedDraw(int player,int count) const {
+    // HINT_CARD 也可用于非抽卡提示。只接受本回合已结算的同名效果，
+    // 并核对对方加手的批次，或提示后实际翻开的怪兽数量。
+    if(!drawHint_ || count<=0 || player<0 || player>1)return 0;
+    for(const auto& value:effects_) {
+        const auto effect=value.toObject();
+        if(effect["code"].toInt()!=drawHint_)continue;
+        const int owner=effect["player"].toInt();
+        if(flipped_[0] || flipped_[1]) {
+            if(effect["flipDraw"].toBool() && owner!=player && flipped_[player]==count)return drawHint_;
+        } else if(effect["handDraw"].toBool() && owner==player) {
+            int batches=0;
+            for(const auto& item:events_) {
+                const auto event=item.toObject();
+                if(event["kind"].toInt()==50 && event["toHand"].toInt(-1)==1-player)++batches;
+            }
+            if(batches==count)return drawHint_;
+        }
+    }
+    return 0;
 }
 void DuelJournal::applyTrial(const DrawTrial& trial) {
     // 网络消息和子进程结果可能任一先到。整组顺序、玩家和张数一致才原位补来源。
@@ -236,8 +258,17 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     if(!state.turn)return; // 起手抽牌、载入初始场面均不入表。
     const auto side=[&](int p){return p^state.perspectivePlayer;};
-    // 召唤成功或本环处理完毕后只匹配紧接的抽卡，允许中间刷新场面或牌顶。
-    if(!resolving_ && msg!=6 && msg!=7 && msg!=38 && msg!=90 && !(msg==2 && message.size()>1 && message[1]==10)) {
+    // 卡片提示、场面刷新和暂时除外卡的归还不切断结算中的抽卡。
+    const bool hint=msg==2 && message.size()==7 && message[1]==10;
+    const bool refresh=msg==6 || msg==7 || msg==38 || msg==160
+        || (eventLink_ && !trial_ && (msg==3 || (msg==2 && message.size()==7 && message[1]==3)));
+    const bool returned=msg==50 && eventLink_ && !trial_ && message.size()>=17 && message[6]==32
+        && message[10]==4 && !(qFromLittleEndian<quint32>(message.constData()+13)&0x800);
+    if(!refresh && msg!=90 && msg!=53) {
+        drawHint_=hint?int(qFromLittleEndian<quint32>(message.constData()+3)):0;
+        flipped_[0]=flipped_[1]=0;
+    }
+    if(!resolving_ && !refresh && !returned && msg!=90 && !hint) {
         for(auto& effect:drawEffects_)effect.count=effect.serial=0;
         if(msg!=50 || !move_ || trial_) {events_={};eventLink_=0;trial_.reset();}
     }
@@ -319,7 +350,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
                     if(script.contains("Duel.RegisterEffect") && script.contains("Duel.Draw")
                        && script.contains("EVENT_FREE_CHAIN") && script.contains("CATEGORY_DRAW") && effects_.size()<=32)
                         effects_.append(QJsonObject{{"player",player},{"code",int(code)},
-                            {"instance",row->value("instance").toInt()},{"description",double(row->value("description").toUInt())}});
+                            {"instance",row->value("instance").toInt()},{"description",double(row->value("description").toUInt())},
+                            {"handDraw",script.contains("HINT_CARD") && script.contains("EVENT_TO_HAND")},
+                            {"flipDraw",script.contains("HINT_CARD") && script.contains("PHASE_END") && script.contains("Duel.ChangePosition")}});
                 } else if(code==MaxxC || code==Purulia || code==Fuwalos || code==Nyalus) {
                     // 旧缓存和没有脚本的客户端保留原有判断。
                     drawEffects_.append({code,player});
@@ -338,7 +371,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         if(!pendingSets_.isEmpty() && (l==4 || l==8) && nl)
             pendingSets_.remove(state.instanceAt(np,nl,ns,pos));
         const auto label=destination(nl);
-        if(nl==4 && l!=4)arrivals_[state.instanceAt(np,nl,ns)]=l;
+        if(nl==4 && l!=4)arrivals_[state.instanceAt(np,nl,ns)]={l,p};
         if(reason&0x1000) {
             for(int serial:summons_)if(auto* row=find(serial)) {
                 (*row)["pending"]=false;(*row)["invalid"]=true;
@@ -387,9 +420,10 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             QJsonObject event;
             if(!events_.isEmpty() && events_.last().toObject()["move"].toInt()==move_)
                 event=events_.takeAt(events_.size()-1).toObject();
-            else event={{"kind",50},{"move",move_},{"release",bool(reason&2)},{"reason",double(reason)}};
+            else event={{"kind",50},{"move",move_},{"release",bool(reason&2)},{"reason",double(reason)},
+                {"toHand",nl==2?np:-1}};
             auto cards=event["cards"].toArray();
-            cards.append(QJsonObject{{"id",state.instanceAt(np,nl,ns,pos)}});
+            cards.append(QJsonObject{{"id",state.instanceAt(np,nl,ns,pos)},{"player",np},{"zone",nl},{"from",l}});
             event["cards"]=cards;
             events_.append(event);
         }
@@ -459,7 +493,12 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int id=state.instanceAt(p,l,s);
         if(scripts && msg==53 && events_.size()<=64)
             events_.append(QJsonObject{{"kind",msg},{"cards",QJsonArray{QJsonObject{{"id",id}}}}});
-        const int from=arrivals_.take(id);
+        if(msg==53 && drawHint_) {
+            if(state.phase==512 && (pos&10) && (next&5) && l==4 && p<2)++flipped_[p];
+            else drawHint_=0;
+        }
+        const auto arrival=arrivals_.take(id);
+        const int from=arrival.zone;
         QString method;
         if(msg==62 && from==64 && code && state.cardType) {
             const auto type=state.cardType(code);
@@ -471,24 +510,46 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int serial=append({{"kind",msg>=60?"summon":msg==54?"set":"position"},{"side",side(p)},{"label",label},
             {"instance",hidden?0:id},{"method",method},
             {"cards",QVariantList{code}},{"number",resolving_},{"pending",msg>=60},{"from",from}});
-        if(msg>=60)summons_.insert(id,serial);
+        if(msg>=60) {
+            summons_.insert(id,serial);
+            // 处理效果时可能从对方额外特召，手续特召则可能落到对方场上。
+            // 从自己的手牌特召到自己场上也可能由对方的效果要求。
+            int by=p;
+            if(msg==62) {
+                if(auto* link=find(links_.value(resolving_))) {
+                    if(from!=2 || arrival.player!=p)by=side(link->value("side").toInt());
+                } else if((from==2 || from==64) && arrival.player>=0)by=arrival.player;
+            }
+            if(scripts)get<QVariantMap>(rows_.last())["summonedBy"]=by;
+        }
         if(msg==54 && id && (declaring_ || resolving_))pendingSets_.insert(id,serial);
         break;
     }
     case 61: case 63: case 65: {
         struct Origins {bool summoned=false;int zones=0,monsters=0;} origins[2];
         QJsonArray cards;
-        for(int serial:summons_)if(auto* row=find(serial)) {
+        int destinations=0;
+        for(auto it=summons_.cbegin();it!=summons_.cend();++it)if(auto* row=find(it.value())) {
             (*row)["pending"]=false;
-            if(scripts)cards.append(QJsonObject{{"id",row->value("instance").toInt()}});
-            if(msg==65 || drawEffects_.isEmpty())continue;
             const int p=side(row->value("side").toInt());
             if(p<0 || p>1)continue;
+            destinations|=1<<p;
+            if(scripts)cards.append(QJsonObject{{"id",it.key()},{"from",row->value("from").toInt()},
+                {"by",row->value("summonedBy").toInt()},{"player",p},
+                {"code",row->value("cards").toList().value(0).toInt()}});
+            if(msg==65 || drawEffects_.isEmpty())continue;
             const int from=row->value("from").toInt();
             origins[p].summoned=true;
             origins[p].zones|=from;
             const auto code=row->value("cards").toList().value(0).toUInt();
             if(code && (!state.cardType || (state.cardType(code)&1)))origins[p].monsters|=from;
+        }
+        // 同批从双方卡组各自特召与同一环分两次特召分别计数。
+        if(destinations==3)for(int i=0;i<cards.size();++i) {
+            auto c=cards.at(i).toObject();
+            if(c["from"].toInt()!=1)continue;
+            c["by"]=c["player"];
+            cards[i]=c;
         }
         if(!cards.isEmpty() && events_.size()<=64)events_.append(QJsonObject{{"kind",msg},{"cards",cards}});
         // 一次同时特召只计一次。连锁处理中分次特召的次数累加到本环结束。
@@ -510,6 +571,8 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     case 90: {
         const int p=r.u8(),count=r.u8();
+        if(scripts && !localSource && !resolving_ && !declaring_)localSource=hintedDraw(p,count);
+        drawHint_=flipped_[0]=flipped_[1]=0;
         const int serial=append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
         if(localSource) {

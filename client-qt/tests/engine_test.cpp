@@ -16,6 +16,67 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void shadowKeepsSummonHistory() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto game=[](const QByteArray& b){return wire::packet(1,b);};
+        const auto msg=[&](const char* hex){return game(QByteArray::fromHex(hex));};
+        const auto move=[&](int code,const char* locs) {
+            return game(QByteArray(1,50)+wire::integer(code)+QByteArray::fromHex(locs)+wire::integer(0));
+        };
+        const auto activate=[&](int code,const char* address) {
+            return game(QByteArray(1,70)+wire::integer(code)+QByteArray::fromHex(address)
+                +wire::integer(0)+char(1))+msg("4701")+msg("4801");
+        };
+        const auto summon=[&](int code,const char* loc) {
+            return game(QByteArray(1,62)+wire::integer(code)+QByteArray::fromHex(loc))+msg("3f");
+        };
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +msg("040005401f0000401f000028000f0028000f00")+msg("2801")+msg("290400"));
+        QTRY_VERIFY(s.state().started);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        // 增殖的 G 适用后，对方分两次特召到两边。第一只已离场，检索后又洗了手牌。
+        peer->write(move(23434538,"0000000000100001")+activate(23434538,"00100000000200")+msg("4901")+msg("4a")
+            +move(32807846,"0000000001080001")+activate(32807846,"01080000010800")
+            +move(89631139,"0101270001040001")+summon(89631139,"01040001")
+            +move(89631139,"0104000101100001")
+            +move(27204312,"0000000000040001")+summon(27204312,"00040001")
+            +move(0,"0101260001020008")+msg("21010100000000")+msg("4901")
+            +msg("a0000400010601000000")+msg("5a00020000000000000000")+msg("4a"));
+        QTRY_VERIFY(!s.duelHistory().isEmpty() && s.duelHistory().last().toMap()["kind"]=="draw");
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),23434538u);
+        QCOMPARE(s.state().handSize(1),1);
+        QCOMPARE(sent.size(),0);
+        s.leave();
+    }
+    void shadowHintRequiresMatchingEvent() {
+        DuelState state;
+        DuelJournal journal;
+        const DuelJournal::CardInfo scripts=[](quint32) {
+            return QVariantMap{{"script","Duel.RegisterEffect Duel.Draw EVENT_FREE_CHAIN CATEGORY_DRAW HINT_CARD EVENT_TO_HAND"}};
+        };
+        const auto send=[&](QByteArray b){state.apply(b);journal.record(b,state,1,&scripts);};
+        const auto msg=[&](const char* hex){send(QByteArray::fromHex(hex));};
+        msg("040005401f0000401f000028000f0028000f00");msg("2801");msg("290400");
+        const auto code=wire::integer(47605577);
+        const auto hint=QByteArray::fromHex("020a00")+code;
+        send(QByteArray(1,50)+code+QByteArray::fromHex("000000000010000100000000"));
+        send(QByteArray(1,70)+code+QByteArray::fromHex("001000000002000000000001"));
+        msg("4701");msg("4801");msg("4901");msg("4a");
+        const auto source=[&]{return journal.entries().last().toMap()["source"].toUInt();};
+        send(hint);msg("5a000100000000");
+        QCOMPARE(source(),0u);
+        msg("3200000000010127000102000840000000");send(hint);msg("5a00020000000000000000");
+        QCOMPARE(source(),0u);
+        msg("3200000000010126000102010840000000");send(hint);msg("5a000100000000");
+        QCOMPARE(source(),47605577u);
+        msg("5a000100000000");
+        QCOMPARE(source(),0u);
+    }
     void shadowUsesOnlySynchronizedCards() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         QTemporaryDir pack;

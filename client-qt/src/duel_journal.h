@@ -33,7 +33,8 @@ private:
     int next_=1, declaring_=0, resolving_=0, attack_=0;
     QMap<int,int> links_;
     QMap<int,int> summons_;
-    QMap<int,int> arrivals_;
+    struct Arrival {int zone=0,player=-1;};
+    QMap<int,Arrival> arrivals_;
     QMap<int,QPair<int,int>> handMoves_;
     QMap<int,int> pendingSets_;
     // 按生效顺序记录，玩家编号不随录像视角变化。
@@ -48,6 +49,8 @@ private:
     QJsonArray effects_,events_;
     std::shared_ptr<DrawTrial> trial_;
     int eventLink_=0;
+    int drawHint_=0,flipped_[2]={};
+    int hintedDraw(int player,int count) const;
     int move_=0,turn_=0;
     bool battle_=false,damageStep_=false,changed_=true;
 };
