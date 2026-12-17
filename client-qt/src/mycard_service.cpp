@@ -42,7 +42,18 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
     if(sessionFile_.isEmpty() && QCoreApplication::applicationName()=="SideraYGO" && endpoint_==QUrl("https://sapi.moecube.com:444/"))
         sessionFile_=QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("mycard-session.bin");
     restoreSession();
+    ratingRetry_.setSingleShot(true);
+    connect(&ratingRetry_, &QTimer::timeout, this, &MyCardService::loadMatchRating);
     connect(&session_,&DuelSession::changed,this,[this]{
+        // 结算框可能比断线早出现。只在整场结束时查战绩，不等玩家确认离房。
+        if(!session_.finalResultPending()) {
+            clearMatchRating();
+        } else if(!arenaPlayer_.isEmpty() && arenaPlayer_==username_ && !session_.observer()
+                  && matchRating_.isEmpty() && !session_.info()["opponentName"].toString().isEmpty()) {
+            matchRating_={{"loading",true}};
+            emit matchRatingChanged();
+            loadMatchRating();
+        }
         // 小局结算和换备共用连接，整场离房时才查分。断开和确认可能先后触发 changed。
         if(!arenaPlayer_.isEmpty() && !session_.active()) {
             const bool samePlayer=arenaPlayer_==username_;
@@ -55,6 +66,7 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
         else if(session_.joined() && !session_.observer()) {
             joining_=false;
             arenaPlayer_=username_;
+            arenaElapsed_.start();
             if(session_.submitDeckData(deck_)){session_.setReady(true);status_=QStringLiteral("已进入竞技房间");error_.clear();}
             else error_=session_.error();
             deck_.clear();emit changed();
@@ -146,7 +158,7 @@ void MyCardService::login(const QString& account,const QString& password) {
         const auto candidate=result["token"].toString();
         if(candidate.isEmpty()){fail(QStringLiteral("此账号需要额外验证，暂时无法完成客户端登录"));return;}
         authenticate(candidate,[this]{
-            clearHistory();busy_=false;
+            clearMatchRating();clearHistory();busy_=false;
             const bool saved=saveSession();
             if(!saved)clearSavedSession();
             status_=saved?QStringLiteral("已登录"):QStringLiteral("已登录，但本机无法保存登录状态");
@@ -171,7 +183,7 @@ bool MyCardService::match(const QVariantMap& data) {
     });return true;
 }
 void MyCardService::cancel(){++generation_;if(reply_){reply_->abort();reply_=nullptr;}busy_=matching_=false;deck_.clear();error_.clear();status_=QStringLiteral("已取消");emit changed();}
-void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();clearSavedSession();status_.clear();error_.clear();clearHistory();emit changed();}
+void MyCardService::logout(){if(joining_)return;cancel();token_.clear();username_.clear();secret_.clear();clearSavedSession();status_.clear();error_.clear();clearMatchRating();clearHistory();emit changed();}
 
 void MyCardService::clearHistory(bool resetMonth) {
     if(resetMonth)clearMonth();
@@ -186,16 +198,72 @@ void MyCardService::refreshHistory() {
 void MyCardService::loadMoreHistory() {
     if(loggedIn() && !historyLoading_ && historyHasMore_)loadHistory(historyRequested_+10);
 }
-void MyCardService::loadHistory(int limit) {
-    const auto name=username_;const int ticket=historyGeneration_;
+QNetworkReply* MyCardService::requestHistory(int limit, int timeout) {
     auto url=endpoint_.resolved(QUrl("ygopro/arena/history"));
     // 官方 page_num 是从最新一场起的数量；扩大前缀后替换列表，避免将前一批重复追加。
-    QUrlQuery query;query.addQueryItem("username",name);query.addQueryItem("type","1");query.addQueryItem("page_num",QString::number(limit));url.setQuery(query);
-    QNetworkRequest req(url);req.setTransferTimeout(15000);
+    QUrlQuery query;query.addQueryItem("username",username_);query.addQueryItem("type","1");query.addQueryItem("page_num",QString::number(limit));url.setQuery(query);
+    QNetworkRequest req(url);req.setTransferTimeout(timeout);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
     // 历史记录是公开接口；单独请求，不携带登录凭据，也不改变匹配状态。
-    auto* reply=network_.get(req);historyReply_=reply;historyLoading_=true;historyError_.clear();emit historyChanged();
+    auto* reply=network_.get(req);
     connect(reply,&QNetworkReply::readyRead,this,[reply]{if(reply->bytesAvailable()>1024*1024)reply->abort();});
+    return reply;
+}
+
+void MyCardService::clearMatchRating() {
+    if(matchRating_.isEmpty()) return;
+    ratingRetry_.stop();
+    ratingAttempts_=0;
+    if(auto* reply=ratingReply_.data()) {
+        ratingReply_=nullptr;
+        reply->abort();
+    }
+    matchRating_.clear();
+    emit matchRatingChanged();
+}
+
+void MyCardService::loadMatchRating() {
+    const auto opponent=session_.info()["opponentName"].toString();
+    auto* reply=requestHistory(1,4000);
+    ratingReply_=reply;
+    ++ratingAttempts_;
+    connect(reply,&QNetworkReply::finished,this,[this,reply,opponent]{
+        reply->deleteLater();
+        if(reply!=ratingReply_) return;
+        ratingReply_=nullptr;
+        const int status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(status==200 && reply->error()==QNetworkReply::NoError) {
+            const auto records=QJsonDocument::fromJson(reply->readAll()).object()["data"].toArray();
+            const auto row=records.isEmpty()?QJsonObject{}:records.first().toObject();
+            const auto a=row["usernamea"].toString(), b=row["usernameb"].toString();
+            const bool ownA=a==username_ && b==opponent;
+            const QString key=ownA?"pta":"ptb";
+            const auto before=row[key+"_ex"], after=row[key];
+            const auto end=QDateTime::fromString(row["end_time"].toString(),Qt::ISODateWithMs);
+            // 连续匹配同一人时，上一场的结束时间必须早于本场入房。优先用服务器时间避免本机时钟偏差。
+            auto now=QDateTime::fromString(QString::fromLatin1(reply->rawHeader("Date")),Qt::RFC2822Date);
+            if(!now.isValid()) now=QDateTime::currentDateTimeUtc();
+            const auto joined=now.addMSecs(-arenaElapsed_.elapsed());
+            if(row["type"]=="athletic" && (ownA || (b==username_ && a==opponent))
+               && end.isValid() && end.timeSpec()!=Qt::LocalTime && end.toSecsSinceEpoch()>=joined.toSecsSinceEpoch()
+               && before.isDouble() && after.isDouble()) {
+                matchRating_={{"delta",after.toDouble()-before.toDouble()}};
+                emit matchRatingChanged();
+                return;
+            }
+        }
+        if(ratingAttempts_<4 && (status==0 || status==200 || status==408 || status>=500)) {
+            ratingRetry_.start(1000*ratingAttempts_);
+            return;
+        }
+        matchRating_={{"loading",false}};
+        emit matchRatingChanged();
+    });
+}
+
+void MyCardService::loadHistory(int limit) {
+    const auto name=username_;const int ticket=historyGeneration_;
+    auto* reply=requestHistory(limit,15000);historyReply_=reply;historyLoading_=true;historyError_.clear();emit historyChanged();
     connect(reply,&QNetworkReply::finished,this,[this,reply,ticket,name,limit]{
         reply->deleteLater();if(ticket!=historyGeneration_ || name!=username_)return;
         historyReply_=nullptr;historyLoading_=false;

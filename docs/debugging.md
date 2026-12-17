@@ -104,6 +104,8 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 联机结算由 `DuelSession::resultPending` 保留到玩家确认。若连接关闭时队列里已有胜负或结束消息，先按原顺序处理完。等待确认时保留最后的场面，比赛局间的确认不离房。用 `disconnectedResultWaitsForConfirmation` 检查断线、动画积压和只有结束通知的情况，用 `matchSideDeckingKeepsConnectionAndValidatesEntireDeck` 核对换备与整场结束，用 `test_returnFromDuel` 检查弹窗、牌桌和退场时机，截图为 `duel-result-disconnected.png`。
 
+MyCard 整场结算单独读取最近一条竞技战绩，核对双方昵称和结束时间，按自己的座次取赛后与赛前 PT 之差。战绩尚未更新时有限重试，确认后停止。首页分数仍在离房后独立刷新。用 `loginCancelAndJoin` 检查同一对手的旧战绩、不同对手、换备、断线、零变化和提前确认。用 `test_confirmResultWhileRoomStillConnected` 核对正负号、颜色、等待和缺失状态以及确认按钮位置，离屏截图为 `duel-rating-loss.png`。
+
 加入或创建房间成功后，联机弹窗收起，首页底部显示双方座位和房间操作。点「准备」依次发送当前卡盒的数据和准备请求，等待回执或已经准备时锁定卡盒和编辑入口。取消准备得到确认后可重新换组。单局与比赛房间由服务器分配空位，观战者在有空位时可转回决斗者。MyCard 竞技匹配保留自动准备，局间换备仍使用已提交的卡组。
 
 用 `test_roomUsesHomeDeck` 在本地模拟房间检查开盒、准备、取消、校验失败、观战与离房，截图为 `room-home-1100.png`、`room-home-2560.png`、`room-box.png`、`room-ready.png` 和 `room-observer.png`。用 `test_roomObserverEntersWithBoxOpen` 检查满座时的观战与开盒中进场，用 `test_zzSideDeckingOpensAndRestoresDraft` 检查换备和草稿恢复。双客户端与本机引擎的观战人数、重新入座和准备回执由 `localMatchAndRecordedReplay` 验证。

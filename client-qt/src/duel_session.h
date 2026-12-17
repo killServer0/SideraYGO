@@ -111,6 +111,7 @@ public:
     int replyWaitSeconds() const {return replyWaitSeconds_;}
     bool active() const { return active_; }
     bool resultPending() const { return resultPending_; }
+    bool finalResultPending() const { return resultPending_ && (duelEnded_ || !active_ || roomMode_==0); }
     bool joined() const { return joined_; }
     bool inLobby() const { return joined_ && !inDuel_ && !duelEnded_ && !siding_ && !practiceMode_ && gameNumber_==0; }
     bool inDuel() const { return inDuel_; }

@@ -7,6 +7,7 @@ AnimatedDialog {
     id: dialog
     objectName: "duelResultDialog"
     required property var session
+    property var matchRating: client.mycard.matchRating
     readonly property var info: session.info
     readonly property bool pending: session.resultPending || (session.practiceMode && info.finished)
     readonly property bool showScore: info.match && !session.practiceMode
@@ -85,6 +86,29 @@ AnimatedDialog {
                 font.pixelSize: 16
                 color: Theme.opponent
                 elide: Text.ElideRight
+            }
+        }
+        Row {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredHeight: 30
+            visible: dialog.matchRating.loading !== undefined || dialog.matchRating.delta !== undefined
+            spacing: 10
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "D.P"
+                color: Theme.secondary
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Text {
+                objectName: "duelResultDelta"
+                anchors.verticalCenter: parent.verticalCenter
+                readonly property var delta: dialog.matchRating.delta
+                text: delta === undefined ? (dialog.matchRating.loading ? "…" : "—")
+                    : Math.abs(delta) < 0.005 ? "0.00" : (delta > 0 ? "+" : "") + delta.toFixed(2)
+                color: delta >= 0.005 ? Theme.increased : delta <= -0.005 ? Theme.opponent : Theme.secondary
+                font.pixelSize: 24
+                font.bold: true
             }
         }
     }

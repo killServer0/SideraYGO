@@ -240,6 +240,27 @@ Item {
                 if(!data.message)verify(!reason.visible)
                 verify(session.active && result.opened && !transition.returning)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-result-"+data.tag+".png")
+                const delta=findChild(result.contentItem,"duelResultDelta")
+                verify(!delta.visible)
+                if(data.match) {
+                    result.matchRating={loading:true}
+                    tryCompare(delta,"visible",true)
+                    compare(delta.text,"…")
+                    const confirm=findChild(result.footer,"confirmDuelResult")
+                    verify(confirm.enabled)
+                    waitForRendering(result.contentItem)
+                    const buttonY=confirm.mapToItem(ui.contentItem,0,0).y
+                    for(const [value,text,color] of [[-8.75,"-8.75",Theme.opponent],[12.25,"+12.25",Theme.increased],[0,"0.00",Theme.secondary]]) {
+                        result.matchRating={delta:value}
+                        compare(delta.text,text)
+                        compare(delta.color,color)
+                        waitForRendering(result.contentItem)
+                        compare(confirm.mapToItem(ui.contentItem,0,0).y,buttonY)
+                        if(captureDirectory && value<0)grabImage(ui.contentItem).save(captureDirectory+"/duel-rating-loss.png")
+                    }
+                    result.matchRating={loading:false}
+                    compare(delta.text,"—")
+                }
                 verify(!item("duelBanner").visible,"确认结算时，底栏不再重复宣告结果")
                 mouseClick(findChild(result.footer,"confirmDuelResult"))
                 tryVerify(()=>!session.active && !session.resultPending && transition.returning)
@@ -247,6 +268,7 @@ Item {
                 tryCompare(transition,"progress",1)
                 verify(ui.preparingPractice)
             } finally {
+                result.matchRating=Qt.binding(()=>client.mycard.matchRating)
                 if(session.active || session.resultPending)session.leave()
                 tryCompare(transition,"progress",1)
             }

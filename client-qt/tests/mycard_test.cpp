@@ -261,13 +261,20 @@ private slots:
     void loginCancelAndJoin_data() {
         QTest::addColumn<bool>("play");
         QTest::addColumn<bool>("disconnectFirst");
-        QTest::newRow("lobby") << false << false;
-        QTest::newRow("confirm") << true << false;
-        QTest::newRow("disconnect") << true << true;
+        QTest::addColumn<double>("delta");
+        QTest::addColumn<bool>("early");
+        QTest::newRow("lobby") << false << false << 0. << false;
+        QTest::newRow("confirm") << true << false << 12.25 << false;
+        QTest::newRow("disconnect") << true << true << -8.75 << false;
+        QTest::newRow("unchanged") << true << true << 0. << false;
+        QTest::newRow("confirm-before-rating") << true << false << 12.25 << true;
     }
     void loginCancelAndJoin() {
         QFETCH(bool,play);
         QFETCH(bool,disconnectFirst);
+        QFETCH(double,delta);
+        QFETCH(bool,early);
+        int ratingCalls=0;
         QTcpServer http,game;QVERIFY(http.listen(QHostAddress::LocalHost));QVERIFY(game.listen(QHostAddress::LocalHost));
         bool hold=true;int authCalls=0,matchCalls=0;QPointer<QTcpSocket> held;
         connect(&http,&QTcpServer::newConnection,this,[&]{
@@ -285,6 +292,17 @@ private slots:
                     ++matchCalls;QVERIFY(header.contains("arena=athletic"));QVERIFY(header.contains("Basic "+QByteArray("tester:1234").toBase64()));
                     if(hold){held=peer;return;}
                     result={{"address","127.0.0.1"},{"port",game.serverPort()},{"password","fixture-room"}};
+                } else if(header.startsWith("GET /ygopro/arena/history?")) {
+                    QVERIFY(header.contains("page_num=1 "));
+                    QVERIFY(!header.toLower().contains("authorization:"));
+                    ++ratingCalls;
+                    const auto other=ratingCalls==1 && disconnectFirst?"stranger":"opponent";
+                    const auto end=QDateTime::currentDateTimeUtc().addSecs(ratingCalls==1 && !disconnectFirst?-600:0);
+                    const QString key=disconnectFirst?"ptb":"pta";
+                    const QJsonObject row{{"type","athletic"},{"usernamea",disconnectFirst?other:"tester"},
+                        {"usernameb",disconnectFirst?"tester":other},{"end_time",end.toString(Qt::ISODateWithMs)},
+                        {key+"_ex",1200},{key,ratingCalls==1?1300:1200+delta}};
+                    result={{"data",QJsonArray{row}}};
                 } else QFAIL("Unexpected endpoint");
                 const auto body=QJsonDocument(result).toJson(QJsonDocument::Compact);
                 peer->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "+QByteArray::number(body.size())+"\r\n\r\n"+body);peer->disconnectFromHost();
@@ -310,8 +328,10 @@ private slots:
         }
         const auto start=wire::packet(0x15)+wire::packet(1,QByteArray::fromHex("040005401f0000401f000028000f0028000f00"));
         const auto win=wire::packet(1,QByteArray::fromHex("050001"));
-        peer->write(start+win+wire::packet(7));
+        peer->write(wire::packet(0x20,wire::utf16("opponent",20)+char(1))+start+win+wire::packet(7));
         QTRY_VERIFY(session.siding());
+        QVERIFY(account.matchRating().isEmpty());
+        QCOMPARE(ratingCalls,0);
         session.confirmResult();
         QCOMPARE(finished.count(),0);
         QVERIFY(session.submitDeckData(deck.data()));
@@ -319,14 +339,27 @@ private slots:
         peer->write(start);
         QTRY_COMPARE(session.info()["gameNumber"].toInt(),2);
         QCOMPARE(finished.count(),0);
-        peer->write(win+wire::packet(0x16));
+        peer->write((delta<0?wire::packet(1,QByteArray::fromHex("050101")):win)+wire::packet(0x16));
         if(disconnectFirst)peer->disconnectFromHost();
         QTRY_VERIFY(session.resultPending() && !session.inDuel());
         if(disconnectFirst) {
             QTRY_VERIFY(!session.active());
             QCOMPARE(finished.count(),1);
         }
+        QTRY_COMPARE(ratingCalls,1);
+        QVERIFY(account.matchRating()["loading"].toBool());
+        if(!early) {
+            QTRY_VERIFY(account.matchRating().contains("delta"));
+            QCOMPARE(account.matchRating()["delta"].toDouble(),delta);
+            QCOMPARE(ratingCalls,2);
+        }
+        QVERIFY(!account.busy() && !account.historyLoading() && account.history().isEmpty());
         session.confirmResult();
+        if(early) {
+            QTest::qWait(1200);
+            QCOMPARE(ratingCalls,1);
+        }
+        QVERIFY(account.matchRating().isEmpty());
         QTRY_VERIFY(!session.active());
         QCOMPARE(finished.count(),1);
         session.leave();

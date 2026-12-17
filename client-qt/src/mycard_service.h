@@ -6,6 +6,8 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QDate>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <QMap>
 namespace sidera {
 class MyCardService : public QObject {
@@ -25,6 +27,7 @@ class MyCardService : public QObject {
     Q_PROPERTY(bool historyLoading READ historyLoading NOTIFY historyChanged)
     Q_PROPERTY(QString historyError READ historyError NOTIFY historyChanged)
     Q_PROPERTY(bool historyHasMore READ historyHasMore NOTIFY historyChanged)
+    Q_PROPERTY(QVariantMap matchRating READ matchRating NOTIFY matchRatingChanged)
 public:
     explicit MyCardService(DuelSession& session,QObject* parent=nullptr,const QUrl& endpoint=QUrl("https://sapi.moecube.com:444/"),const QString& sessionFile={});
     bool loggedIn() const{return !username_.isEmpty() && !token_.isEmpty();}
@@ -37,6 +40,7 @@ public:
     bool historyLoading() const{return historyLoading_;}
     QString historyError() const{return historyError_;}
     bool historyHasMore() const{return historyHasMore_;}
+    QVariantMap matchRating() const { return matchRating_; }
     QVariantMap monthStats() const { return monthStats_; }
     bool monthLoading() const { return !monthReply_.isNull(); }
     QString monthLabel() const;
@@ -56,6 +60,7 @@ signals:
     void historyChanged();
     void loginSucceeded();
     void matchFinished();
+    void matchRatingChanged();
 private:
     void restoreSession();
     bool saveSession() const;
@@ -77,6 +82,14 @@ private:
     QPointer<QNetworkReply> monthReply_;
     QVariantMap monthStats_;
     void loadHistory(int limit);
+    QNetworkReply* requestHistory(int limit, int timeout);
+    void loadMatchRating();
+    void clearMatchRating();
+    QElapsedTimer arenaElapsed_;
+    QTimer ratingRetry_;
+    QPointer<QNetworkReply> ratingReply_;
+    QVariantMap matchRating_;
+    int ratingAttempts_ = 0;
     void request(const QString& path,const QByteArray& body,const QByteArray& auth,bool post,std::function<void(const QJsonObject&)> done,bool longPoll=false);
     void fail(const QString& error);
     void authenticate(const QString& candidate,std::function<void()> done);
