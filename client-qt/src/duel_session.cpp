@@ -176,7 +176,9 @@ bool DuelSession::answerCounters(int serial,const QVariantList& amounts) {
 bool DuelSession::declareCard(int serial,quint32 code) {
     if(!active_ || request_.isEmpty() || serial!=serial_ || requestMessage_!=142
        || !declarable || !declarable(code,request_["opcodes"].toList())) return false;
-    send(responseOpcode_,wire::integer(qint32(code)));timePlayer_=-1;clearRequest();emit changed();return true;
+    send(responseOpcode_,wire::integer(qint32(code)));
+    if(active_ && !practiceMode_)log(QStringLiteral("已选择：")+name(code));
+    timePlayer_=-1;clearRequest();emit changed();return true;
 }
 void DuelSession::confirmResult() {
     if(!resultPending_)return;
@@ -861,11 +863,13 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             {"previousLP",before.lp[p]},{"nextLP",state_.lp[p]},{"delta",msg==94?0:msg==92?amount:-amount},
             {"duration",msg==94?167:667}});
     } else if(msg==2) {
-        const int type=r.u8();r.u8();const auto value=r.u32();
+        const int type=r.u8(),player=r.u8();const auto value=r.u32();
         if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",650},{"card",QVariantMap{{"code",value},{"known",true}}}});
         else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
-        else if(type==4 || type==6 || type==7 || type==8 || type==9) events.append(QVariantMap{{"kind","banner"},{"duration",667},
-            {"text",QStringLiteral("已选择：")+(type==4?desc(value):type==8?name(value):(type==6||type==7)&&hintDescription?hintDescription(type,value):QString::number(value))}});
+        else if(replayMode_ || observer() || player!=state_.perspectivePlayer) {
+            const auto text=selectionText(type,value);
+            if(!text.isEmpty())events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",text}});
+        }
     } else if(msg==30 || msg==42 || msg==31) {
         const int player=r.u8();if(msg==31)r.u8();const int count=r.u8();
         const auto key=player==state_.perspectivePlayer?"ownExtra":"opponentExtra";
@@ -939,6 +943,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     return events;
 }
+QString DuelSession::selectionText(int type,quint32 value) const {
+    QString label;
+    switch(type) {
+    case 4: label=desc(value);break;
+    case 6: case 7: label=hintDescription?hintDescription(type,value):QString::number(value);break;
+    case 8: label=name(value);break;
+    case 9: label=QString::number(value);break;
+    default: return {};
+    }
+    return QStringLiteral("已选择：")+label;
+}
 void DuelSession::updateEvent(const QByteArray& message) {
     Reader r(message);const int msg=r.u8();
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}
@@ -947,8 +962,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(type==1) eventText_=desc(id);
         else if(type==3) selectionHint_=id;
         else if(type==2) log(desc(id));
-        else if(type==4 || type==6 || type==7 || type==8 || type==9) log(QStringLiteral("已选择：")+
-            (type==4?desc(id):type==8?name(id):(type==6||type==7)&&hintDescription?hintDescription(type,id):QString::number(id)));
+        else if(const auto text=selectionText(type,id);!text.isEmpty())log(text);
     } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
     else if(msg==60 || msg==62 || msg==64) {
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
@@ -1518,7 +1532,15 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         optionChanged=state_.selectChainOption(item["player"].toInt(),item["descriptionId"].toUInt());
     }
     error_.clear();
-    send(quint8(responseOpcode_),response);timePlayer_=-1;clearRequest();
+    send(quint8(responseOpcode_),response);
+    // 练习由引擎回传双方的选择。联机只回传对方的，自己的按实际点选的文字补记。
+    if(active_ && !practiceMode_ && (requestMessage_==14 || requestMessage_==140 || requestMessage_==141 || requestMessage_==143)) {
+        const auto options=request_.value("options").toList();
+        QStringList labels;
+        for(const auto& choice:choices)labels.append(options.at(choice.toInt()).toMap()["label"].toString());
+        log(QStringLiteral("已选择：")+labels.join(QStringLiteral("、")));
+    }
+    timePlayer_=-1;clearRequest();
     if(optionChanged) emit stateChanged();
     nextSynchro_=next;
     emit changed();return true;

@@ -802,6 +802,65 @@ private slots:
         const auto card=animations[0][0].toMap()["card"].toMap();
         QCOMPARE(card["code"].toUInt(),48680970u);QVERIFY(card["known"].toBool());QVERIFY(card["faceDown"].toBool());
     }
+    void practiceSelectionGoesStraightToChain() {
+        const auto cache=[](QByteArray bytes,const QList<QByteArray>& frames) {
+            for(const auto& frame:frames){wire::u32(bytes,frame.size());bytes+=frame;}
+            return bytes;
+        };
+        DuelSession s;s.setPresentationEnabled(true);
+        s.description=[](quint32){return QStringLiteral("特殊召唤");};
+        QVERIFY(s.loadPractice(cache("YQPR1\n",{start(),move(0,0,0,0,8,2,5,29369059),
+            QByteArray::fromHex("46e322c00100080205000802302e021c01"),
+            QByteArray::fromHex("0e0002322e021c332e021c")}),true));
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        const auto response=QByteArray::fromHex("10000101")+QByteArray(8,'\0')
+            +QByteArray::fromHex("0000630000000002000000000000");
+        QVERIFY(s.loadPractice(cache("YQPD1\n",{QByteArray::fromHex("020400322e021c"),
+            QByteArray::fromHex("4701"),response}),false));
+        QVERIFY(events.isEmpty());
+        QCOMPARE(s.request()["message"].toInt(),16);
+        QCOMPARE(s.request()["responseLink"].toMap()["selectedOption"].toUInt(),29369059u*16+2);
+        QCOMPARE(s.messages().count(QStringLiteral("已选择：特殊召唤")),1);
+    }
+    void selectionBannersFollowPlayerAndObserver() {
+        for(int seat:{0,7}) {
+            QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+            auto peer=server.nextPendingConnection();
+            peer->write(room(seat)+wire::packet(1,start(1)));
+            QTRY_VERIFY(s.state().started);
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            QByteArray batch;
+            for(int type:{4,6,7,8,9})for(int player:{1,0}) {
+                QByteArray hint;wire::u8(hint,2);wire::u8(hint,type);wire::u8(hint,player);wire::u32(hint,100+player);
+                batch+=wire::packet(1,hint);
+            }
+            peer->write(batch);
+            QTRY_COMPARE(s.messages().size(),10);
+            QCOMPARE(events.size(),seat==7?10:5);
+            for(int i=0;i<events.size();++i) {
+                const auto event=events[i][0].toMap();
+                QCOMPARE(event["kind"].toString(),QStringLiteral("banner"));
+                QCOMPARE(event["text"].toString(),s.messages()[seat==7?i:2*i+1]);
+            }
+        }
+    }
+    void replayShowsBothSelectionsFromEitherSide() {
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache({start(),QByteArray::fromHex("02090001000000"),QByteArray::fromHex("02090102000000")})));
+        s.playReplay(false);
+        for(int view:{0,1}) {
+            s.seekReplay(1);
+            if(view)s.swapReplayView();
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            s.stepReplay();s.stepReplay();
+            QCOMPARE(events.size(),2);
+            QCOMPARE(events[0][0].toMap()["text"].toString(),QStringLiteral("已选择：1"));
+            QCOMPARE(events[1][0].toMap()["text"].toString(),QStringLiteral("已选择：2"));
+            QCOMPARE(s.messages().size(),2);
+        }
+    }
     void selectedOptionStaysWithItsChainLink() {
         // 真实练习中仅第二、第三项可选。第一个按钮的响应是 0，正文对应第二项。
         const auto chain=QByteArray::fromHex("46e322c00100080205000802302e021c01");
@@ -813,13 +872,16 @@ private slots:
             return s.info()["chainLinks"].toList().value(0).toMap()["selectedOption"].toUInt();
         };
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        s.description=[](quint32){return QStringLiteral("特殊召唤");};
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
         auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start())+wire::packet(1,card)+wire::packet(1,chain)+wire::packet(1,options));
         QTRY_COMPARE(s.request()["message"].toInt(),14);
         QSignalSpy sent(&s,&DuelSession::packetSent);
         QVERIFY(!s.answer(s.request()["serial"].toInt(),{2}));QCOMPARE(choice(s),0u);
+        QVERIFY(s.messages().isEmpty());
         QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QCOMPARE(s.messages(),QStringList{QStringLiteral("已选择：特殊召唤")});
         QCOMPARE(sent.last()[1].toByteArray(),wire::integer(0));
         QCOMPARE(choice(s),29369059u*16+2);
         peer->write(wire::packet(1,confirmed)+wire::packet(1,QByteArray::fromHex("020400332e021c")));
