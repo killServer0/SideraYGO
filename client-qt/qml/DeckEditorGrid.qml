@@ -21,7 +21,8 @@ Item {
     // 预留主卡四排、额外与副卡各一排。增减卡片只调整横向步长，换备时各区不会跳动。
     readonly property int available: height - 3 * (heading + bottomInset) - 2 * zoneGap
     readonly property int maximumCard: Math.floor(Math.floor((available - 3 * gap) / 6) * 177 / 254)
-    readonly property int maximumSpan: rail + 2 * inset + maximumCard * 10 + 9 * gap
+    // 仅普通组卡用此值决定宽度。换备的数量栏反过来依赖宽度，退出换备时不能参与计算。
+    readonly property int maximumSpan: 2 * inset + maximumCard * 10 + 9 * gap
     readonly property int tileWidth: Math.max(10, Math.min(maximumCard, Math.floor((width - rail - 2 * inset - 9 * gap) / 10)))
     readonly property int tileHeight: Math.round(tileWidth * 254 / 177)
     readonly property int rowGap: Math.max(gap, Math.min(9, Math.floor((available - 6 * tileHeight) / 3)))

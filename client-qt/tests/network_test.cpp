@@ -37,6 +37,63 @@ QByteArray replayCache(const QList<QByteArray>& frames) {
 class NetworkTest:public QObject {
     Q_OBJECT
 private slots:
+    void publicCardsFollowRevealsAndPerspective() {
+        DuelSession s;
+        s.cardName=[](quint32 code){return QString::number(code==101 ? 100 : code);};
+        const auto frames=QList<QByteArray>{start(),draw(1,600),draw(1,200),draw(0,700),
+            move(1,1,37,1,8,0,8,601),move(1,1,36,1,32,0,8,602),
+            move(1,1,35,1,4,0,1,100),confirmHand(1,1,200),
+            move(1,1,34,1,16,0,1,101),move(0,1,38,0,32,0,1,300)};
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        s.playReplay(false);
+        s.seekReplay(frames.size());
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>({101,200}));
+        QCOMPARE(s.recentOwnCards(),QList<quint32>({300}));
+        s.swapReplayView();
+        QCOMPARE(s.recentOwnCards(),QList<quint32>({101,200}));
+        s.seekReplay(6);
+        QVERIFY(s.recentOwnCards().isEmpty());
+        QVERIFY(s.recentOpponentCards().isEmpty());
+    }
+    void publicCardsIgnorePrivateAndRepeatedRefreshes() {
+        DuelSession s;
+        QByteArray locked=QByteArray::fromHex("a50006");wire::u32(locked,38723936);
+        const auto shown=QByteArray::fromHex("0701020010000000030000006400000001020005");
+        QByteArray chain(1,char(70));wire::u32(chain,300);
+        chain+=QByteArray::fromHex("01020100010201");wire::u32(chain,0);wire::u8(chain,1);
+        QVERIFY(s.loadReplay(replayCache({start(),draw(1,0),draw(1,300),shown,draw(1,200u|0x80000000u),
+            shown,chain,locked,move(1,1,36,1,16,0,1,400)})));
+        s.seekReplay(s.replayLength());
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>({300,200,100}));
+    }
+    void sideCardsSpanGamesUntilNextMatch() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession s;
+        const auto join=[&]{return s.join("127.0.0.1",server.serverPort(),"tester","");};
+        QVERIFY(join());QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();
+        QByteArray batch=room(0)+wire::packet(0x15)+wire::packet(1,start(1));
+        for(int i=0;i<18;++i)batch+=wire::packet(1,move(0,1,39-i,0,16,i,1,100+i));
+        peer->write(batch+wire::packet(7));
+        QTRY_VERIFY(s.siding());
+        QCOMPARE(s.recentOpponentCards().size(),16);
+        QCOMPARE(s.recentOpponentCards().first(),117u);
+        QCOMPARE(s.matchOpponentCards().size(),18);
+        peer->write(wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,move(1,1,39,1,4,0,1,100))
+            +wire::packet(1,move(0,1,39,0,8,0,1,500))+wire::packet(7));
+        QTRY_COMPARE(s.recentOwnCards(),QList<quint32>{500});
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>{100});
+        QCOMPARE(s.matchOpponentCards().size(),18);
+        QCOMPARE(s.matchOpponentCards().first(),100u);
+        s.leave();
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>{100});
+        QVERIFY(join());QTRY_VERIFY(server.hasPendingConnections());
+        QCOMPARE(s.recentOpponentCards(),QList<quint32>{100});
+        server.nextPendingConnection()->write(room(0)+wire::packet(0x15)+wire::packet(1,start()));
+        QTRY_VERIFY(s.state().started);
+        QVERIFY(s.matchOpponentCards().isEmpty());
+        QVERIFY(s.recentOwnCards().isEmpty());
+    }
     void replayTurnNavigation() {
         const auto first=QByteArray::fromHex("2800"),second=QByteArray::fromHex("2801");
         const auto refresh=QByteArray::fromHex("060004"),endPhase=QByteArray::fromHex("290002");

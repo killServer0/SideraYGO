@@ -1243,6 +1243,7 @@ ApplicationWindow {
     }
     DeckEditorDialog {
         id: deckEditorDialog
+        onSeriesRequested: (name, code) => seriesDialog.lookup(name, code)
         editor: replayLibrary.deckDocument || client.deckEditor
         replayTitle: replayLibrary.deckDocument ? replayLibrary.deckTitle : ""
         onClosed: if (replayLibrary.deckDocument) replayLibrary.open()

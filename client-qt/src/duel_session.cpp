@@ -118,6 +118,9 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
         if(nickname.trimmed().isEmpty()) throw Error("请输入昵称");
         wire::utf16(nickname,20); wire::utf16(password,20);
     } catch(const Error& e) { error_=QString::fromUtf8(e.what()); emit changed(); return false; }
+    // 进入房间仍可查上一局，直到收到新一局的开局消息。
+    if(gameNumber_>0) for(int side:{0,1}) lastGameCards_[side]=recentCards(side);
+    earlierOpponentCards_.clear();
     socket_.abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
@@ -316,6 +319,25 @@ QVariantList DuelSession::players() const {
     for(int i=0;i<(roomMode_==2?4:2);++i) result.append(QVariantMap{{"name",names_[i]},{"ready",readiness_[i]},{"seat",i},{"self",seat_==i}});
     return result;
 }
+QList<quint32> DuelSession::recentCards(int side) const {
+    return gameNumber_ ? distinctCards(state_.publicCodes[state_.perspectivePlayer^side],16) : lastGameCards_[side];
+}
+QList<quint32> DuelSession::matchOpponentCards() const {
+    const auto& current=state_.publicCodes[state_.perspectivePlayer^1];
+    return distinctCards(current+earlierOpponentCards_);
+}
+QList<quint32> DuelSession::distinctCards(const QList<quint32>& codes,int limit) const {
+    QList<quint32> result;
+    QSet<QString> names;
+    for(auto code:codes) {
+        const auto title=name(code);
+        if(names.contains(title)) continue;
+        names.insert(title);
+        result.append(code);
+        if(result.size()==limit) break;
+    }
+    return result;
+}
 QVariantMap DuelSession::info() const {
     auto data=state_.info();
     data.insert("gameNumber",gameNumber_);
@@ -498,6 +520,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             if(msg==4) {
+                // 先后攻可能互换，合并时必须用上一局自己的视角。
+                if(gameNumber_>0)
+                    earlierOpponentCards_=distinctCards(before.publicCodes[before.perspectivePlayer^1]+earlierOpponentCards_);
+                else earlierOpponentCards_.clear();
                 ++gameNumber_;
                 resultPending_=duelEnded_=false;
                 state_.rememberOpponentHand=!observer() && !practiceMode_;

@@ -40,6 +40,7 @@ public:
     void confirmIdentity(int player, int location, int sequence, int sub, quint32 code);
     std::function<quint32(quint32)> cardType;
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。
+    QList<quint32> publicCodes[2]; // 按引擎玩家编号保存，随录像跳转、练习撤销重建。
     int perspectivePlayer = 0;
     bool started = false;
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
@@ -61,6 +62,7 @@ private:
     void query(DuelCard& card, int player, int location, const QByteArray& bytes);
     bool tracksHand(int player) const { return rememberOpponentHand && player != perspectivePlayer; }
     void reveal(int player, DuelCard& card, quint32 code);
+    void recordPublic(int player, quint32 code);
     void forgetHand(int player);
     bool fitsSet(quint32 code, int location, int sequence) const;
     void inferSet(int player, DuelCard& card, int location, int sequence);

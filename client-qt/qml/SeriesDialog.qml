@@ -10,8 +10,14 @@ AnimatedDialog {
     focus: true
     duelPanel: true
     inlineHeading: true
+    readonly property bool browsing: searchable && !query.text.trim()
+    readonly property int historyHeight: opponent.implicitHeight + own.implicitHeight
+        + (opponent.codes.length && own.codes.length ? 12 : 0)
+    readonly property int browseHeight: 76 + (historyHeight ? historyHeight + 12 : 0)
     width: Math.min(840, parent.width - 32)
-    height: Math.min(580, parent.height - 32)
+    height: Math.min(browsing ? browseHeight : searchable && !matches.length ? 140 : 580, parent.height - 32)
+    // 展开结果时固定输入框，清空后回到原处。
+    y: presentationCenter.y - Math.min(parent.height - 32, searchable ? Math.max(580,browseHeight) : 580) / 2
     rightClickEnabled: true
     onRightClicked: close()
     property bool searchable: false
@@ -62,11 +68,11 @@ AnimatedDialog {
                 Keys.onUpPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) results.decrementCurrentIndex() }
             }
             Label {
+                visible: !dialog.searchable || dialog.matches.length > 0
                 Layout.fillWidth: !dialog.searchable
                 Layout.preferredWidth: 92
                 horizontalAlignment: dialog.searchable ? Text.AlignHCenter : Text.AlignLeft
-                text: dialog.searchable && !query.text.trim() ? "" :
-                    (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.matches.length + " 张"
+                text: (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.matches.length + " 张"
                 color: Theme.secondary
             }
             IconAction { symbol: "close"; text: "关闭"; onClicked: dialog.close() }
@@ -109,24 +115,39 @@ AnimatedDialog {
                 text: "卡库中暂无该系列卡片"; color: Theme.muted
             }
         }
-        Item {
-            visible: dialog.searchable && !results.count
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Column {
-                anchors.centerIn: parent; spacing: 14
-                HomeIcon { anchors.horizontalCenter: parent.horizontalCenter; glyph: 7; width: 46; ink: Theme.accent(dialog.Window.window) }
-                Label {
-                    text: query.text.trim() ? "没有找到匹配的卡片" : "卡库共 " + client.cardCount + " 张"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    font.pixelSize: 18; font.bold: true; color: Theme.text
-                }
-                Label {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !!query.text.trim()
-                    text: "试试更短的卡名，或核对卡号"
-                    color: Theme.secondary; font.pixelSize: 14
-                }
+        Flickable {
+            visible: dialog.browsing && dialog.historyHeight>0
+            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+            contentHeight: dialog.historyHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            PublicCardGrid {
+                id: opponent
+                objectName: "recentOpponent"
+                width: parent.width
+                title: "对方最近公开"
+                codes: dialog.visible && dialog.searchable ? client.session.recentOpponentCards : []
+                onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
             }
+            PublicCardGrid {
+                id: own
+                objectName: "recentOwn"
+                y: opponent.height ? opponent.height+12 : 0
+                width: parent.width
+                title: "我方最近公开"
+                accent: Theme.own
+                codes: dialog.visible && dialog.searchable ? client.session.recentOwnCards : []
+                onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
+            }
+        }
+        Label {
+            visible: dialog.searchable && !dialog.browsing && !results.count
+            Layout.fillWidth: true; Layout.fillHeight: true
+            text: "没有找到匹配的卡片"
+            color: Theme.secondary
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 }

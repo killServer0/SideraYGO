@@ -21,6 +21,10 @@ FocusScope {
     readonly property bool opened: visible
     property alias contentItem: editorContent
     signal closed()
+    signal seriesRequested(string name, int code)
+    readonly property var opponentCards: visible && editor.siding ? session.matchOpponentCards : []
+    readonly property int opponentWidth: opponentCards.length ? Math.round(Math.min(322, width*0.24, height*0.36)) : 0
+    readonly property int opponentSpace: opponentWidth ? opponentWidth + 14 : 0
     visible:false;z:30
     width: parent.width; height: parent.height
     property bool fromProjection:false
@@ -159,7 +163,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 12
         // 超宽牌桌上让数量、卡片和操作栏仍靠在一起。
-        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16) / 2)) : 12
+        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16 - dialog.opponentSpace) / 2)) : 12
         anchors.rightMargin: anchors.leftMargin
         spacing: 10
 
@@ -413,12 +417,23 @@ FocusScope {
                 id: deckAreas
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing
                 height: parent.height
-                width: dialog.editor.siding ? parent.width : Math.max(360, Math.min(Math.floor(maximumSpan),
+                width: dialog.editor.siding ? parent.width - dialog.opponentSpace
+                    : Math.max(360, Math.min(Math.floor(maximumSpan),
                     parent.width - x - editorBody.searchWidth - editorBody.spacing))
                 editor: dialog.editor
                 dragLayer: floatingCards
                 enabled: !dialog.session.sideSubmitted
                 onInspect: card => dialog.preview = card
+            }
+            PublicCardGrid {
+                objectName: "sideOpponent"
+                anchors.right: parent.right
+                width: dialog.opponentWidth
+                height: parent.height
+                title: "对方已公开"
+                siding: true
+                codes: dialog.opponentCards
+                onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
             }
             Rectangle {
                 id: searchPane

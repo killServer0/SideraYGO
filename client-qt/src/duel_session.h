@@ -29,6 +29,9 @@ class DuelSession : public QObject {
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
+    Q_PROPERTY(QList<quint32> recentOwnCards READ recentOwnCards NOTIFY stateChanged)
+    Q_PROPERTY(QList<quint32> recentOpponentCards READ recentOpponentCards NOTIFY stateChanged)
+    Q_PROPERTY(QList<quint32> matchOpponentCards READ matchOpponentCards NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
@@ -111,6 +114,9 @@ public:
     QStringList chatMessages() const { return chatMessages_; }
     QVariantList chatEntries() const { return chatEntries_; }
     QVariantMap info() const;
+    QList<quint32> recentOwnCards() const {return recentCards(0);}
+    QList<quint32> recentOpponentCards() const {return recentCards(1);}
+    QList<quint32> matchOpponentCards() const;
     QVariantMap request() const { return request_; }
     const DuelState& state() const { return state_; }
     void setPresentationEnabled(bool enabled) {presentationEnabled_=enabled;}
@@ -172,6 +178,9 @@ private:
     QVariantMap option(const QString& label, const QByteArray& response, quint32 code=0, quint32 desc=0);
     QVariantMap located(QVariantMap option, int p, int l, int s, int sub=0);
     QString name(quint32 code) const;
+    QList<quint32> distinctCards(const QList<quint32>& codes, int limit=0) const;
+    QList<quint32> recentCards(int side) const;
+    QList<quint32> lastGameCards_[2], earlierOpponentCards_;
     QString desc(quint32 code) const;
     void updateEvent(const QByteArray& message);
     void playMessageSound(const QByteArray& message);
