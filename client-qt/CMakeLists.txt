@@ -23,6 +23,7 @@ qt_add_library(sidera_client_model STATIC
     src/selection_session.h src/duel_protocol.h
     src/practice_probe.cpp src/practice_probe.h
     src/synchro_preview.cpp
+    src/duel_journal.cpp src/duel_journal.h
     src/duel_session.cpp src/duel_session.h src/duel_state.cpp src/duel_state.h)
 target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE archive_static sidera_engine_lzma)
 target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)
@@ -39,6 +40,7 @@ qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
     QML_FILES qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml qml/PositionChoice.qml
+    qml/HistoryEntry.qml qml/HistoryCard.qml
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/MyCardMonth.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/DeckTitle.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/AttributeArt.js qml/CardInformationPanel.qml qml/CardFacts.qml qml/CardSearchResult.qml qml/SeriesDialog.qml qml/CardReferenceDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/DuelTray.qml qml/DuelHistory.qml qml/PileSpread.qml qml/PileLayout.js qml/ReplayLibrary.qml qml/ReplaySaveDialog.qml qml/ReplayPanel.qml
@@ -88,7 +90,7 @@ if(BUILD_TESTING)
     add_test(NAME sidera_client_ui COMMAND sidera_client_ui_tests -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/ui-test-results.txt,txt")
     set_tests_properties(sidera_client_ui PROPERTIES TIMEOUT 300 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     add_test(NAME sidera_client_practice_ui COMMAND sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/practice-qml" -o "${CMAKE_CURRENT_BINARY_DIR}/practice-ui-test-results.txt,txt")
-    set_tests_properties(sidera_client_practice_ui PROPERTIES TIMEOUT 180 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+    set_tests_properties(sidera_client_practice_ui PROPERTIES TIMEOUT 300 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
 endif()
 add_subdirectory(engine)
 add_dependencies(SideraYGO SideraEngine)

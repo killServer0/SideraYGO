@@ -69,6 +69,27 @@ Canvas {
         } else if(kind==="delete") {
             stroke(3,6,21,6);stroke(9,6,9,3,15,3,15,6)
             stroke(6,6,7,21,17,21,18,6);stroke(10,10,10,17);stroke(14,10,14,17)
+        } else if(kind==="history-expand") {
+            stroke(4,10,4,4,10,4);stroke(14,4,20,4,20,10)
+            stroke(4,14,4,20,10,20);stroke(14,20,20,20,20,14)
+        } else if(kind==="history-ok") {
+            ctx.lineWidth=2.4;stroke(4,12,10,18,20,6)
+        } else if(kind==="history-attack") {
+            stroke(5,19,9,15);stroke(4,12,12,20)
+            stroke(7,15,18,3,22,2,20,7,10,17);stroke(3,18,6,21)
+        } else if(kind==="history-ban") {
+            circle(12,12,9);stroke(5.7,5.7,18.3,18.3)
+        } else if(kind==="history-hand") {
+            ctx.strokeRect(9,3,6,11);stroke(6,5,2,7,6,17)
+            stroke(18,5,22,7,18,17);stroke(5,21,7,18,17,18,19,21)
+        } else if(kind==="history-summon") {
+            stroke(4,20,20,20);stroke(7,16,7,10,3,10,12,2,21,10,17,10,17,16,7,16)
+        } else if(kind==="history-grave") {
+            stroke(4,20,20,20);stroke(7,20,6,7,9,4,15,4,18,7,17,20);stroke(10,9,14,9)
+        } else if(kind==="history-life") {
+            stroke(2,13,7,13,10,4,14,20,17,11,22,11)
+        } else if(kind==="history-card") {
+            ctx.strokeRect(5,3,14,18);stroke(9,12,15,12);stroke(12,9,12,15)
         } else if(kind==="log") {
             stroke(5,3,19,3,19,21,5,21,5,3)
             for(let y=8;y<=16;y+=4)stroke(9,y,y===16?12:15,y)

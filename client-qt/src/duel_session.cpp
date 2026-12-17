@@ -33,6 +33,10 @@ int locationString(int location,int sequence) {
 }
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
+    // 同一批移动或录像跳转只刷新一次，普通场面刷新不打断回看和悬停。
+    connect(this,&DuelSession::stateChanged,this,[this] {
+        if(journal_.takeChange())emit duelHistoryChanged();
+    });
     replayTimer_.setSingleShot(true);
     replayTimer_.setTimerType(Qt::PreciseTimer);
     connect(&replayTimer_,&QTimer::timeout,this,&DuelSession::stepReplay);
@@ -121,6 +125,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     // 进入房间仍可查上一局，直到收到新一局的开局消息。
     if(gameNumber_>0) for(int side:{0,1}) lastGameCards_[side]=recentCards(side);
     earlierOpponentCards_.clear();
+    journal_={};
     socket_.abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
@@ -177,7 +182,10 @@ bool DuelSession::declareCard(int serial,quint32 code) {
     if(!active_ || request_.isEmpty() || serial!=serial_ || requestMessage_!=142
        || !declarable || !declarable(code,request_["opcodes"].toList())) return false;
     send(responseOpcode_,wire::integer(qint32(code)));
-    if(active_ && !practiceMode_)log(QStringLiteral("已选择：")+name(code));
+    if(active_ && !practiceMode_) {
+        logSelection(state_.perspectivePlayer,selectionText(8,code));
+        emit stateChanged();
+    }
     timePlayer_=-1;clearRequest();emit changed();return true;
 }
 void DuelSession::confirmResult() {
@@ -292,6 +300,7 @@ bool DuelSession::presentMoveBatch() {
         // 弃牌后手牌序号不断前移，用实例找回最初的起点和最终落点。
         if(message[0]==50)moved.append(state_.instanceAt(quint8(message[5]),quint8(message[6]),quint8(message[7])));
         state_.apply(message);
+        journal_.record(message,state_,gameNumber_);
     }
     if(replayMode_)replayPosition_+=steps;
     else {
@@ -954,15 +963,20 @@ QString DuelSession::selectionText(int type,quint32 value) const {
     }
     return QStringLiteral("已选择：")+label;
 }
+void DuelSession::logSelection(int player,const QString& text) {
+    log(text);
+    journal_.recordSelection(player^state_.perspectivePlayer,text);
+}
 void DuelSession::updateEvent(const QByteArray& message) {
+    journal_.record(message,state_,gameNumber_);
     Reader r(message);const int msg=r.u8();
     if(msg==4 || msg==40) {eventText_.clear();selectionHint_=0;summoning_=false;}
     if(msg==2) {
-        const int type=r.u8();r.u8();const auto id=r.u32();
+        const int type=r.u8(),player=r.u8();const auto id=r.u32();
         if(type==1) eventText_=desc(id);
         else if(type==3) selectionHint_=id;
         else if(type==2) log(desc(id));
-        else if(const auto text=selectionText(type,id);!text.isEmpty())log(text);
+        else if(const auto text=selectionText(type,id);!text.isEmpty())logSelection(player,text);
     } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
     else if(msg==60 || msg==62 || msg==64) {
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
@@ -1538,7 +1552,8 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         const auto options=request_.value("options").toList();
         QStringList labels;
         for(const auto& choice:choices)labels.append(options.at(choice.toInt()).toMap()["label"].toString());
-        log(QStringLiteral("已选择：")+labels.join(QStringLiteral("、")));
+        logSelection(state_.perspectivePlayer,QStringLiteral("已选择：")+labels.join(QStringLiteral("、")));
+        optionChanged=true;
     }
     timePlayer_=-1;clearRequest();
     if(optionChanged) emit stateChanged();

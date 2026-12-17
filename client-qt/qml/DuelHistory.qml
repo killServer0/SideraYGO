@@ -35,7 +35,7 @@ Rectangle {
             }
             IconAction {
                 objectName: "duelLogButton"
-                symbol: "log"; text: "展开记录"
+                symbol: "history-expand"; text: "展开记录"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
                 onClicked: history.expand()
             }
@@ -48,38 +48,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             model: history.messages
-            delegate: Item {
-                id: row
-                required property string modelData
-                readonly property var turn: /^G(\d+) · T(\d+)$/.exec(modelData)
-                readonly property string side: /^(我方|对方)/.test(modelData) ? modelData.slice(0, 2) : ""
-                width: view.width - 6
-                height: Math.max(39, line.implicitHeight + 16)
-                Rectangle {
-                    anchors.fill: parent; anchors.topMargin: 3; anchors.bottomMargin: 3
-                    visible: !!row.turn; radius: 5; color: Qt.alpha(Theme.own, 0.09)
-                }
-                Text {
-                    id: who
-                    x: 4; y: line.y
-                    text: row.side
-                    font.pixelSize: line.font.pixelSize
-                    font.bold: true
-                    color: row.side === "我方" ? Theme.own : Theme.opponent
-                }
-                Text {
-                    id: line
-                    x: row.side ? who.x + who.width + 5 : 5
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - x - 2
-                    text: row.turn ? "第 " + row.turn[1] + " 局   第 " + row.turn[2] + " 回合" : row.modelData.slice(row.side.length)
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                    color: row.turn ? Theme.own : Theme.text
-                    font.pixelSize: 14
-                    font.bold: !!row.turn
-                }
-            }
+            delegate: HistoryEntry {}
         }
     }
 }

@@ -4,6 +4,7 @@
 #include <QTcpServer>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QJsonDocument>
 #include <QFile>
 #include <tuple>
 
@@ -636,6 +637,61 @@ private slots:
         QVERIFY(saved.open(QIODevice::ReadOnly));QCOMPARE(saved.readAll(),replay(1));
         QCOMPARE(s.unsavedReplayCount(),99);QVERIFY(s.replays()[0].toMap()["saved"].toBool());
     }
+    void journalTracksChainPublicCardsAndReplayView() {
+        auto link=[](int p,int l,int s,quint32 code,int number) {
+            QByteArray b(1,char(70));wire::u32(b,code);
+            for(int v:{p,l,s,0,p,l,s})wire::u8(b,v);
+            wire::u32(b,0);wire::u8(b,number);return b;
+        };
+        auto cost=move(0,2,0,0,16,0,1,71039903);
+        cost.replace(13,4,wire::integer(0x4080));
+        const auto target=QByteArray::fromHex("530101100000");
+        const QList<QByteArray> frames{start(),draw(0,71039903),draw(1,14558127),
+            QByteArray::fromHex("2800"),QByteArray::fromHex("290100"),draw(0,123456),
+            QByteArray::fromHex("290400"),move(0,0,0,0,8,0,1,48800175),
+            link(0,8,0,48800175,1),cost,QByteArray::fromHex("4701"),
+            link(1,2,0,14558127,2),move(1,2,0,1,16,0,1,14558127),QByteArray::fromHex("4702"),
+            move(0,0,0,0,8,1,1,24224830),link(0,8,1,24224830,3),target,QByteArray::fromHex("4703"),
+            QByteArray::fromHex("4803"),move(1,16,0,1,32,0,1,14558127),QByteArray::fromHex("4903"),
+            QByteArray::fromHex("4c02"),QByteArray::fromHex("4902"),QByteArray::fromHex("4801"),
+            move(0,1,37,0,2,1,8,89631139),move(0,1,36,0,2,2,8,38517737),
+            confirmHand(0,1,89631139),confirmHand(0,2,38517737),
+            QByteArray::fromHex("4901"),QByteArray::fromHex("4a")};
+        DuelSession session;
+        QVERIFY(session.loadReplay(replayCache(frames)));session.playReplay(false);
+        session.seekReplay(26);
+        QCOMPARE(session.duelHistory().last().toMap()["cards"].toList(),QVariantList({0u,0u}));
+        session.seekReplay(frames.size());
+        const auto rows=session.duelHistory();
+        QCOMPARE(rows.last().toMap()["cards"].toList(),QVariantList({89631139u,38517737u}));
+        QVariantList chain;
+        for(const auto& row:rows)if(row.toMap()["kind"]=="chain")chain.append(row);
+        QCOMPARE(chain.size(),3);
+        QCOMPARE(chain[0].toMap()["costs"].toList(),QVariantList{71039903u});
+        QVERIFY(chain[0].toMap()["done"].toBool());
+        QVERIFY(chain[1].toMap()["invalid"].toBool());
+        QCOMPARE(chain[2].toMap()["cards"].toList(),QVariantList{14558127u});
+        QVERIFY(!QJsonDocument::fromVariant(rows).toJson().contains("123456"));
+        session.swapReplayView();
+        QCOMPARE(session.duelHistory().first().toMap()["side"].toInt(),1);
+        session.seekReplay(3);QVERIFY(session.duelHistory().isEmpty());
+        session.swapReplayView();
+        for(int i=3;i<frames.size();++i)session.stepReplay();
+        QCOMPARE(session.duelHistory(),rows);
+    }
+    void journalHidesPrivateMovesAndCombinesBattleDamage() {
+        DuelSession s;
+        const QList<QByteArray> frames{start(),QByteArray::fromHex("2800"),draw(1,123456),
+            move(1,2,0,1,32,0,8,123456),move(0,0,0,0,4,0,1,89631139),
+            QByteArray::fromHex("291000"),QByteArray::fromHex("6e0004000100000000"),
+            QByteArray::fromHex("71"),QByteArray::fromHex("5b01b80b0000"),QByteArray::fromHex("72")};
+        QVERIFY(s.loadReplay(replayCache(frames)));s.seekReplay(frames.size());
+        const auto rows=s.duelHistory();
+        QVERIFY(!QJsonDocument::fromVariant(rows).toJson().contains("123456"));
+        QCOMPARE(rows.last().toMap()["kind"].toString(),QStringLiteral("attack"));
+        QCOMPARE(rows.last().toMap()["amount"].toInt(),-3000);
+        QCOMPARE(rows.last().toMap()["lp"].toInt(),5000);
+    }
     void duelHistoryKeepsPublicActionsWithoutOpponentHandIdentity() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         s.cardName=[](quint32 code){return code==123?QStringLiteral("公开怪兽"):QStringLiteral("隐藏手牌");};
@@ -838,6 +894,9 @@ private slots:
             }
             peer->write(batch);
             QTRY_COMPARE(s.messages().size(),10);
+            QCOMPARE(s.duelHistory().size(),10);
+            QCOMPARE(s.duelHistory().first().toMap()["side"].toInt(),0);
+            QCOMPARE(s.duelHistory().last().toMap()["side"].toInt(),1);
             QCOMPARE(events.size(),seat==7?10:5);
             for(int i=0;i<events.size();++i) {
                 const auto event=events[i][0].toMap();

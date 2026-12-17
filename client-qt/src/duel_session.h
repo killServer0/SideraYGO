@@ -1,5 +1,6 @@
 #pragma once
 #include "duel_state.h"
+#include "duel_journal.h"
 #include "deck_document.h"
 #include <QElapsedTimer>
 #include <QObject>
@@ -26,6 +27,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
     Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
+    Q_PROPERTY(QVariantList duelHistory READ duelHistory NOTIFY duelHistoryChanged)
     Q_PROPERTY(int messageOffset READ messageOffset NOTIFY changed)
     Q_PROPERTY(int chatOffset READ chatOffset NOTIFY changed)
     Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
@@ -115,6 +117,7 @@ public:
     QString error() const { return error_; }
     QVariantList players() const;
     QStringList messages() const { return messages_; }
+    QVariantList duelHistory() const {return journal_.entries();}
     QStringList chatMessages() const { return chatMessages_; }
     int messageOffset() const {return messageOffset_;}
     int chatOffset() const {return chatOffset_;}
@@ -141,6 +144,7 @@ signals:
     void practiceResponse(const QByteArray& response,bool userAction);
     void changed();
     void stateChanged();
+    void duelHistoryChanged();
     void requestChanged();
     void replyWaitChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
@@ -189,6 +193,7 @@ private:
     QList<quint32> lastGameCards_[2], earlierOpponentCards_;
     QString desc(quint32 code) const;
     QString selectionText(int type,quint32 value) const;
+    void logSelection(int player,const QString& text);
     void updateEvent(const QByteArray& message);
     void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});
@@ -224,6 +229,7 @@ private:
     bool active_=false,joined_=false,inDuel_=false,host_=false,ready_=false,wantObserver_=true,deckSent_=false;
     bool readyPending_=false;
     DuelState state_;
+    DuelJournal journal_;
     QStringList messages_;
     QStringList chatMessages_;
     QVariantList chatEntries_;

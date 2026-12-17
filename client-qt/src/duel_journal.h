@@ -1,0 +1,28 @@
+#pragma once
+#include "duel_state.h"
+#include <utility>
+
+namespace sidera {
+// 记录当时公开的卡号，不保存手牌推测，也不按当前位置回查历史。
+class DuelJournal {
+public:
+    void record(const QByteArray& message, const DuelState& state, int game);
+    void recordSelection(int side,const QString& text) {
+        append({{"kind","selection"},{"side",side},{"label",text}});
+    }
+    void swapView();
+    bool takeChange() {return std::exchange(changed_,false);}
+    const QVariantList& entries() const { return rows_; }
+private:
+    int append(QVariantMap row);
+    QVariantMap* find(int serial);
+    QVariantList rows_;
+    int next_=1, declaring_=0, resolving_=0, attack_=0;
+    QMap<int,int> links_;
+    QMap<int,int> summons_;
+    QMap<int,int> arrivals_;
+    QMap<int,QPair<int,int>> handMoves_;
+    int move_=0,turn_=0;
+    bool battle_=false,damageStep_=false,changed_=true;
+};
+}

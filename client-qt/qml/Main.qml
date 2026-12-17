@@ -1033,8 +1033,7 @@ ApplicationWindow {
                     DuelHistory {
                         objectName: "duelHistory"
                         Layout.fillWidth: true; Layout.fillHeight: true
-                        messageOffset: window.session.messageOffset || 0
-                        messages: window.session.messages
+                        messages: window.session.duelHistory.filter(entry=>!entry.detail)
                         onExpand: duelLogDialog.open()
                     }
                 }
@@ -1203,69 +1202,41 @@ ApplicationWindow {
     AnimatedDialog {
         id: duelLogDialog; objectName: "duelLogDialog"
         presentationCenter: workspace.dialogCenter; title: "对局记录"
-        width: Math.min(620, workspace.width - 64); height: Math.min(480, workspace.height - 80)
+        width: Math.min(680, workspace.width - 64); height: Math.min(570, workspace.height - 80)
         modal: true; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
-            anchors.fill: parent; spacing: 12
+            anchors.fill: parent; spacing: 8
             ComboBox {
-                objectName:"logTurnPicker"
-                visible:count>1
-                Layout.preferredWidth:200; Layout.preferredHeight:32
-                textRole:"label"
-                model:{
+                objectName: "logTurnPicker"
+                visible: count>1
+                Layout.preferredWidth: 200; Layout.preferredHeight: 32
+                textRole: "label"
+                model: {
                     const list=[]
-                    if(duelLogDialog.visible)duelLogList.model.forEach((text,index)=>{
-                        const turn=/^G(\d+) · T(\d+)$/.exec(text)
-                        if(turn)list.push({label:"第 "+turn[1]+" 局 · 第 "+turn[2]+" 回合",index})
+                    if(duelLogDialog.visible)duelLogList.model.forEach((entry,index)=>{
+                        if(entry.kind==="turn")list.push({label:"第 "+entry.game+" 局 · 第 "+entry.turn+" 回合",index})
                     })
                     return list
                 }
-                displayText:"跳到回合"
+                displayText: "跳到回合"
                 onActivated: index => {
                     if(!model[index])return
-                    duelLogList.positionViewAtIndex(model[index].index,ListView.Beginning)
+                    const start=model[index].index
+                    if(index===model.length-1) {
+                        // 末回合能整段显示时直接贴底，避免变高行跳转使用估算的滚动范围。
+                        duelLogList.showLatest()
+                        const first=duelLogList.itemAtIndex(start)
+                        if(first && first.y>=duelLogList.contentY)return
+                    }
+                    duelLogList.positionViewAtIndex(start,ListView.Beginning)
                     duelLogList.savePosition()
                 }
             }
             HistoryList {
-                firstSerial:window.session.messageOffset || 0
                 id: duelLogList; objectName: "duelLogList"
-                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 1
-                model: window.session.messages
-                delegate: Item {
-                    id: record
-                    required property string modelData
-                    // 只标注公开记录中有明确归属的事件，连锁等中性记录不按回合推测操作者。
-                    readonly property var turn: /^G(\d+) · T(\d+)$/.exec(modelData)
-                    readonly property string side: /^(我方|对方)/.test(modelData) ? modelData.slice(0,2) : ""
-                    readonly property color ink: side === "我方" ? Theme.own : side === "对方" ? Theme.opponent : Theme.muted
-                    width: ListView.view.width - 12
-                    height: turn ? 44 : Math.max(34, recordText.implicitHeight + 12)
-                    Rectangle {
-                        anchors.fill: parent; anchors.topMargin: 6; anchors.bottomMargin: 4
-                        radius: 8; visible: !!record.turn; color: Qt.alpha(Theme.own, 0.10)
-                        Label {
-                            x: 14; anchors.verticalCenter: parent.verticalCenter
-                            text: record.turn ? "第 " + record.turn[1] + " 局    /    第 " + record.turn[2] + " 回合" : ""
-                            font.bold: true; font.pixelSize: 14; color: Theme.own
-                        }
-                    }
-                    Rectangle {
-                        x: 10; width: 42; height: 22; radius: 6
-                        anchors.verticalCenter: parent.verticalCenter; visible: !!record.side
-                        color: Qt.alpha(record.ink, 0.13)
-                        Label { anchors.centerIn: parent; text: record.side; color: record.ink; font.pixelSize: 13 }
-                    }
-                    Rectangle {
-                        visible: !record.side && !record.turn; x: 28; anchors.verticalCenter: parent.verticalCenter
-                        width: 6; height: 6; radius: 3; color: Theme.muted
-                    }
-                    Text {
-                        id: recordText; x: 64; width: parent.width - 76; anchors.verticalCenter: parent.verticalCenter
-                        text: record.turn ? "" : record.modelData.slice(record.side.length)
-                        textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 14
-                    }
-                }
+                Layout.fillWidth: true; Layout.fillHeight: true
+                model: duelLogDialog.visible ? window.session.duelHistory : []
+                delegate: HistoryEntry { expanded: true }
                 Label { anchors.centerIn: parent; visible: duelLogList.count===0; text: "暂无记录"; color: Theme.muted }
             }
         }

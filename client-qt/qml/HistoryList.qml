@@ -26,6 +26,8 @@ ListView {
         positionViewAtEnd()
     }
     function rowKey(i) {
+        // 结算、公开对象等会原位更新同一条记录。
+        if (model[i]?.serial) return String(model[i].serial)
         // 用相邻记录区分同一人连续发送的相同消息，不把界面标记写入对局。
         return JSON.stringify([model[i], i > 0 ? model[i-1] : null, i > 1 ? model[i-2] : null])
     }

@@ -56,6 +56,12 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 用户确认阶段完成后，按全局收尾规则完成必要验证、更新相关文档、清理已确认无用的本任务临时产物，再进行范围明确的普通提交和推送。测试失败或必需验收仍缺失时，说明阻塞，不声称阶段已通过。不得为清理而批量删除 build、未跟踪文件、用户数据或恢复备份。
 
+## 图文对局记录
+
+`DuelJournal` 按公开事件生成记录，侧栏和展开窗口共用 `HistoryEntry.qml`。联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。手牌身份只由明确的公开消息补入，普通抽卡只记数量。排查时不要把录像帧中的私有卡号当作公开信息。
+
+用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。
+
 ## 界面尺寸预览
 
 从仓库根目录运行 `pwsh -NoProfile -File tools/size-lab/preview.ps1 -BuildOnly`，之后可直接打开 `build/size-lab/SideraSizeLab.exe`。省略 `-BuildOnly` 会在构建后打开窗口。工具使用开发用 Qt SDK，加载本仓库的界面源码、静态对局和组卡样例，可用的卡图取自 `build/dev-data/pics`。请将 EXE 保留在生成目录。预览不登录、不连接房间、不修改正式客户端或玩家设置。

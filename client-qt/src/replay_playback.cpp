@@ -155,6 +155,7 @@ void DuelSession::swapReplayView() {
     // 视角只影响显示，清掉旧坐标的动画，保留当前步及下一步的播放计时。
     pendingOverlayMoves_.clear();eventText_.clear();emit replayReset();
     replayPerspective_^=1;
+    journal_.swapView();
     state_.perspectivePlayer=replayPerspective_;
     emit stateChanged();emit changed();
 }

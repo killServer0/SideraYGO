@@ -897,7 +897,7 @@ Item {
             const dialog=item("duelLogDialog")
             mouseClick(item("duelLogButton"))
             tryCompare(dialog,"opened",true)
-            compare(findChild(dialog.contentItem,"duelLogList").count,client.session.messages.length)
+            compare(findChild(dialog.contentItem,"duelLogList").count,client.session.duelHistory.length)
             mouseClick(findChild(dialog.header,"duelLogCloseButton"))
             tryCompare(dialog,"visible",false)
             compare(JSON.stringify(client.session.request),requestBefore)
