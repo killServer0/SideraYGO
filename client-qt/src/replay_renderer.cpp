@@ -45,7 +45,7 @@ int encode(ClientController& client,const QString& path,int rate) {
     engine.loadFromModule("Sidera.Client","Main");
     auto* window=qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));
     if(!window)return LoadError;
-    QCoreApplication::processEvents();
+    processFrameEvents();
     session.setPresentationEnabled(true);
     qint64 due=first==1?0:500;
     int lastPercent=-1;
@@ -55,7 +55,7 @@ int encode(ClientController& client,const QString& path,int rate) {
         if(ms>=due && session.replayPosition()<session.replayLength()) {
             while(due<=ms && session.replayPosition()<session.replayLength()) {
                 if(due>=clock.elapsed())clock.tick(due);
-                QCoreApplication::processEvents();
+                processFrameEvents();
                 const int previous=session.replayPosition();
                 const int delay=session.advanceVideoStep();
                 if(delay<0)return LoadError;
@@ -64,11 +64,11 @@ int encode(ClientController& client,const QString& path,int rate) {
                     break;
                 }
                 due=clock.elapsed()+delay;
-                QCoreApplication::processEvents();
+                processFrameEvents();
             }
         }
         clock.tick(ms);
-        QCoreApplication::processEvents();
+        processFrameEvents();
         if(session.replayPosition()==session.replayLength() && ms>=due+1000)break;
         const auto image=window->grabWindow().scaled(size,Qt::IgnoreAspectRatio,Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
         if(!writer.append(image,audio.mixFrames(Mp4Writer::audioFrames)))return EncoderError;

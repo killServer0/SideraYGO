@@ -3430,6 +3430,20 @@ Item {
             compare(findChild(board.field,"pile-0-1").shuffleOffset,0)
             tryCompare(badge,"opacity",1)
         }
+        function test_videoFrameRetiresLandedCards() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,
+                {locate:location=>({x:200,y:180,width:80,rotation:0})})
+            const initial=animation.children.length
+            for(let i=0;i<5;++i)animation.play({kind:"move",duration:400,
+                from:{player:1,location:1,sequence:0},to:{player:1,location:2,sequence:i},
+                fromCard:{code:0,known:false},card:{instance:100+i,code:89631139,known:true,location:2}})
+            compare(animation.activeCount,5)
+            for(const flight of animation.flights.slice())findChild(flight,"cardFlightTravel").complete()
+            compare(animation.activeCount,0)
+            // 导出循环不返回 Qt 主事件循环，不能用 wait 或 tryCompare 代替视频帧。
+            testDriver.processVideoFrame()
+            compare(animation.children.length,initial,"已落地的飞牌副本仍会覆盖后续手牌")
+        }
         function test_drawCounterRemainsVisibleAndCountsEachDeparture() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             board.field.scene={ownDeck:Array.from({length:35},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true}))}

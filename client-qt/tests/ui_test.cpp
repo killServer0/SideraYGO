@@ -1,4 +1,5 @@
 #include "client_controller.h"
+#include "replay_video.h"
 #include "card_tone_provider.h"
 #include "tab_focus_filter.h"
 #include <QtQuickTest/quicktest.h>
@@ -23,6 +24,7 @@ class UiSetup : public QObject {
 signals:
     void sentChatsChanged();
 public slots:
+    void processVideoFrame() {sidera::video::processFrameEvents();}
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
     bool queueResourceFixture() {
         auto next=std::make_unique<sidera::LoadedResources>();

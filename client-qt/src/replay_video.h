@@ -9,6 +9,7 @@ namespace sidera {
 namespace video {
 inline constexpr qint64 limit=30000000;
 enum Result { Ok, LoadError, EncoderError, SizeError, OutputError, TimedOut };
+void processFrameEvents();
 }
 class ClientController;
 

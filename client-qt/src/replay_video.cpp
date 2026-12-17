@@ -2,11 +2,19 @@
 #include "client_controller.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QStandardPaths>
 
 namespace sidera {
 using namespace video;
+void video::processFrameEvents() {
+    QCoreApplication::processEvents();
+    // 导出循环不会返回 Qt 主事件循环，processEvents 不会清走 QML destroy()
+    // 排队的飞牌副本。拍下这一帧前让已结束的动画真正离开场景。
+    QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+}
+
 ReplayVideo::ReplayVideo(ClientController& client,QString movies,QString program)
     :client_(client),movies_(movies.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::MoviesLocation):movies),
      program_(program.isEmpty()?QCoreApplication::applicationFilePath():program) {
