@@ -1120,6 +1120,7 @@ private slots:
         QVERIFY(events.isEmpty());
         QCOMPARE(s.request()["message"].toInt(),16);
         QCOMPARE(s.request()["responseLink"].toMap()["selectedOption"].toUInt(),29369059u*16+2);
+        QCOMPARE(s.info()["chainLinks"].toList().first().toMap()["choiceText"].toString(),QStringLiteral("特殊召唤"));
         QCOMPARE(s.messages().count(QStringLiteral("已选择：特殊召唤")),1);
     }
     void selectionBannersFollowPlayerAndObserver() {
@@ -1189,6 +1190,7 @@ private slots:
         peer->write(wire::packet(1,confirmed)+wire::packet(1,QByteArray::fromHex("020400332e021c")));
         QTRY_VERIFY(s.info()["chainLinks"].toList().first().toMap()["confirmed"].toBool());
         QCOMPARE(choice(s),29369059u*16+2);
+        QCOMPARE(s.info()["chainLinks"].toList().first().toMap()["choiceText"].toString(),QStringLiteral("特殊召唤"));
         DuelSession replay;
         QVERIFY(replay.loadReplay(replayCache({start(),card,chain,QByteArray::fromHex("020401332e021c"),
             QByteArray::fromHex("020400422e021c"),selected,confirmed,QByteArray::fromHex("4a")})));
@@ -1197,6 +1199,36 @@ private slots:
         replay.swapReplayView();QCOMPARE(choice(replay),29369059u*16+2);
         replay.seekReplay(8);QCOMPARE(choice(replay),0u);
         replay.seekReplay(3);QCOMPARE(choice(replay),0u);
+    }
+    void chainChoicesFollowDeclarationAndResolution() {
+        DuelSession s;
+        s.description=[](quint32){return QStringLiteral("自己抽2张");};
+        s.cardName=[](quint32){return QStringLiteral("灰流丽");};
+        const auto hex=[](const char* value){return QByteArray::fromHex(value);};
+        const auto first=hex("46e322c00100080205000802302e021c01");
+        const auto second=hex("46e322c00101080205010802302e021c02");
+        const auto choice=[&](int n) {
+            return s.info()["chainLinks"].toList().value(n-1).toMap()["choiceText"].toString();
+        };
+        QVERIFY(s.loadReplay(replayCache({start(),first,hex("020400322e021c"),hex("4701"),
+            hex("02090005000000"),second,hex("02080101000000"),hex("4702"),
+            hex("4802"),hex("02090102000000"),hex("4902"),hex("4801"),hex("02090103000000"),
+            hex("4901"),hex("4a"),first})));
+        s.playReplay(false);
+        s.seekReplay(8);
+        QCOMPARE(choice(1),QStringLiteral("自己抽2张"));
+        QCOMPARE(choice(2),QStringLiteral("灰流丽"));
+        s.seekReplay(13);
+        for(int view:{0,1}) {
+            if(view)s.swapReplayView();
+            QCOMPARE(choice(1),QStringLiteral("自己抽2张、3"));
+            QCOMPARE(choice(2),QStringLiteral("灰流丽、2"));
+        }
+        s.seekReplay(16);
+        QCOMPARE(s.info()["chainLinks"].toList().size(),1);
+        QVERIFY(choice(1).isEmpty());
+        s.seekReplay(2);
+        QVERIFY(choice(1).isEmpty());
     }
     void placeHintDoesNotLeakIntoFollowingOption() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

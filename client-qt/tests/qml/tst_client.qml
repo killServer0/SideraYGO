@@ -2263,6 +2263,52 @@ Item {
             strip.links=links.map(link=>Object.assign({},link,{solved:true}))
             verify(!strip.visible)
         }
+        function test_chainChoiceHover() {
+            const strip=item("chainStrip")
+            const full="对方场上1只怪兽的控制权直到结束阶段得到"
+            const links=["自己抽2张",full,"",full].map((choiceText,i)=>({
+                number:i+1,instance:701+i,player:i%2,code:89631139,choiceText,
+                resolving:i===0,solved:i>0,lostTarget:i===3
+            }))
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{target:strip,property:"links",value:links})
+            try {
+                tryCompare(strip,"visible",true)
+                const cards=links.map(link=>item("chainEntry-"+link.number))
+                tryVerify(()=>cards.every(card=>card.arrival===1))
+                const brief=item("chainOption-1"),extended=item("chainOption-2"),lost=item("chainOption-4")
+                compare(brief.text,"自己抽2张")
+                verify(!brief.truncated)
+                verify(!item("chainOption-3").visible)
+                verify(extended.truncated && lost.truncated)
+                compare(extended.lineCount,1)
+                compare(extended.y,brief.y)
+                verify(lost.y<extended.y)
+                const tip=findChild(cards[1],"chainOptionTip-2")
+                const hover=card=>mouseMove(card,card.width/2,card.height/2)
+                hover(cards[1])
+                tryCompare(tip,"visible",true)
+                compare(tip.contentItem.text,full)
+                verify(!tip.contentItem.truncated)
+                compare(strip.previewLink.number,2)
+                if(captureDirectory) {
+                    wait(160)
+                    grabImage(ui.contentItem).save(captureDirectory+"/chain-choice-hover.png")
+                }
+                const multiple=[full,full,full].join("、")
+                fixture.value=links.map(link=>link.number===2 ? Object.assign({},link,{choiceText:multiple}) : link)
+                tryCompare(tip.contentItem,"text",multiple)
+                tryVerify(()=>tip.contentItem.lineCount>1 && !tip.contentItem.truncated)
+                compare(extended.lineCount,1)
+                compare(extended.y,brief.y)
+                hover(cards[0])
+                tryCompare(tip,"visible",false)
+                verify(!findChild(cards[0],"chainOptionTip-1").visible)
+                compare(strip.previewLink.number,1)
+            } finally {
+                mouseMove(ui.contentItem,1,1)
+                fixture.destroy()
+            }
+        }
         function test_chainResultsKeepNegationAndNumbers() {
             const bg=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:880,height:164,color:"#14213d"})
             const links=[46986414,89631139,53129443,14558127,10045474].map((code,i)=>({

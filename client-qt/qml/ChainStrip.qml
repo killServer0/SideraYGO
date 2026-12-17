@@ -132,6 +132,8 @@ Flickable {
             readonly property int code: link.code || 0
             readonly property var card: code ? client.cardInfo(code) : {kind: "hidden", name: "未公开卡片"}
             readonly property color side: link.player ? Theme.opponent : Theme.own
+            readonly property string option: link.choiceText || ""
+            readonly property int footer: (option ? 46 : 29) + (link.lostTarget ? 12 : 0)
             objectName: "chainEntry-" + link.number
             x: Math.max(0, Math.floor((strip.width + strip.gap - strip.rows.length * strip.step) / 2))
                 + index * strip.step
@@ -254,8 +256,8 @@ Flickable {
                 id: art
                 backIndex: Theme.backIndex(entry.link.player, entry.link.location, cardData)
                 x: 7
-                y: Math.round((entry.height - 29 - height) / 2)
-                width: Math.min(entry.width - badge.width - 20, Math.round((entry.height - 42) * 177 / 254))
+                y: Math.round((entry.height - entry.footer - height) / 2)
+                width: Math.min(entry.width - badge.width - 20, Math.round((entry.height - entry.footer - (entry.option ? 5 : 13)) * 177 / 254))
                 height: Math.round(width * 254 / 177)
                 enabled: false
                 compact: true
@@ -266,15 +268,15 @@ Flickable {
             Column {
                 x: art.x + art.width
                 width: entry.width - x - 3
-                y: Math.round((entry.height - 29 - height) / 2)
-                spacing: 3
+                y: Math.round((entry.height - entry.footer - height) / 2)
+                spacing: entry.option ? 1 : 3
                 DuelNumber {
                     id: badge
                     objectName: "chainNumber-" + number
                     number: entry.link.number || 0
                     accent: entry.side
                     height:width*0.65
-                    width: Math.max(64, Math.min(76, Math.round(entry.width * 0.44)))
+                    width: entry.option && entry.link.lostTarget ? 54 : Math.max(64, Math.min(76, Math.round(entry.width * 0.44)))
                     anchors.horizontalCenter: parent.horizontalCenter
                     opacity: entry.detailOpacity
                 }
@@ -316,6 +318,37 @@ Flickable {
                 }
             }
             Text {
+                id: optionText
+                objectName: "chainOption-" + entry.link.number
+                visible: entry.option.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: cardName.top
+                width: parent.width - 12
+                text: entry.option
+                textFormat: Text.PlainText
+                color: entry.finished ? "#c0ad87" : "#ffdb8f"
+                font.pixelSize: 14; font.weight: Font.DemiBold
+                maximumLineCount: 1
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+            }
+            ToolTip {
+                id: choiceTip
+                objectName: "chainOptionTip-" + entry.link.number
+                visible: entry.hovered && optionText.visible && optionText.truncated
+                text: entry.option
+                width: Math.min(420, implicitWidth)
+                contentItem: Text {
+                    text: choiceTip.text
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 15
+                    color: Theme.text
+                }
+                background: Rectangle { color: Theme.panelRaised; border.color: Theme.borderSoft; radius: 4 }
+            }
+            Text {
+                id: cardName
                 x: 7; width: parent.width - 14
                 anchors.bottom: parent.bottom; anchors.bottomMargin: entry.link.lostTarget?18:6
                 text: entry.card.name || "#" + entry.code

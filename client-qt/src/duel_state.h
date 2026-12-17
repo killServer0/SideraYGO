@@ -29,6 +29,7 @@ public:
     void apply(const QByteArray& message);
     void resumeTurn(const DuelState& previous);
     bool selectChainOption(int player, quint32 option);
+    void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
     QVariantList effectUses(quint32 code, int instance, int player) const;
     int declaringSource(int player) const;

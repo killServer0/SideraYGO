@@ -12,6 +12,9 @@ namespace sidera {
 using wire::Reader;
 using wire::Error;
 namespace {
+QString selectionMessage(const QString& label) {
+    return QStringLiteral("已选择：")+label;
+}
 bool isMaterialHint(quint32 id) {
     return id==511 || id==512 || id==513 || id==533; // 融合、同调、超量、连接
 }
@@ -194,7 +197,7 @@ bool DuelSession::declareCard(int serial,quint32 code) {
        || !declarable || !declarable(code,request_["opcodes"].toList())) return false;
     send(responseOpcode_,wire::integer(qint32(code)));
     if(active_ && !practiceMode_) {
-        logSelection(state_.perspectivePlayer,selectionText(8,code));
+        logSelection(state_.perspectivePlayer,selectionLabel(8,code));
         emit stateChanged();
     }
     timePlayer_=-1;clearRequest();emit changed();return true;
@@ -899,8 +902,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",650},{"card",QVariantMap{{"code",value},{"known",true}}}});
         else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
         else if(replayMode_ || observer() || player!=state_.perspectivePlayer) {
-            const auto text=selectionText(type,value);
-            if(!text.isEmpty())events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",text}});
+            const auto label=selectionLabel(type,value);
+            if(!label.isEmpty())events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",selectionMessage(label)}});
         }
     } else if(msg==30 || msg==42 || msg==31) {
         const int player=r.u8();if(msg==31)r.u8();const int count=r.u8();
@@ -983,18 +986,18 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     return events;
 }
-QString DuelSession::selectionText(int type,quint32 value) const {
-    QString label;
+QString DuelSession::selectionLabel(int type,quint32 value) const {
     switch(type) {
-    case 4: label=desc(value);break;
-    case 6: case 7: label=hintDescription?hintDescription(type,value):QString::number(value);break;
-    case 8: label=name(value);break;
-    case 9: label=QString::number(value);break;
+    case 4: return desc(value);
+    case 6: case 7: return hintDescription?hintDescription(type,value):QString::number(value);
+    case 8: return name(value);
+    case 9: return QString::number(value);
     default: return {};
     }
-    return QStringLiteral("已选择：")+label;
 }
-void DuelSession::logSelection(int player,const QString& text) {
+void DuelSession::logSelection(int player,const QString& label) {
+    state_.recordChainChoice(player,label);
+    const auto text=selectionMessage(label);
     log(text);
     journal_.recordSelection(player^state_.perspectivePlayer,text);
 }
@@ -1007,7 +1010,7 @@ void DuelSession::updateEvent(const QByteArray& message) {
         if(type==1) eventText_=desc(id);
         else if(type==3) selectionHint_=id;
         else if(type==2) log(desc(id));
-        else if(const auto text=selectionText(type,id);!text.isEmpty())logSelection(player,text);
+        else if(const auto label=selectionLabel(type,id);!label.isEmpty())logSelection(player,label);
     } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
     else if(msg==60 || msg==62 || msg==64) {
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
@@ -1590,7 +1593,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         const auto options=request_.value("options").toList();
         QStringList labels;
         for(const auto& choice:choices)labels.append(options.at(choice.toInt()).toMap()["label"].toString());
-        logSelection(state_.perspectivePlayer,QStringLiteral("已选择：")+labels.join(QStringLiteral("、")));
+        logSelection(state_.perspectivePlayer,labels.join(QStringLiteral("、")));
         optionChanged=true;
     }
     timePlayer_=-1;clearRequest();

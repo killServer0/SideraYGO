@@ -376,6 +376,18 @@ bool DuelState::selectChainOption(int player, quint32 option) {
     link.insert("selectedOption", option);
     return true;
 }
+void DuelState::recordChainChoice(int player, const QString& label) {
+    // 发动手续只归到当前发动方。逆序处理时，效果可能让另一方做选择。
+    // 展示文字独立于定位卡文的 selectedOption，宣言卡名、数字等也可回看。
+    for(auto& link:chainLinks_) {
+        if(link.value("solved").toBool() || link.value("negated").toBool())continue;
+        if(!link.value("resolving").toBool() && (link.value("confirmed").toBool()
+           || link.value("number").toInt()!=chainCount || link.value("player").toInt()!=player))continue;
+        const auto previous=link.value("choiceText").toString();
+        link["choiceText"]=previous.isEmpty()?label:previous+QStringLiteral("、")+label;
+        return;
+    }
+}
 void DuelState::resumeTurn(const DuelState& previous) {
     // 服务端只回传回合方。只在明确换人时加一，重建后的新实例不沿用单卡标记。
     turn=qMax(1,previous.turn+(turnPlayer!=previous.turnPlayer));
@@ -387,7 +399,7 @@ void DuelState::resumeTurn(const DuelState& previous) {
         auto link=chainLinks_.find(it.key());
         if(link!=chainLinks_.end() && link->value("code")==old.value("code")
            && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
-            for(const auto* key:{"selectedOption","solved","negated","activationNegated"})
+            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated"})
                 if(old.contains(key))link->insert(key,old.value(key));
         } else if(old.value("confirmed").toBool())turnEffects_.append(old);
     }
