@@ -12,7 +12,17 @@ inline constexpr qint64 limit=30000000;
 inline constexpr int audioBitrate=96000;
 // 按所选片段的毫秒数分配预算，给封装和时长误差留出 10%。
 constexpr int bitrateForDuration(qint64 ms) {
-    return int(qMin<qint64>(16000000,limit*7200/ms-audioBitrate));
+    return int(qMin<qint64>(24000000,limit*7200/ms-audioBitrate));
+}
+// 系统编码器即便有充足的码率也会压掉卡图细节。短片约束最高量化参数，
+// 数值越小保留的细节越多。0 表示让编码器按平均码率自行分配。
+constexpr int maxQuantizer(int bitrate) {
+    if(bitrate>=20000000)return 2;
+    if(bitrate>=13000000)return 4;
+    if(bitrate>=10000000)return 8;
+    if(bitrate>=8000000)return 12;
+    if(bitrate>=6000000)return 14;
+    return 0;
 }
 // 收拢后的牌桌连同两侧手牌接近 4:3。长局优先保留卡图和文字清晰度。
 constexpr int frameRate(int bitrate) {return bitrate>=2400000?60:30;}

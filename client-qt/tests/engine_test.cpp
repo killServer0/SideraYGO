@@ -613,6 +613,11 @@ private slots:
         }
     }
     void replayVideoQualityBudget() {
+        // 短选段按自己的时长保留细节，即使它来自很长的对局。
+        const auto qp=[](int ms){return video::maxQuantizer(video::bitrateForDuration(ms));};
+        QVERIFY(qp(3300)>0 && qp(3300)<qp(15200));
+        QVERIFY(qp(15200)<qp(21000) && qp(21000)<qp(30000));
+        QCOMPARE(qp(65000),0);
         struct Sample {int seconds,width,fps;};
         for(const auto [seconds,width,fps]:{Sample{3,1440,60},{15,1440,60},{33,1440,60},
                                            {65,1440,60},{115,1440,30},{150,960,30},{300,960,30},{400,720,30}}) {

@@ -60,7 +60,7 @@ struct Mp4Writer::Impl {
 };
 Mp4Writer::Mp4Writer():impl_(std::make_unique<Impl>()){}
 Mp4Writer::~Mp4Writer()=default;
-bool Mp4Writer::open(const QString& path,QSize size,int bitrate,int fps) {
+bool Mp4Writer::open(const QString& path,QSize size,int bitrate,int fps,int maxQP) {
     auto& d=*impl_;
     if(fps!=30 && fps!=60)return false;
     d.fps=fps;
@@ -73,7 +73,10 @@ bool Mp4Writer::open(const QString& path,QSize size,int bitrate,int fps) {
     d.size=size;
     if(!check(MFStartup(MF_VERSION)))return false;
     d.started=true;
-    ComPtr<IMFAttributes> attrs;
+    ComPtr<IMFAttributes> attrs,options;
+    if(maxQP && (!check(MFCreateAttributes(&options,2))
+        || !check(options->SetUINT32(CODECAPI_AVEncVideoMinQP,0))
+        || !check(options->SetUINT32(CODECAPI_AVEncVideoMaxQP,maxQP))))return false;
     ComPtr<IMFMediaType> video,outVideo,audio,outAudio;
     return check(MFCreateAttributes(&attrs,1))
         && check(attrs->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING,TRUE))
@@ -86,7 +89,7 @@ bool Mp4Writer::open(const QString& path,QSize size,int bitrate,int fps) {
         && check(d.sink->AddStream(outAudio.Get(),&d.audio))
         && check(MFCreateMediaType(&video)) && videoType(video.Get(),MFVideoFormat_RGB32,size,fps)
         && check(video->SetUINT32(MF_MT_DEFAULT_STRIDE,size.width()*4))
-        && check(d.sink->SetInputMediaType(d.video,video.Get(),nullptr))
+        && check(d.sink->SetInputMediaType(d.video,video.Get(),options.Get()))
         && check(MFCreateMediaType(&audio)) && audioType(audio.Get(),MFAudioFormat_PCM,sampleRate*4)
         && check(audio->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT,4))
         && check(d.sink->SetInputMediaType(d.audio,audio.Get(),nullptr))

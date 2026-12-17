@@ -25,15 +25,33 @@ void report(int value) {
     std::printf("%d\n",value);
     std::fflush(stdout);
 }
-int encode(ClientController& client,const QString& path,int rate,int fps) {
+// 双倍采样缩小后只补偿局部亮度。限制明暗变化，避免白字和卡框出现明显光边。
+void restoreDetail(QImage& image) {
+    const auto gray=image.convertToFormat(QImage::Format_Grayscale8);
+    if(gray.isNull())return;
+    for(int y=1;y<image.height()-1;++y) {
+        const auto* row=gray.constScanLine(y);
+        const auto* above=gray.constScanLine(y-1);
+        const auto* below=gray.constScanLine(y+1);
+        auto* pixels=reinterpret_cast<QRgb*>(image.scanLine(y));
+        for(int x=1;x<image.width()-1;++x) {
+            const int delta=qBound(-12,(4*row[x]-row[x-1]-row[x+1]-above[x]-below[x])/8,12);
+            if(!delta)continue;
+            const auto pixel=pixels[x];
+            pixels[x]=qRgb(qBound(0,qRed(pixel)+delta,255),qBound(0,qGreen(pixel)+delta,255),
+                           qBound(0,qBlue(pixel)+delta,255));
+        }
+    }
+}
+int encode(ClientController& client,const QString& path,int rate,int fps,int maxQP) {
     auto& session=client.duelSession();
     const int first=session.replayPosition()+1;
     const QSize size=frameSize(rate);
-    // 低码率也使用同一个镜头，缩小成片时不改变手牌间距。
-    const QSize viewport(1440,1080);
+    // 短片按两倍宽高绘制后再采样回 1080p，降低斜置卡图和小字的锯齿。
+    const QSize viewport=maxQP ? size*2 : QSize(1440,1080);
     Mp4Writer writer;
     DuelAudio audio;
-    if(!writer.open(path,size,rate,fps) || !audio.startOffline())return EncoderError;
+    if(!writer.open(path,size,rate,fps,maxQP) || !audio.startOffline())return EncoderError;
     QObject::connect(&session,&DuelSession::soundRequested,&audio,[&](const QString& name){audio.play(client.soundPaths(name));});
     FrameClock clock;
     QQmlApplicationEngine engine;
@@ -70,8 +88,10 @@ int encode(ClientController& client,const QString& path,int rate,int fps) {
         processFrameEvents();
         if(session.replayPosition()==session.replayLength() && ms>=due+1000)break;
         auto image=window->grabWindow();
+        if(image.isNull())return EncoderError;
         if(image.size()!=size)image=image.scaled(size,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
         image=std::move(image).convertToFormat(QImage::Format_RGB32);
+        if(maxQP)restoreDetail(image);
         if(!writer.append(image,audio.mixFrames(Mp4Writer::sampleRate/fps)))return EncoderError;
         const int percent=qBound(0,99*(session.replayPosition()-first+1)/(session.replayLength()-first+1),99);
         if(lastPercent!=percent || frame%240==0){report(percent);lastPercent=percent;}
@@ -109,12 +129,17 @@ int renderReplayVideo(const QStringList& args) {
     }
     int rate=bitrateForDuration(duration);
     int fps=frameRate(rate);
+    int maxQP=maxQuantizer(rate);
     for(int attempt=0;attempt<3 && rate>=200000;++attempt) {
         QTemporaryDir stage(QDir::currentPath()+"/encode-XXXXXX");
         if(!stage.isValid())return OutputError;
         const auto path=stage.filePath("output.mp4");
         if(!session.prepareVideoRange(first,last,seat))return LoadError;
-        const int result=encode(client,path,rate,fps);
+        const int result=encode(client,path,rate,fps,maxQP);
+        if(result==EncoderError && maxQP) {
+            maxQP=0;
+            continue;
+        }
         if(result==EncoderError && fps==60) {
             fps=30;
             continue;
@@ -122,6 +147,11 @@ int renderReplayVideo(const QStringList& args) {
         if(result!=Ok)return result;
         const auto size=QFileInfo(path).size();
         if(size<=limit)return size>0 && QFile::rename(path,"video.mp4")?Ok:OutputError;
+        // 短片超限先解除量化约束，保留原分辨率、帧率和码率预算。
+        if(maxQP) {
+            maxQP=0;
+            continue;
+        }
         rate=int((rate+audioBitrate)*limit*85/(size*100)-audioBitrate);
         fps=qMin(fps,frameRate(rate));
     }
