@@ -49,7 +49,50 @@ ApplicationWindow {
         id: homeTransition
         objectName: "homeTransition"
     }
-    readonly property var scene: homeTransition.displayedScene
+    readonly property var scene: intermission.idle ? intermission.openingScene : homeTransition.displayedScene
+    Connections {
+        id: intermission
+        target: window.session
+        property int game: 0
+        property var openingScene: ({})
+        property bool idle: false
+        function onStateChanged() {
+            const session=window.session
+            if(!session.inDuel || session.practiceMode || session.replayMode || session.observer)return
+            // START 只有双方牌堆，没有手牌。换备期间保留这个空桌，直到下一局真正发来 START。
+            const number=session.info.gameNumber
+            if(number>0 && number!==game){
+                game=number
+                openingScene=client.scene
+                idle=false
+            }
+        }
+        function onSideStarted() {
+            if(homeTransition.entering)homeTransition.finishEntry()
+            duelInteraction.pileView.close()
+            duelInteraction.gallery.close()
+            duelInteraction.menu.close()
+            window.pinnedDetail=null
+            window.tabHeld=false
+            client.hoveredInstance=0
+            duelField.clearPhase()
+            duelAnimations.clear()
+            duelAnimations.collectSide(window.scene,openingScene)
+        }
+        function onChanged() {
+            const session=window.session
+            if(!session.active) {
+                if(idle || duelAnimations.collectingSide)deckEditorDialog.close()
+                idle=false
+                game=0
+                openingScene={}
+            } else if(idle && session.siding) {
+                // 服务端退回换备时继续编辑已提交的草稿，不重新收牌。
+                if(session.sideSubmitted && deckEditorDialog.visible)deckEditorDialog.close()
+                else if(!session.sideSubmitted && !deckEditorDialog.visible)deckEditorDialog.open()
+            }
+        }
+    }
     readonly property var session: client.session
     property string resourcePhase: ""
     property string deferredResourcePhase: ""
@@ -125,7 +168,7 @@ ApplicationWindow {
         const base = 184 + Math.round(Math.min(24, Math.max(0, (h - 760) * 0.04)))
         return Math.round(base * profile.bottom / 100)
     }
-    readonly property var chainLinks: session.active ? session.info.chainLinks || [] : []
+    readonly property var chainLinks: session.active && !intermission.idle && !duelAnimations.collectingSide ? session.info.chainLinks || [] : []
     property Item readingCard: null
     property var pinnedDetail: null
     function toggleDetailPin() {
@@ -523,7 +566,8 @@ ApplicationWindow {
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                         anchors.leftMargin: window.preparingPractice?24:10; anchors.rightMargin: 10
                         anchors.topMargin: window.preparingPractice?74:8; z: 5
-                        info: window.session.info; live: client.liveMode
+                        info: intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
+                        live: client.liveMode && !intermission.idle
                         ownHandCount: (window.scene.ownHand || []).length
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
@@ -588,9 +632,10 @@ ApplicationWindow {
                             spreadHeld: (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
                                 && !deckEditorDialog.visible && (!responseDialog.visible || responseDialog.docked) && !surrenderDialog.visible
                                 && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible
-                                && !cardReference.visible && !exitDialog.visible && !duelAnimations.exitingPractice
+                                && !cardReference.visible && !exitDialog.visible && !duelAnimations.collecting && !intermission.idle
                             hintedZones: duelAnimations.hintedZones
                             id: duelField
+                            enabled: !intermission.idle
                             TapHandler {
                                 enabled:window.session.replayMode
                                 onTapped:replayKeys.forceActiveFocus()
@@ -608,7 +653,7 @@ ApplicationWindow {
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             gameNumber: window.session.info.gameNumber || 1
-                            live: client.liveMode && !window.preparingPractice
+                            live: client.liveMode && !window.preparingPractice && !intermission.idle
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
                             attackMotion:duelAnimations.attackMotion
@@ -733,7 +778,7 @@ ApplicationWindow {
                             buttonHeight: 34 * duelStage.buttonScale
                             textSize: 16 * duelStage.buttonScale
                             z: 5
-                            visible: !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
+                            visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
@@ -751,7 +796,7 @@ ApplicationWindow {
                         width: handTimingControls.buttonHeight; height: width
                         leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
                         opacity: homeTransition.hands
-                        visible: !window.preparingPractice && !window.session.siding
+                        visible: !window.preparingPractice && !window.session.siding && !intermission.idle
                         enabled: !homeTransition.moving && !duelAnimations.exitingPractice
                         checkable: true
                         highlighted: window.tabHeld
@@ -768,15 +813,14 @@ ApplicationWindow {
                             scale: 0.69
                         }
                     }
-                    IconAction {
-                        id: resumeSideDeck
+                    Label {
+                        id: sideWaiting
+                        objectName: "sideWaiting"
                         parent: responseDock; z: 8
-                        height: 44; font.pixelSize: 17; iconSize: 21
-                        background: DockFace { primary: true }
-                        objectName: "resumeSideDeck"; text: "继续换备"; caption: true; primary: true; symbol: "swap"
-                        visible: window.session.siding && !deckEditorDialog.visible && !duelInteraction.trayOpen
+                        text: "等待下一局"; color: Theme.own; font.pixelSize: 20
+                        visible: intermission.idle && !deckEditorDialog.visible && !duelInteraction.promptRequested
+                            && !responseDialog.visible && !duelAnimations.presentationBusy
                         anchors.centerIn: parent
-                        onClicked: deckEditorDialog.open()
                     }
                     IconAction {
                         parent: duelStage; z: 6; opacity: homeTransition.hands
@@ -845,7 +889,7 @@ ApplicationWindow {
                         // 询问接替阶段播报，查看卡堆时完整让出可用宽度。
                         width: duelInteraction.trayOpen ? 0
                             : responseDialog.docked && responseDialog.visible ? responseDialog.width
-                            : resumeSideDeck.visible ? resumeSideDeck.width
+                            : sideWaiting.visible ? sideWaiting.width
                             : duelInteraction.responseWidth || duelAnimations.noticeWidth
                         height: parent.height
                         readonly property bool paired: width>0 && chainStrip.showing
@@ -1075,10 +1119,16 @@ ApplicationWindow {
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
         noticeHost: window.preparingPractice ? null : responseDock
-        centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || resumeSideDeck.visible
+        centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
         onPracticeCollected:homeTransition.finishPractice()
+        onSideCollected:{
+            // 换备时若离房，回程镜头也从已经收好的牌桌开始。
+            homeTransition.displayedScene=intermission.openingScene
+            intermission.idle=true
+            if(window.session.siding && !window.session.sideSubmitted)deckEditorDialog.open()
+        }
         onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
         locate: (location, motion) => {
             if(location.location!==2)return duelField.pointFor(location,duelAnimations)
@@ -1092,7 +1142,7 @@ ApplicationWindow {
         }
         Item {
             id:pileCounterLayer;objectName:"pileCounterLayer";clip:duelStage.clip
-            z:duelAnimations.exitingPractice ? 20 : -2
+            z:duelAnimations.collecting ? 20 : -2
             readonly property point stageOrigin:{
                 // 计数层和牌桌共用 workspace 的缩放。直接用各级布局的位移计算裁切原点，
                 // 让左右栏改变位置时也能更新，不依赖编译器可能省略的无用属性读取。
@@ -1398,7 +1448,7 @@ ApplicationWindow {
         cueCenter:duelField.presentationCenterFor(duelStage)
         cellWidth:128*duelField.fitScale*duelField.depthScale(360)
         extraOccupied:(window.scene.extraMonsters || []).some(c=>!!c.instance)
-        phaseName: window.session.info.phaseName || ""
+        phaseName: intermission.idle ? "" : window.session.info.phaseName || ""
         clockWidth:Math.max(160,duelStage.handControlSpace-24)
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
@@ -1413,7 +1463,7 @@ ApplicationWindow {
     }
     MouseArea {
         anchors.fill:parent;z:2000
-        visible:duelAnimations.exitingPractice || homeTransition.departing
+        visible:duelAnimations.collecting || homeTransition.departing
         acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true
     }
     MouseArea {

@@ -191,16 +191,17 @@ AnimatedDialog {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     focusPolicy: Qt.NoFocus; Accessible.name: modelData.label
                     background: DockFace { ink: turnChoice.index===0 ? Theme.own : Theme.opponent }
-                    contentItem: Column {
-                        topPadding: dialog.docked ? 0 : 40; spacing: 12
+                    contentItem: Item {
                         Text {
-                            width: parent.width; height: dialog.docked ? parent.height : implicitHeight
+                            id: turnCaption
+                            width: parent.width
+                            y: dialog.docked ? (parent.height-height)/2 : 40
                             text: turnChoice.modelData.label
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                             font.pixelSize: 24; font.bold: true
                             color: turnChoice.index===0 ? Theme.own : Theme.opponent
                         }
-                        Text {visible: !dialog.docked; width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
+                        Text {visible: !dialog.docked; y: turnCaption.y+turnCaption.height+12; width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
                     }
                     onClicked: if(dialog.requestSerial===dialog.request.serial)dialog.session.answer(dialog.requestSerial,[index])
                 }

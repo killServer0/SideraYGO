@@ -148,6 +148,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 自定义起手、局间换备和组卡共用 `DeckEditorGrid`。练习和换备时，Shift + 左键与右键只移卡，副卡按卡种返回主卡组或额外卡组。练习时普通左键选择主卡，点副卡里的主卡会同时换入并选中，额外怪兽只能查看和换备。练习使用独立副本。局间换备显示各区当前和原有张数，数量不符时不能提交。临时超出 60 / 15 / 15 张时继续横向叠放。
 
+用 `PublicCards::test_sideCollection` 检查局间结算、双方收牌、自动打开换备和提交后待机，对照 `side-return.png` 和 `side-wait.png`。待机时显示本局开局时的空桌，保留下一局的先后攻询问，直到收到新的 `MSG_START` 才切换场面。用 `test_zzSideDeckingOpensAndRestoresDraft` 检查服务器退回后保留换备草稿，进入下一局后恢复原组卡草稿。
+
 用 `test_customOpeningShowsEveryCard`、`test_customOpeningExtraExchange` 和 `test_zzSideDeckingOpensAndRestoresDraft` 检查第 41 张主卡、临时第 16 张额外或副卡、拖动和提交锁定。用 `test_customOpeningUsesExchangedExtra` 在本机引擎核对起手和换入的额外怪兽。对照 `custom-41.png`、`custom-exchanged.png`、`side-pending-1100.png` 和 `side-deck.png`。
 
 组卡工具栏使用 `DeckDocument::deckLink` 将当前草稿三部分和名称交给原有 OURYGO 编码器，复制操作不发起网络请求。用 `shareEditedDeck` 与 `test_copyDeckLink` 检查链接内容、撤销与离屏剪贴板。

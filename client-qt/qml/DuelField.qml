@@ -75,6 +75,7 @@ Item {
     property Item counterLayer:null
     property bool collectingPractice:false
     property var collectionCounts:[]
+    readonly property bool collecting: collectionCounts.length>0
     property double hintedZones: 0
     function presentationCenterFor(target) {
         // 场地外层都是普通布局项；逐层读取位置，建立祖先移动的绑定依赖。
@@ -579,7 +580,7 @@ Item {
                         readonly property var shuffleMotion:field.pileShuffles.find(s=>matches(s))
                         readonly property real shuffleOffset:shuffleMotion?shuffleMotion.offset:0
                         // 连抽从第一张起飞到最后一张离开只淡出一次。练习结束保留收牌计数。
-                        readonly property bool hideCount: !field.collectingPractice && (!!shuffleMotion
+                        readonly property bool hideCount: !field.collecting && (!!shuffleMotion
                             || departures.some(f=>f.leavingPile || (f.departed && pending>0))
                             || arrivals.some(f=>f.approachingPile))
                         transform:Translate {x:shuffleOffset}
@@ -594,7 +595,7 @@ Item {
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         readonly property bool browsable: !!field.interaction && modelData.location !== 1
                             && field.interaction.pileCards(modelData.player, modelData.location).length > 0
-                            && !field.collectingPractice
+                            && !field.collecting
                         readonly property bool spreadable: modelData.location!==1 && modelData.key!=="ownExtra"
                         readonly property var exposed: !spreadable ? [] : modelData.location === 64
                             ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)
@@ -666,7 +667,7 @@ Item {
                             readonly property int total: parent.displayedCount
                             readonly property int faceUp: parent.countedCards.filter(c=>c.faceDown===false).length
                                 + parent.waiting.filter(f=>f.initialCard.faceDown===false).length
-                            visible: !pileSlot.spreading && total > 0 && (!field.collectingPractice || modelData.player===0 && [1,64].indexOf(modelData.location)>=0)
+                            visible: !pileSlot.spreading && total > 0 && (!field.collecting || !!pileSlot.collection)
                             readonly property bool floating:!!field.counterLayer
                             property real fade: parent.hideCount ? 0 : 1
                             Behavior on fade {
@@ -676,7 +677,7 @@ Item {
                                 }
                             }
                             opacity:floating?0:fade
-                            animateChanges:field.collectingPractice
+                            animateChanges:field.collecting
                             // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
@@ -694,7 +695,7 @@ Item {
                             opacity:pileCounter.fade
                             onSleeve:pileCounter.onSleeve
                             faceUpCount:pileCounter.faceUpCount
-                            text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collectingPractice
+                            text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collecting
                             width:pileCounter.width;height:pileCounter.height
                             x:pileCounter.parent.x+pileCounter.parent.shuffleOffset+pileCounter.x
                             y:pileCounter.parent.y+pileCounter.y

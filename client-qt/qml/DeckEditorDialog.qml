@@ -79,7 +79,6 @@ FocusScope {
     }
     Connections {
         target: dialog.session
-        function onSideStarted() {dialog.open()}
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
     component SideButton: UiButton {
@@ -388,8 +387,7 @@ FocusScope {
                 objectName: "sideHint"
                 Layout.fillWidth: true
                 readonly property string warning: dialog.editor.error || (dialog.session.siding ? dialog.session.error : "")
-                text: warning || (dialog.session.sideSubmitted ? dialog.session.status
-                      : dialog.editor.sideValid ? "" : "请将各区张数调整至原数量")
+                text: warning || (dialog.editor.sideValid ? "" : "请将各区张数调整至原数量")
                 color: warning || !dialog.editor.sideValid ? Theme.error : Theme.secondary
                 textFormat: Text.PlainText; elide: Text.ElideRight
                 HoverHandler { id: sideHintHover }
@@ -593,12 +591,10 @@ FocusScope {
             SideButton { objectName: "sortSideButton"; symbol: "sort"; text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
             SideButton { objectName: "resetSideButton"; symbol: "reset"; text: "重置"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.resetSide() }
             Item { Layout.fillWidth: true }
-            SideButton { objectName: "viewSideFieldButton"; symbol: "view"; text: "查看场地"; onClicked: dialog.close() }
             SideButton {
                 primary: true
                 objectName: "submitSideButton"
-                symbol: dialog.session.sideSubmitted ? "waiting" : "confirm"
-                text: dialog.session.sideSubmitted ? "等待确认…" : "换备完成"
+                symbol: "confirm"; text: "换备完成"
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted
                 onClicked: dialog.session.submitDeckData(dialog.editor.data)
             }

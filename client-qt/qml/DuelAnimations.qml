@@ -19,7 +19,7 @@ Item {
     }
     // 延迟出发、飞行途中收放 Tab 和连续进墓时，按实例重新定位，不锁死在首帧堆顶。
     function pilePoint(spot,card,initial) {
-        if(![16,32,64].includes(spot.location) || exitingPractice)return initial
+        if(![16,32,64].includes(spot.location) || collecting)return initial
         const location=Object.assign({},spot,{spreadCard:card})
         return Qt.binding(()=>{
             const current=animationSurface.locate(location)
@@ -45,13 +45,16 @@ Item {
     }
     property var flights: []
     property bool exitingPractice:false
+    property bool collectingSide:false
+    readonly property bool collecting:exitingPractice || collectingSide
     property var heldInstances:[]
     property var collectionStart:[0,0]
     property var collectionTarget:[0,0]
     property real collectionProgress:0
-    readonly property var collectionCounts:exitingPractice?[1,64].map((location,i)=>({player:0,location:location,
-        count:Math.round(collectionStart[i]+(collectionTarget[i]-collectionStart[i])*collectionProgress)})):[]
+    readonly property var collectionCounts:collecting?collectionTarget.map((target,i)=>({player:i>>1,location:i%2?64:1,
+        count:Math.round(collectionStart[i]+(target-collectionStart[i])*collectionProgress)})):[]
     signal practiceCollected()
+    signal sideCollected()
     property bool centerOccupied: false
     signal phaseStarted(int duration, color tint)
     property double hintedZones: 0
@@ -74,15 +77,24 @@ Item {
     readonly property var handActivation: flights.find(f=>f.handActivation) || null
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
-    readonly property var pileMoves: exitingPractice ? [] : flights.filter(f=>f.motion==="move"
+    readonly property var pileMoves: collecting ? [] : flights.filter(f=>f.motion==="move"
         && ([1,16,32,64].includes(f.sourceLocation.location) || [1,16,32,64].includes(f.destinationLocation.location)))
     function returningLocation(card){return Theme.extraDeckType(card)?64:1}
     function collectPractice(scene,preparedDeck){
-        if(exitingPractice || presentationBusy)return
+        if(collecting || presentationBusy)return
+        const start=[(scene.ownDeck || []).length,(scene.ownExtra || []).length]
+        collect(scene,start,preparedDeck?[preparedDeck.main.length,preparedDeck.extra.length]:start)
+    }
+    function collectSide(scene,openingScene){
+        const stacks=["ownDeck","ownExtra","opponentDeck","opponentExtra"]
+        collect(scene,stacks.map(key=>(scene[key] || []).length),stacks.map(key=>(openingScene[key] || []).length))
+    }
+    function collect(scene,start,target){
         collectionProgress=0
-        collectionStart=[(scene.ownDeck || []).length,(scene.ownExtra || []).length]
-        collectionTarget=preparedDeck?[preparedDeck.main.length,preparedDeck.extra.length]:collectionStart.slice()
-        exitingPractice=true
+        collectionStart=start
+        collectionTarget=target
+        collectingSide=target.length===4
+        exitingPractice=!collectingSide
         const entries=[],held=[]
         function add(card,player,location,sequence,count){
             if(!card || card.empty || !card.instance)return
@@ -94,18 +106,19 @@ Item {
             const prefix=player===0?"own":"opponent"
             for(const section of [["Hand",2],["Monsters",4],["Spells",8],["SpecialSpells",8],["Grave",16],["Banished",32],["Deck",1],["Extra",64]]){
                 const cards=scene[prefix+section[0]] || [],pile=[1,16,32,64].indexOf(section[1])>=0
-                if(player===0 && [1,64].indexOf(section[1])>=0)continue
+                if((player===0 || collectingSide) && [1,64].includes(section[1]))continue
                 cards.forEach((card,i)=>{
-                    // 对方牌堆只复制顶牌，下面实体一起隐藏；不生成几十张重合碎片。
-                    if(player===0 || !pile || i===cards.length-1)add(card,player,section[1],section[0]==="SpecialSpells"?i+5:i,cards.length)
-                    if(player===1 && card.instance)held.push(card.instance)
+                    // 换备时每叠只飞出一张代表牌，其余实体同时收起。
+                    if(!pile || (!collectingSide && player===0) || i===cards.length-1)
+                        add(card,player,section[1],section[0]==="SpecialSpells"?i+5:i,cards.length)
+                    else if(card.instance)held.push(card.instance)
                 })
             }
         }
         ;(scene.extraMonsters || []).forEach((card,i)=>add(card,card.relativePlayer || 0,4,card.relativePlayer?6-i:5+i,0))
         for(const entry of entries){
             const card=entry.card,from=entry.from
-            if(from.player===1 || (Number(card.type)&0x4000)){
+            if((exitingPractice && from.player===1) || (Number(card.type)&0x4000)){
                 const pose=locate(from)
                 if(pose){
                     const piece=dissolveComponent.createObject(animationSurface,{
@@ -116,11 +129,12 @@ Item {
                     if(piece)flights=flights.concat([piece])
                 }
             }else{
-                play({kind:"move",from:from,to:{player:0,location:returningLocation(card),sequence:0,position:8},fromCard:card,
-                    card:Object.assign({},card,{code:0,known:false,kind:"hidden",faceDown:true,location:returningLocation(card)}),
-                    flip:true,duration:380,delay:0})
-                // 超量素材也是实际卡片，收回主卡组。
-                for(const material of card.overlayCards || [])play({kind:"move",from:from,to:{player:0,location:returningLocation(material),sequence:0,position:8},fromCard:material,card:Object.assign({},material,{code:0,known:false,kind:"hidden",location:returningLocation(material)}),flip:true,duration:380,delay:0})
+                for(const piece of [card,...(card.overlayCards || [])]){
+                    const location=returningLocation(piece)
+                    play({kind:"move",from:from,to:{player:from.player,location:location,sequence:0,position:8},fromCard:piece,
+                        card:{instance:piece.instance,code:0,known:false,kind:"hidden",faceDown:true,location:location},
+                        duration:380})
+                }
             }
         }
         heldInstances=held
@@ -129,11 +143,16 @@ Item {
     Timer {id:collectTimer;interval:400;onTriggered:{
         // 与对局共用同一个整叠洗牌实例，数量变化也在相同的 500 ms 内完成。
         animationSurface.play({kind:"shuffle",from:{player:0,location:1},duration:500})
+        if(animationSurface.collectingSide)animationSurface.play({kind:"shuffle",from:{player:1,location:1},duration:500})
         collectionShuffle.start()
     }}
     NumberAnimation {
         id:collectionShuffle;target:animationSurface;property:"collectionProgress";from:0;to:1;duration:500
-        onFinished:{animationSurface.practiceCollected();animationSurface.clear()}
+        onFinished:{
+            if(animationSurface.collectingSide)animationSurface.sideCollected()
+            else animationSurface.practiceCollected()
+            animationSurface.clear()
+        }
     }
     function displayCard(raw) {
         if(!raw || !raw.code || raw.known === false || (raw.location===1 || raw.location===64) && raw.faceDown) return {code: 0, kind: "hidden", known: false, empty: false}
@@ -154,7 +173,7 @@ Item {
         flight.destroy()
     }
     function clear() {
-        collectTimer.stop();collectionShuffle.stop();exitingPractice=false;heldInstances=[];collectionProgress=0
+        collectTimer.stop();collectionShuffle.stop();exitingPractice=false;collectingSide=false;heldInstances=[];collectionProgress=0
         const previous = flights
         flights = []
         for(const flight of previous) flight.destroy()
@@ -239,7 +258,7 @@ Item {
         const flip=event.flip===true || turnToSet || (move && fromBack!==toBack)
             || (event.kind==="position" && !!event.fromCard.faceDown!==!!event.card.faceDown)
         const handTransfer=move && (event.from.location===2)!==(event.to.location===2)
-        const tableMove=move && !exitingPractice && !!from.slot && !!to.slot
+        const tableMove=move && !collecting && !!from.slot && !!to.slot
         const entryDraw = entryProgress < 1 && move && event.from.location===1 && event.to.location===2
         const flight = cardComponent.createObject(animationSurface, {
             from: entryDraw ? entryPoint(event.from, from) : pilePoint(event.from,event.fromCard,from),
@@ -253,7 +272,7 @@ Item {
             activationReveal:event.style==="activationReveal",
             revealBack: fromBack,
             handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
-            handTransfer: handTransfer && !exitingPractice,
+            handTransfer: handTransfer && !collecting,
             knownSet: knownSet,
             tableMove: tableMove, departure:event.departure || "",
             turningDown: flip && (event.kind==="position" ? !!event.card.faceDown : toBack),
