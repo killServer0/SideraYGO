@@ -174,6 +174,9 @@ struct Shadow {
             alignValue(c,a,"attack",EFFECT_SET_ATTACK_FINAL,c->get_attack());
             alignValue(c,a,"defense",EFFECT_SET_DEFENSE_FINAL,c->get_defense());
         }
+        // 只还原所在格时，核心调整场面会把借来的怪兽交还持有者，额外要求选择落点。
+        for(int player=0;player<2;++player)for(auto* c:board.player[player].list_mzone)
+            if(c && c->owner!=player)board.set_control(c,player,0,0);
         const auto disabled=uint32_t(scene["disabled"].toDouble());
         for(int p=0;p<2;++p)board.player[p].disabled_location=(disabled>>(p*16))&0xffff;
         for(auto a:scene["uses"].toArray())restoreLink(a.toObject(),false);

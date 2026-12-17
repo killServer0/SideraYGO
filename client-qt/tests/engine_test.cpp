@@ -96,8 +96,11 @@ end
         peer->write(field(19162134,5)+msg("5b004c1d0000")+msg("020a0000000000")+two);
         QTRY_COMPARE(s.state().lp[0],500);
         QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),19162134u);
-        // 便乘跨回合。对方在主要阶段抽卡，卡号全未知。
-        peer->write(field(48539234,1)+msg("2800")+msg("290400")+msg("5a010100000000")+two);
+        // 便乘跨回合。我方控制着对方的怪兽，场面调整时不能多出归还怪兽的选区询问。
+        const auto controlled=wire::packet(1,QByteArray(1,50)+wire::integer(89631139)
+            +wire::integer(0)+QByteArray::fromHex("00040201")+wire::integer(0));
+        peer->write(field(48539234,1)+msg("2800")+msg("290400")
+            +controlled+msg("070004020c0000000000040001000000")+msg("5a010100000000")+two);
         QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),48539234u);
         QCOMPARE(sent.size(),0);
         s.leave();
