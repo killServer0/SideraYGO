@@ -22,6 +22,9 @@ public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
     void setPlayerRoot(const QString& root){playerRoot_=root;}
+    QString replayCachePath() const {return work_.filePath("playback.bin");}
+    QString replayFileName() const {return replaySource_.fileName();}
+    QString superPreRoot() const {return superPre_;}
     void setDataRoot(const QString& root,const QString& superPre={},const QString& replayScripts={}) {
         root_=root;superPre_=superPre;replayScripts_=replayScripts;
     }

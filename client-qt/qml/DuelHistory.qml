@@ -6,6 +6,7 @@ import "Theme.js" as Theme
 Rectangle {
     id: history
     required property var messages
+    property bool readOnly: false
     property int messageOffset: 0
     signal expand()
     color: Theme.surface(Window.window)
@@ -25,7 +26,7 @@ Rectangle {
                 objectName: "historyLatest"
                 symbol: "latest"; text: "回到最新记录"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
-                visible: !view.atYEnd && view.count > 0
+                visible: !history.readOnly && !view.atYEnd && view.count > 0
                 Rectangle {
                     visible: view.unread
                     anchors.right: parent.right; anchors.top: parent.top
@@ -35,6 +36,7 @@ Rectangle {
             }
             IconAction {
                 objectName: "duelLogButton"
+                visible: !history.readOnly
                 symbol: "history-expand"; text: "展开记录"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
                 onClicked: history.expand()

@@ -6,6 +6,27 @@ import "Theme.js" as Theme
 Rectangle {
     id: panel
     required property var session
+    property var exporter: null
+    property int firstStep: 1
+    property int lastStep: 0
+    readonly property int endStep: lastStep || session.replayLength
+    readonly property bool clipped: firstStep>1 || endStep<session.replayLength
+    readonly property bool exporting: !!exporter && exporter.busy
+    readonly property bool hasVideo: !!exporter && !!String(exporter.folder)
+    function resetRange() {
+        firstStep=1
+        lastStep=0
+    }
+    onVisibleChanged: if(!visible && exporter)exporter.clearError()
+    ToolTip.visible: visible && !!exporter?.error
+    ToolTip.text: exporter?.error || ""
+    ToolTip.timeout: 6000
+    Connections {
+        target: panel.session
+        function onChanged() {
+            if(!panel.session.replayMode && (panel.firstStep!==1 || panel.lastStep))panel.resetRange()
+        }
+    }
     readonly property color accent: Theme.accent(Window.window)
     readonly property var turns: session.replayTurnStarts || []
     readonly property int previewTurn: slider.pressed
@@ -104,6 +125,15 @@ Rectangle {
                     width: slider.visualPosition * parent.width; height: parent.height
                     color: panel.accent; radius: parent.radius
                 }
+                Rectangle {
+                    visible: panel.clipped
+                    readonly property real step: (slider.width-slider.handle.width)/Math.max(1,slider.to-1)
+                    x: slider.handle.width/2+(panel.firstStep-1)*step
+                    width: Math.max(2,(panel.endStep-panel.firstStep)*step)
+                    height: 3; y: 8; radius: 1.5; color: Theme.gold
+                    Rectangle { width: 2; height: 8; y: -5; color: Theme.gold }
+                    Rectangle { anchors.right: parent.right; width: 2; height: 8; y: -5; color: Theme.gold }
+                }
                 Repeater {
                     model: {
                         const ticks=[]
@@ -180,7 +210,7 @@ Rectangle {
             objectName: "replaySpeed"
             Accessible.name: "播放倍速"
             Layout.fillWidth: true; Layout.preferredHeight: 36
-            readonly property var rates: [0.5, 1, 2, 4]
+            readonly property var rates: [0.5, 1, 1.5, 2, 4]
             readonly property string currentText: currentItem ? currentItem.text : ""
             currentIndex: rates.indexOf(panel.session.replaySpeed)
             onCurrentIndexChanged: if(visible && currentIndex >= 0 && rates[currentIndex] !== panel.session.replaySpeed)
@@ -211,6 +241,92 @@ Rectangle {
         }
         Item { Layout.fillHeight: true }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
+        Item { Layout.fillHeight: true }
+        RowLayout {
+            Layout.fillWidth: true; spacing: 3
+            UiButton {
+                objectName: "clipStart"
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                leftPadding: 2; rightPadding: 2; flat: true
+                text: "起点 " + panel.firstStep
+                ToolTip.visible: hovered
+                ToolTip.text: "将当前步设为起点"
+                onClicked: {
+                    panel.firstStep=panel.session.replayPosition
+                    if(panel.endStep<panel.firstStep)panel.lastStep=0
+                }
+            }
+            Label { text: "—"; color: Theme.muted }
+            UiButton {
+                objectName: "clipEnd"
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                leftPadding: 2; rightPadding: 2; flat: true
+                text: "终点 " + panel.endStep
+                ToolTip.visible: hovered
+                ToolTip.text: "将当前步设为终点"
+                onClicked: {
+                    panel.lastStep=panel.session.replayPosition
+                    if(panel.firstStep>panel.lastStep)panel.firstStep=1
+                }
+            }
+            IconAction {
+                objectName: "clipReset"
+                symbol: "reset"; text: "恢复整局"; iconSize: 15
+                enabled: panel.clipped
+                onClicked: panel.resetRange()
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true; spacing: 4
+            UiButton {
+                id: exportRate
+                objectName: "videoRate"
+                property real rate: 1.5
+                visible: !panel.exporting
+                text: (panel.hasVideo ? "" : "视频 ")+rate+"× ▾"
+                leftPadding: 6; rightPadding: 6
+                ToolTip.visible: hovered && !rateMenu.visible
+                ToolTip.text: "视频倍速"
+                onClicked: rateMenu.open()
+                Menu {
+                    id: rateMenu
+                    width: 96
+                    y: -height
+                    Repeater {
+                        model: speed.rates
+                        MenuItem {
+                            required property real modelData
+                            objectName: "videoRate-"+modelData
+                            text: modelData+"×"
+                            onTriggered: exportRate.rate=modelData
+                        }
+                    }
+                }
+            }
+            IconAction {
+                objectName: "exportVideo"
+                Layout.fillWidth: true; caption: true; compactCaption: true
+                visible: !panel.exporting
+                text: panel.clipped ? "导出片段" : "导出整局"
+                symbol: "export"; iconSize: 16; primary: true
+                hint: "导出 MP4 视频 · 30 MB 以内"
+                onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,exportRate.rate)
+            }
+            IconAction {
+                visible: !panel.exporting && panel.hasVideo
+                text: "打开视频目录"; symbol: "folder"; iconSize: 16
+                onClicked: Qt.openUrlExternally(panel.exporter.folder)
+            }
+            Label {
+                Layout.fillWidth: true; color: panel.accent
+                visible: panel.exporting
+                text: panel.exporting ? "正在导出 " + panel.exporter.progress + "%" : ""
+            }
+            UiButton {
+                visible: panel.exporting
+                text: "取消导出"; onClicked: panel.exporter.cancel()
+            }
+        }
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true; spacing: 8

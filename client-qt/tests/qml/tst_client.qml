@@ -2320,6 +2320,43 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayVideoRange(){
+            const s=client.session, panel=item("replayPanel")
+            const recorder={busy:false,progress:0,folder:"",error:"",range:[],
+                start:function(first,last,rate){ this.range=[first,last,rate] },clearError:function(){}}
+            try {
+                panel.exporter=recorder
+                verify(testDriver.startFastReplayFixture(false,40))
+                s.playReplay(false)
+                tryCompare(panel,"visible",true)
+                waitForRendering(panel)
+                mouseClick(item("exportVideo"))
+                compare(recorder.range,[1,41,1.5])
+                s.seekReplay(10)
+                mouseClick(item("clipStart"))
+                s.seekReplay(28)
+                mouseClick(item("clipEnd"))
+                s.swapReplayView()
+                s.seekReplay(14)
+                compare(item("exportVideo").text,"导出片段")
+                mouseClick(item("exportVideo"))
+                compare(recorder.range,[10,28,1.5])
+                compare(s.replayPosition,14)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-clip.png")
+                panel.exporter=Object.assign({},recorder,{folder:"file:///example/"})
+                waitForRendering(panel)
+                verify(item("exportVideo").width>=item("exportVideo").implicitWidth)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-folder.png")
+                mouseClick(item("clipReset"))
+                verify(!panel.clipped)
+                mouseClick(item("clipEnd"))
+                s.seekReplay(16)
+                mouseClick(item("clipStart"))
+                compare(panel.endStep,41)
+                s.leave()
+                compare(panel.firstStep,1)
+            } finally {panel.exporter=null;s.leave()}
+        }
         function test_zzzReplayPanelLayout(){
             const session=client.session, panel=item("replayPanel"), history=item("duelHistory")
             const controls=["replaySlider","replayPrevious","replayPlay","replayNext","replayPreviousTurn",
@@ -2344,7 +2381,7 @@ Item {
                         verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag)
                     for(const [i,j] of [[0,2],[2,4],[4,6],[6,7]])
                         verify(before[i][1]+before[i][3]<=before[j][1],"回放操作分行且不重叠")
-                    for(const rate of [0.5,1,2,4]) {
+                    for(const rate of [0.5,1,1.5,2,4]) {
                         mouseClick(item("replayRate-"+rate))
                         compare(session.replaySpeed,rate)
                     }

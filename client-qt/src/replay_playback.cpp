@@ -113,6 +113,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
             steps.last().append(bytes);
         }
         if(steps.isEmpty() || quint8(steps[0][0][0])!=4)throw wire::Error("录像缺少初始场面");
+        videoDelay_=-1;
         replaySteps_=std::move(steps);replayTurnStarts_=std::move(turnStarts);
         names_[0]=names[0].toString();names_[1]=names[1].toString();
         active_=true;joined_=inDuel_=host_=ready_=siding_=false;seat_=7;roomMode_=0;gameNumber_=1;
@@ -124,7 +125,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
 void DuelSession::setReplaySpeed(double speed) {
-    if(speed!=0.5 && speed!=1 && speed!=2 && speed!=4)return;
+    if(speed!=0.5 && speed!=1 && speed!=1.5 && speed!=2 && speed!=4)return;
     replaySpeed_=speed;emit changed();
 }
 void DuelSession::playReplay(bool playing) {
@@ -137,7 +138,31 @@ void DuelSession::playReplay(bool playing) {
 void DuelSession::setAnimationBusy(bool busy) {
     animationBusy_=busy;
     // 步间计时已到时由动画结束通知续播，避免高速播放每步额外轮询一帧。
-    if(!busy && replayPlaying_ && !replayTimer_.isActive())replayTimer_.start(0);
+    if(!busy && replayPlaying_ && videoDelay_<0 && !replayTimer_.isActive())replayTimer_.start(0);
+}
+void DuelSession::scheduleReplayStep(int ms) {
+    if(videoDelay_>=0)videoDelay_=ms;
+    else replayTimer_.start(ms);
+}
+// 离屏视频用帧时间推进。在起点前一帧恢复场面，裁掉终点之后的消息，
+// 使连续移动的批量播放也不会跨出选段。只在独立导出进程使用。
+bool DuelSession::prepareVideoRange(int first,int last,int perspective) {
+    if(!replayMode_ || first<1 || last<first || last>replayLength() || (perspective!=0 && perspective!=1))return false;
+    replaySteps_.resize(last);
+    while(!replayTurnStarts_.isEmpty() && replayTurnStarts_.last()>last)replayTurnStarts_.removeLast();
+    replayPerspective_=perspective;
+    videoDelay_=0;
+    animationBusy_=false;
+    replayPlaying_=true;
+    restoreReplayPosition(first-1);
+    emit stateChanged();emit changed();
+    return true;
+}
+int DuelSession::advanceVideoStep() {
+    if(videoDelay_<0 || !replayPlaying_ || replayPosition_>=replayLength())return -1;
+    if(presentationEnabled_ && animationBusy_)return 0;
+    stepReplay();
+    return error_.isEmpty()?videoDelay_:-1;
 }
 void DuelSession::stepReplay() {
     if(!replayMode_)return;
@@ -146,7 +171,6 @@ void DuelSession::stepReplay() {
     if(presentationEnabled_ && animationBusy_)return;
     if(replayPosition_>=replayLength()){playReplay(false);return;}
     const auto scaled=[speed=replaySpeed_](int ms){return qRound(ms/speed);};
-    int duration=scaled(160);
     try {
         if(replayPlaying_ && presentMoveBatch())return;
         const auto& step=replaySteps_[replayPosition_++];
@@ -156,17 +180,24 @@ void DuelSession::stepReplay() {
         }
         const auto& message=step.first();const int kind=quint8(message[0]);
         updateEvent(message);playMessageSound(message);emit stateChanged();
+        // 选择提示和内部描述没有画面。保留原步号和事件，自动播放时不单独停顿。
+        int gap=160;
+        if(kind==2 && (message[1]==1 || message[1]==3))gap=0;
+        else if(kind==70)gap=340; // 发动及入链轨迹
+        else if(kind==75 || kind==76)gap=380; // 无效结果
+        else if(kind==61 || kind==63 || kind==65 || kind==71)gap=80; // 前一动作已演出
+        int duration=scaled(gap);
         if(kind!=6)for(const auto& value:visualEvents(message,before)) {
             auto event=value.toMap();
             event["playbackRate"]=replaySpeed_;
-            event["duration"]=scaled(event.value("duration").toInt());
+            event["duration"]=scaled(kind==5 ? 1500 : event.value("duration").toInt());
             if(event.contains("delay"))event["delay"]=scaled(event.value("delay").toInt());
             const int hold=event.value("handActivation").toBool() ? scaled(event["hold"].toInt()) : event["duration"].toInt();
             duration=qMax(duration,hold+event.value("delay").toInt());
             emit animationRequested(event);
         }
         emit changed();
-        if(replayPlaying_)replayTimer_.start(duration);
+        if(replayPlaying_)scheduleReplayStep(duration);
     } catch(const std::exception& e){replayPlaying_=false;error_=QString::fromUtf8(e.what());emit changed();}
 }
 void DuelSession::restoreReplayPosition(int position) {

@@ -52,6 +52,7 @@ AnimatedDialog {
         function onProgressChanged(){ if(library.restoring)Qt.callLater(library.restorePosition) }
     }
     property string playbackName: ""
+    property var exporter: null
     onOpened: search.forceActiveFocus()
     onAboutToShow: {
         if (deckDocument) {
@@ -72,6 +73,7 @@ AnimatedDialog {
         list.positionViewAtBeginning()
     }
     onAboutToHide: {
+        if(exporter)exporter.clearError()
         restoring=false
         if (loading) {
             loading = false
@@ -616,11 +618,18 @@ AnimatedDialog {
                 color: library.accent; font.bold: true; font.pixelSize: 14
             }
             Label {
-                text: library.loading ? "正在还原录像…" : library.deleteError
+                text: library.loading ? "正在还原录像…" : library.deleteError || library.exporter?.error || ""
                 visible: text.length > 0
                 color: library.loading ? Theme.muted : Theme.error
             }
             Item { Layout.fillWidth: true }
+            IconAction {
+                visible: !!library.exporter && (!!library.exporter.busy || !!String(library.exporter.folder))
+                symbol: library.exporter?.busy ? "close" : "folder"
+                caption: true
+                text: library.exporter?.busy ? "取消导出 " + library.exporter.progress + "%" : "视频目录"
+                onClicked: library.exporter.busy ? library.exporter.cancel() : Qt.openUrlExternally(library.exporter.folder)
+            }
             UiButton {
                 text: "取消加载"; visible: library.loading
                 onClicked: {

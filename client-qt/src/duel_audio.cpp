@@ -24,6 +24,23 @@ DuelAudio::DuelAudio(QObject* parent):QObject(parent),impl_(std::make_unique<Imp
     timer_.setInterval(500);connect(&timer_,&QTimer::timeout,this,&DuelAudio::refresh);
 }
 DuelAudio::~DuelAudio()=default;
+bool DuelAudio::startOffline() {
+    impl_=std::make_unique<Impl>();
+    auto config=ma_engine_config_init();
+    config.noDevice=MA_TRUE;
+    config.channels=2;
+    config.sampleRate=48000;
+    impl_->initialized=ma_engine_init(&config,&impl_->engine)==MA_SUCCESS;
+    if(impl_->initialized)ma_engine_set_volume(&impl_->engine,0.55f);
+    return impl_->initialized;
+}
+QByteArray DuelAudio::mixFrames(int frames) {
+    std::vector<float> pcm(frames*2);
+    if(ma_engine_read_pcm_frames(&impl_->engine,pcm.data(),frames,nullptr)!=MA_SUCCESS)return {};
+    QByteArray bytes(frames*4,Qt::Uninitialized);
+    ma_pcm_f32_to_s16(bytes.data(),pcm.data(),frames*2,ma_dither_mode_none);
+    return bytes;
+}
 void DuelAudio::setRoot(const QString& root) {
     timer_.stop();impl_=std::make_unique<Impl>();root_=root;currentTrack_.clear();
     enabled_=musicEnabled_=true;soundVolume_=musicVolume_=1;

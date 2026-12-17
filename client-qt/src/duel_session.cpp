@@ -321,7 +321,7 @@ bool DuelSession::presentMoveBatch() {
         emit animationRequested(event);
     }
     if(!replayMode_)presentationTimer_.start(duration);
-    else if(replayPlaying_)replayTimer_.start(duration);
+    else if(replayPlaying_)scheduleReplayStep(duration);
     emit changed();
     return true;
 }

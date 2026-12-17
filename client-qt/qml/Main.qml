@@ -110,6 +110,8 @@ ApplicationWindow {
         installResources()
     }
     property bool avatarLookupEnabled: true
+    property bool videoRendering: false
+    property var videoExport: null
     property bool exitApproved: false
     readonly property var exitDeck: replayLibrary.deckDocument?.dirty ? replayLibrary.deckDocument : client.deckEditor
     readonly property bool preparingPractice: !homeTransition.departing
@@ -155,7 +157,7 @@ ApplicationWindow {
     }
     readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode && (session.siding || (session.inDuel && !session.info.finished))
     onClosing: event => {
-        if(!exitApproved && (exitDeck.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel)) {
+        if(!exitApproved && (exitDeck.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel || videoExport?.busy)) {
             event.accepted=false
             exitDialog.open()
         }
@@ -390,7 +392,7 @@ ApplicationWindow {
                 transform: Translate { x: -120 * (1 - homeTransition.panels) }
                 CardInformationPanel {
                     objectName: "cardInformationPanel"
-                    showSearch: true
+                    showSearch: !window.videoRendering
                     onSearchRequested: homeCardSearch.open()
                     HoverHandler { id: readingPanel }
                     Layout.fillWidth: true; Layout.fillHeight: true
@@ -796,7 +798,7 @@ ApplicationWindow {
                         width: handTimingControls.buttonHeight; height: width
                         leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
                         opacity: homeTransition.hands
-                        visible: !window.preparingPractice && !window.session.siding && !intermission.idle
+                        visible: !window.videoRendering && !window.preparingPractice && !window.session.siding && !intermission.idle
                         enabled: !homeTransition.moving && !duelAnimations.exitingPractice
                         checkable: true
                         highlighted: window.tabHeld
@@ -1037,6 +1039,7 @@ ApplicationWindow {
                     }
                     DuelHistory {
                         objectName: "duelHistory"
+                        readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.duelHistory.filter(entry=>!entry.detail)
                         onExpand: duelLogDialog.open()
@@ -1048,7 +1051,8 @@ ApplicationWindow {
                     ReplayPanel {
                         objectName: "replayPanel"
                         anchors.fill: parent
-                        visible: window.replayLayout
+                        visible: window.replayLayout && !window.videoRendering
+                        exporter: window.videoExport
                         session: window.session
                     }
                     PracticePanel {
@@ -1335,6 +1339,7 @@ ApplicationWindow {
     }
     ReplayLibrary {
         id: replayLibrary
+        exporter: window.videoExport
         onResourcesRequested:sky.configureResources()
         onClosed:if(window.session.replayMode)replayKeys.forceActiveFocus()
         readonly property bool returning: restorePlayback && !window.session.active && !homeTransition.moving && !client.engine.busy && !visible
@@ -1399,7 +1404,8 @@ ApplicationWindow {
                         : client.deckEditor.hasUnsavedDraft ? "录像卡组和当前卡组均有未保存的修改。" : "录像卡组有未保存的修改。"
                     visible: window.exitDeck.hasUnsavedDraft; color: Theme.text }
             Label { text: window.session.unsavedReplayCount+" 份录像尚未保存。"; visible: window.session.unsavedReplayCount>0; color: Theme.text }
-            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount; color: Theme.text }
+            Label { text: "退出将取消正在导出的视频。"; visible: !!window.videoExport?.busy; color: Theme.error }
+            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount && !window.videoExport?.busy; color: Theme.text }
             Label { text: window.exitDeck.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Flow {
                 Layout.fillWidth: true; spacing: 6

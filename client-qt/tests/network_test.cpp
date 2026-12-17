@@ -383,10 +383,45 @@ private slots:
         s.stepReplay();
         QCOMPARE(s.state().scene()["ownHand"].toList().size(),2);
     }
+    void replayClipUsesInclusiveStepsAndFrameTime() {
+        DuelSession s;
+        s.setReplaySpeed(1.5);
+        QCOMPARE(s.replaySpeed(),1.5);
+        const auto hint=QByteArray::fromHex("02030001000000");
+        QList<QByteArray> frames{start(),draw(0,89631139),hint};
+        for(int i=0;i<5;++i)frames.append(move(0,1,38-i,0,16,i,1,100+i));
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        QVERIFY(!s.prepareVideoRange(0,2,1));
+        QVERIFY(!s.prepareVideoRange(4,3,1));
+        QVERIFY(!s.prepareVideoRange(1,9,1));
+        QVERIFY(s.prepareVideoRange(3,6,1));
+        QCOMPARE(s.replayPosition(),2);
+        QCOMPARE(s.replayPerspective(),1);
+        QCOMPARE(s.replayLength(),6);
+        QCOMPARE(s.state().scene()["opponentHand"].toList().size(),1);
+        QCOMPARE(s.advanceVideoStep(),0);
+        QCOMPARE(s.replayPosition(),3);
+        s.setPresentationEnabled(true);
+        s.setAnimationBusy(true);
+        QCOMPARE(s.advanceVideoStep(),0);
+        s.setAnimationBusy(false);
+        QTest::qWait(30);
+        QCOMPARE(s.replayPosition(),3);
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        QVERIFY(s.advanceVideoStep()>0);
+        QCOMPARE(events.size(),3);
+        QCOMPARE(s.replayPosition(),6);
+        QCOMPARE(s.state().scene()["opponentGrave"].toList().size(),3);
+        QCOMPARE(s.advanceVideoStep(),-1);
+        QVERIFY(s.prepareVideoRange(2,2,0));
+        QCOMPARE(s.advanceVideoStep(),qRound(167/1.5));
+        QCOMPARE(s.replayPosition(),2);
+        QCOMPARE(s.advanceVideoStep(),-1);
+    }
     void replaySpeedScalesAllPresentations() {
         QByteArray hint=QByteArray::fromHex("020a00");wire::u32(hint,89631139);
         QByteArray draws=QByteArray::fromHex("5a0002");wire::u32(draws,89631139);wire::u32(draws,89631139);
-        for(double speed:{0.5,1.0,2.0,4.0}) {
+        for(double speed:{0.5,1.0,1.5,2.0,4.0}) {
             DuelSession s;s.setReplaySpeed(speed);
             QSignalSpy animations(&s,&DuelSession::animationRequested);
             QVERIFY(s.loadReplay(replayCache({start(),hint,QByteArray::fromHex("290400"),draws,

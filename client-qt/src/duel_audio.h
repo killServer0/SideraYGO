@@ -11,6 +11,8 @@ public:
     ~DuelAudio() override;
     void setRoot(const QString& root);
     void play(const QStringList& paths);
+    bool startOffline();
+    QByteArray mixFrames(int frames);
     void setScene(const QString& scene);
 private:
     struct Impl;

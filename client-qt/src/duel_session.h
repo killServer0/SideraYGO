@@ -87,6 +87,9 @@ public:
     QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     void setReplaySpeed(double speed);
     bool loadReplay(const QByteArray& cache);
+    int replayPerspective() const {return replayPerspective_;}
+    bool prepareVideoRange(int first,int last,int perspective);
+    int advanceVideoStep();
     Q_INVOKABLE void playReplay(bool playing);
     Q_INVOKABLE void stepReplay();
     Q_INVOKABLE void seekReplay(int position);
@@ -169,6 +172,8 @@ private:
     QVector<int> replayTurnStarts_;
     void restoreReplayPosition(int position);
     QTimer replayTimer_;
+    int videoDelay_=-1;
+    void scheduleReplayStep(int ms);
     bool replayMode_=false,replayPlaying_=false;
     bool animationBusy_=false;
     int replayPosition_=0,replayPerspective_=0;

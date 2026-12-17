@@ -17,7 +17,7 @@ qt_add_library(sidera_client_model STATIC
     src/deck_document.cpp src/deck_document.h
     src/player_files.cpp src/player_files.h src/legacy_import.cpp src/legacy_import.h
     src/replay_setup.cpp src/replay_setup.h src/replay_index.cpp src/replay_index.h
-    src/replay_playback.cpp src/engine_service.cpp src/engine_service.h
+    src/replay_playback.cpp src/replay_video.cpp src/replay_video.h src/engine_service.cpp src/engine_service.h
     src/client_controller.cpp src/client_controller.h
     src/mycard_service.cpp src/mycard_service.h src/mycard_month.cpp src/mycard_month.h
     src/selection_session.h src/duel_protocol.h
@@ -34,6 +34,15 @@ target_include_directories(sidera_client_model PUBLIC src PRIVATE ../sqlite3)
 
 qt_add_executable(SideraYGO src/main.cpp src/client_release.cpp src/client_release.h src/duel_audio.cpp src/duel_audio.h src/resource_startup.cpp src/resource_startup.h)
 target_include_directories(SideraYGO PRIVATE ../miniaudio)
+target_sources(SideraYGO PRIVATE src/replay_renderer.cpp src/mp4_writer.cpp src/mp4_writer.h)
+if(WIN32)
+    target_link_libraries(SideraYGO PRIVATE mfplat mfreadwrite mfuuid ole32)
+    if(MSVC)
+        # 缺少媒体功能的 Windows 仍能启动主程序。
+        target_link_libraries(SideraYGO PRIVATE delayimp)
+        target_link_options(SideraYGO PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
+    endif()
+endif()
 add_library(sidera_client_audio STATIC ../miniaudio/miniaudio.c)
 target_link_libraries(SideraYGO PRIVATE sidera_client_audio sidera_client_model Qt6::Quick Qt6::QuickControls2)
 qt_add_qml_module(SideraYGO
@@ -99,7 +108,7 @@ if(BUILD_TESTING)
     target_compile_definitions(sidera_client_engine_tests PRIVATE YGOPRO_HEADLESS NOMINMAX)
     target_include_directories(sidera_client_engine_tests PRIVATE ../sqlite3)
     target_link_libraries(sidera_client_engine_tests PRIVATE sidera_client_model sidera_engine_lzma Qt6::Test)
-    add_dependencies(sidera_client_engine_tests SideraEngine)
+    add_dependencies(sidera_client_engine_tests SideraEngine SideraYGO)
     add_test(NAME sidera_client_engine COMMAND sidera_client_engine_tests -o "${CMAKE_CURRENT_BINARY_DIR}/engine-test-results.txt,txt")
     set_tests_properties(sidera_client_engine PROPERTIES TIMEOUT 300)
 endif()

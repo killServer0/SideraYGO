@@ -2,6 +2,7 @@
 #include "card_tone_provider.h"
 #include "app_identity.h"
 #include "duel_audio.h"
+#include "replay_video.h"
 #include "resource_startup.h"
 #include "client_release.h"
 #include "resource_update.h"
@@ -25,6 +26,13 @@
 #include <memory>
 
 int main(int argc, char* argv[]) {
+    const bool renderVideo=argc>1 && std::strcmp(argv[1],"--render-replay")==0;
+    if(renderVideo) {
+        qputenv("QT_QPA_PLATFORM","offscreen");
+        qputenv("QT_QUICK_BACKEND","software");
+        qputenv("QT_QPA_FONTDIR",(qEnvironmentVariable("SystemRoot")+"/Fonts").toUtf8());
+        qputenv("QT_SCALE_FACTOR","1");
+    }
     for(int i=1;i<argc;++i)if(std::strcmp(argv[i],"--update-resources")==0 || std::strcmp(argv[i],"--repair-resources")==0 || std::strcmp(argv[i],"--resource-startup-smoke")==0){qputenv("QT_QPA_PLATFORM","offscreen");qputenv("QT_QUICK_BACKEND","software");qputenv("QT_QPA_FONTDIR",(qEnvironmentVariable("SystemRoot")+"/Fonts").toUtf8());}
     // 截图或显卡兼容性诊断时可选择软件渲染；正常启动仍使用 Qt 默认后端。
     for(int i = 1; i < argc; ++i)
@@ -39,6 +47,7 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationDisplayName("Sidera YGO");
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Sidera/Client/qml/art/sidera.ico")));
     QQuickStyle::setStyle("Basic");
+    if(renderVideo)return sidera::renderReplayVideo(app.arguments());
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Sidera YGO — SRDS"));
     parser.addOptions({{"help", QStringLiteral("显示帮助")},
@@ -139,12 +148,14 @@ int main(int argc, char* argv[]) {
         };
         QObject::connect(&controller.duelSession(),&sidera::DuelSession::changed,&app,updateMusic);updateMusic();
     }
+    sidera::ReplayVideo video(controller);
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone", new sidera::CardToneProvider);
     bool qmlWarning = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });
     engine.rootContext()->setContextProperty("client", &controller);
-    engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)}});
+    engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)},
+                                 {QStringLiteral("videoExport"),QVariant::fromValue<QObject*>(&video)}});
     engine.loadFromModule("Sidera.Client", "Main");
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());

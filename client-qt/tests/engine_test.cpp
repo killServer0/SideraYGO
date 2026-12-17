@@ -1,4 +1,5 @@
 #include "client_controller.h"
+#include "replay_video.h"
 #include "../../gframe/config.h"
 #include "../../gframe/replay.h"
 #include <QtTest>
@@ -587,6 +588,49 @@ private slots:
         session.seekReplay(session.replayLength());QVERIFY(session.replayLength()>10);QVERIFY(session.request().isEmpty());
         qInfo()<<"replay events"<<session.replayLength()<<"turn"<<session.state().turn<<"LP"<<session.state().lp[0]<<session.state().lp[1];
     }
+#ifdef Q_OS_WIN
+    void exportReplayVideo() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
+        if(root.isEmpty() || file.isEmpty())QSKIP("需要指定测试录像与本地资源");
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        ClientController client;
+        QVERIFY(client.loadResources(QUrl::fromLocalFile(root),qEnvironmentVariable("YGO_TEST_SUPER_PRE"),qEnvironmentVariable("YGO_TEST_REPLAY_SCRIPTS")));
+        auto* engine=qobject_cast<EngineService*>(client.engine());
+        QVERIFY(engine->openReplay(QUrl::fromLocalFile(file)));
+        QTRY_VERIFY_WITH_TIMEOUT(!engine->busy(),65000);
+        auto& s=client.duelSession();
+        QVERIFY(s.replayMode());
+        s.seekReplay(4);
+        s.swapReplayView();
+        ReplayVideo video(client,temp.path(),QCoreApplication::applicationDirPath()+"/SideraYGO.exe");
+        video.start(1,s.replayLength(),1.5);
+        QVERIFY(video.busy());
+        video.cancel();
+        QTRY_VERIFY_WITH_TIMEOUT(!video.busy(),10000);
+        QVERIFY(video.error().isEmpty() && video.result().isEmpty());
+        QDir folder(temp.filePath("Sidera YGO"));
+        QVERIFY(folder.entryList(QDir::AllEntries|QDir::Hidden|QDir::NoDotAndDotDot).isEmpty());
+        const auto original=folder.filePath(QFileInfo(file).completeBaseName().left(90)+" (2-4).mp4");
+        QFile existing(original);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        existing.write("original");existing.close();
+        video.start(2,4,1.5);
+        QVERIFY(video.busy());
+        s.leave();
+        QTRY_VERIFY_WITH_TIMEOUT(!video.busy(),60000);
+        QVERIFY2(video.error().isEmpty(),qPrintable(video.error()));
+        QVERIFY(video.progress()>0);
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(),QByteArray("original"));
+        QFile output(video.result().toLocalFile());
+        QVERIFY(output.open(QIODevice::ReadOnly));
+        QVERIFY(output.size()>1024 && output.size()<=30000000);
+        const auto bytes=output.readAll();
+        QCOMPARE(bytes.mid(4,4),QByteArray("ftyp"));
+        QVERIFY(bytes.contains("avc1") && bytes.contains("mp4a") && bytes.contains("moov"));
+    }
+#endif
 };
 QTEST_GUILESS_MAIN(EngineTest)
 #include "engine_test.moc"
