@@ -41,6 +41,7 @@ struct Shadow {
     QHash<int,card*> cards;
     QSet<card*> sources;
     QJsonArray draws;
+    bool ambiguousSummoner=false;
     int unknown=0;
 
     bool place(const QJsonObject& a) {
@@ -100,7 +101,11 @@ struct Shadow {
         for(auto* e:c->initial_effect) {
             if(!(e->type&EFFECT_TYPE_ACTIONS) || (e->type&EFFECT_TYPE_CONTINUOUS))continue;
             if(description && e->description!=description)continue;
-            if(registration && (e->code!=EVENT_FREE_CHAIN || !(e->category&CATEGORY_DRAW) || !e->operation || e->target))continue;
+            if(registration) {
+                const bool ignition=a["onSolved"].toBool() && (e->type&EFFECT_TYPE_IGNITION);
+                const bool removed=a["endDraw"].toBool() && e->code==EVENT_REMOVE;
+                if((e->code!=EVENT_FREE_CHAIN && !ignition && !removed) || !(e->category&CATEGORY_DRAW) || !e->operation || e->target)continue;
+            }
             if(selected)return nullptr;
             selected=e;
         }
@@ -173,6 +178,8 @@ struct Shadow {
             if(!c->data.code || !(c->current.location&LOCATION_ONFIELD) || !c->is_position(POS_FACEUP))continue;
             if(a.contains("status")) {
                 const uint32_t status=uint32_t(a["status"].toDouble());
+                // 两次连续抽卡之间核心会重新调整场面。保留服务器已确认、但快照中缺少来源的无效状态。
+                if((status&STATUS_DISABLED) && !c->is_status(STATUS_DISABLED))snapshotEffect(c,EFFECT_DISABLE,1);
                 for(auto flag:{STATUS_DISABLED,STATUS_FORBIDDEN,STATUS_PROC_COMPLETE})c->set_status(flag,!!(status&flag));
             }
             if(a["currentNameCode"].toInt())alignValue(c,a,"currentNameCode",EFFECT_CHANGE_CODE,c->get_code());
@@ -230,6 +237,11 @@ struct Shadow {
                     const int kind=r.u8();
                     if(kind==MSG_HINT){r.skip(6);continue;}
                     if(kind==MSG_DECK_TOP){r.skip(6);continue;}
+                    if(kind==MSG_ADD_COUNTER || kind==MSG_REMOVE_COUNTER){r.skip(7);continue;}
+                    if(kind==MSG_DAMAGE || kind==MSG_RECOVER || kind==MSG_LPUPDATE){r.skip(5);continue;}
+                    if(kind==MSG_FIELD_DISABLED){r.skip(4);continue;}
+                    if(kind==MSG_CARD_HINT){r.skip(9);continue;}
+                    if(kind==MSG_WIN && !draws.isEmpty()){r.skip(2);continue;}
                     if(kind!=MSG_DRAW || board.core.units.empty())return false;
                     const auto& unit=board.core.units.front();
                     if(unit.type!=PROCESSOR_DRAW || unit.step!=1 || !unit.peffect)return false;
@@ -272,7 +284,7 @@ struct Shadow {
         auto* c=cards.value(a["id"].toInt());
         const int kind=event["kind"].toInt(),p=a["player"].toInt(-1),from=a["from"].toInt();
         if(p<0 || p>1)return c;
-        if(kind==MSG_MOVE) {
+        if(kind==MSG_MOVE || kind==MSG_DRAW) {
             const int zone=a["zone"].toInt();
             if(c && c->current.location==zone && c->current.controler==p && c->previous.location==from)return c;
             // 加手后可能已经洗牌。事件只需当时的移动信息，不绑定现在的手牌。
@@ -297,7 +309,7 @@ struct Shadow {
         return c;
     }
 
-    bool run(const QJsonObject& input) {
+    bool run(const QJsonObject& input,bool useController=false) {
         auto& board=*game->game_field;
         const auto events=input["events"].toArray();
         const int link=input["link"].toInt();
@@ -314,9 +326,31 @@ struct Shadow {
             const int kind=event["kind"].toInt();
             const int player=event["player"].toInt(PLAYER_NONE);
             if(player!=PLAYER_NONE && player!=0 && player!=1)return false;
+            if(kind==MSG_NEW_PHASE) {
+                if(board.infos.phase!=PHASE_END || player==PLAYER_NONE || link)return false;
+                auto range=board.effects.continuous_effect.equal_range(EVENT_PHASE+PHASE_END);
+                effect* selected=nullptr;
+                for(auto it=range.first;it!=range.second;++it) {
+                    auto* e=it->second;
+                    if(e->get_handler_player()!=player || !e->get_handler()
+                       || e->get_handler()->data.code!=uint32_t(event["code"].toInt()))continue;
+                    if(selected || e->target || !e->operation || !e->is_activateable(player,board.nil_event))return false;
+                    selected=e;
+                }
+                if(!selected)return false;
+                core.sub_solving_event.push_back(board.nil_event);
+                board.add_process(PROCESSOR_EXECUTE_OPERATION,0,selected,nullptr,player,0);
+                if(!drain())return false;
+                continue;
+            }
             card_set group;
             for(const auto& value:event["cards"].toArray()) {
-                auto* c=eventCard(event,value.toObject());
+                auto a=value.toObject();
+                if(kind==MSG_SPSUMMONED && a["by"]!=a["player"]) {
+                    ambiguousSummoner=true;
+                    if(useController)a["by"]=a["player"];
+                }
+                auto* c=eventCard(event,a);
                 if(!c)return false;
                 group.insert(c);
             }
@@ -376,7 +410,18 @@ void shadowDuel() {
             ready=shadow->restore(scene) && shadow->registerEffects(effects);
         }
         QJsonObject reply{{"seq",input["seq"]},{"ready",ready},{"cards",int(shadow->cards.size())},{"unknown",shadow->unknown}};
-        if(input.contains("events") && ready && shadow->run(input))reply["draws"]=shadow->draws;
+        if(input.contains("events") && ready && shadow->run(input)) {
+            // 特召消息只有落点。若按发动方试算与首条公开抽卡矛盾，再尝试双方各自特召。
+            // 只重建一次，最终仍须由记录端核对整组玩家、顺序和张数。
+            const auto first=shadow->draws.at(0).toObject();
+            if(shadow->ambiguousSummoner && input.contains("firstPlayer") && input["link"].toInt()
+               && (first["player"]!=input["firstPlayer"] || first["count"]!=input["firstCount"])) {
+                shadow=std::make_unique<Shadow>();
+                ready=shadow->restore(scene) && shadow->registerEffects(effects) && shadow->run(input,true);
+                reply["ready"]=ready;
+            }
+            if(ready)reply["draws"]=shadow->draws;
+        }
         if(!ready || input.contains("events"))shadow.reset();
         std::cout<<QJsonDocument(reply).toJson(QJsonDocument::Compact).constData()<<std::endl;
         if(!contentError().isEmpty())break;

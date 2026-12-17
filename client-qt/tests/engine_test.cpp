@@ -50,6 +50,13 @@ private slots:
         QTRY_VERIFY(!s.duelHistory().isEmpty() && s.duelHistory().last().toMap()["kind"]=="draw");
         QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),23434538u);
         QCOMPARE(s.state().handSize(1),1);
+        // 同样由对方发动，但双方各特召一次。抽卡张数可以排除全由对方召唤的解释。
+        peer->write(activate(32807846,"01080000010800")
+            +move(89631139,"0110000101040001")+summon(89631139,"01040001")
+            +move(89631139,"0000000000040101")+summon(89631139,"00040101")
+            +msg("4901")+msg("6501000104000100")+msg("5e01a01c0000")+msg("5a000100000000")+msg("4a"));
+        QTRY_COMPARE(s.state().handSize(0),3);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toUInt(),23434538u);
         QCOMPARE(sent.size(),0);
         s.leave();
     }
@@ -76,6 +83,87 @@ private slots:
         QCOMPARE(source(),47605577u);
         msg("5a000100000000");
         QCOMPARE(source(),0u);
+        // 发动另一张卡时，对方加手、确认和洗牌后触发独立抽卡。
+        send(QByteArray(1,70)+wire::integer(24749710)+QByteArray::fromHex("010200000102000000000001"));
+        msg("3200000000010125000102020840000000");
+        send(QByteArray::fromHex("1f000001")+wire::integer(89631139)+QByteArray::fromHex("010202"));
+        msg("210103000000000000000000000000");msg("2001");
+        send(hint);msg("5a000100000000");
+        QCOMPARE(source(),47605577u);
+        QVERIFY(!journal.entries().last().toMap().contains("linkSerial"));
+        QCOMPARE(journal.groups().last().toMap()["source"].toUInt(),47605577u);
+        msg("4701");msg("4801");msg("5a010100000000");
+        QVERIFY(journal.entries().last().toMap().contains("linkSerial"));
+    }
+    void shadowTracksDelayedAndReplacedDraws() {
+        DuelState state;
+        DuelJournal journal;
+        const DuelJournal::CardInfo scripts=[](quint32 id) {
+            if(id==73090586)return QVariantMap{{"script","Duel.ChangeChainOperation Duel.Draw HINT_CARD"}};
+            return QVariantMap{{"script","Duel.RegisterEffect Duel.Draw EVENT_FREE_CHAIN CATEGORY_DRAW HINT_CARD EVENT_TO_HAND"}};
+        };
+        const auto send=[&](QByteArray b){state.apply(b);journal.record(b,state,1,&scripts);};
+        const auto msg=[&](const char* hex){send(QByteArray::fromHex(hex));};
+        const auto activate=[&](int code) {
+            send(QByteArray(1,50)+wire::integer(code)+QByteArray::fromHex("000000000010000100000000"));
+            send(QByteArray(1,70)+wire::integer(code)+QByteArray::fromHex("001000000002000000000001"));
+            msg("4701");msg("4801");
+        };
+        msg("040005401f0000401f000028000f0028000f00");msg("2801");msg("290400");
+        activate(23434538);
+        send(QByteArray::fromHex("020a00")+wire::integer(73090586));
+        msg("5a000100000000");msg("4901");msg("4a");
+        QVERIFY(journal.lingeringEffects().isEmpty());
+        activate(47605577);
+        msg("4901");msg("4a");
+        QCOMPARE(journal.lingeringEffects().size(),1);
+        const auto checkDraw=[&] {
+            send(QByteArray::fromHex("020a00")+wire::integer(47605577));
+            msg("5a000100000000");
+            QCOMPARE(journal.entries().last().toMap()["source"].toUInt(),47605577u);
+        };
+        // 两个来源区域一起回手，只触发一次。
+        msg("3200000000000000000110000100000000");msg("3200000000000000000120000100000000");
+        msg("3200000000011000010102000840000000");msg("3200000000012000010102010840000000");
+        checkDraw();
+        // 相同的移动顺序也可能来自两次独立操作，核对实际抽卡张数。
+        msg("3200000000000000000110000100000000");msg("3200000000000000000120000100000000");
+        msg("3200000000011000010102020840000000");msg("3200000000012000010102030840000000");
+        send(QByteArray::fromHex("020a00")+wire::integer(47605577));
+        msg("5a00020000000000000000");
+        QCOMPARE(journal.entries().last().toMap()["source"].toUInt(),47605577u);
+        // 特召手续中的回手跨越洗牌和双方不同的等待消息。
+        msg("3200000000000000000108000800000000");msg("3200000000010800080102040800080000");
+        msg("2101050000000000000000000000000000000000000000");msg("02030100000000");
+        msg("3200000000010200080104000100080000");msg("3e0000000001040001");msg("03");msg("3f");
+        checkDraw();
+    }
+    void shadowEndPhaseDrawCountsPublicRaces() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto game=[](const QByteArray& b){return wire::packet(1,b);};
+        const auto msg=[&](const char* hex){return game(QByteArray::fromHex(hex));};
+        const auto place=[&](int code,const char* slot) {
+            return game(QByteArray(1,50)+wire::integer(code)+wire::integer(0)+QByteArray::fromHex(slot)+wire::integer(0));
+        };
+        constexpr int code=97262307;
+        // 蕾祸之姬邪眼除外后发动。结束阶段按场上的种族数抽卡，同种族只计一次。
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +msg("040005401f0000401f000028000f0028000f00")+msg("2800")+msg("290400")
+            +place(code,"00200001")
+            +game(QByteArray(1,70)+wire::integer(code)+QByteArray::fromHex("00200000002000")
+                +wire::integer(code*16+1)+char(1))
+            +msg("4701")+msg("4801")+msg("4901")+msg("4a")
+            +place(23434538,"00040001")+place(4179849,"00040101")+place(13193642,"00040201")
+            +msg("290002")+game(QByteArray::fromHex("020a00")+wire::integer(code))
+            +msg("5a00020000000000000000"));
+        QTRY_COMPARE(s.state().handSize(0),2);
+        QTRY_COMPARE(s.duelHistory().last().toMap()["source"].toInt(),code);
+        s.leave();
     }
     void shadowUsesOnlySynchronizedCards() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");

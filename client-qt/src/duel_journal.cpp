@@ -212,12 +212,15 @@ int DuelJournal::hintedDraw(int player,int count) const {
         if(flipped_[0] || flipped_[1]) {
             if(effect["flipDraw"].toBool() && owner!=player && flipped_[player]==count)return drawHint_;
         } else if(effect["handDraw"].toBool() && owner==player) {
-            int batches=0;
+            int batches=0,adjacent=0;
             for(const auto& item:events_) {
                 const auto event=item.toObject();
-                if(event["kind"].toInt()==50 && event["toHand"].toInt(-1)==1-player)++batches;
+                if(event["kind"].toInt()!=50 || event["toHand"].toInt(-1)!=1-player)continue;
+                ++batches;
+                if(event["adjacent"].toBool())++adjacent;
             }
-            if(batches==count)return drawHint_;
+            // 不同区域连续回手，协议不区分一次合并操作与多次独立操作。
+            if(count>=batches-adjacent && count<=batches)return drawHint_;
         }
     }
     return 0;
@@ -260,8 +263,18 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     const auto side=[&](int p){return p^state.perspectivePlayer;};
     // 卡片提示、场面刷新和暂时除外卡的归还不切断结算中的抽卡。
     const bool hint=msg==2 && message.size()==7 && message[1]==10;
-    const bool refresh=msg==6 || msg==7 || msg==38 || msg==160
-        || (eventLink_ && !trial_ && (msg==3 || (msg==2 && message.size()==7 && message[1]==3)));
+    const bool waiting=msg==3 || (msg==2 && message.size()==7 && message[1]==3);
+    // 检索后的确认、洗牌和特召后的指示物变化都可能先于同一事件触发的抽卡。
+    // 特召手续中先回手的卡可能在特召成功后才触发抽卡。
+    const auto lastEvent=events_.isEmpty()?QJsonObject{}:events_.last().toObject();
+    const bool summonReturn=lastEvent["toHand"].toInt(-1)>=0 && (lastEvent["reason"].toInt()&0x800)
+        && (waiting || msg==62 || msg==63 || (msg==50 && message.size()>=17 && message[10]==4
+            && (qFromLittleEndian<quint32>(message.constData()+13)&0x800)));
+    const bool updatingEvent=!trial_ && !events_.isEmpty()
+        && (msg==31 || msg==32 || msg==33 || msg==94 || msg==101 || msg==102
+            || summonReturn || (eventLink_ && (msg==91 || msg==92)));
+    const bool refresh=msg==6 || msg==7 || msg==38 || msg==160 || updatingEvent
+        || (eventLink_ && !trial_ && waiting);
     const bool returned=msg==50 && eventLink_ && !trial_ && message.size()>=17 && message[6]==32
         && message[10]==4 && !(qFromLittleEndian<quint32>(message.constData()+13)&0x800);
     if(!refresh && msg!=90 && msg!=53) {
@@ -342,14 +355,19 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         if(msg==73) {
             eventLink_=n;
             const auto code=row->value("source").toUInt();
-            if(row->value("side").toUInt()<2 && !row->value("invalid").toBool() && !row->value("done").toBool()) {
+            if(row->value("side").toUInt()<2 && !row->value("invalid").toBool()
+               && !row->value("replaced").toBool() && !row->value("done").toBool()) {
                 const int player=side(row->value("side").toInt());
                 if(scripts) {
                     const auto script=(*scripts)(code).value("script").toString();
                     // 这里只筛选需要重放注册操作的残留效果。场上的永续效果由核心直接加载。
+                    const bool onSolved=script.contains("EVENT_CHAIN_SOLVED") && script.contains("EFFECT_TYPE_IGNITION");
+                    const bool endDraw=script.contains("EVENT_PHASE+PHASE_END") && script.contains("EVENT_REMOVE")
+                        && script.contains("HINT_CARD");
                     if(script.contains("Duel.RegisterEffect") && script.contains("Duel.Draw")
-                       && script.contains("EVENT_FREE_CHAIN") && script.contains("CATEGORY_DRAW") && effects_.size()<=32)
+                       && (script.contains("EVENT_FREE_CHAIN") || onSolved || endDraw) && script.contains("CATEGORY_DRAW") && effects_.size()<=32)
                         effects_.append(QJsonObject{{"player",player},{"code",int(code)},
+                            {"onSolved",onSolved},{"endDraw",endDraw},
                             {"instance",row->value("instance").toInt()},{"description",double(row->value("description").toUInt())},
                             {"handDraw",script.contains("HINT_CARD") && script.contains("EVENT_TO_HAND")},
                             {"flipDraw",script.contains("HINT_CARD") && script.contains("PHASE_END") && script.contains("Duel.ChangePosition")}});
@@ -401,6 +419,8 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         }
         // 正常处理完毕的魔陷按规则送墓只留在完整记录。
         const bool detail=attached || (l==8 && nl==16 && reason==0x400);
+        const bool adjacent=move_ && nl==2 && lastEvent["move"].toInt()==move_
+            && lastEvent["toHand"].toInt(-1)==np && lastEvent["reason"].toDouble()==reason;
         auto* last=find(move_);
         if(!last || last->value("side").toInt()!=side(np) || last->value("from").toInt()!=l
            || last->value("to").toInt()!=nl || last->value("reason").toUInt()!=reason
@@ -421,7 +441,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             if(!events_.isEmpty() && events_.last().toObject()["move"].toInt()==move_)
                 event=events_.takeAt(events_.size()-1).toObject();
             else event={{"kind",50},{"move",move_},{"release",bool(reason&2)},{"reason",double(reason)},
-                {"toHand",nl==2?np:-1}};
+                {"toHand",nl==2?np:-1},{"adjacent",adjacent}};
             auto cards=event["cards"].toArray();
             cards.append(QJsonObject{{"id",state.instanceAt(np,nl,ns,pos)},{"player",np},{"zone",nl},{"from",l}});
             event["cards"]=cards;
@@ -571,18 +591,37 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     case 90: {
         const int p=r.u8(),count=r.u8();
-        if(scripts && !localSource && !resolving_ && !declaring_)localSource=hintedDraw(p,count);
+        // 公开提示指向改写连锁处理的效果时，本环已直接抽卡，不再注册原本的残留效果。
+        if(scripts && resolving_ && drawHint_ && (*scripts)(drawHint_).value("script").toString().contains("Duel.ChangeChainOperation")) {
+            if(auto* row=find(links_.value(resolving_));row && row->value("source").toInt()!=drawHint_)
+                (*row)["replaced"]=true;
+        }
+        if(scripts && !localSource && !resolving_)localSource=hintedDraw(p,count);
+        if(scripts && !localSource && !resolving_ && !declaring_ && !trial_
+           && drawHint_ && state.phase==512 && events_.isEmpty()) {
+            // 结束阶段只重放提示所指的已注册效果，抽卡张数由真实脚本根据当前场面计算。
+            for(const auto& value:effects_) {
+                const auto effect=value.toObject();
+                if(effect["endDraw"].toBool() && effect["code"].toInt()==drawHint_ && effect["player"].toInt()==p) {
+                    events_.append(QJsonObject{{"kind",41},{"player",p},{"code",drawHint_}});
+                    break;
+                }
+            }
+        }
         drawHint_=flipped_[0]=flipped_[1]=0;
         const int serial=append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
         if(localSource) {
             auto* draw=find(serial);
+            // 支付费用时触发的独立抽卡不属于正在发动的那一环。
+            if(declaring_ && !resolving_)draw->remove("linkSerial");
             (*draw)["source"]=localSource;
             (*draw)["detail"]=false;
         } else if(scripts && !resolving_ && !declaring_ && (!events_.isEmpty() || eventLink_)) {
             if(!trial_) {
                 trial_=std::make_shared<DrawTrial>();
-                trial_->input={{"effects",effects_},{"events",events_},{"link",eventLink_},{"view",state.perspectivePlayer}};
+                trial_->input={{"effects",effects_},{"events",events_},{"link",eventLink_},{"view",state.perspectivePlayer},
+                    {"firstPlayer",p},{"firstCount",count}};
             }
             // 消息分批送达时，额外的抽卡也会令整组匹配失效。
             if(trial_->serials.size()==trial_->predictions.size() && !trial_->serials.isEmpty()) {
@@ -595,7 +634,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         } else if(scripts && events_.size()<=64) {
             QJsonArray cards;
             for(int i=state.handSize(p)-count;i<state.handSize(p);++i)
-                cards.append(QJsonObject{{"id",state.instanceAt(p,2,i)}});
+                cards.append(QJsonObject{{"id",state.instanceAt(p,2,i)},{"player",p},{"zone",2},{"from",1}});
             events_.append(QJsonObject{{"kind",msg},{"player",p},{"value",count},{"reason",0x2000000},{"cards",cards}});
         } else if(!resolving_ && !declaring_)matchDraw(p,count,serial);
         break;
