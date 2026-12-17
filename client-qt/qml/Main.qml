@@ -818,8 +818,8 @@ ApplicationWindow {
                         id: sideWaiting
                         objectName: "sideWaiting"
                         parent: responseDock; z: 8
-                        text: "等待下一局"; color: Theme.own; font.pixelSize: 20
-                        visible: intermission.idle && !deckEditorDialog.visible && !duelInteraction.promptRequested
+                        text: "等待对手更换备牌"; color: Theme.own; font.pixelSize: 20
+                        visible: intermission.idle && window.session.sideSubmitted && !deckEditorDialog.visible && !duelInteraction.promptRequested
                             && !responseDialog.visible && !duelAnimations.presentationBusy
                         anchors.centerIn: parent
                     }
@@ -1246,7 +1246,7 @@ ApplicationWindow {
                     duelLogList.positionViewAtIndex(start,ListView.Beginning)
                     duelLogList.savePosition()
                 }
-                Label { text:"回合";color:Theme.secondary; font.pixelSize:14 }
+                Label { text:"回合";color:Theme.secondary; font.pixelSize:14; Layout.rightMargin:6 }
                 IconAction {
                     objectName:"previousTurnPage";visible:turns.lastPage>0
                     symbol:"back";text:"前十回合";enabled:turns.page>0
@@ -1254,18 +1254,45 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: Math.max(0,Math.min(10,turns.count-10*turns.page))
-                    UiButton {
+                    AbstractButton {
+                        id: turnButton
                         required property int index
                         readonly property int targetIndex: turns.page*10+index
                         readonly property var modelData: turns.model[targetIndex] || ({game:1,turn:0})
                         objectName: "logTurn-"+(targetIndex+1)
                         text: (turns.multiGame ? modelData.game+"·" : "")+modelData.turn
                         Accessible.name:"第 "+modelData.game+" 局，第 "+modelData.turn+" 回合"
-                        leftPadding:3;rightPadding:3
+                        hoverEnabled:true
                         Layout.preferredWidth:turns.multiGame ? 45 : 40
                         Layout.preferredHeight:32
-                        font.pixelSize:14
-                        primary: turns.selected===targetIndex
+                        checked: turns.selected===targetIndex
+                        contentItem: Text {
+                            text:turnButton.text
+                            horizontalAlignment:Text.AlignHCenter
+                            verticalAlignment:Text.AlignVCenter
+                            font.pixelSize:turns.multiGame ? 14 : 16
+                            font.weight:turnButton.checked ? Font.Bold : Font.Medium
+                            color:turnButton.checked ? Theme.own : turnButton.hovered ? Theme.text : Theme.secondary
+                        }
+                        background: Rectangle {
+                            color:turnButton.down ? Theme.buttonDown : turnButton.hovered ? Theme.buttonHover : "transparent"
+                            radius:5
+                            Rectangle {
+                                anchors.fill:parent
+                                visible:turnButton.checked
+                                gradient:Gradient {
+                                    GradientStop {position:0;color:"#009deafa"}
+                                    GradientStop {position:1;color:"#329deafa"}
+                                }
+                            }
+                            Rectangle {
+                                anchors.bottom:parent.bottom
+                                anchors.horizontalCenter:parent.horizontalCenter
+                                width:parent.width+(turnButton.checked ? -8 : 6)
+                                height:turnButton.checked ? 2 : 1
+                                color:turnButton.checked ? Theme.own : Theme.borderSoft
+                            }
+                        }
                         onClicked:turns.activated(targetIndex)
                     }
                 }

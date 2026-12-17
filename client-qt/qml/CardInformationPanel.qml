@@ -89,13 +89,13 @@ Rectangle {
                         objectName: index ? "nextArtwork" : "previousArtwork"
                         anchors.verticalCenter: parent.verticalCenter
                         x: index ? parent.width-width : 0
-                        width: 28; height: 42; iconSize: 13
+                        width: 28; height: 42; iconSize: 10
                         opacity: hovered || visualFocus ? 1 : artHover.hovered ? 0.82 : 0.54
                         Behavior on opacity { NumberAnimation { duration: 100 } }
                         text: index ? "下一幅" : "上一幅"
                         symbol: index ? "forward" : "back"
                         background: Rectangle {
-                            anchors.centerIn:parent; width:19; height:27; radius:9
+                            anchors.centerIn:parent; width:15; height:21; radius:7
                             color:parent.hovered ? "#e5162a3c" : "#a7071729"
                         }
                         onClicked: panel.changePrint(index ? 1 : -1)

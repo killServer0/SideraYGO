@@ -157,7 +157,7 @@ Control {
                 readonly property string error: tray.browsing ? "" : tray.controller.session.error || ""
                 text: error || (tray.pending ? "临时查看" : !tray.selecting ? ""
                     : tray.request.requiredCards?.length ? "必选 " + tray.request.requiredCards.map(c=>c.label).join("、")
-                    : tray.sortRequest ? "下一张 · 第 "+Math.min(tray.limit,tray.chosenCount+1)+" 位" : tray.sourceName
+                    : tray.sortRequest ? "依次点选" : tray.sourceName
                     ? "选择 " + (tray.request.min === tray.limit ? tray.limit : tray.request.min + "–" + tray.limit) + " 张" : "")
                 visible: !!text
                 textFormat: Text.PlainText; color: error ? Theme.error : Theme.secondary
@@ -267,23 +267,15 @@ Control {
                         onPressed: pressedEntry = slot.entry
                         onClicked: if (pressedEntry === slot.entry) tray.activate(slot.entry,tile)
                         Label {
-                            id: orderBadge
                             objectName: tray.sortRequest ? "sortOrder" : "copyCount"
                             visible: !!slot.entry.copies || (tray.sortRequest && slot.order >= 0)
                             x: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
                             text: tray.sortRequest ? String(slot.order + 1)
                                 : (slot.picked ? slot.picked+"/" : "×")+(slot.entry.copies?.length || 0)
-                            readonly property bool ranked:tray.sortRequest && slot.order>=0
-                            color: ranked || tile.chosen ? Theme.primaryInk : Theme.text
+                            color: tile.chosen ? Theme.primaryInk : Theme.text
                             font.pixelSize: 14; font.bold: true
                             padding: 2; leftPadding: 5; rightPadding: 5
-                            horizontalAlignment:Text.AlignHCenter
-                            width:ranked ? Math.max(implicitWidth,height) : implicitWidth
-                            background: Rectangle {
-                                radius: orderBadge.ranked ? height/2 : 3
-                                color: orderBadge.ranked ? (slot.order===0 ? Theme.gold : slot.order===tray.chosenCount-1 ? "#79e6c1" : Theme.own)
-                                    : tile.chosen ? Theme.selected : "#ed061a25"
-                            }
+                            background: Rectangle { radius: 3; color: tile.chosen ? Theme.selected : "#ed061a25" }
                         }
                     }
                     Row {

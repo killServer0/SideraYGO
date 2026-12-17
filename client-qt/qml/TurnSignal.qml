@@ -60,7 +60,7 @@ Item {
         if(theirs)return "对方思考中"
         if(responding) {
             if(emptyResponse)return "无可发动"
-            if(mandatory)return "必须发动"
+            if(mandatory)return "发动必发效果"
             if(trigger)return "是否发动诱发效果？"
             // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
             if(sourceLink)return ""

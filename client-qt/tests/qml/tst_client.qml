@@ -2378,6 +2378,7 @@ Item {
                 mouseClick(turnOne)
                 tryVerify(()=>view.atYBeginning)
                 compare(picker.selected,0)
+                verify(turnOne.checked && !findChild(picker,"logTurn-3").checked)
             } finally {dialog.close();tryCompare(dialog,"visible",false);session.leave()}
         }
         function test_zzzReplayScrub(){
@@ -2789,11 +2790,12 @@ Item {
             verify(card.operable && rim.item.inset && !activity.active,"悬停白光收进普通操作金边")
             card.activatable=true
             verify(!card.operable && rim.item.inset && activity.active,"可响应时仅显示一套黄色提示")
-            const inside=rim.item.hoverInset
+            const inside=rim.item.inset
             card.cardData=Object.assign({},card.cardData,{targetSources:[902]})
-            verify(findChild(card,"cardRelationOutline").active && activity.active && rim.item.hoverInset>inside)
+            verify(findChild(card,"cardRelationOutline").active && activity.active && card.hoverRim)
+            compare(rim.item.inset,inside)
             card.cardData=Object.assign({},card.cardData,{targetSources:[]})
-            compare(rim.item.hoverInset,inside)
+            compare(rim.item.inset,inside)
             mouseMove(hand,5,5)
             tryVerify(()=>!rim.active && activity.active)
             card.activatable=false
@@ -4884,7 +4886,7 @@ Item {
             testSession.request={serial:82,message:16,min:1,max:1,options:choices}
             waitForRendering(board)
             tryCompare(decline,"visible",false)
-            compare(findChild(board,"timingQuestion").text,"必须发动")
+            compare(findChild(board,"timingQuestion").text,"发动必发效果")
             if(captureDirectory)grabImage(board).save(captureDirectory+"/forced.png")
             verify(board.control.selectable(11))
             mouseClick(board, 50, 520, Qt.RightButton)
@@ -6260,7 +6262,8 @@ Item {
             compare(order.text,"2")
             const first=findChild(findChild(ctl.gallery,"galleryCard-4"),"sortOrder")
             compare(first.text,"1")
-            verify(first.background.color!==order.background.color)
+            compare(first.background.color,order.background.color)
+            compare(first.background.radius,3)
             if(captureDirectory){waitForRendering(board);grabImage(board).save(captureDirectory+"/ordered.png")}
             mouseClick(confirm)
             compare(ctl.selected,[4])
@@ -6557,7 +6560,10 @@ Item {
                             Object.assign({},card,{code:1234,mentioned:true})]
             tryCompare(results,"count",2)
             results.currentIndex=0
-            mouseClick(findChild(preview,"nextArtwork"))
+            const nextArt=findChild(preview,"nextArtwork")
+            compare(nextArt.iconSize,10)
+            verify(nextArt.width>=28 && nextArt.height>=42)
+            mouseClick(nextArt)
             compare(preview.card.code,card.code+1)
             mouseClick(findChild(preview,"previousArtwork"))
             compare(preview.card.code,card.code)
@@ -6845,6 +6851,7 @@ Item {
             mouseClick(submit);tryCompare(client.session,"sideSubmitted",true);verify(!submit.enabled)
             tryCompare(dialog,"visible",false)
             tryCompare(item("sideWaiting"),"visible",true)
+            compare(item("sideWaiting").text,"等待对手更换备牌")
             verify(!item("resetSideButton").enabled)
             const submitted=client.deckEditor.data
             testDriver.roomPacket(0x02,"0300000000000000")

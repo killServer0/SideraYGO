@@ -113,20 +113,35 @@ AbstractButton {
         Rectangle {
             x:8;y:parent.height*0.72;width:parent.width-16;height:control.compact?18:30
             radius:1.5;color:"#f0ebdc";border.color:"#70695840";border.width:0.5
-            Rectangle {
-                objectName:"deckActiveLight-"+control.deckIndex
-                visible:control.current
-                anchors.horizontalCenter:parent.horizontalCenter
-                y:parent.height+1; width:parent.width*0.68;height:4;radius:2;color:"#284555"
-                Rectangle { anchors.fill:parent;anchors.margins:-1;radius:3;color:"#377de9ff" }
-                Rectangle { anchors.fill:parent;anchors.margins:1;radius:1;color:"#70edff" }
-                Rectangle { anchors.centerIn:parent;width:parent.width*0.78;height:1;radius:0.5;color:"#e2feff" }
-            }
             Text {
                 anchors.centerIn:parent
                 objectName:"deckDateText-"+control.deckIndex
                 text:control.modified.split(" ")[0];textFormat:Text.PlainText;color:control.ink
                 font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?7:10
+            }
+        }
+        // 沿盒盖原有的接缝透光，不给纸质标签另加底板。
+        Item {
+            objectName:"deckActiveLight-"+control.deckIndex
+            visible:control.current
+            x:3; y:parent.height*0.43-1; width:parent.width-6; height:2
+            Rectangle {
+                anchors.fill:parent
+                gradient:Gradient {
+                    orientation:Gradient.Horizontal
+                    GradientStop {position:0;color:"transparent"}
+                    GradientStop {position:0.24;color:"#b5efff"}
+                    GradientStop {position:0.5;color:"#f1ffff"}
+                    GradientStop {position:0.76;color:"#b5efff"}
+                    GradientStop {position:1;color:"transparent"}
+                }
+            }
+            Rectangle {
+                y:parent.height; width:parent.width; height:6
+                gradient:Gradient {
+                    GradientStop {position:0;color:"#887ddfff"}
+                    GradientStop {position:1;color:"#007ddfff"}
+                }
             }
         }
     }
