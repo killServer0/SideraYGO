@@ -211,7 +211,9 @@ Item {
         // 场上保留可选卡和格子的高亮，文字和确认按钮与时点询问共用决斗盘。
         readonly property bool docked: !!controller.responseHost
         parent: docked ? controller.responseHost : signalBar
-        scale: controller.sizes.cue / 100
+        readonly property real preferredScale: controller.sizes.cue / 100
+        // 极长的连锁卡名和「无可发动」可能同时出现。先按目标字号排版，超高才等比收小。
+        scale: docked && height>0 ? Math.min(preferredScale,Math.max(0,parent.height-12)/height) : preferredScale
         readonly property bool response:signalBar.responding
         readonly property bool yielding:!docked && (response || signalBar.direct)
             && (controller.menu.visible || !!controller.playField?.hoveredCenterCard?.visible)
@@ -232,15 +234,17 @@ Item {
         readonly property real side:22
         readonly property real contextHeight:signalBar.sourceLink ? sourceLine.height+(signalBar.question ? 3 : 0)
             : signalBar.context ? Math.ceil(contextSize.height)+3 : 0
-        readonly property real topPad:12
+        // 卡名与效果分行时，优先收紧上下留白，给右键提示留足空间。
+        readonly property bool stacked: docked && (signalBar.sourceLink ? sourceLine.split || !!signalBar.question : !!signalBar.context)
+        readonly property real topPad:stacked ? 4 : 12
         readonly property real rowGap:response ? 8 : 5
-        readonly property real bottomPad:10
+        readonly property real bottomPad:stacked ? 4 : 10
         // 回退字体的汉字可能很窄，按按钮所需宽度保留操作空间。
         readonly property real actionInset:14
-        readonly property real minActionWidth:actions.pair ? 118 : hasActions ? 96 : 0
+        readonly property real minActionWidth:actions.pair ? (docked ? 154 : 118) : hasActions ? 96 : 0
         readonly property real contentWidth:Math.max(textWidth+2*side,minActionWidth+2*actionInset)
-        readonly property real responseLimit:Math.min(docked ? 620 : 440,Math.max(120,
-            (docked ? controller.trayHost.width-244 : signalBar.width-24)/scale))
+        readonly property real responseLimit:Math.min(docked ? 800 : 440,Math.max(120,
+            (docked ? controller.trayHost.width-(controller.chainInset ? 244 : 72) : signalBar.width-24)/preferredScale))
         width:Math.min(Math.ceil(contentWidth),docked || response ? responseLimit : 296)
         height:questionRow.height+contextHeight
             + (hasActions ? topPad+rowGap+actions.height+bottomPad : 2*topPad)
@@ -296,7 +300,7 @@ Item {
                 readonly property color ink:signalBar.sourceLink?.player ? Theme.opponent : Theme.own
                 // 先按整句测量，不用换行后的宽度反推布局。卡名略微缩小仍放不下时，整段效果文字另起一行。
                 TextMetrics {id:nameSize;font:sourceTitle.font;text:sourceTitle.text}
-                TextMetrics {id:compactName;font.pixelSize:18;font.bold:true;text:sourceTitle.text}
+                TextMetrics {id:compactName;font.pixelSize:cue.docked ? 24 : 18;font.bold:true;text:sourceTitle.text}
                 readonly property real labelWidth:Math.ceil(nameSize.advanceWidth)+rank.width
                 readonly property bool split:Math.ceil(compactName.advanceWidth)+rank.width+suffix.width > cue.responseLimit-2*cue.side
                 readonly property real naturalWidth:split ? Math.max(labelWidth,suffix.width) : labelWidth+suffix.width
@@ -308,7 +312,7 @@ Item {
                     objectName:"chainSourceRank"
                     text:signalBar.sourceLink?.number>1 ? "C"+signalBar.sourceLink.number+"  " : ""
                     color:sourceLine.ink
-                    font.pixelSize:14;font.bold:true
+                    font.pixelSize:cue.docked ? 20 : 14;font.bold:true
                     y:(sourceLine.titleHeight-height)/2
                 }
                 Text {
@@ -320,14 +324,14 @@ Item {
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     maximumLineCount:1;elide:Text.ElideRight
                     horizontalAlignment:Text.AlignHCenter
-                    font.pixelSize:cue.docked ? 22 : 20;font.bold:true
+                    font.pixelSize:cue.docked ? 31 : 20;font.bold:true
                     color:sourceLine.ink
                 }
                 Text {
                     id:suffix
                     objectName:"chainSourceEffect"
                     text:signalBar.sourceName ? "的"+signalBar.effectNumber+"效果发动" : "效果发动"
-                    font.pixelSize:17;font.weight:Font.DemiBold
+                    font.pixelSize:cue.docked ? 24 : 17;font.weight:cue.docked ? Font.Bold : Font.DemiBold
                     color:signalBar.sourceName ? Theme.gold : sourceLine.ink
                     x:sourceLine.split ? (parent.width-width)/2 : parent.width-width
                     y:sourceLine.split ? sourceLine.titleHeight+1 : (parent.height-height)/2
@@ -340,7 +344,7 @@ Item {
                 visible:text.length>0 && !signalBar.sourceLink
                 text:signalBar.context
                 color:cue.docked ? Theme.own : "#bed6ee"
-                font.pixelSize:cue.docked ? 16 : 14
+                font.pixelSize:cue.docked ? 21 : 14
                 style:Text.Raised;styleColor:"#050c1a"
                 horizontalAlignment:Text.AlignHCenter
                 elide:Text.ElideRight
@@ -357,7 +361,8 @@ Item {
                     x:Math.max(0,(width-questionSize.advanceWidth)/2)
                     anchors.verticalCenter:parent.verticalCenter
                     text:signalBar.question
-                    font.pixelSize:cue.docked ? 21 : cue.response ? 19 : 18;font.weight:Font.DemiBold
+                    font.pixelSize:cue.docked ? (signalBar.sourceLink ? 20 : 30) : cue.response ? 19 : 18
+                    font.weight:cue.docked ? Font.Bold : Font.DemiBold
                     color:signalBar.mandatory ? Theme.gold : cue.response ? "#fff4db" : "#e6faff";style:Text.Raised;styleColor:"#050c1a"
                     fontSizeMode:Text.HorizontalFit;minimumPixelSize:14
                     elide:Text.ElideRight
@@ -368,7 +373,7 @@ Item {
                     anchors.baseline:questionLabel.baseline
                     x:questionLabel.x+Math.min(questionLabel.width,questionSize.advanceWidth)+10
                     text:signalBar.detail
-                    font.pixelSize:cue.docked ? 18 : 15;font.weight:Font.DemiBold
+                    font.pixelSize:cue.docked ? 24 : 15;font.weight:Font.DemiBold
                     color:Theme.own;style:Text.Raised;styleColor:"#050c1a"
                 }
             }
@@ -381,6 +386,7 @@ Item {
                 !cue.docked && controller.narrowCue ? (controller.cellWidth-4)/cue.scale : Infinity))
             y:Math.min(parent.height-height-cue.bottomPad, cue.docked ? Infinity : parent.height/2+controller.cellWidth*0.46/cue.scale-height)
             spacing:actions.pair && actions.available<90 ? 3 : 6
+            readonly property int labelSize:cue.docked ? 18 : actions.pair && available<90 ? 12 : 14
             readonly property bool pair:signalBar.responding ? controller.hiddenChoices && !!controller.declineOption
                 : controller.request.cancelable===true && controller.canConfirm
             component TimingButton: UiButton {
@@ -392,9 +398,9 @@ Item {
                             && (cue.docked || !controller.playField?.overCenterMonster(button,point))
                     }
                 }
-                height:31
+                height:cue.docked ? 36 : 31
                 width:actions.pair ? (actions.available-actions.spacing)/2 : Math.min(102,actions.available)
-                font.pixelSize:actions.pair && actions.available<90 ? 12 : 14
+                font.pixelSize:actions.labelSize
                 font.weight:Font.DemiBold
                 leftPadding:1;rightPadding:1
                 property int pressedSerial:-1
@@ -442,7 +448,7 @@ Item {
                 visible:signalBar.responding && !!controller.declineOption
                 height:31
                 width:Math.max(implicitWidth+2,actions.pair ? (actions.available-actions.spacing)/2 : Math.min(102,actions.available))
-                font.pixelSize:actions.pair && actions.available<90 ? 12 : 14
+                font.pixelSize:actions.labelSize
                 Accessible.name:"右键"+text
             }
             TimingButton {

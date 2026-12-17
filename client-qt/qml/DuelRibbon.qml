@@ -94,8 +94,10 @@ Item {
             text: notice.text
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: notice.docked ? (notice.light ? 28 : notice.subtitle ? 36 : 26)
+            font.pixelSize: notice.docked ? (notice.light ? 34 : notice.subtitle ? 44 : 32)
                 : notice.light ? 24 : notice.subtitle ? 32 : 23
+            fontSizeMode: notice.docked && !notice.subtitle ? Text.Fit : Text.FixedSize
+            minimumPixelSize: 22
             font.weight: Font.ExtraBold
             font.letterSpacing: notice.subtitle ? (notice.docked ? 4 : 2) : 1
             color: "#f8fcff"
@@ -112,7 +114,7 @@ Item {
             visible: text.length>0
             text: notice.subtitle
             font.family: numbers.name
-            font.pixelSize: notice.docked ? (notice.light ? 13 : 15) : notice.light ? 11 : 13
+            font.pixelSize: notice.docked ? (notice.light ? 15 : 18) : notice.light ? 11 : 13
             font.letterSpacing: 3
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter

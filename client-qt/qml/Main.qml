@@ -817,7 +817,7 @@ ApplicationWindow {
                         id: sideWaiting
                         objectName: "sideWaiting"
                         parent: responseDock; z: 8
-                        text: "等待对手更换备牌"; color: Theme.own; font.pixelSize: 20
+                        text: "等待对手更换备牌"; color: Theme.own; font.pixelSize: 30; font.bold: true
                         visible: intermission.idle && window.session.sideSubmitted && !deckEditorDialog.visible && !duelInteraction.promptRequested
                             && !responseDialog.visible && !duelAnimations.presentationBusy
                         anchors.centerIn: parent

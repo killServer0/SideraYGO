@@ -135,11 +135,16 @@ Control {
             x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
+            FontMetrics { id: titleFont; font.pixelSize: 24; font.bold: true }
             Label {
                 width: parent.width - 12; x: 6
                 text: tray.title; color: Theme.text
-                font.pixelSize: parent.width<130 ? 16 : 18; font.bold: true
-                wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+                readonly property bool singleLine: titleFont.advanceWidth(text) <= width * 1.5
+                font.pixelSize: singleLine ? 24 : 20; font.bold: true
+                fontSizeMode: singleLine ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 16
+                wrapMode: singleLine ? Text.NoWrap : Text.Wrap
+                maximumLineCount: hint.visible ? 2 : 3; elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
                 HoverHandler { id: titleHover }
@@ -150,9 +155,11 @@ Control {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: tray.selecting || tray.counters ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
-                color: tray.accent; font.pixelSize: 22; font.bold: true
+                color: tray.accent; font.pixelSize: 26; font.bold: true
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
             }
             Label {
+                id: hint
                 width: parent.width - 12; x: 6
                 readonly property string error: tray.browsing ? "" : tray.controller.session.error || ""
                 text: error || (tray.pending ? "临时查看" : !tray.selecting ? ""
@@ -160,6 +167,7 @@ Control {
                     : tray.sortRequest ? "依次点选" : tray.sourceName
                     ? "选择 " + (tray.request.min === tray.limit ? tray.limit : tray.request.min + "–" + tray.limit) + " 张" : "")
                 visible: !!text
+                font.pixelSize: 16
                 textFormat: Text.PlainText; color: error ? Theme.error : Theme.secondary
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
@@ -313,7 +321,7 @@ Control {
                 id: primaryAction
                 objectName: "trayPrimary"
                 width: actions.width - 12; height: 39
-                font.pixelSize: 16; font.weight: Font.DemiBold
+                font.pixelSize: 18; font.weight: Font.DemiBold
                 primary: !tray.browsing && !tray.counters && !tray.sortRequest
                 background: DockFace { primary: parent.primary }
                 visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
@@ -332,7 +340,7 @@ Control {
             }
             UiButton {
                 width: actions.width - 12; height: 36
-                font.pixelSize: 15
+                font.pixelSize: 17
                 background: DockFace {}
                 visible: tray.selecting && tray.request.cancelable === true || tray.counters
                 enabled: !tray.counters || !!tray.chosenCount

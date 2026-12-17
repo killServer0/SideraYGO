@@ -2889,6 +2889,7 @@ Item {
             findChild(wave,"waveTimeline").pause()
             wave.waveProgress=0.72
             waitForRendering(ui.contentItem)
+            waitForRendering(wave.waveSurface)
             const after=grabImage(ui.contentItem)
             const scale=ui.screen.devicePixelRatio
             let covered=false
@@ -2905,6 +2906,24 @@ Item {
             hand.width=160
             verify(hand.stepFor(2)<right.width && right.waveSurface.z>right.z && wave.visible,"手牌叠放时波纹仍在卡面上方")
             verify(!right.waveSurface.enabled,"波纹不能抢占邻卡点击")
+        }
+        function test_handLiftKeepsLowerEdgeClickable() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const card=findChild(board,"card-11"), menu=board.control.menu
+            testSession.request={serial:958,message:11,options:[{index:0,instance:11,action:"发动效果"}]}
+            waitForRendering(board)
+            const top=card.mapToItem(board,card.width/2,0)
+            const bottom=top.y+card.height-2
+            mouseMove(board,top.x,bottom)
+            tryVerify(()=>card.hovered && top.y-card.mapToItem(board,card.width/2,0).y>=card.height*0.15)
+            mouseMove(board,top.x+1,bottom)
+            verify(card.hovered)
+            mouseClick(board,top.x,bottom)
+            tryCompare(menu,"opened",true)
+            verify(menu.contentItem.mapToItem(card,0,menu.contentItem.height).y<=0)
+            menu.close()
+            mouseMove(board,top.x,bottom+8)
+            tryVerify(()=>!card.hovered && Math.abs(card.mapToItem(board,0,0).y-top.y)<0.1)
         }
         function test_handOverlapKeepsCardSize() {
             const hand=createTemporaryObject(handComponent,ui.contentItem)
@@ -3227,6 +3246,7 @@ Item {
                     verifyDockCenter(dialog.background)
                     const heading=findChild(dialog.contentItem,"dockChoiceTitle")
                     verify(heading.visible && !heading.truncated,title)
+                    verify(heading.font.pixelSize>=24)
                     const action=findChild(dialog.contentItem,prefix+"-0")
                     const last=findChild(dialog.contentItem,prefix+"-"+(labels.length-1))
                     const end=last.mapToItem(dialog.contentItem,last.width,last.height)
@@ -3266,7 +3286,7 @@ Item {
                 tryCompare(strip,"visible",true)
                 const cards=links.map(link=>item("chainEntry-"+link.number))
                 const latest=cards[data.count-1]
-                tryCompare(latest,"arrival",1)
+                tryVerify(()=>cards.every(card=>card.arrival===1))
                 if(data.tag==="scroll") {
                     tryVerify(()=>strip.contentX>100)
                     strip.contentX=80
@@ -4592,6 +4612,27 @@ Item {
             // 离屏回退字体的汉字宽度可能只有标准字体的六成。
             show("主要阶段 1","对方从额外卡组特殊召唤两只以上怪兽成功时",2)
             tryVerify(()=>clock.y+clock.height===clock.parent.height-13)
+        }
+        function test_dockLongChainKeepsEffectAndHint() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cue=findChild(board,"timingCue"), name=findChild(cue,"chainSourceName")
+            const dock=item("bottomReserve")
+            board.control.trayHost=dock
+            board.control.responseHost=dock
+            board.control.chainInset=164
+            testSession.request={serial:1085,message:16,respondingToChain:true,
+                options:[{index:0,decline:true}],responseLink:{number:3,player:0,code:46986414,location:4}}
+            const line=findChild(cue,"chainSource"), effect=findChild(cue,"chainSourceEffect")
+            const question=findChild(cue,"timingQuestion"), hint=findChild(cue,"chainNo")
+            name.text="「"+"W".repeat(30)+"」"
+            tryVerify(()=>line.split && hint.visible)
+            waitForRendering(dock)
+            verify(name.font.pixelSize>=28 && !name.truncated)
+            verify(effect.y>=name.height && !effect.truncated)
+            compare(question.text,"无可发动")
+            verify(question.mapToItem(line,0,0).y>=line.height)
+            verify(hint.mapToItem(question,0,0).y>=question.height && !hint.truncated)
+            verify(cue.height<=dock.height/cue.scale && cue.width<=(dock.width-244)/cue.scale)
         }
         function test_chainQuestionUsesOnlyThePromptSource() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -7174,10 +7215,19 @@ Item {
             for(const [w,h] of [[1920,1080],[1440,940],[1100,760]]) {
                 ui.width=w;ui.height=h;waitForRendering(ui.contentItem)
                 verifyBottomCue(cue)
+                verify(question.font.pixelSize>=28 && question.font.bold)
+                verify(decline.font.pixelSize>=17 && decline.font.pixelSize<question.font.pixelSize)
                 verify(Math.abs(cue.width-Math.max(124,question.contentWidth+44))<3)
                 verify(decline.mapToItem(cue,0,0).y>=question.mapToItem(cue,0,question.height).y+5)
                 verify(decline.mapToItem(cue,0,decline.height).y<=cue.height)
                 if(captureDirectory && w===1920)grabImage(ui.contentItem).save(captureDirectory+"/response-wide.png")
+                if(captureDirectory && w===1440) {
+                    const card=findChild(item("ownHandRow"),"card-"+client.scene.ownHand[0].instance)
+                    mouseMove(card,card.width/2,card.height/2)
+                    tryVerify(()=>card.hovered && card.waveSurface.y<=card.y-card.height*0.15)
+                    grabImage(ui.contentItem).save(captureDirectory+"/hand-lift.png")
+                    mouseMove(item("bottomReserve"),12,120)
+                }
                 const phase=item("timingPhase"),timing=item("timingEvent")
                 verify(phase.font.pixelSize>=21 && !phase.truncated)
                 verify(timing.font.pixelSize>=28 && !timing.truncated)

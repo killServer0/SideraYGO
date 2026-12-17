@@ -50,7 +50,8 @@ Item {
             model: row.cards
             delegate: CardTile {
                 id: handCard
-                function menuPoint(target) { return row.mapToItem(target, handCard.x+handCard.width/2, handCard.y) }
+                readonly property real hoverDistance: row.opponentHand ? 7 : Math.round(height * 0.16)
+                function menuPoint(target) { return row.mapToItem(target, x+width/2, y-hoverDistance) }
                 required property var modelData
                 required property int index
                 height: row.heightFor(row.cards.length); width: height*177/254
@@ -78,7 +79,18 @@ Item {
                 chosen: row.selectedInstances.indexOf(modelData.instance)>=0 || (!!row.interaction && row.interaction.chosen(modelData.instance))
                 selectable: row.selectionActive || (!!row.interaction && row.interaction.selectable(modelData.instance))
                 activatable: !!row.interaction && row.interaction.activatable(modelData.instance)
-                transform: Translate { id: hoverLift; y: handCard.hovered ? -7 : 0; Behavior on y { NumberAnimation { duration: 90 } } }
+                transform: Translate {
+                    id: hoverLift
+                    y: handCard.hovered ? -handCard.hoverDistance : 0
+                    Behavior on y { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+                }
+                // 连同原位下沿一起响应，鼠标从底边移入时不会反复抬起、落下。
+                containmentMask: QtObject {
+                    function contains(point: point): bool {
+                        return point.x >= 0 && point.x < handCard.width
+                            && point.y >= 0 && point.y < handCard.height - hoverLift.y
+                    }
+                }
                 // 波纹独立置顶，始终跟随卡面抬起，点击仍由原来的卡片接收。
                 waveSurface: handWave
                 Item {

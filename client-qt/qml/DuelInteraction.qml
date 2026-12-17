@@ -454,8 +454,8 @@ Item {
         y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
         text: "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
         color: seconds >= 3 ? "#ffb174" : Theme.gold
-        font.pixelSize: interaction.responseHost ? 18 : 16
-        font.weight: Font.DemiBold
+        font.pixelSize: interaction.responseHost ? 25 : 16
+        font.weight: interaction.responseHost ? Font.Bold : Font.DemiBold
         leftPadding: 42; rightPadding: tip.visible ? tip.width + 30 : 16
         topPadding: 9; bottomPadding: 9
         IconAction {

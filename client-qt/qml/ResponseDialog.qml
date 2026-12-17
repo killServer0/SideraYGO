@@ -51,12 +51,12 @@ AnimatedDialog {
     readonly property int optionCount:request.options?.length || 0
     // 底栏将题目与回答横排，右侧优先保证一整行属性和四行种族的空间。
     readonly property bool sideTitle: docked && !effectQuestion && !declarationChoice && !counterChoice
-    readonly property int headingSpace: sideTitle ? (dockWidth<760 ? 124 : 164) : 0
+    readonly property int headingSpace: sideTitle ? (dockWidth<760 ? 142 : 192) : 0
     readonly property int columns: Math.max(1,Math.min(optionCount,attributes ? 7
         : docked ? Math.min(9,Math.floor((dockWidth-headingSpace-35)/76)) : 4))
     readonly property int maskHeight:attributes ? (docked ? 54 : 48) : docked ? Math.min(38,Math.floor((dockHeight-20-3*maskGap)/4)) : 40
     readonly property int maskGap:attributes ? 12 : docked ? 5 : 7
-    FontMetrics {id:optionFont;font.pixelSize:dialog.docked ? 17 : 16;font.weight:Font.DemiBold}
+    FontMetrics {id:optionFont;font.pixelSize:dialog.docked ? 22 : 16;font.weight:dialog.docked ? Font.Bold : Font.DemiBold}
     readonly property real widest:optionChoice ? Math.ceil(Math.max(0,...(request.options || []).map(o=>optionFont.advanceWidth(o.label)))) : 0
     readonly property real optionWidth:Math.max(docked ? 140 : 106,widest+38)
     readonly property real rowWidth:optionWidth*optionCount+10*(optionCount-1)
@@ -124,9 +124,10 @@ AnimatedDialog {
                 objectName: "dockChoiceTitle"
                 Layout.fillWidth: true
                 text: dialog.choiceTitle
-                color: Theme.text; font.pixelSize: 19; font.weight: Font.DemiBold
+                color: Theme.text; font.pixelSize: 25; font.weight: Font.Bold
                 textFormat: Text.PlainText; horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap; maximumLineCount: 4; elide: Text.ElideRight
+                wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
                 HoverHandler { id: headingHover }
                 ToolTip.visible: truncated && headingHover.hovered
                 ToolTip.text: text
@@ -136,7 +137,7 @@ AnimatedDialog {
                 Layout.alignment: Qt.AlignHCenter
                 visible: dialog.maskChoice && dialog.request.max>1
                 text: dialog.selected.length+" / "+(dialog.request.max || 1)
-                color: Theme.own; font.pixelSize: 18; font.bold: true
+                color: Theme.own; font.pixelSize: 22; font.bold: true
             }
         }
         Rectangle {
@@ -198,7 +199,7 @@ AnimatedDialog {
                             y: dialog.docked ? (parent.height-height)/2 : 40
                             text: turnChoice.modelData.label
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: 24; font.bold: true
+                            font.pixelSize: dialog.docked ? 30 : 24; font.bold: true
                             color: turnChoice.index===0 ? Theme.own : Theme.opponent
                         }
                         Text {visible: !dialog.docked; y: turnCaption.y+turnCaption.height+12; width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
@@ -252,7 +253,7 @@ AnimatedDialog {
                         }
                         Text {
                             width: parent.width; text: imageOption.modelData.label
-                            color: Theme.text; font.pixelSize: dialog.docked ? 16 : 14; horizontalAlignment: Text.AlignHCenter
+                            color: Theme.text; font.pixelSize: dialog.docked ? 19 : 14; horizontalAlignment: Text.AlignHCenter
                         }
                     }
                     onClicked: if(dialog.requestSerial === dialog.request.serial)
@@ -308,13 +309,13 @@ AnimatedDialog {
                     ColumnLayout {
                         id:questionBody
                         y: dialog.docked ? Math.max(0,(questionScroll.height-height)/2) : 0
-                        width:questionScroll.width-8; spacing:6
+                        width:questionScroll.width-8; spacing:dialog.docked ? 3 : 6
                         RowLayout {
                             spacing:8
                             Rectangle {width:dialog.docked ? 3 : 7;height:dialog.docked ? 14 : 7;rotation:dialog.docked ? 0 : 45;radius:1;color:Theme.gold}
                             Label {
                                 Layout.fillWidth:true;color:Theme.gold;wrapMode:Text.Wrap
-                                font.pixelSize:dialog.docked ? 15 : 13;font.weight:Font.DemiBold
+                                font.pixelSize:dialog.docked ? 18 : 13;font.weight:Font.DemiBold
                                 text:dialog.standardEffect ? [dialog.request.effectZone,
                                     dialog.triggerEffect ? "诱发效果" : "卡片效果"].filter(t=>t && t!=="描述未收录").join("  ·  ")
                                     : dialog.request.message===12 ? "卡片效果" : "请确认"
@@ -325,14 +326,16 @@ AnimatedDialog {
                             Layout.fillWidth:true
                             text:dialog.standardEffect ? dialog.request.effectName : dialog.request.title || ""
                             wrapMode:Text.Wrap; color:Theme.text
-                            font.weight:Font.DemiBold;font.pixelSize:(dialog.standardEffect ? 19 : 16)+(dialog.docked ? 3 : 0)
+                            font.weight:dialog.docked ? Font.Bold : Font.DemiBold
+                            font.pixelSize:dialog.docked ? (dialog.standardEffect ? 28 : 25) : dialog.standardEffect ? 19 : 16
                             textFormat:Text.PlainText
                         }
                         Label {
                             visible:dialog.standardEffect
                             Layout.fillWidth:true
                             text:dialog.triggerEffect ? "是否发动诱发效果？" : "是否发动这张卡的效果？"
-                            font.pixelSize:dialog.docked ? 17 : 15;color:Theme.secondary
+                            font.pixelSize:dialog.docked ? 22 : 15;color:dialog.docked ? Theme.text : Theme.secondary
+                            wrapMode:Text.Wrap
                         }
                         Label {
                             visible:dialog.triggerEffect
@@ -360,7 +363,7 @@ AnimatedDialog {
                             primary:index===0
                             background: DockFace { primary: parent.primary; ink: Theme.gold }
                             text:dialog.standardEffect ? "发动效果" : modelData.label
-                            font.pixelSize:dialog.docked ? 17 : 15;font.weight:Font.DemiBold
+                            font.pixelSize:dialog.docked ? 21 : 15;font.weight:dialog.docked ? Font.Bold : Font.DemiBold
                             property int pressedSerial:-1
                             onPressed:pressedSerial=dialog.requestSerial
                             onClicked:if(pressedSerial===dialog.incomingRequest.serial)
@@ -373,7 +376,7 @@ AnimatedDialog {
                         enabled:false
                         Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
                         text:"不发动"
-                        font.pixelSize:15
+                        font.pixelSize:dialog.docked ? 18 : 15
                         Accessible.name:"右键"+text
                     }
                 }
@@ -504,8 +507,8 @@ AnimatedDialog {
                     horizontalAlignment:dialog.horizontalChoices ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment:Text.AlignVCenter
                     wrapMode:Text.Wrap
-                    font.pixelSize:(dialog.horizontalChoices ? 16 : 15)+(dialog.docked ? 1 : 0)
-                    font.weight:dialog.horizontalChoices ? Font.DemiBold : Font.Normal
+                    font.pixelSize:dialog.horizontalChoices ? optionFont.font.pixelSize : dialog.docked ? 19 : 15
+                    font.weight:dialog.horizontalChoices ? optionFont.font.weight : Font.Normal
                 }
                 property int pressedSerial:-1
                 onPressed:pressedSerial=dialog.requestSerial
