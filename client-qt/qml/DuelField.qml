@@ -508,6 +508,7 @@ Item {
                     }
                 }
                 Label {
+                    id: phaseIndicator
                     objectName: "currentPhaseIndicator"
                     opacity: field.entryProgress
                     visible: field.live && text.length > 0
@@ -549,13 +550,24 @@ Item {
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
                     delegate: UiButton {
+                        id: phaseButton
                         required property var modelData
                         objectName: "phaseAction-" + modelData.index
                         opacity: field.entryProgress
                         // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
                         x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
                         y: 296 + (128 - height) / 2; width: 100; height: 43
-                        text: field.phaseLabel(modelData.phase); font.pixelSize: 22; font.family: numberFont.name
+                        text: field.phaseLabel(modelData.phase)
+                        font: phaseIndicator.font
+                        topPadding: 2; bottomPadding: 0
+                        background: Rectangle {
+                            radius: 6
+                            border.color: phaseButton.activeFocus || phaseButton.hovered ? Theme.own : "#658fbd"
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: phaseButton.down ? "#132440" : phaseButton.hovered ? "#40668e" : "#29476d" }
+                                GradientStop { position: 1; color: phaseButton.down ? "#233d5a" : phaseButton.hovered ? "#213e65" : "#142746" }
+                            }
+                        }
                         ToolTip.visible: hovered; ToolTip.text: modelData.label
                         onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
                     }
