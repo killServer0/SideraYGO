@@ -22,6 +22,7 @@ Item {
     readonly property bool singleAttribute: changedAttribute && attribute <= 64 && !(attribute & (attribute - 1))
     readonly property bool changedRace: !!cardData.currentRace && cardData.currentRace !== cardData.baseRace && !!cardData.race
     readonly property bool counterHovered: counters.visible && countHover.hovered
+    readonly property bool changesVisible: changes.visible
     // 标记位置按持牌方向转半圈，文字始终正向。
     function along(x, w) { return opponent ? width - x - w : x }
     function fromTitle(y, h) { return opponent ? height - y - h : y }

@@ -5124,11 +5124,18 @@ Item {
             const badge=findChild(tile(991),"fieldTrigger")
             verify(!!badge && badge.visible && badge.text==="发动")
             compare(badge.parent.rotation+tile(991).rotation,0)
+            verify(badge.mapToItem(tile(991),badge.width/2,0).x < tile(991).width/2,
+                   "横放时提示应位于插画中心下方")
             if(captureDirectory) {
                 tryCompare(tile(991),"artworkReady",true)
                 waitForRendering(board)
                 grabImage(board.field).save(captureDirectory+"/trigger-defense.png")
             }
+            mouseMove(board,10,10)
+            tryCompare(tile(991),"hovered",false)
+            const restingColor=String(badge.color)
+            mouseMove(badge,badge.width/2,badge.height/2)
+            tryVerify(()=>String(badge.color)!==restingColor)
             mousePress(tile(991))
             ask(802,991)
             mouseRelease(tile(991))
@@ -5137,6 +5144,14 @@ Item {
             compare(testSession.answeredSerial,802)
             compare(testSession.answeredChoices,[0])
             verify(!board.control.menu.visible)
+            const changed=Object.assign({},monster,{defensePosition:false,type:1,baseRace:1,currentRace:2,race:"魔法师"})
+            board.field.scene=Object.assign({},board.field.scene,{ownMonsters:[changed]})
+            ask(806,991)
+            waitForRendering(board)
+            const upright=findChild(tile(991),"fieldTrigger")
+            const changes=findChild(board.field,"fieldChangesBadge-991")
+            verify(changes.visible && upright.mapToItem(changes,0,upright.height).y<=0,
+                   "发动提示应避开攻守上方的种族变化")
             ask(803,993)
             mouseClick(tile(993),12,12)
             compare(testSession.answeredSerial,803)
