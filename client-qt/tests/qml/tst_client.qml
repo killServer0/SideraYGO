@@ -2400,7 +2400,7 @@ Item {
         }
         function test_zzzReplayVideoTable(){
             const s=client.session, field=item("duelField")
-            ui.width=1440;ui.height=810
+            ui.width=1440;ui.height=1080
             try {
                 verify(testDriver.startFastReplayFixture(false,12))
                 s.playReplay(false)
@@ -2408,17 +2408,26 @@ Item {
                 waitForRendering(field)
                 const normal=field.width
                 ui.videoRendering=true
-                compare(field.spreadProgress,1,"片段第一帧就应完全展开")
+                compare(field.spreadProgress,0,"片段从首帧起收拢牌堆")
+                verify(!field.showPiles)
                 waitForRendering(field)
-                for(const name of ["cardInformationPanel","duelHistory","replayPanel","spreadToggle"])
+                for(const name of ["cardInformationPanel","duelHistory","replayPanel","spreadToggle",
+                                   "fieldStatusPanel","bottomReserve","chainStrip","duelDivider"])
                     verify(!item(name).visible,name)
                 verify(field.width>normal)
                 fuzzyCompare(field.mapToItem(ui.contentItem,field.width/2,0).x,ui.width/2,2)
-                fuzzyCompare(item("duelDivider").width*ui.uiScale,ui.width,2)
+                verify(field.fitScale*1000*ui.uiScale>ui.width*0.9)
+                for(const name of ["ownHandRow","opponentHandRow"]){
+                    const hand=item(name)
+                    verify(hand.visible && hand.leftInset===0 && hand.rightInset===0,name)
+                    verify(hand.mapToItem(ui.contentItem,0,0).y>=0)
+                    verify(hand.mapToItem(ui.contentItem,0,hand.height).y<=ui.height)
+                }
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/video-table.png")
                 ui.videoRendering=false
                 tryCompare(field,"spreadProgress",0)
                 verify(item("cardInformationPanel").visible && item("duelHistory").visible && item("replayPanel").visible)
+                verify(item("fieldStatusPanel").visible && item("bottomReserve").visible && item("duelDivider").visible)
             } finally {ui.videoRendering=false;s.leave()}
         }
         function test_zzzReplayVideoRange(){

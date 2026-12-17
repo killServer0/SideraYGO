@@ -2,6 +2,7 @@
 #include "replay_video.h"
 #include "replay_frame_clock.h"
 #include <QVariantAnimation>
+#include <QtEndian>
 #include "../../gframe/config.h"
 #include "../../gframe/replay.h"
 #include <QtTest>
@@ -612,10 +613,12 @@ private slots:
         }
     }
     void replayVideoQualityBudget() {
-        for(const auto [seconds,width]:{std::pair{3,3840},{15,3840},{33,2560},
-                                       {65,1920},{150,1280},{300,960}}) {
+        struct Sample {int seconds,width,fps;};
+        for(const auto [seconds,width,fps]:{Sample{3,1440,60},{15,1440,60},{33,1440,60},
+                                           {65,1440,60},{115,1440,30},{150,960,30},{300,960,30},{400,720,30}}) {
             const auto rate=video::bitrateForDuration(seconds*1000);
-            QCOMPARE(video::frameSize(rate),QSize(width,width*9/16));
+            QCOMPARE(video::frameSize(rate),QSize(width,width*3/4));
+            QCOMPARE(video::frameRate(rate),fps);
             QVERIFY((rate+96000)*qint64(seconds)/8<video::limit);
         }
     }
@@ -664,7 +667,14 @@ private slots:
         QVERIFY(stsd>=0);
         const auto avc=bytes.indexOf("avc1",stsd);
         QVERIFY(avc>=0);
-        QCOMPARE(bytes.mid(avc+28,4),QByteArray::fromHex("0f000870")); // 3840 × 2160
+        QCOMPARE(bytes.mid(avc+28,4),QByteArray::fromHex("05a00438")); // 1440 × 1080
+        // 从视频轨时间单位和第一个样本间隔确认成片帧率。
+        const auto mdhd=bytes.lastIndexOf("mdhd",avc),stts=bytes.indexOf("stts",avc);
+        QVERIFY(mdhd>=0 && mdhd+28<bytes.size() && stts>=0 && stts+20<=bytes.size());
+        const auto scale=qFromBigEndian<quint32>(bytes.constData()+mdhd+(bytes.at(mdhd+4)==1?24:16));
+        const auto delta=qFromBigEndian<quint32>(bytes.constData()+stts+16);
+        QVERIFY(delta>0);
+        QCOMPARE(qRound(double(scale)/delta),60);
     }
 #endif
 };

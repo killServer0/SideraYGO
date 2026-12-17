@@ -363,9 +363,9 @@ ApplicationWindow {
             Item {
                 id: fieldEdges
                 enabled: false
-                visible: !window.preparingPractice
+                visible: !window.preparingPractice && !window.videoRendering
                 opacity: homeTransition.panels
-                anchors.left: parent.left; anchors.leftMargin: window.videoRendering ? -workspaceLayout.frameInset : details.width
+                anchors.left: parent.left; anchors.leftMargin: details.width
                 anchors.right: parent.right; anchors.rightMargin: -workspaceLayout.frameInset
                 y: -workspaceLayout.frameInset
                 height: duelStage.height-y
@@ -439,7 +439,7 @@ ApplicationWindow {
                     function scaleFor(w, h) { return Math.min((w - 12) / 1000, heightScaleFor(h)) }
                     // 卡垫、双方手牌和决斗盘共用场地中线。窄窗先给两侧浮窗留出可读宽度。
                     readonly property real minimumPanel: window.replayLayout ? 210 : 158
-                    readonly property real sceneScale: scaleFor(window.preparingPractice ? width
+                    readonly property real sceneScale: scaleFor(window.preparingPractice || window.videoRendering ? width
                         : width-2*(minimumPanel+32), height)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
                     readonly property real playHeight:height-window.reserveHeight-10
@@ -558,7 +558,7 @@ ApplicationWindow {
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
                         opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
-                        visible:opacity>0
+                        visible: !window.videoRendering && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
                         practiceMode:window.practiceLayout
@@ -622,16 +622,15 @@ ApplicationWindow {
                             cards: window.scene.opponentHand || []
                             opponentHand: true
                             activation:duelAnimations.handActivation
-                            leftInset: fieldStatus.playerWidth + 18
-                            rightInset: fieldStatus.playerWidth + 18
+                            leftInset: window.videoRendering ? 0 : fieldStatus.playerWidth + 18
+                            rightInset: leftInset
                             movingInstances: duelAnimations.movingInstances
                             targetHints: duelAnimations.targetHints
                             interaction: duelInteraction
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DuelField {
-                            spreadForVideo: window.videoRendering
-                            spreadHeld: (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
+                            spreadHeld: !window.videoRendering && (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
                                 && !deckEditorDialog.visible && (!responseDialog.visible || responseDialog.docked) && !surrenderDialog.visible
                                 && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible
                                 && !cardReference.visible && !exitDialog.visible && !duelAnimations.collecting && !intermission.idle
@@ -708,7 +707,7 @@ ApplicationWindow {
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
                             // 回放面板比时点按钮更宽。按浮窗原位对称留白，展开牌堆时手牌不跟着移动。
-                            leftInset: Math.max(duelStage.handControlSpace,
+                            leftInset: window.videoRendering ? 0 : Math.max(duelStage.handControlSpace,
                                 (handTimingControls.visible ? handTimingControls.width + handTimingControls.spacing + spreadButton.width + 18 : 0) - tabletopRig.x,
                                 activityPanel.anchors.leftMargin + activityPanel.panelWidth + 8 - tabletopRig.x)
                             rightInset: leftInset
@@ -841,7 +840,7 @@ ApplicationWindow {
                     objectName: "bottomReserve"
                     opacity: homeTransition.panels
                     transform: Translate { y: 70 * (1 - homeTransition.panels) }
-                    visible:!window.preparingPractice
+                    visible: !window.preparingPractice && !window.videoRendering
                     Layout.fillWidth: true
                     Layout.preferredHeight: window.reserveHeight
                     Layout.minimumHeight: window.reserveHeight
@@ -991,7 +990,7 @@ ApplicationWindow {
                 readonly property real panelWidth: Math.floor(Math.min(window.replayLayout ? Math.max(240,window.sidePanelWidth) : window.sidePanelWidth,
                     Math.max(duelStage.minimumPanel, (width-1000*duelStage.sceneScale)/2-10)))
                 readonly property real slide: 120*(1-homeTransition.panels)+(panelWidth+30)*duelField.spreadProgress
-                visible: !window.preparingPractice && duelField.spreadProgress<1
+                visible: !window.videoRendering && !window.preparingPractice && duelField.spreadProgress<1
                     && !deckEditorDialog.visible
                 enabled: duelField.spreadProgress===0
                 opacity: homeTransition.panels*(1-duelField.spreadProgress)
@@ -1111,7 +1110,7 @@ ApplicationWindow {
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
-        noticeHost: window.preparingPractice ? null : responseDock
+        noticeHost: window.preparingPractice || window.videoRendering ? null : responseDock
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
@@ -1163,9 +1162,11 @@ ApplicationWindow {
         Connections {
             target: window.session
             function onAnimationRequested(event) {
+                // 分享视频只在真正结束对局时短暂显示胜负，不把底栏播报移到牌桌中央。
+                if (window.videoRendering && event.kind==="banner" && !(event.resetOverlays && window.session.info.finished))return
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
                 else {
-                    if(event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.number))
+                    if(!window.videoRendering && (event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.number)))
                         chainStrip.pulse(event)
                     duelAnimations.play(event)
                 }

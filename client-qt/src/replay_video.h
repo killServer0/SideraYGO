@@ -12,14 +12,14 @@ inline constexpr qint64 limit=30000000;
 inline constexpr int audioBitrate=96000;
 // 按所选片段的毫秒数分配预算，给封装和时长误差留出 10%。
 constexpr int bitrateForDuration(qint64 ms) {
-    return int(qMin<qint64>(40000000,limit*7200/ms-audioBitrate));
+    return int(qMin<qint64>(16000000,limit*7200/ms-audioBitrate));
 }
+// 收拢后的牌桌连同两侧手牌接近 4:3。长局优先保留卡图和文字清晰度。
+constexpr int frameRate(int bitrate) {return bitrate>=2400000?60:30;}
 constexpr QSize frameSize(int bitrate) {
-    if(bitrate>=10000000)return {3840,2160};
-    if(bitrate>=5000000)return {2560,1440};
-    if(bitrate>=2000000)return {1920,1080};
-    if(bitrate>=800000)return {1280,720};
-    return {960,540};
+    if(bitrate>=1400000)return {1440,1080};
+    if(bitrate>=600000)return {960,720};
+    return {720,540};
 }
 enum Result { Ok, LoadError, EncoderError, SizeError, OutputError, TimedOut };
 void processFrameEvents();

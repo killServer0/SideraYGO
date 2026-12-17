@@ -25,15 +25,15 @@ void report(int value) {
     std::printf("%d\n",value);
     std::fflush(stdout);
 }
-int encode(ClientController& client,const QString& path,int rate) {
+int encode(ClientController& client,const QString& path,int rate,int fps) {
     auto& session=client.duelSession();
     const int first=session.replayPosition()+1;
     const QSize size=frameSize(rate);
-    // 高分辨率直接渲染卡图和文字。低分辨率保留原设计窗口，避免触发最小窗口限制。
-    const QSize viewport=size.expandedTo(QSize(1440,810));
+    // 低码率也使用同一个镜头，缩小成片时不改变手牌间距。
+    const QSize viewport(1440,1080);
     Mp4Writer writer;
     DuelAudio audio;
-    if(!writer.open(path,size,rate) || !audio.startOffline())return EncoderError;
+    if(!writer.open(path,size,rate,fps) || !audio.startOffline())return EncoderError;
     QObject::connect(&session,&DuelSession::soundRequested,&audio,[&](const QString& name){audio.play(client.soundPaths(name));});
     FrameClock clock;
     QQmlApplicationEngine engine;
@@ -49,7 +49,7 @@ int encode(ClientController& client,const QString& path,int rate) {
     qint64 due=first==1?0:500;
     int lastPercent=-1;
     for(qint64 frame=0;;++frame) {
-        const qint64 ms=frame*1000/Mp4Writer::fps;
+        const qint64 ms=frame*1000/fps;
         // 帧间到期的动作在实际到期时启动，避免每一步都向上取整、累积误差。
         if(ms>=due && session.replayPosition()<session.replayLength()) {
             while(due<=ms && session.replayPosition()<session.replayLength()) {
@@ -72,7 +72,7 @@ int encode(ClientController& client,const QString& path,int rate) {
         auto image=window->grabWindow();
         if(image.size()!=size)image=image.scaled(size,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
         image=std::move(image).convertToFormat(QImage::Format_RGB32);
-        if(!writer.append(image,audio.mixFrames(Mp4Writer::audioFrames)))return EncoderError;
+        if(!writer.append(image,audio.mixFrames(Mp4Writer::sampleRate/fps)))return EncoderError;
         const int percent=qBound(0,99*(session.replayPosition()-first+1)/(session.replayLength()-first+1),99);
         if(lastPercent!=percent || frame%240==0){report(percent);lastPercent=percent;}
     }
@@ -108,21 +108,22 @@ int renderReplayVideo(const QStringList& args) {
         duration+=wait;
     }
     int rate=bitrateForDuration(duration);
+    int fps=frameRate(rate);
     for(int attempt=0;attempt<3 && rate>=200000;++attempt) {
         QTemporaryDir stage(QDir::currentPath()+"/encode-XXXXXX");
         if(!stage.isValid())return OutputError;
         const auto path=stage.filePath("output.mp4");
         if(!session.prepareVideoRange(first,last,seat))return LoadError;
-        const int result=encode(client,path,rate);
-        // 旧版系统编码器可能不支持超过 1080p 的输入。
-        if(result==EncoderError && frameSize(rate).height()>1080) {
-            rate=4900000;
+        const int result=encode(client,path,rate,fps);
+        if(result==EncoderError && fps==60) {
+            fps=30;
             continue;
         }
         if(result!=Ok)return result;
         const auto size=QFileInfo(path).size();
         if(size<=limit)return size>0 && QFile::rename(path,"video.mp4")?Ok:OutputError;
         rate=int((rate+audioBitrate)*limit*85/(size*100)-audioBitrate);
+        fps=qMin(fps,frameRate(rate));
     }
     return SizeError;
 #else
