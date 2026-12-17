@@ -868,21 +868,6 @@ Item {
                     c.translate(-x,-y)
                     const end=arrow.head, start=arrow.tail, span=arrow.span
                     const impact=Math.max(0,(arrow.flow-0.68)/0.32)
-                    // 先在真正的落点收拢光圈，命中时从同一点向外散开。
-                    const radius=impact>0 ? 10+34*Math.sqrt(impact) : 26-16*end
-                    c.globalAlpha=Math.min(1,arrow.flow*12)*(1-impact)
-                    c.save()
-                    c.translate(span,0)
-                    // 直击沿桌沿横向亮起，避免看起来选中了正中的手牌。
-                    if(!arrow.defender) {
-                        c.rotate(-arrow.heading)
-                        c.scale(1.8,0.45)
-                    }
-                    c.beginPath()
-                    c.arc(0,0,arrow.defender ? radius : 24-8*end+8*impact,0,2*Math.PI)
-                    c.strokeStyle="#ad512b13";c.lineWidth=5;c.stroke()
-                    c.strokeStyle="#fff2b0";c.lineWidth=2.5;c.stroke()
-                    c.restore()
                     // 短弧的两端一起移动，末端与受击卡的震动在同一帧相遇。
                     function ribbon(thickness,offset,color) {
                         c.beginPath()

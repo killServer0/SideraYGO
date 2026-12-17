@@ -194,7 +194,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 ## 牌桌动效回归
 
-攻击怪兽时，短弧和前探都朝向受击卡，收拢的光圈标出落点。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_strikeFollowsCurveToTarget` 核对受击卡的投影中心，用 `test_directAttackHitsPlayerCenter` 核对双方直击。对照 `attack-arc.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
+攻击怪兽时，短弧和前探都朝向受击卡。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。两种攻击都在光迹抵达时闪光，落点不画光圈。用 `test_strikeFollowsCurveToTarget` 核对受击卡的投影中心，用 `test_directAttackHitsPlayerCenter` 核对双方直击。对照 `attack-arc.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 
 `CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上和额外卡组共用这套动画。额外卡组的黄色波纹在底栏叠放卡片上方绘制，横向滚动时跟随对应卡片，卡图和点击范围保持原位。用 `test_extraDeckWaveReachesBeyondHalfGap` 在固定进度检查底栏卡片外沿、间隙和邻卡像素，对照 `extra-deck-wave.png`。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对持续扩散、多操作、仅查看和实际提交的索引。
 
