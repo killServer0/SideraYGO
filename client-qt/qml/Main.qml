@@ -56,6 +56,10 @@ ApplicationWindow {
         property int game: 0
         property var openingScene: ({})
         property bool idle: false
+        property bool orderRequested: false
+        function onRequestChanged() {
+            if(idle && window.session.request.mode==="turnOrder")orderRequested=true
+        }
         function onStateChanged() {
             const session=window.session
             if(!session.inDuel || session.practiceMode || session.replayMode || session.observer)return
@@ -68,6 +72,7 @@ ApplicationWindow {
             }
         }
         function onSideStarted() {
+            orderRequested=false
             if(homeTransition.entering)homeTransition.finishEntry()
             duelInteraction.pileView.close()
             duelInteraction.gallery.close()
@@ -815,12 +820,16 @@ ApplicationWindow {
                             scale: 0.69
                         }
                     }
-                    Label {
+                    WaitHeading {
                         id: sideWaiting
                         objectName: "sideWaiting"
                         parent: responseDock; z: 8
-                        text: "等待对手更换备牌"; color: Theme.own; font.pixelSize: 30; font.bold: true
-                        visible: intermission.idle && window.session.sideSubmitted && !deckEditorDialog.visible && !duelInteraction.promptRequested
+                        cards: true
+                        scale: window.sizes.cue/100
+                        title: intermission.orderRequested ? "等待下一局开始" : "等待对手更换备牌"
+                        // 服务器单独认可我方牌表时已发 DUEL_START，双方仍可处于局间，直到 MSG_START。
+                        visible: intermission.idle && (window.session.sideSubmitted || window.session.inDuel)
+                            && !deckEditorDialog.visible && !duelInteraction.promptRequested
                             && !responseDialog.visible && !duelAnimations.presentationBusy
                         anchors.centerIn: parent
                     }
@@ -922,7 +931,7 @@ ApplicationWindow {
                         objectName: "responseDock"
                         // 询问接替阶段播报，查看卡堆时完整让出可用宽度。
                         readonly property real actionWidth: responseDialog.docked && responseDialog.visible ? responseDialog.width
-                            : sideWaiting.visible ? sideWaiting.width
+                            : sideWaiting.visible ? Math.ceil(sideWaiting.width*sideWaiting.scale)
                             : duelInteraction.responseWidth
                         width: duelInteraction.trayOpen ? 0 : actionWidth || duelAnimations.noticeWidth
                         height: parent.height

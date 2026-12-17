@@ -452,7 +452,7 @@ Item {
         SelectionOutline {anchors.fill: parent;accent: Theme.available}
     }
 
-    Label {
+    Item {
         id: replyWait
         objectName: "duelReplyWait"
         parent: interaction.responseHost || interaction.stage
@@ -466,82 +466,57 @@ Item {
         scale: interaction.sizes.cue / 100
         x: (interaction.responseHost ? parent.width/2 : interaction.cueCenter.x) - width/2
         y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
-        text: connecting ? "正在重连…" : failed ? (offline ? "重连失败" : "重连失败，仍在等待响应")
-            : offline ? "连接已断开" : "等待服务器响应" + (seconds > 0 ? " · " + seconds + " 秒" : "")
-        color: onlineIssue ? "#ffb174" : Theme.gold
-        readonly property bool onlineIssue: offline || failed || seconds >= 3
-        font.pixelSize: interaction.responseHost ? 25 : 16
-        font.weight: interaction.responseHost ? Font.Bold : Font.DemiBold
-        leftPadding: 42
-        rightPadding: 16 + (tip.visible ? tip.width + 14 : 0)
-            + (reconnect.visible ? reconnect.width + 12 : 0) + (exitDuel.visible ? exitDuel.width + 12 : 0)
-        topPadding: 9; bottomPadding: 9
-        IconAction {
-            id: tip
-            objectName: "sendTipButton"
-            visible: !replyWait.connecting && replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
-            anchors.right: reconnect.visible ? reconnect.left : parent.right; anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            height: 34; iconSize: 16; caption: true
-            background: DockFace { ink: replyWait.color }
-            symbol: sent.running ? "confirm" : "send"
-            text: "发送 /tip"
-            hint: "操作后一直没有响应时，可向房间发送 /tip"
-            enabled: !sent.running
-            onClicked: if (interaction.session.sendChat("/tip")) sent.restart()
-            onVisibleChanged: if (!visible) sent.stop()
-            Timer { id: sent; interval: 1500 }
-            Rectangle {
-                x: -5; anchors.verticalCenter: parent.verticalCenter
-                width: 1; height: 16; color: Qt.alpha(replyWait.color, 0.5)
-            }
+        readonly property string text: heading.text
+        readonly property bool actions: tip.visible || reconnect.visible || exitDuel.visible
+        implicitWidth: Math.max(heading.width,actions ? buttons.width : 0)
+        implicitHeight: heading.height+(actions ? buttons.height+15 : 0)
+        WaitHeading {
+            id: heading
+            objectName: "replyWaitHeading"
+            anchors.horizontalCenter: parent.horizontalCenter
+            title: replyWait.connecting ? "正在重连" : replyWait.failed ? "重连失败"
+                : replyWait.offline ? "连接已断开" : "等待服务器响应"
+            seconds: disconnected || syncing ? -1 : replyWait.seconds
+            disconnected: replyWait.offline || replyWait.failed
+            syncing: replyWait.connecting
         }
-        IconAction {
-            id: reconnect
-            objectName: "reconnectDuelButton"
-            visible: replyWait.onlineIssue && !!interaction.session.canReconnect
-            anchors.right: exitDuel.visible ? exitDuel.left : parent.right; anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            height: 34; iconSize: 16; caption: true
-            background: DockFace { ink: Theme.own }
-            symbol: "reset"; text: "一键重连"
-            onClicked: interaction.session.reconnectDuel()
-        }
-        IconAction {
-            id: exitDuel
-            objectName: "exitDisconnectedDuel"
-            visible: replyWait.offline
-            anchors.right: parent.right; anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            height: 34; iconSize: 16; caption: true
-            symbol: "exit-practice"; text: "离开"
-            onClicked: interaction.session.leave()
-        }
-        background: DuelPromptFrame { visible: !interaction.responseHost; accent: replyWait.color; compact: true }
-        DockAccent {
-            visible: !!interaction.responseHost
-            anchors.fill: parent
-            ink: replyWait.color
-            reach: interaction.chainInset ? 26 : 88
+        component WaitAction: IconAction {
+            width: 136; height: 39
+            font.pixelSize: 17; font.weight: Font.Bold
+            iconSize: 19; caption: true
+            focusPolicy: Qt.NoFocus
+            background: DockFace { ink: Theme.own; primary: parent.primary }
         }
         Row {
-            x: 14; anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-            Repeater {
-                model: 3
-                Rectangle {
-                    required property int index
-                    width: 4; height: 12; radius: 1; rotation: 20
-                    color: replyWait.color
-                    SequentialAnimation on opacity {
-                        running: replyWait.visible
-                        loops: Animation.Infinite
-                        PauseAnimation { duration: index * 130 }
-                        NumberAnimation { from: 0.35; to: 1; duration: 220 }
-                        NumberAnimation { to: 0.35; duration: 320 }
-                        PauseAnimation { duration: (2 - index) * 130 }
-                    }
-                }
+            id: buttons
+            anchors.top: heading.bottom; anchors.topMargin: 15
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 14
+            WaitAction {
+                id: tip
+                objectName: "sendTipButton"
+                visible: !replyWait.connecting && replyWait.seconds >= 3 && interaction.session.active && interaction.session.joined
+                symbol: sent.running ? "confirm" : "send"
+                text: "发送 /tip"
+                enabled: !sent.running
+                onClicked: if(interaction.session.sendChat("/tip"))sent.restart()
+                onVisibleChanged: if(!visible)sent.stop()
+                Timer { id: sent; interval: 1500 }
+            }
+            WaitAction {
+                id: exitDuel
+                objectName: "exitDisconnectedDuel"
+                visible: replyWait.offline
+                symbol: "exit-practice"; text: "离开"
+                onClicked: interaction.session.leave()
+            }
+            WaitAction {
+                id: reconnect
+                objectName: "reconnectDuelButton"
+                visible: (replyWait.offline || replyWait.failed || replyWait.seconds>=3) && !!interaction.session.canReconnect
+                primary: true
+                symbol: "reset"; text: replyWait.failed ? "重新连接" : "一键重连"
+                onClicked: interaction.session.reconnectDuel()
             }
         }
     }

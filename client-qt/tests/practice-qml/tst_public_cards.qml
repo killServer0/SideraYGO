@@ -70,7 +70,10 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-wait.png")
             testDriver.sideTransition(true)
             tryCompare(session,"inDuel",true)
-            tryCompare(item("sideWaiting"),"visible",false)
+            // 我方换备通过时对手仍可能在编辑，直到先后攻选择到达才让位。
+            verify(!session.sideSubmitted && !session.siding)
+            verify(item("sideWaiting").visible)
+            compare(item("sideWaiting").text,"等待对手更换备牌")
             verify(!field.scene.ownMonsters[0].instance,"下一局场面到达前不能闪回上一局")
             testDriver.roomPacket(4,"")
             tryVerify(()=>session.request.mode==="turnOrder")
@@ -84,6 +87,7 @@ Item {
             testDriver.roomPacket(1,"040105401f0000401f00002900020028000100")
             testDriver.roomPacket(1,"5a0101a3a95705")
             tryVerify(()=>session.info.gameNumber===2 && field.scene.ownHand.length===1)
+            verify(!item("sideWaiting").visible)
             // 这一局先确认、后收到换备通知，收牌中途离开不能再弹出换备。
             testDriver.roomPacket(1,"050001")
             tryCompare(result,"opened",true)
