@@ -4846,7 +4846,19 @@ Item {
                 options,synchroPlans:[[970,972,973],[971,974]]}
             waitForRendering(board)
             const card=id=>findChild(board.field,"card-"+id)
-            verify(card(970).selectable && !card(972).selectable)
+            verify(card(970).selectable && card(972).selectable)
+            mouseClick(card(972))
+            verify(card(972).chosen && card(970).selectable && card(973).selectable)
+            verify(!card(971).selectable && !card(974).selectable)
+            mouseClick(card(970))
+            verify(card(972).chosen && card(970).chosen)
+            mouseClick(board,60,520,Qt.RightButton)
+            verify(card(972).chosen && !card(970).chosen)
+            mouseClick(card(973))
+            mouseClick(card(972))
+            verify(!card(972).chosen && card(973).chosen)
+            mouseClick(card(973))
+            compare(control.materialDraft,[])
             mouseClick(card(970))
             verify(card(970).chosen && card(972).selectable && !card(974).selectable)
             mouseClick(card(970))
@@ -4864,6 +4876,25 @@ Item {
             mouseClick(card(974))
             compare(testSession.answeredChoices,[971,974])
             compare(testSession.answerCount,1)
+            // 换调整后，已选的非调整恰好能凑齐新的组合。
+            testSession.request={serial:911,message:15,min:1,max:1,cancelable:true,materialHint:512,
+                options,synchroPlans:[[970,972,973],[971,972]]}
+            waitForRendering(board)
+            mouseClick(card(972))
+            mouseClick(card(970))
+            mouseClick(card(971))
+            compare(testSession.answeredChoices,[971,972])
+            compare(testSession.answerCount,2)
+            testSession.request={serial:912,message:15,min:1,max:1,cancelable:true,materialHint:512,
+                options,synchroPlans:[[970,972,973],[971,974]]}
+            waitForRendering(board)
+            mouseClick(card(973))
+            mouseClick(card(972))
+            verify(card(973).chosen && card(972).chosen && card(970).selectable)
+            compare(testSession.answerCount,2)
+            mouseClick(card(970))
+            compare(testSession.answeredChoices,[970,973,972])
+            compare(testSession.answerCount,3)
         }
         function test_rightClickUndoesIncompleteCardsAndPlaces() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)

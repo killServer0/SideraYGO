@@ -67,9 +67,10 @@ Item {
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
         && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
     property var selected: []
-    // 预选使用实例号，和协议选项下标分开。首张始终是调整。
+    // 预选按点击顺序保存实例号，协议中的调整则由可行组合的首项确定。
     property var materialDraft: []
     readonly property bool previewing:!!request.synchroPlans
+    readonly property var draftTuner:previewing ? options.find(o=>materialDraft.includes(o.instance)) : undefined
     readonly property var remainingPlans:previewing ? request.synchroPlans.filter(group=>
         materialDraft.every(id=>group.includes(id))) : []
     property var pickHistory:[]
@@ -80,14 +81,24 @@ Item {
         session.cancelRequest(request.serial)
     }
     function pickMaterial(instance) {
-        const at=materialDraft.indexOf(instance)
-        if(at===0) {materialDraft=[];return}
-        if(at>0) {materialDraft=materialDraft.filter(id=>id!==instance);return}
-        if(optionsFor(instance).length) {materialDraft=[instance];return}
-        if(!materialDraft.length || !remainingPlans.some(group=>group.includes(instance)))return
-        const next=materialDraft.concat(instance)
-        if(remainingPlans.some(group=>group.length===next.length && group.includes(instance))) {
-            session.answerSynchro(request.serial,next)
+        if(materialDraft.includes(instance)) {
+            materialDraft=materialDraft.filter(id=>id!==instance)
+            return
+        }
+        const switching=draftTuner && optionsFor(instance).length>0
+        const kept=switching ? materialDraft.filter(id=>id!==draftTuner.instance) : materialDraft
+        const plans=switching ? request.synchroPlans.filter(group=>group[0]===instance && kept.every(id=>group.includes(id)))
+            : remainingPlans.filter(group=>group.includes(instance))
+        if(!plans.length) {
+            // 换到无法搭配的调整时，沿用从新调整开始重新选材的行为。
+            if(switching)materialDraft=[instance]
+            return
+        }
+        const next=kept.concat(instance)
+        const complete=plans.find(group=>group.length===next.length)
+        if(complete) {
+            const tuner=complete[0]
+            session.answerSynchro(request.serial,[tuner].concat(next.filter(id=>id!==tuner)))
         } else materialDraft=next
     }
     property var menuOptions: []
@@ -140,7 +151,8 @@ Item {
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
     function selectable(instance) {
-        if(previewing && materialDraft.length && remainingPlans.some(group=>group.includes(instance)))return true
+        if(previewing)return remainingPlans.some(group=>group.includes(instance))
+            || (!!draftTuner && optionsFor(instance).length>0)
         return (commandRequest || chainRequest || cardRequest) && optionsFor(instance).length > 0
     }
     // 原版只有连锁选择将手牌/场上候选标为 is_selectable；普通指令只设置 cmdFlag。

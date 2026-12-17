@@ -67,7 +67,7 @@ Item {
             return timing+"，是否发动效果？"
         }
         if(direct) {
-            if(controller.previewing)return controller.materialDraft.length ? "选择非调整素材" : "选择调整"
+            if(controller.previewing)return "选择同调素材"
             if(request.message===26) {
                 if(selectionHint)return selectionHint
                 if(request.materialHint===512)return "选择同调素材"
