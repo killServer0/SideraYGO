@@ -4,6 +4,10 @@ import "../../qml" as App
 
 Item {
     App.Main { id: ui; width: 1920; height: 1080; avatarLookupEnabled: false }
+    Component {
+        id: samplePanel
+        App.DuelHistory { x: 460; y: 90; width: 258; height: 650; messages: [] }
+    }
     TestCase {
         name: "DuelJournal"
         when: windowShown
@@ -16,6 +20,80 @@ Item {
             item("cardReferenceDialog").close()
             item("duelLogDialog").close()
             client.session.leave()
+        }
+        function test_readingDuringAppend() {
+            if(testDriver.practiceDataRoot())
+                verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            const panel=createTemporaryObject(samplePanel,ui.contentItem)
+            const view=findChild(panel,"historyEntries")
+            const events=[
+                {kind:"turn",side:1,game:1,turn:2,phaseName:"主要阶段 1"},
+                {kind:"summon",from:2,label:"通常召唤",cards:[14558127]},
+                {kind:"move",from:4,to:16,why:"素材",label:"送墓",cards:[14558127]},
+                {kind:"summon",from:64,label:"特召",cards:[89631139]},
+                {kind:"chain",number:1,source:14558127,label:"发动",done:true},
+                {kind:"move",from:1,to:2,label:"加手",cards:[53129443]},
+                {kind:"position",side:0,label:"翻开",cards:[10045474]},
+                {kind:"chain",side:0,number:1,source:10045474,label:"对象",cards:[53129443],done:true},
+                {kind:"selection",side:0,label:"已选择：破坏"},
+                {kind:"move",from:4,to:16,why:"破坏",label:"送墓",cards:[53129443]},
+                {kind:"move",from:16,to:64,label:"回额外",cards:[0]},
+                {kind:"reveal",label:"公开",cards:[14558127,89631139,53129443,10045474]}
+            ]
+            const rows=Array.from({length:60},(_,i)=>Object.assign({serial:i+1,side:1},events[i%events.length]))
+            panel.messages=rows
+            tryVerify(()=>view.count===rows.length && view.atYEnd)
+            view.positionViewAtIndex(12,ListView.Beginning)
+            view.contentY+=5
+            view.savePosition()
+            wait(180)
+            const row=view.itemAtIndex(13)
+            const card=findChild(row,"historyCard-14558127")
+            verify(!!card)
+            for(const index of [14,15,16,17,18,19]) {
+                const entry=view.itemAtIndex(index)
+                const other=findChild(entry,"historyCard-"+(entry.event.source || entry.event.cards[0]))
+                compare(other.x,card.x)
+            }
+            const top=row.y-view.contentY
+            panel.messages=rows.concat([{serial:61,kind:"draw",side:1,label:"抽卡 × 1"}])
+            compare(view.itemAtIndex(13),row,"新记录到达时不重建正在回看的行")
+            fuzzyCompare(row.y-view.contentY,top,0.5)
+            waitForRendering(panel)
+            compare(findChild(view.itemAtIndex(13),"historyCard-14558127"),card)
+            fuzzyCompare(row.y-view.contentY,top,0.5)
+            verify(view.unread)
+            if(captureDirectory)grabImage(panel).save(captureDirectory+"/history-reading.png")
+            const link=view.itemAtIndex(16)
+            const updated=panel.messages.slice()
+            updated[16]=Object.assign({},updated[16],{invalid:true})
+            panel.messages=updated
+            tryCompare(link.event,"invalid",true)
+            compare(view.itemAtIndex(16),link)
+            const attack={serial:62,kind:"attack",side:0,label:"攻击",source:14558127,cards:[89631139],amount:-3000,lp:5000}
+            panel.messages=updated.slice(2).concat([attack])
+            tryCompare(view,"count",60)
+            waitForRendering(panel)
+            compare(view.itemAtIndex(11),row)
+            fuzzyCompare(row.y-view.contentY,top,0.5)
+            compare(view.readingIndex,10)
+            panel.width=158
+            view.showLatest()
+            tryVerify(()=>view.atYEnd && !view.unread)
+            wait(150)
+            const last=view.itemAtIndex(59)
+            verify(last.damageBelow)
+            if(captureDirectory)grabImage(panel).save(captureDirectory+"/history-narrow.png")
+            // 录像回跳到当前阅读位置之前时，旧锚点已不存在，应恢复跟随。
+            view.positionViewAtIndex(24,ListView.Beginning)
+            view.savePosition()
+            wait(100)
+            verify(view.readingIndex>10)
+            panel.messages=panel.messages.slice(0,6)
+            tryCompare(view,"count",6)
+            waitForRendering(panel)
+            compare(view.readingIndex,-1)
+            verify(view.atYEnd && !view.unread)
         }
         function test_cardFlow() {
             if(testDriver.practiceDataRoot())
@@ -93,6 +171,16 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/history-full.png")
             picker.activated(1)
             tryVerify(()=>all.indexAt(1,all.contentY+1)===picker.model[1].index)
+            const index=picker.model[1].index
+            const heading=all.itemAtIndex(index)
+            const offset=heading.y-all.contentY
+            const count=all.count
+            send("2801")
+            tryCompare(all,"count",count+1)
+            waitForRendering(dialog.contentItem)
+            compare(all.itemAtIndex(index),heading)
+            fuzzyCompare(heading.y-all.contentY,offset,0.5)
+            compare(picker.selected,1)
         }
     }
 }

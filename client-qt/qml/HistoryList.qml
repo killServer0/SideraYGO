@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// 聊天、对局记录都整批刷新。按首行和行内位置回看，贴底时才追随新消息。
+// 按首行和行内位置回看，贴底时才追随新消息。
 ListView {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -14,6 +14,40 @@ ListView {
     property int savedSerial: 0
     property bool unread: false
     property string lastRow: ""
+    // 对局记录按公开事件的序号增删。保留重叠区的行，避免整表替换时卡图重新加载。
+    property var journal: []
+    property var bySerial: null
+    ListModel { id: keys }
+    model: bySerial ? keys : journal
+    onJournalChanged: {
+        if (!journal[0]?.serial) {
+            bySerial = null
+            keys.clear()
+            return
+        }
+        const next = {}
+        for (const entry of journal) next[entry.serial] = entry
+        const tail = journal[journal.length-1].serial
+        const previous = keys.count ? keys.get(keys.count-1).serial : 0
+        let expired = 0
+        while (expired < keys.count && keys.get(expired).serial < journal[0].serial) ++expired
+        if (expired) keys.remove(0,expired)
+        // 录像回跳、重开或过滤范围改变时，从首个不同的序号起替换。
+        let shared = 0
+        while (shared < keys.count && shared < journal.length
+               && keys.get(shared).serial === journal[shared].serial) ++shared
+        if (shared < keys.count) keys.remove(shared,keys.count-shared)
+        bySerial = next
+        for (let i=shared; i<journal.length; ++i) keys.append({serial:journal[i].serial})
+        const anchor = Math.max(0,readingIndex-expired)
+        if (readingIndex >= 0 && anchor < shared) {
+            readingIndex = anchor
+            readingKey = rowKey(readingIndex)
+            if (tail > previous) unread = true
+        } else if (!moving) {
+            showLatest()
+        }
+    }
     onFirstSerialChanged: {
         if (readingIndex >= 0 && firstSerial > savedSerial && !atYEnd) unread = true
         Qt.callLater(restore)
@@ -27,7 +61,7 @@ ListView {
     }
     function rowKey(i) {
         // 结算、公开对象等会原位更新同一条记录。
-        if (model[i]?.serial) return String(model[i].serial)
+        if (bySerial) return String(journal[i]?.serial)
         // 用相邻记录区分同一人连续发送的相同消息，不把界面标记写入对局。
         return JSON.stringify([model[i], i > 0 ? model[i-1] : null, i > 1 ? model[i-2] : null])
     }

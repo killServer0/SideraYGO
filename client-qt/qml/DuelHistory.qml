@@ -47,7 +47,7 @@ Rectangle {
             objectName: "historyEntries"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: history.messages
+            journal: history.messages
             delegate: HistoryEntry {}
         }
     }

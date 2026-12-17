@@ -1213,7 +1213,7 @@ ApplicationWindow {
                 readonly property int count: model.length
                 readonly property var model: {
                     const list=[]
-                    if(duelLogDialog.visible)duelLogList.model.forEach((entry,index)=>{
+                    if(duelLogDialog.visible)duelLogList.journal.forEach((entry,index)=>{
                         if(entry.kind==="turn")list.push({game:entry.game,turn:entry.turn,index})
                     })
                     return list
@@ -1307,7 +1307,7 @@ ApplicationWindow {
                 id: duelLogList; objectName: "duelLogList"
                 onMovementEnded: Qt.callLater(turns.followReading)
                 Layout.fillWidth: true; Layout.fillHeight: true
-                model: duelLogDialog.visible ? window.session.duelHistory : []
+                journal: duelLogDialog.visible ? window.session.duelHistory : []
                 delegate: HistoryEntry { expanded: true }
                 Label { anchors.centerIn: parent; visible: duelLogList.count===0; text: "暂无记录"; color: Theme.muted }
             }
