@@ -429,6 +429,9 @@ void DuelState::apply(const QByteArray& b) {
 }
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
+    // 同一环内明确展示过的手牌可作为公开素材。洗手、换环和重载后不再追踪。
+    if(msg==33 || msg==40 || msg==70 || msg==72 || msg==73 || msg==74 || msg==162)
+        revealedHandMaterials_.clear();
     // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
     const auto leaveGrave = [this](int id, int player=-1, int sequence=-1) {
         for(auto& link : chainLinks_) {
@@ -474,6 +477,12 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
+        // 先取离场前的公开身份。移动消息本身可能含有录像私有卡号。
+        const auto shown=l==2?revealedHandMaterials_.take(c.id):0u;
+        lastPublicMaterial=(reason&8)?shown:0u;
+        if((reason&8) && !c.handGuess && !(l==16 && cannotCheckGrave_[perspectivePlayer])
+           && ((l&128) || ((l==4 || l==8 || l==16 || l==32 || l==64) && (c.position&5))))
+            lastPublicMaterial=c.code;
         if(l==16 && (nl!=16 || p!=np || s!=ns)) leaveGrave(c.id,p,s);
         if(c.id==summonAttempt_.instance || !summonAttempt_.announced) summonAttempt_={};
         // 对手和录像没有本地选择。可能是灵摆召唤时，仅接受明确选中的手卡特召指令。
@@ -665,6 +674,7 @@ void DuelState::parse(Reader& r) {
         for(int i=0;i<count;++i) {
             auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8();
             if(l) reveal(p,at(p,l,s),code);
+            if(l==2 && chainCount && code)revealedHandMaterials_[instanceAt(p,l,s)]=code&0x7fffffffu;
             recordPublic(p,code);
         }
         break;

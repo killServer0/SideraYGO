@@ -27,6 +27,26 @@ QString destination(int zone) {
     default:return {};
     }
 }
+bool fusionMaterial(const QVariantMap& row) {
+    return (row.value("reason").toUInt()&0x40008)==0x40008; // REASON_FUSION | REASON_MATERIAL
+}
+
+void groupDraw(QVariantList& branches,QVariantMap& draw,int sourceSide) {
+    // 选择不代表已经抽卡，等同一环真的抽到对应数量时再替换提示。
+    const auto choice=QStringLiteral("已选择：抽%1张卡").arg(draw.value("count").toInt());
+    for(int i=branches.size()-1;i>=0;--i) {
+        const auto& branch=get<QVariantMap>(branches.at(i));
+        if(branch.value("kind")!="selection" || branch.value("side")!=draw.value("side"))continue;
+        const auto text=branch.value("label").toString().remove(' ');
+        if(text==choice || text==QStringLiteral("已选择：抽卡") || text==QStringLiteral("已选择：抽卡效果")) {
+            branches.removeAt(i);
+            break;
+        }
+    }
+    const int side=draw.value("side").toInt();
+    if(side!=sourceSide)
+        draw["label"]=(side?QStringLiteral("对方"):QStringLiteral("我方"))+draw.value("label").toString();
+}
 }
 int DuelJournal::append(QVariantMap row) {
     changed_=true;
@@ -68,12 +88,13 @@ QVariantList DuelJournal::groups() const {
             }
             links.insert(row.value("serial").toInt(),result.size());
         }
-        if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="selection" || kind=="reveal")) {
+        if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="selection" || kind=="reveal" || kind=="draw")) {
             auto& parent=get<QVariantMap>(result[links.value(link)]);
             const auto cards=row.value("cards").toList();
             if(cost && row.value("paidBySource").toBool() && cards.size()==1)continue;
             parent["latestSerial"]=row.value("serial");
             auto branches=parent.value("branches").toList();
+            if(kind=="draw")groupDraw(branches,row,parent.value("side").toInt());
             if(row.contains("destroyed")) {
                 // 同名不同卡、部分对象被破坏时仍保留完整的取对象记录。
                 if(row.value("destroyed")==parent.value("targets") && cards==parent.value("cards").toList())
@@ -81,10 +102,27 @@ QVariantList DuelJournal::groups() const {
                 for(int i=branches.size()-1;i>=0;--i)
                     if(branches.at(i).toMap().value("label")==QStringLiteral("已选择：破坏"))branches.removeAt(i);
             }
-            if(!branches.isEmpty() && kind=="summon" && !row.value("invalid").toBool()) {
+            // 连锁内按一次融合合并素材。不同去向仍在原始记录逐条保留。
+            if(fusionMaterial(row)) {
+                row.remove("from");
+                row.remove("to");
+                // 手牌素材可能在移动中途才公开，仍属于同一次融合。
+                for(int i=branches.size()-1;i>=0;--i) {
+                    const auto& previous=get<QVariantMap>(branches.at(i));
+                    if(previous.value("kind")=="reveal")continue;
+                    if(fusionMaterial(previous)) {
+                        row["cards"]=previous.value("cards").toList()+cards;
+                        branches.removeAt(i);
+                    }
+                    break;
+                }
+            }
+            if(!branches.isEmpty() && kind=="summon") {
                 auto& last=get<QVariantMap>(branches.last());
+                if(fusionMaterial(last) && row.value("method")==QStringLiteral("融合召唤"))
+                    row["label"]=row.value("method");
                 if(last.value("kind")==kind && last.value("label")==row.value("label")
-                   && last.value("side")==row.value("side") && !last.value("invalid").toBool()) {
+                   && last.value("side")==row.value("side") && !last.value("invalid").toBool() && !row.value("invalid").toBool()) {
                     last["cards"]=last.value("cards").toList()+cards;
                     parent["branches"]=branches;
                     continue;
@@ -231,6 +269,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             code=visibleCode(state,np,nl,ns,pos);
         if(nl==16 && code!=raw)code=0;
         const bool cost=(reason&0x80)!=0,material=(reason&8)!=0;
+        if(material && !code && (nl==1 || nl==64 || nl==32))code=state.lastPublicMaterial;
         const int n=declaring_?declaring_:resolving_;
         bool attached=false,paidBySource=false;
         if(cost && declaring_ && code) {
@@ -338,7 +377,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         break;
     case 90: {
         const int p=r.u8(),count=r.u8();
-        append({{"kind","draw"},{"side",side(p)},{"label",QStringLiteral("抽卡 × %1").arg(count)},
+        append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
         break;
     }

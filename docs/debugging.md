@@ -60,7 +60,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 `DuelJournal` 按公开事件生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
 
-联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。手牌身份只由明确的公开消息补入，普通抽卡只记数量。排查时不要把录像帧中的私有卡号当作公开信息。
+联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。用 `journalGroupsDrawAndFusionUsingOnlyPublicMaterials` 核对抽卡选择与实际抽卡合并、融合素材并排、展开记录保留去向。回卡组和里侧额外的素材按移动前的公开身份显示，同一环内明确展示的手牌按实例匹配，洗手后失效。排查时不要把录像帧中的私有卡号当作公开信息。
 
 用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。
 

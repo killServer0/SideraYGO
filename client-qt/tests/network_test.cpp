@@ -795,6 +795,63 @@ private slots:
         QCOMPARE(second.size(),1);
         QCOMPARE(second.first().toMap()["cards"].toList(),QVariantList{0u});
     }
+    void journalGroupsDrawAndFusionUsingOnlyPublicMaterials() {
+        DuelJournal journal;
+        DuelState state;
+        state.cardType=[](quint32){return 0x41u;};
+        auto send=[&](const QByteArray& frame) {
+            state.apply(frame);
+            journal.record(frame,state,1);
+        };
+        auto material=[&](int from,int to,int seq,quint32 privateCode) {
+            auto frame=move(0,from,0,0,to,seq,8,privateCode);
+            frame.replace(13,4,wire::integer(0x40048));
+            send(frame);
+        };
+        send(start());
+        send(QByteArray::fromHex("2800"));
+        send(move(0,0,0,0,16,0,1,3717252));
+        send(move(0,0,0,0,4,0,1,94977269));
+        send(move(0,0,0,0,8,0,8,123456));
+        const auto link=QByteArray::fromHex("46")+wire::integer(3717252)
+            +QByteArray::fromHex("001000000010000000000001");
+        send(link);
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        journal.recordSelection(0,QStringLiteral("已选择：抽1张卡"));
+        send(draw(0,654321));
+        send(QByteArray::fromHex("4901"));
+        send(QByteArray::fromHex("4a"));
+        send(link);
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        material(4,64,0,0);
+        material(16,1,0,0);
+        material(8,1,0,123456);
+        material(2,1,0,654321);
+        send(move(0,0,0,0,2,0,8,14558127));
+        send(confirmHand(0,0,14558127));
+        material(2,1,0,0);
+        send(move(0,64,1,0,4,0,1,84330567));
+        send(QByteArray::fromHex("3e")+wire::integer(84330567)+QByteArray::fromHex("00040001"));
+        const auto rows=journal.groups();
+        QCOMPARE(rows.size(),3);
+        const auto draws=rows.at(1).toMap()["branches"].toList();
+        QCOMPARE(draws.size(),1);
+        QCOMPARE(draws.first().toMap()["label"].toString(),QStringLiteral("抽卡 × 1"));
+        const auto fusion=rows.last().toMap()["branches"].toList();
+        QCOMPARE(fusion.size(),3);
+        QCOMPARE(fusion.at(1).toMap()["cards"].toList(),QVariantList({94977269u,3717252u,0u,0u,14558127u}));
+        QCOMPARE(fusion.last().toMap()["label"].toString(),QStringLiteral("融合召唤"));
+        QCOMPARE(journal.entries().size(),12);
+        QCOMPARE(journal.entries().at(5).toMap()["to"].toInt(),64);
+        QCOMPARE(journal.entries().at(6).toMap()["to"].toInt(),1);
+        send(move(0,0,0,0,2,0,8,14558127));
+        send(confirmHand(0,0,14558127));
+        send(shuffleHand(0,1));
+        material(2,1,0,14558127);
+        QCOMPARE(journal.entries().last().toMap()["cards"].toList(),QVariantList{0u});
+    }
     void journalHidesPrivateMovesAndCombinesBattleDamage() {
         DuelSession s;
         const QList<QByteArray> frames{start(),QByteArray::fromHex("2800"),draw(1,123456),

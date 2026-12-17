@@ -41,6 +41,7 @@ public:
     std::function<quint32(quint32)> cardType;
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。
     QList<quint32> publicCodes[2]; // 按引擎玩家编号保存，随录像跳转、练习撤销重建。
+    quint32 lastPublicMaterial = 0; // 本次移动前公开的素材，仅供记录，不能用于认出卡组里的卡。
     int perspectivePlayer = 0;
     bool started = false;
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
@@ -52,6 +53,7 @@ public:
     quint32 disabledField = 0;
 private:
     bool cannotCheckGrave_[2] = {};
+    QMap<int,quint32> revealedHandMaterials_;
     void parse(wire::Reader& r);
     Zone& zone(int player, int location);
     const Zone& zone(int player, int location) const;
