@@ -162,12 +162,11 @@ Item {
         id: clock
         objectName:"timingClock"
         transformOrigin: Item.Center
-        scale: controller.classic ? controller.cellWidth/160 : controller.sizes.clock / 100
+        scale: controller.classic ? Math.min(1,controller.sizes.clock / 100) : controller.sizes.clock / 100
         visible:signalBar.timing.length>0
-        x: controller.classic ? controller.cueCenter.x+controller.cellWidth*2-width/2 : 14
-        y: controller.classic ? controller.cueCenter.y-height/2-(controller.phaseOptions.length ? controller.cellWidth*0.24 : 0)
-                              : parent.height-height-13
-        width:controller.classic ? 150 : controller.clockWidth
+        x: controller.classic ? 8 : 14
+        y: controller.classic ? controller.handCenterY-height/2 : parent.height-height-13
+        width:controller.clockWidth
         spacing:2
         Text {
             objectName:"timingPhase"

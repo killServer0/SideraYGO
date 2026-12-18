@@ -1347,10 +1347,11 @@ Item {
                 for(const size of test_layout_data()) {
                     ui.width=size.w;ui.height=size.h
                     waitForRendering(stage)
-                    verify(clock.visible && phase.visible && clock.running && !other.running)
-                    const bottom=phase.mapToItem(stage,phase.width/2,phase.height)
-                    fuzzyCompare(clock.x+clock.width/2,bottom.x,clock.cell*0.03)
-                    verify(clock.y>=bottom.y && clock.y+clock.height<control.cueCenter.y+clock.cell/2)
+                    verify(!clock.visible && phase.visible && clock.running && !other.running)
+                    fuzzyCompare(phase.y+phase.height/2,360,0.01,"阶段始终在格子正中")
+                    compare(clock.parent,item("duelPlane"))
+                    verify(clock.width>900 && clock.height>=700 && !clock.enabled)
+                    verify(!stage.children.some(c=>c instanceof App.DuelClock),"牌桌不再放第二个小计时器")
                     for(const side of [0,1]) {
                         const wins=item("playerWins-"+side),time=item("playerTime-"+side)
                         const avatar=item("playerPortrait-"+side)
@@ -1361,44 +1362,65 @@ Item {
                     }
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/match-"+size.tag+".png")
                 }
-                state.value=Object.assign({},info,{ownTime:9})
+                const digits=item("fieldCountdownNumber"),layout=boundsOf(clock,stage)
+                function tick(seconds,player=0,turn=3) {
+                    state.value=Object.assign({},info,{ownTime:seconds,timePlayer:player,turn})
+                }
+                tick(16)
+                verify(!clock.visible)
+                tick(15)
+                verify(clock.visible && digits.text==="15")
+                tick(15,-1)
+                wait(60)
+                verify(clock.visible && digits.text==="15","连续操作时保留秒数")
+                tick(16)
+                verify(clock.visible && digits.text==="16","操作补时允许读数增加")
+                tick(20)
+                verify(clock.visible && digits.text==="20")
+                tick(21)
+                verify(!clock.visible)
+                tick(15)
+                tick(17,0,4)
+                verify(!clock.visible,"新回合不能沿用上一回合的读秒状态")
+                tick(9)
                 control.browseZone(0,64)
-                tryCompare(clock,"parent",control.pileView.clockSlot)
+                tryCompare(control.pileView,"visible",true)
                 waitForRendering(stage)
-                verify(clock.visible && clock.filled && clock.value==="9s")
-                const p=clock.mapToItem(control.pileView,0,0)
-                verify(p.y>=0 && p.x>=0 && p.x+clock.width<=findChild(control.pileView,"galleryGrid").x)
+                compare(clock.parent,item("duelPlane"))
+                verify(clock.visible && digits.text==="9" && !findChild(control.pileView,"clockSeconds"))
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/match-tray.png")
                 control.pileView.close()
-                tryCompare(clock,"parent",stage)
-                const layout=boundsOf(clock,stage)
                 playing.value=false
                 verify(!clock.visible)
                 playing.value=true
-                for(const seconds of [31,30,11,10,0,65535]) {
-                    state.value=Object.assign({},info,{ownTime:seconds})
+                verify(clock.visible)
+                tick(9,-1)
+                tryCompare(clock,"visible",false,1000)
+                for(const seconds of [31,30,16,15,10,6,5,1,0,65535]) {
+                    tick(seconds)
                     waitForRendering(stage)
-                    compare(clock.value,seconds+"s")
-                    compare(own.value,clock.value)
-                    compare(clock.ink,own.ink)
-                    compare(clock.filled,true)
+                    compare(clock.visible,seconds<=15)
+                    compare(digits.text,seconds<=15 ? String(seconds) : "")
+                    compare(own.value,seconds+"s")
+                    if(seconds<=30)compare(clock.ink,own.ink)
                     compare(own.filled,seconds<=30)
                     compare(item("clockWarning").visible,seconds<=30)
                     compare(boundsOf(clock,stage),layout)
-                    for(const timer of [own,clock]) {
-                        const label=findChild(timer,"clockSeconds")
-                        verify(label.contentWidth<=label.width+1 && label.contentHeight<=label.height+1)
-                    }
-                    if(seconds===10)verify(clock.ink.g<0.55)
-                    if(seconds===30)verify(clock.ink.g>0.6 && clock.ink.b<0.5)
+                    const label=findChild(own,"clockSeconds")
+                    verify(label.contentWidth<=label.width+1 && label.contentHeight<=label.height+1)
+                    if(seconds===5)verify(clock.ink.g<0.55)
+                    if(seconds===30 || seconds===6)verify(clock.ink.g>0.6 && clock.ink.b<0.5)
+                    if(captureDirectory && [15,5].includes(seconds))grabImage(ui.contentItem).save(captureDirectory+"/countdown-"+seconds+".png")
                 }
-                state.value=Object.assign({},info,{timePlayer:1,ownTime:9})
-                verify(!clock.running && !clock.filled && other.running)
+                tick(9)
+                tick(9,1)
+                verify(!clock.visible && !clock.running && other.running)
                 verify(!item("clockWarning").visible)
-                compare(clock.value,"9s","对方扣时时保留我方读数")
+                compare(own.value,"9s","对方扣时时记分牌保留我方读数")
                 state.value=Object.assign({},info,{timePlayer:-1,match:false})
                 verify(!clock.running && !other.running && !item("playerWins-0").visible)
-                state.value=Object.assign({},info,{finished:true})
+                tick(5)
+                state.value=Object.assign({},info,{ownTime:5,finished:true})
                 verify(!clock.visible)
                 state.value=Object.assign({},info,{timeLimit:0})
                 verify(!clock.visible && !own.visible && !other.visible)
@@ -4656,7 +4678,7 @@ Item {
                 for(const [w,h] of [[1100,760],[2560,1377]]) {
                     ui.width=w;ui.height=h
                     waitForRendering(ui.contentItem)
-                    verify(controlsRow.mapToItem(item("chatPanel"),0,controlsRow.height).y<0)
+                    verify(controlsRow.mapToItem(item("chatPanel"),controlsRow.width,0).x<0)
                     verify(controlsRow.mapToItem(item("fieldStatusPanel"),0,0).y>item("fieldStatusPanel").height)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/default-"+w+".png")
                 }
@@ -4852,7 +4874,7 @@ Item {
                 verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width+0.01)
                 verify(buttons.spacing>=4)
                 fuzzyCompare(item("timingCue").scale,1.20,0.001)
-                fuzzyCompare(item("timingClock").scale,item("duelInteraction").cellWidth/160,0.001)
+                fuzzyCompare(item("timingClock").scale,ui.sizes.clock/100,0.001)
                 const a=input.mapToItem(ui.contentItem,0,0),b=input.mapToItem(ui.contentItem,0,input.height)
                 fuzzyCompare(b.y-a.y,input.height*ratio*0.90,0.01)
             }
@@ -4987,25 +5009,27 @@ Item {
                 const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
                 verify(Math.abs(start.x-10)<0.01,"文字固定左边距")
                 verify(Math.abs(end.y-(stage.height-8))<0.01,"文字固定底边距")
-                verify(controlStart.x>stage.width && controlStart.y>hud.y+hud.height)
-                verify(controlEnd.y<item("chatPanel").mapToItem(stage,0,0).y)
-                verify(end.x<stage.width/2)
-                verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
+                verify(controlEnd.x<=stage.width && controlEnd.y<=stage.height)
+                verify(controlStart.x>stage.width/2 && end.x<stage.width/2)
+                fuzzyCompare(controlStart.y+controls.height/2,hand.mapToItem(stage,0,hand.height/2).y,1)
+                verify(controlStart.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
                 verify(!findChild(ui.contentItem,"spreadToggle"))
-                fuzzyCompare(controls.x+controls.width/2,controls.parent.width/2,1)
-                const buttons=[findChild(controls,"surrenderButton"),findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
+                const flag=item("surrenderButton")
+                verify(flag.mapToItem(stage,0,0).x>stage.width && flag.mapToItem(hud,0,0).y>=hud.height)
+                compare(flag.ToolTip.text,"投降")
+                const buttons=[findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
                     compare(buttons[i].width,buttons[i].height,"时点按钮保持正方形")
                     compare(buttons[i].y,buttons[0].y,"对局按钮横向排列")
                     if(i>0)verify(buttons[i].x>=buttons[i-1].x+buttons[i-1].width+4)
                     compare(buttons[i].text,"")
-                    if(i>=2) {
-                        const caption=findChild(buttons[i],"timingCaption-"+(i-1))
+                    if(i>=1) {
+                        const caption=findChild(buttons[i],"timingCaption-"+i)
                         verify(caption.visible && caption.implicitWidth<=buttons[i].width)
-                        compare(caption.text,["忽略","全部","可用"][i-2])
+                        compare(caption.text,["忽略","全部","可用"][i-1])
                     }
-                    compare(findChild(buttons[i],"controlIcon-"+[0,"shuffle",1,2,3][i]).kind,["surrender","shuffle","ignore","all","available"][i])
-                    compare(buttons[i].ToolTip.text,["投降","整理手牌","忽略时点","全部时点","可用时点"][i])
+                    compare(findChild(buttons[i],"controlIcon-"+["shuffle",1,2,3][i]).kind,["shuffle","ignore","all","available"][i])
+                    compare(buttons[i].ToolTip.text,["整理手牌","忽略时点","全部时点","可用时点"][i])
                 }
                 compare(prompt.maximumLineCount,1)
                 const pile=item("cardPile-1-1"),hudBottom=hud.mapToItem(stage,0,hud.height).y
@@ -5016,10 +5040,10 @@ Item {
             client.cancelSelection();verify(!prompt.visible)
         }
         function test_whiteFlagOpensConfirmation() {
-            const controls=item("handTimingControls"),flag=item("surrenderButton"),dialog=item("surrenderDialog")
+            const flag=item("surrenderButton"),dialog=item("surrenderDialog")
             const savedMode=client.session.chainMode
-            verify(!controls.surrenderEnabled,"离线预览不能直接投降")
-            controls.surrenderEnabled=true
+            verify(!flag.enabled,"离线预览不能直接投降")
+            const allow=createTemporaryObject(temporaryBinding,ui.contentItem,{target:flag,property:"enabled",value:true})
             try {
                 mouseClick(flag);tryCompare(dialog,"opened",true)
                 verifyFieldCenter(dialog.background)
@@ -5032,7 +5056,7 @@ Item {
                 tryCompare(dialog,"visible",false)
             } finally {
                 dialog.close()
-                controls.surrenderEnabled=Qt.binding(()=>client.session.inDuel && !client.session.observer && !client.session.info.finished)
+                allow.destroy()
             }
         }
         function test_manyHandsLeaveRoomForControls() {
@@ -7684,7 +7708,7 @@ Item {
             verify(effect.width>=info.width-20 && effect.height>info.height*0.27,"效果正文占满内宽并可滚动")
             const rp=reserve.mapToItem(workspace,0,0)
             const buttons=item("handTimingControls")
-            verify(chat.mapToItem(buttons,0,0).y>buttons.height,"聊天在操作按钮下方")
+            verify(chat.mapToItem(buttons,0,0).x>buttons.width,"聊天在操作按钮右侧")
             verify(ip.x+info.width<cp.x,"聊天区应在效果栏右侧")
             const opponent=item("opponentHandRow"), plane=item("duelPlane")
             const handCard=findChild(opponent,"card-"+opponent.cards[0].instance)
@@ -8043,7 +8067,7 @@ Item {
                 verify(question.font.pixelSize>=24 && question.font.bold)
                 verify(decline.font.pixelSize>=17 && decline.font.pixelSize<question.font.pixelSize)
                 verify(cue.width>=question.contentWidth+30)
-                verify(cue.mapToItem(clock,cue.width,0).x<0,"中央询问与时点文字之间要留空隙")
+                verify(cue.mapToItem(clock,0,cue.height).y<0,"中央询问与时点文字之间要留空隙")
                 verify(decline.mapToItem(cue,0,0).y>=question.mapToItem(cue,0,question.height).y+5)
                 verify(decline.mapToItem(cue,0,decline.height).y<=cue.height)
                 if(captureDirectory && w===1920)grabImage(ui.contentItem).save(captureDirectory+"/response-wide.png")
@@ -8059,7 +8083,8 @@ Item {
                 verify(timing.font.pixelSize>=28 && !timing.truncated)
                 verify(timing.contentWidth<=clock.width)
                 compare(timing.lineCount,1)
-                verify(clock.x>stage.width/2 && clock.y>stage.height*0.3 && clock.y<stage.height*0.65)
+                verify(clock.x+clock.width<stage.width/2 && clock.y>stage.height*0.65)
+                verify(clock.x+clock.width<item("ownHandRow").leftInset)
                 verify(item("duelHistory").mapToItem(clock,0,0).x>clock.width)
                 verify(!question.truncated)
                 if(captureDirectory && w===1100)grabImage(ui.contentItem).save(captureDirectory+"/standby-response.png")

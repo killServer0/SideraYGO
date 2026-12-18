@@ -375,12 +375,12 @@ ApplicationWindow {
                 // 看手牌时也能用余光注意到读秒。只照亮桌沿，不改变响应光带或卡面。
                 Rectangle {
                     objectName: "clockWarning"
-                    visible: fieldClock.available && fieldClock.urgent
+                    visible: duelField.countdown.urgent
                     anchors.bottom: parent.bottom
-                    width: parent.width; height: fieldClock.seconds <= 10 ? 50 : 32
+                    width: parent.width; height: duelField.countdown.seconds <= 5 ? 50 : 32
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.alpha(fieldClock.ink, 0) }
-                        GradientStop { position: 1; color: Qt.alpha(fieldClock.ink, fieldClock.seconds <= 10 ? 0.38 : 0.23) }
+                        GradientStop { position: 0; color: Qt.alpha(duelField.countdown.ink, 0) }
+                        GradientStop { position: 1; color: Qt.alpha(duelField.countdown.ink, duelField.countdown.seconds <= 5 ? 0.38 : 0.23) }
                     }
                 }
                 Rectangle {
@@ -442,7 +442,8 @@ ApplicationWindow {
                     // 拉开信息栏与场地、实体卡堆的距离。
                     function topSpace(h) { return window.videoRendering ? 24 : 24 + Math.max(24, Math.min(48, h * 0.055)) }
                     readonly property real handTopSpace: topSpace(height)
-                    readonly property real handControlSpace: Math.max(180, 220 * sceneScale)
+                    readonly property real handControlSpace: Math.min(width * 0.28, Math.max(180, 220 * sceneScale))
+                    readonly property real handCenterY: tabletopRig.y + ownHand.y + ownHand.height / 2
                     readonly property real handControlScale: Math.max(0.85, Math.min(1.35, sceneScale))
                     readonly property real buttonScale: handControlScale * window.sizes.buttons / 100
                     // 固定原先 28°、深度系数 0.07 的缩放预算；改倾角或透视均不触发补偿放大。
@@ -660,7 +661,9 @@ ApplicationWindow {
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             gameNumber: window.session.info.gameNumber || 1
-                            hasClock: fieldClock.visible
+                            countdown.info: fieldStatus.info
+                            countdown.playing: window.networkDuel && !window.session.observer && !window.session.reconnecting
+                                && fieldStatus.live && !window.preparingPractice && !window.videoRendering
                             live: client.liveMode && !window.preparingPractice && !intermission.idle
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
@@ -715,7 +718,7 @@ ApplicationWindow {
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
-                            leftInset: window.videoRendering ? 0 : 20
+                            leftInset: window.videoRendering ? 0 : window.replayLayout || (window.networkDuel && window.session.observer) ? 20 : duelStage.handControlSpace
                             rightInset: leftInset
                             handCues:duelAnimations.handCues
                             activation:duelAnimations.handActivation
@@ -735,7 +738,7 @@ ApplicationWindow {
                             maximumWidth: duelStage.handControlSpace - 16
                             uiScale: duelStage.handControlScale
                             z: 5
-                            // 实战由场边光带和中央格提示，离线选卡体验仍保留引导。
+                            // 实战由场边光带和左下角时点提示，离线选卡体验仍保留引导。
                             message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
@@ -745,47 +748,21 @@ ApplicationWindow {
                             opacity: homeTransition.hands
                             id: handTimingControls
                             objectName: "handTimingControls"
-                            parent: railControls
+                            parent: duelStage
                             squareButtons: true; compact: true
-                            showSurrender: !window.practiceLayout
-                            surrenderEnabled: window.session.inDuel && window.session.joined && !window.session.reconnecting && !window.session.observer && !window.session.info.finished
-                            onSurrenderRequested: surrenderDialog.open()
                             shuffleOption: duelInteraction.shuffleOption
                             onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Math.max(5,Math.min(10 * duelStage.buttonScale, parent.width / 32))
-                            buttonHeight: Math.min(42 * duelStage.buttonScale, (parent.width - (buttonCount-1)*spacing)/buttonCount)
+                            anchors.right: parent.right
+                            anchors.rightMargin: (duelStage.handControlSpace - width) / 2
+                            y: duelStage.handCenterY - height / 2
+                            spacing: Math.max(5, 8 * duelStage.buttonScale)
+                            buttonHeight: Math.min(42 * duelStage.buttonScale, (duelStage.handControlSpace - 16 - (buttonCount-1)*spacing)/buttonCount)
                             textSize: 16 * duelStage.buttonScale
                             z: 5
                             visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
-                    }
-                    // 选卡列表盖住阶段时，把同一只钟移到选卡标题上方，留出场上卡片。
-                    DuelClock {
-                        id: fieldClock
-                        objectName: "fieldClock"
-                        info: fieldStatus.info
-                        onTable: true
-                        property bool playing: window.networkDuel && !window.session.observer && !window.session.reconnecting
-                        readonly property bool available: playing && timed && fieldStatus.live && info.started && !info.finished
-                            && !window.preparingPractice && !window.videoRendering
-                        readonly property Item tray: !available ? null : duelInteraction.pileView.visible
-                            ? duelInteraction.pileView : duelInteraction.gallery.visible ? duelInteraction.gallery : null
-                        parent: tray ? tray.clockSlot : duelStage
-                        visible: available
-                        opacity: homeTransition.hands
-                        z: 4
-                        readonly property real cell: duelInteraction.cellWidth
-                        width: tray ? parent.width : cell * 0.84; height: tray ? parent.height : cell * 0.32
-                        readonly property var dialog: responseDialog.visible ? responseDialog
-                            : duelInteraction.effectDialog.visible ? duelInteraction.effectDialog : null
-                        readonly property real coveredHeight: dialog && dialog.width > 3 * cell ? dialog.height
-                            : duelInteraction.responseWidth > 3 * cell ? reserve.height : 0
-                        x: tray ? 0 : duelInteraction.cueCenter.x - width / 2 - (coveredHeight ? 0 : 2 * cell)
-                        y: tray ? 0 : duelInteraction.cueCenter.y + (coveredHeight ? -coveredHeight / 2 - height - 6 : cell * 0.12)
                     }
                     WaitHeading {
                         id: sideWaiting
@@ -876,7 +853,19 @@ ApplicationWindow {
                     visible: !activityPanel.showSideCards
                     y: fieldStatus.y + fieldStatus.height + 12
                     width: parent.width
-                    height: handTimingControls.visible ? handTimingControls.buttonHeight : window.networkDuel && window.session.observer ? 42 : 0
+                    height: surrenderButton.visible || (window.networkDuel && window.session.observer) ? handTimingControls.buttonHeight : 0
+                    IconAction {
+                        id: surrenderButton
+                        objectName: "surrenderButton"
+                        anchors.right: parent.right
+                        height: parent.height; width: height
+                        iconSize: height * 0.62
+                        symbol: "surrender"; text: "投降"; dangerous: true
+                        visible: handTimingControls.visible && !window.practiceLayout
+                        enabled: window.session.inDuel && window.session.joined && !window.session.reconnecting
+                            && !window.session.observer && !window.session.info.finished
+                        onClicked: surrenderDialog.open()
+                    }
                 }
                 ColumnLayout {
                     visible: !activityPanel.showSideCards
@@ -1429,7 +1418,8 @@ ApplicationWindow {
         cellWidth:128*duelField.fitScale*duelField.depthScale(360)
         extraOccupied:(window.scene.extraMonsters || []).some(c=>!!c.instance)
         phaseName: intermission.idle ? "" : window.session.info.phaseName || ""
-        clockWidth:Math.max(160,duelStage.handControlSpace-24)
+        clockWidth: duelStage.handControlSpace - 16
+        handCenterY: duelStage.handCenterY
         showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter

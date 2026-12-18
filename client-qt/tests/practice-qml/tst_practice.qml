@@ -127,7 +127,7 @@ Item {
             const returning=item("homeReturnTimeline")
             returning.pause()
             compare(returning.duration,800)
-            verify(!item("handTimingControls").showSurrender,"练习退出时不闪现联机投降按钮")
+            verify(!item("surrenderButton").visible,"练习退出时不闪现联机投降按钮")
             verify(item("practiceControls").visible && !item("practiceControls").enabled)
             compare((ui.scene.ownHand || []).length,0,"收完的手牌不能在镜头回退时重新出现")
             transition.progress=0.36
@@ -1048,7 +1048,7 @@ Item {
             verify(restart.mapToItem(stage,0,0).y>opponent.mapToItem(stage,0,opponent.height).y)
             waitForRendering(ui.contentItem);wait(100)
             const up=undo.mapToItem(stage,0,0),tp=timing.mapToItem(stage,0,0)
-            verify(up.y>tp.y+timing.height,JSON.stringify({up:up,undoH:undo.height,tp:tp}))
+            verify(up.x>tp.x+timing.width,JSON.stringify({up:up,undoH:undo.height,tp:tp}))
             const ignore=item("timingMode-1").mapToItem(stage,0,0)
             const again=item("practiceRestart")
             verify(!item("chatPanel").visible && again.visible)
@@ -1086,7 +1086,7 @@ Item {
             }
             const ep=restart.mapToItem(stage,0,0);compare(restart.text,"退出练习");verify(ep.x>=sp.x+save.width)
             fuzzyCompare(ep.y,again.mapToItem(stage,0,0).y,1)
-            verify(ep.y>tp.y+timing.height && ep.x>=stage.width && restart.mapToItem(panel,restart.width,0).x<=panel.width)
+            verify(ep.x>tp.x+timing.width && ep.x>=stage.width && restart.mapToItem(panel,restart.width,0).x<=panel.width)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/practice-panel.png")
             mouseClick(item("homeRestart"))
             verify(client.session.active);verify(item("duelAnimations").exitingPractice)

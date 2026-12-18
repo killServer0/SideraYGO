@@ -9,7 +9,7 @@ Item {
     property var scene: ({})
     property var interaction: null
     property int phase: 0
-    property bool hasClock: false
+    readonly property alias countdown: countdown
     function showPhase(duration,tint) {
         phaseLight.color=tint
         phasePulse.duration=duration
@@ -263,7 +263,7 @@ Item {
                     id: fieldArtwork
                     opacity: field.duelCardOpacity
                     x: 7;y: 10;width: 986;height: 700;clip: true
-                    visible: client.assets.drawFieldSpell !== false
+                    visible: !countdown.active && client.assets.drawFieldSpell !== false
                     readonly property var own: (field.scene.ownSpecialSpells || [])[0] || ({})
                     readonly property var opponent: (field.scene.opponentSpecialSpells || [])[0] || ({})
                     readonly property string ownImage: !own.faceDown && own.code ? client.fieldTexture(own.code) : ""
@@ -272,7 +272,17 @@ Item {
                     Image {width: parent.width;height: parent.split?parent.height/2:parent.height;source: parent.split?parent.opponentImage:(parent.ownImage || parent.opponentImage);fillMode: Image.Stretch;opacity: 0.65}
                     Image {visible: parent.split;y: parent.height/2;width: parent.width;height: parent.height/2;source: parent.ownImage;fillMode: Image.Stretch;opacity: 0.65}
                 }
-                FieldGrid { anchors.fill: parent; cornerOpacity: field.homeMode ? 0.22 : 1; extraMonsters:field.scene.extraMonsters || []; cellOpacity: fieldArtwork.visible && (fieldArtwork.ownImage.length>0 || fieldArtwork.opponentImage.length>0) ? 0.32 : 1 }
+                FieldCountdown {
+                    id: countdown
+                    anchors.fill: fieldArtwork
+                    opacity: field.duelCardOpacity
+                }
+                FieldGrid {
+                    anchors.fill: parent
+                    cornerOpacity: field.homeMode ? 0.22 : 1
+                    extraMonsters: field.scene.extraMonsters || []
+                    cellOpacity: countdown.active || (fieldArtwork.visible && (fieldArtwork.ownImage || fieldArtwork.opponentImage)) ? 0.32 : 1
+                }
                 Repeater {
                     id:zoneRows
                     model: [
@@ -473,7 +483,7 @@ Item {
                     objectName: "currentPhaseIndicator"
                     opacity: field.entryProgress
                     visible: field.live && text.length > 0
-                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2 - (field.hasClock ? 23 : 0)
+                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
                     width: 100; height: 68; topPadding: 26
                     text: field.interaction?.classic ? field.interaction.phaseName : field.phaseLabel(field.phase)
                     font.pixelSize: field.interaction?.classic ? 20 : 29; font.weight: Font.Bold

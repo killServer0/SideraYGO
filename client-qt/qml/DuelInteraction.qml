@@ -51,6 +51,7 @@ Item {
     readonly property bool narrowCue:extraOccupied || (placeRequest && options.some(o=>o.location===4 && o.sequence>=5))
     property string phaseName:""
     property real clockWidth:160
+    property real handCenterY: stage.height - 56
     property var sizes: Theme.duelSizes
     readonly property bool actionRequest: commandRequest || chainRequest
     readonly property bool hiddenChoices: chainOptions.some(o=>!onBoard(o) && o.location!==1 && o.location!==64)
