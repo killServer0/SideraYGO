@@ -62,7 +62,7 @@ Windows 回放面板默认以 1.5 倍速导出，也可单独选择视频倍速�
 
 收到 `STOC_CHAT` 后，发送者编号 8 及以上的消息只更新 `chatNotice`。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
 
-表情沿用普通聊天的 UTF-16LE 文本和结尾空字符。编码和顺序见 YGOMobile 的 [TextureLoader.EMOTICON_KEYS](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/render/field/TextureLoader.java) 和 [EmotionDialog](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/ui/dialogs/lobby/EmotionDialog.java)。点选后发送一条独立编码，收到服务器回送后再展示。接收端在聊天气泡内按原顺序显示文字和已识别的表情，图片由客户端本地绘制。
+表情沿用普通聊天的 UTF-16LE 文本和结尾空字符。编码和顺序见 YGOMobile 的 [TextureLoader.EMOTICON_KEYS](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/render/field/TextureLoader.java) 和 [EmotionDialog](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/ui/dialogs/lobby/EmotionDialog.java)。点选后发送一条独立编码，收到服务器回送后再展示。接收端在聊天气泡内按原顺序显示文字和已识别的表情，图片来自随包提供的 `qml/art/emotes/`。这套 PNG 由用户提供的去白边图集拆分，原始参考为 [YGOMobile 表情图集](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/assets/data/textures/extra/emoticons.png)。第三排按图集顺序将 `&rage` 显示为坏笑、`&sneaky` 显示为发怒，保留手机端的编码。
 
 用 `chatIsSeparateFromConnectionLog`、`chatAndTipUseLegacyWireFormat` 检查提示替换和发包。用 `test_chatNoticeAndEmotes`、`test_chatSenderStylesAndLongMessages` 和 `test_zLiveLayoutAndGraveRefresh` 核对滚动、草稿、混排及模拟房间收发。
 

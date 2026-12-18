@@ -4410,6 +4410,8 @@ Item {
             row.entry={author:"系统",text:"&laugh",side:"opponent",role:"对方"}
             tryVerify(()=>bubble.visible && body.implicitHeight>=44 && bubble.width>=64)
             compare(row.message.label,"[大笑]")
+            row.entry={author:"玩家",text:"&rage&sneaky",side:"opponent",role:"对方"}
+            compare(row.message.label,"[坏笑][发怒]")
             row.entry={author:"玩家",text:"你好&good&stick_tongue<img src='x'>&unknown",side:"own",role:"我方"}
             compare(row.message.label,"你好[点赞][吐舌]<img src='x'>&unknown")
             verify(body.text.includes("&lt;img") && body.text.includes("&amp;unknown"))
@@ -4469,6 +4471,7 @@ Item {
                     tryCompare(picker,"opened",true)
                     const choice=findChild(picker.contentItem,"chatEmote-"+code)
                     tryCompare(choice.contentItem,"status",Image.Ready)
+                    compare(choice.contentItem.source.toString(),"art/emotes/"+code+".png")
                     if(code==="laugh" && captureDirectory) {
                         waitForRendering(picker.contentItem)
                         grabImage(ui.contentItem).save(captureDirectory+"/chat-emotes.png")

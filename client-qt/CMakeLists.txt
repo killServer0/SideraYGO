@@ -58,6 +58,10 @@ qt_add_qml_module(SideraYGO
     qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/DockAccent.qml qml/DockFace.qml qml/WaitHeading.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
     qml/ChainMarkers.qml qml/ChatEmotes.js
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
+    qml/art/emotes/laugh.png qml/art/emotes/ridiculous.png qml/art/emotes/stick_tongue.png qml/art/emotes/reluctant.png
+    qml/art/emotes/sweat.png qml/art/emotes/confused.png qml/art/emotes/surprised.png qml/art/emotes/bawl.png
+    qml/art/emotes/angry.png qml/art/emotes/rage.png qml/art/emotes/sneaky.png qml/art/emotes/obedient.png
+    qml/art/emotes/good.png qml/art/emotes/cool.png qml/art/emotes/despise.png qml/art/emotes/shy.png
     qml/art/sidera.ico qml/art/stardust.png
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
 set_target_properties(SideraYGO PROPERTIES WIN32_EXECUTABLE TRUE)
