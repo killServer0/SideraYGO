@@ -74,6 +74,7 @@ Item {
     property var pileMoves:[]
     property real playbackRate: 1
     property Item counterLayer:null
+    property Item strikeLayer:null
     property bool collectingPractice:false
     property var collectionCounts:[]
     readonly property bool collecting: collectionCounts.length>0
@@ -216,18 +217,22 @@ Item {
         return 113 * depthScale(centerY) * fitScale
     }
 
-    // 浮动数字和牌桌共用投影矩阵，直接绑定牌堆位置。窗口重排时不缓存跨层映射坐标。
-    Item {
-        parent: field.counterLayer || field
-        visible: !!field.counterLayer
+    // 与牌桌共用透视矩阵。冲刺卡临时离开牌桌层，跨过双方手牌，回位时仍是同一张卡。
+    component TableOverlay: Item {
+        required property Item host
+        property alias surface: projected
+        parent: host || field
+        visible: !!host
         x: fittedField.x; y: fittedField.y
         transformOrigin: Item.TopLeft
         scale: field.fitScale
         Item {
-            id: counterPlane
+            id: projected
             transform: Matrix4x4 {matrix: tableProjection.matrix}
         }
     }
+    TableOverlay { id: counterPlane; host: field.counterLayer }
+    TableOverlay { id: strikePlane; host: field.strikeLayer; z: 1; enabled: false; objectName: "strikePlane" }
     Item {
         id: fittedField
         width: 1000 * field.fitScale
@@ -283,8 +288,6 @@ Item {
                         property alias cells:zoneCells
                         required property var modelData
                         readonly property var cards: field.scene[modelData.key] || []
-                        z: field.attackMotion?.collision && field.attackMotion.attacker
-                            && cards.some(c=>c.instance===field.attackMotion.attacker) ? 1 : 0
                         y: modelData.y
                         width: plane.width; height: 128
                         Repeater {
@@ -292,8 +295,8 @@ Item {
                             // 录像每步都生成新快照。按卡位数量复用控件，数值刷新无需重新加载卡图。
                             model: zoneRow.cards.length
                             delegate: Rectangle {
+                                id: slotCell
                                 property alias tile:fieldCard
-                                z: fieldCard.charging ? 1 : 0
                                 required property int index
                                 readonly property var modelData: zoneRow.cards[index] || {empty:true}
                                 readonly property int placePlayer: zoneRow.modelData.extra
@@ -371,74 +374,82 @@ Item {
                                         onClicked: field.cardActivated(modelData.instance,this)
                                     }
                                 }
-                                // 残影只在冲刺时出现，不复制选中框、角标和鼠标响应。
-                                Repeater {
-                                    model: fieldCard.charging ? 2 : 0
-                                    delegate: CardTile {
-                                        required property int index
-                                        objectName: "strikeEcho-"+index
-                                        readonly property var strike: fieldCard.strike
-                                        readonly property real lag: (2-index)*Math.min(35,(strike?.distance || 0)*0.18)
-                                        anchors.centerIn: parent
-                                        width: fieldCard.width; height: fieldCard.height
-                                        rotation: fieldCard.rotation; scale: fieldCard.scale
-                                        cardData: fieldCard.cardData; compact: true; enabled: false
-                                        opacity: strike ? (index ? 0.26 : 0.12)*Math.min(1,strike.drive*4)
-                                            *Math.max(0,Math.min(1,(0.64-strike.flow)/0.14)) : 0
-                                        transform: Translate {
-                                            x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
-                                            y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)
+                                Item {
+                                    readonly property bool floating: fieldCard.charging && !!field.strikeLayer
+                                        && fieldCard.strike.drive>0.06
+                                    parent: floating ? strikePlane.surface : slotCell
+                                    x: floating ? slotCell.x : 0
+                                    y: floating ? zoneRow.y : 0
+                                    width: slotCell.width; height: slotCell.height
+                                    // 残影只在冲刺时出现，不复制选中框、角标和鼠标响应。
+                                    Repeater {
+                                        model: fieldCard.charging ? 3 : 0
+                                        delegate: CardTile {
+                                            required property int index
+                                            objectName: "strikeEcho-"+index
+                                            readonly property var strike: fieldCard.strike
+                                            readonly property real lag: (3-index)*Math.min(28,(strike?.distance || 0)*0.14)
+                                            anchors.centerIn: parent
+                                            width: fieldCard.width; height: fieldCard.height
+                                            rotation: fieldCard.rotation; scale: fieldCard.scale
+                                            cardData: fieldCard.cardData; compact: true; enabled: false
+                                            opacity: strike ? (0.08+index*0.11)*Math.min(1,strike.drive*4)
+                                                *Math.max(0,Math.min(1,(0.64-strike.flow)/0.14)) : 0
+                                            transform: Translate {
+                                                x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
+                                                y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)
+                                            }
                                         }
                                     }
-                                }
-                                FieldCard {
-                                    id: fieldCard
-                                    backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, zoneRow.modelData.location, cardData)
-                                    anchors.centerIn: parent
-                                    onHoveredChanged:{
-                                        if(!hovered) {
-                                            if(field.hoveredCenterCard===fieldCard)field.hoveredCenterCard=null
-                                        } else if(zoneRow.modelData.extra || (zoneRow.modelData.location===4 && index===2))
-                                            field.hoveredCenterCard=fieldCard
+                                    FieldCard {
+                                        id: fieldCard
+                                        backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, zoneRow.modelData.location, cardData)
+                                        anchors.centerIn: parent
+                                        onHoveredChanged:{
+                                            if(!hovered) {
+                                                if(field.hoveredCenterCard===fieldCard)field.hoveredCenterCard=null
+                                            } else if(zoneRow.modelData.extra || (zoneRow.modelData.location===4 && slotCell.index===2))
+                                                field.hoveredCenterCard=fieldCard
+                                        }
+                                        readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
+                                        readonly property var strike:field.attackMotion
+                                        readonly property bool attacking:!!strike && !!cardData.instance && strike.attacker===cardData.instance
+                                        readonly property bool charging:attacking && strike.collision
+                                        readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
+                                        readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
+                                        readonly property real impact:strike && strike.defender===cardData.instance && strike.impact
+                                            ? Math.sin(strike.impact*Math.PI*4)*(1-strike.impact)*8 : 0
+                                        scale:charging ? 1+0.05*strike.drive : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
+                                        transform:Translate {
+                                            x:fieldCard.advanceX+(fieldCard.impact ? fieldCard.impact*Math.cos(fieldCard.strike.heading) : 0)
+                                            y:fieldCard.advance+(fieldCard.impact ? fieldCard.impact*Math.sin(fieldCard.strike.heading) : 0)
+                                                -(fieldCard.charging ? 0 : 60*(fieldCard.scale-1))
+                                        }
+                                        height: 116; width: height * 177 / 254
+                                        visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
+                                        cardData: slotCell.modelData
+                                        fieldHint: field.hintFor(cardData.instance)
+                                        muted: field.isNegated(cardData)
+                                        effectPending: field.hasPendingEffect(cardData)
+                                        counterHovered: fieldStatus.counterHovered
+                                        rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && slotCell.modelData.relativePlayer === 1)) ? 180 : 0)
+                                            - (zoneRow.modelData.location === 4 && slotCell.modelData.defensePosition ? 90 : 0)
+                                            + (charging ? strike.turn*strike.drive : attacking ? strike.turn*0.14*Math.sin(Math.PI*strike.flow) : 0)
+                                        compact: true
+                                        chosen: !!field.interaction && field.interaction.chosen(slotCell.modelData.instance)
+                                        selectable: !!field.interaction && field.interaction.selectable(slotCell.modelData.instance)
+                                        activatable: !!field.interaction && (field.interaction.activatable(slotCell.modelData.instance)
+                                            || zoneRow.modelData.location===8 && field.interaction.pendulumActivatable(slotCell.modelData,slotCell.index))
                                     }
-                                    readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
-                                    readonly property var strike:field.attackMotion
-                                    readonly property bool attacking:!!strike && !!cardData.instance && strike.attacker===cardData.instance
-                                    readonly property bool charging:attacking && strike.collision
-                                    readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
-                                    readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
-                                    readonly property real impact:strike && strike.defender===cardData.instance && strike.impact
-                                        ? Math.sin(strike.impact*Math.PI*4)*(1-strike.impact)*8 : 0
-                                    scale:charging ? 1+0.05*strike.drive : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
-                                    transform:Translate {
-                                        x:fieldCard.advanceX+(fieldCard.impact ? fieldCard.impact*Math.cos(fieldCard.strike.heading) : 0)
-                                        y:fieldCard.advance+(fieldCard.impact ? fieldCard.impact*Math.sin(fieldCard.strike.heading) : 0)
-                                            -(fieldCard.charging ? 0 : 60*(fieldCard.scale-1))
+                                    Loader {
+                                        objectName: "attackAvailable-" + (slotCell.modelData.instance || 0)
+                                        anchors.fill: fieldCard
+                                        anchors.leftMargin: -4
+                                        anchors.rightMargin: -4
+                                        rotation: fieldCard.rotation
+                                        active: fieldCard.visible && !!field.interaction && field.interaction.attackable(slotCell.modelData.instance)
+                                        sourceComponent: AttackGlow {}
                                     }
-                                    height: 116; width: height * 177 / 254
-                                    visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
-                                    cardData: modelData
-                                    fieldHint: field.hintFor(cardData.instance)
-                                    muted: field.isNegated(cardData)
-                                    effectPending: field.hasPendingEffect(cardData)
-                                    counterHovered: fieldStatus.counterHovered
-                                    rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
-                                        - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
-                                        + (charging ? strike.turn*strike.drive : 0)
-                                    compact: true
-                                    chosen: !!field.interaction && field.interaction.chosen(modelData.instance)
-                                    selectable: !!field.interaction && field.interaction.selectable(modelData.instance)
-                                    activatable: !!field.interaction && (field.interaction.activatable(modelData.instance)
-                                        || zoneRow.modelData.location===8 && field.interaction.pendulumActivatable(modelData,index))
-                                }
-                                Loader {
-                                    objectName: "attackAvailable-" + (modelData.instance || 0)
-                                    anchors.fill: fieldCard
-                                    anchors.leftMargin: -4
-                                    anchors.rightMargin: -4
-                                    rotation: fieldCard.rotation
-                                    active: fieldCard.visible && !!field.interaction && field.interaction.attackable(modelData.instance)
-                                    sourceComponent: AttackGlow {}
                                 }
                                 MouseArea {
                                     anchors.fill: parent; z: 3
@@ -447,6 +458,7 @@ Item {
                                 }
                                 CardStatus {
                                     id: fieldStatus
+                                    z: 1 // 冲刺卡重新挂回格子后，攻守数值仍在卡面上方。
                                     visible: field.movingInstances.indexOf(modelData.instance) < 0
                                     anchors.fill: parent; cardData: modelData; monsterZone: zoneRow.modelData.location === 4
                                     opponent: zoneRow.modelData.opponent === true || (zoneRow.modelData.extra === true && modelData.relativePlayer === 1)
@@ -690,7 +702,7 @@ Item {
                         MetricBadge {
                             // 数字跟随堆顶投影，遮挡顺序由整个计数层决定。
                             objectName:"pileFloatingCount-"+modelData.player+"-"+modelData.location
-                            parent:counterPlane
+                            parent:counterPlane.surface
                             z:20;visible:pileCounter.visible && pileCounter.floating
                             opacity:pileCounter.fade
                             onSleeve:pileCounter.onSleeve

@@ -2,6 +2,7 @@ import QtQuick
 import "Theme.js" as Theme
 import QtQuick.Controls
 import "CardGeometry.js" as Geometry
+import "AttackEffects.js" as AttackEffects
 
 // 场面消息由 DuelSession 按原版顺序调度；这一层只呈现当前事件，不接收点击。
 Item {
@@ -896,57 +897,32 @@ Item {
                 from:0;to:1;duration:arrow.duration
                 onFinished:animationSurface.finish(arrow)
             }
+            // 按投影后的卡高缩放。直攻没有目标卡，用出发卡的尺寸。
+            readonly property real unit: {
+                const corners=defender ? to.corners : from.corners
+                return Math.hypot(corners[0].x-corners[3].x,corners[0].y-corners[3].y)/116
+            }
             Canvas {
                 id:trail
-                x:-50;y:-arrow.bow-50
-                width:arrow.span+100;height:arrow.bow+100
+                readonly property real margin: (arrow.collision ? 176 : 64)*arrow.unit
+                x: (arrow.collision ? arrow.span : 0)-margin
+                y: (arrow.collision ? 0 : -arrow.bow)-margin
+                width: (arrow.collision ? 0 : arrow.span)+2*margin
+                height: (arrow.collision ? 0 : arrow.bow)+2*margin
                 Connections {
                     target:arrow
-                    function onFlowChanged(){trail.requestPaint()}
+                    function onFlowChanged(){if(!arrow.collision || arrow.impact>0)trail.requestPaint()}
                 }
                 onPaint:{
                     const c=getContext("2d")
                     c.reset()
-                    c.translate(-x,-y)
-                    const end=arrow.collision ? 1 : arrow.head, start=arrow.tail, span=arrow.span
-                    const impact=arrow.impact
-                    if(arrow.collision && !impact)return
-                    function ribbon(thickness,offset,color) {
-                        c.beginPath()
-                        for(const side of [1,-1]) {
-                            for(let i=0;i<=16;i++) {
-                                const u=side===1 ? i/16 : 1-i/16
-                                const t=start+(end-start)*u
-                                const swell=Math.sin(Math.PI*u)*u
-                                const py=arrow.pathY(t)+swell*(offset+side*thickness)
-                                if(i===0 && side===1)c.moveTo(t*span,py)
-                                else c.lineTo(t*span,py)
-                            }
-                        }
-                        c.closePath();c.fillStyle=color;c.fill()
-                    }
-                    if(!arrow.collision) {
-                        c.globalAlpha=Math.min(1,arrow.flow*7,(1-arrow.flow)/0.32)*0.75
-                        ribbon(20,0,"#32ffba62")
-                        ribbon(9,0,"#94ffb357")
-                        ribbon(4,0,"#fff9e6")
-                        ribbon(1.2,-14,"#fff0c0")
-                    } else c.globalAlpha=1-impact
-                    c.translate(end*span,arrow.pathY(end))
-                    const r=arrow.collision ? 32+impact*15 : 10
-                    const light=c.createRadialGradient(0,0,0,0,0,r)
-                    light.addColorStop(0,"#fffff4")
-                    light.addColorStop(0.28,"#baffd995")
-                    light.addColorStop(1,"#00ffaa60")
-                    c.fillStyle=light;c.fillRect(-r,-r,2*r,2*r)
-                    if(impact>0) {
-                        c.rotate(0.4)
-                        c.fillStyle="#fff8dd"
-                        for(let k=0;k<8;++k) {
-                            const length=(k%2 ? 25 : 48)*Math.sqrt(Math.min(1,impact*4))
-                            c.beginPath();c.moveTo(0,-2);c.lineTo(length,0);c.lineTo(0,2);c.fill()
-                            c.rotate(Math.PI/4)
-                        }
+                    c.translate(margin,margin)
+                    if(arrow.collision) {
+                        c.scale(arrow.unit,arrow.unit)
+                        AttackEffects.impact(c,arrow.impact,arrow.rotation)
+                    } else {
+                        c.translate(0,arrow.bow)
+                        AttackEffects.declaration(c,arrow)
                     }
                 }
             }

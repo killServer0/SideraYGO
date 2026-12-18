@@ -1739,6 +1739,7 @@ Item {
             compare(strike.duration,240)
             strike.flow=0.45
             verify(item("card-"+attacker).advance<0)
+            verify(!item("card-"+attacker).charging && strike.impact===0)
             verify(item("card-"+attacker).advanceX*(strike.to.center.x-strike.from.center.x)>0)
             verify(strike.tail>0 && strike.head<1 && strike.pathY(strike.head)<-10)
             if(captureDirectory) {
@@ -1809,11 +1810,24 @@ Item {
                 const monsters=player ? client.scene.opponentMonsters : client.scene.ownMonsters
                 const source=monsters.findIndex(c=>c.instance && !c.empty)
                 const attacker=monsters[source].instance, card=item("card-"+attacker)
+                const origin=card.parent.parent
                 a.play({kind:"attack",collision:true,duration:360,attacker,defender:0,
                     from:{player,location:4,sequence:source,position:card.cardData.defensePosition ? 4 : 1},
                     to:{player:1-player,location:2,sequence:0,position:0}})
                 const strike=a.attackMotion
                 findChild(strike,"strikeTimeline").pause()
+                strike.flow=0.5
+                // 在受击方手牌层强制制造遮挡，命中光效出现前检查卡面像素。
+                const hand=item(player ? "ownHandRow" : "opponentHandRow")
+                const pos=card.mapToItem(hand,card.width/2,card.height/2)
+                const mask=createTemporaryObject(playerHudBackdrop,hand,
+                    {x:pos.x-12,y:pos.y-12,width:24,height:24,color:"#ff00ff"})
+                wait(35)
+                const frame=grabImage(ui.contentItem)
+                const p=mask.mapToItem(ui.contentItem,12,12), ratio=frame.width/ui.contentItem.width
+                verify(!Qt.colorEqual(frame.pixel(Math.round(p.x*ratio),Math.round(p.y*ratio)),"#ff00ff"),
+                    "直攻卡应在双方手牌上方")
+                mask.destroy()
                 strike.flow=0.55
                 verifyStrikeContact(card,strike)
                 verify(player ? card.advance>0 : card.advance<0)
@@ -1826,6 +1840,7 @@ Item {
                 }
                 findChild(strike,"strikeTimeline").resume()
                 tryCompare(a,"activeCount",0)
+                compare(card.parent.parent,origin)
                 fuzzyCompare(point.x,expected.x,1,"直接攻击应落在被攻击方中线")
                 fuzzyCompare(point.y,expected.y,1,"直接攻击应越过怪兽区到达牌桌边缘")
             }

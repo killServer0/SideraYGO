@@ -664,6 +664,7 @@ ApplicationWindow {
                             live: client.liveMode && !window.preparingPractice && !intermission.idle
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
+                            strikeLayer: counterSurface
                             attackMotion:duelAnimations.attackMotion
                             activationCues:duelAnimations.activationCues
                             pileShuffles:duelAnimations.pileShuffles
