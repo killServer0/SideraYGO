@@ -1648,7 +1648,8 @@ private slots:
         s.setPresentationEnabled(true);
         QByteArray chat;wire::u16(chat,8);chat+=wire::utf16("now",4);
         peer->write(wire::packet(1,draw(0,100))+wire::packet(1,move(0,2,0,0,16,0,1,100))+wire::packet(3,{})+wire::packet(0x19,chat));
-        QTRY_COMPARE(s.chatMessages().size(),1);
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("now"));
+        QVERIFY(s.chatMessages().isEmpty());
         QCOMPARE(s.state().scene()["ownHand"].toList().size(),1);QVERIFY(s.request().isEmpty());
         QTRY_COMPARE(s.state().scene()["ownGrave"].toList().size(),1);
         QTRY_VERIFY(!s.request().isEmpty());QVERIFY(s.active());
@@ -1896,11 +1897,12 @@ private slots:
         QCOMPARE(s.info()["ownName"].toString(),seat==1?QStringLiteral("Bob"):QStringLiteral("Alice"));
         // 单局结束时服务器尚未恢复座位编号，聊天仍沿用该局的编号。
         peer->write(wire::packet(0x16,{})+chat(0)+chat(1)+chat(7)+chat(8));
-        QTRY_COMPARE(s.chatMessages().size(),8);
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("hello"));
+        QCOMPARE(s.chatMessages().size(),7);
         QCOMPARE(s.chatMessages()[4],s.chatMessages()[2]);QCOMPARE(s.chatMessages()[5],s.chatMessages()[3]);
-        QCOMPARE(s.chatMessages()[6],QStringLiteral("观战者：hello"));QCOMPARE(s.chatMessages()[7],QStringLiteral("系统：hello"));
+        QCOMPARE(s.chatMessages()[6],QStringLiteral("观战者：hello"));
         QCOMPARE(s.chatEntries()[6].toMap()["side"].toString(),QStringLiteral("observer"));
-        QCOMPARE(s.chatEntries()[7].toMap()["side"].toString(),QStringLiteral("system"));
+        QCOMPARE(s.chatEntries().size(),7);
     }
     void chatAndTipUseLegacyWireFormat() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
@@ -1912,7 +1914,7 @@ private slots:
         QSignalSpy sent(&s,&DuelSession::packetSent);
         QVERIFY(!s.sendChat("   "));QVERIFY(!s.sendChat(QString(256,'x')));QVERIFY(!s.sendChat(QString(QChar(0))));
         QCOMPARE(sent.size(),0);
-        for(const QString& message:{QStringLiteral("你好，测试聊天！"),QStringLiteral("/tip"),QString(255,'x')}) {
+        for(const QString& message:{QStringLiteral("你好，测试聊天！"),QStringLiteral("/tip"),QStringLiteral("&stick_tongue"),QString(255,'x')}) {
             QVERIFY(s.sendChat(message));
             const auto expected=wire::packet(0x16,wire::utf16(message,int(message.size())+1));
             QTRY_COMPARE(peer->bytesAvailable(),expected.size());
@@ -1967,10 +1969,21 @@ private slots:
         QTRY_COMPARE(s.chatMessages().size(),1);
         QCOMPARE(s.chatMessages().first(),QStringLiteral("Alice：你好 <b>测试</b>"));
         QCOMPARE(s.chatEntries().first().toMap()["text"].toString(),QStringLiteral("你好 <b>测试</b>"));
+        QByteArray notices;
+        for(int i=0;i<=100;++i) {
+            QByteArray notice;wire::u16(notice,8);notice+=wire::utf16(QString::number(i),4);
+            notices+=wire::packet(0x19,notice);
+        }
+        peer->write(notices);
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("100"));
+        QCOMPARE(s.chatOffset(),0);
+        QCOMPARE(s.chatEntries().size(),1);
+        QCOMPARE(s.chatMessages(),QStringList{QStringLiteral("Alice：你好 <b>测试</b>")});
         QVERIFY(s.messages().isEmpty());
         s.leave();QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
         QVERIFY(s.chatMessages().isEmpty());
         QVERIFY(s.chatEntries().isEmpty());
+        QVERIFY(s.chatNotice().isEmpty());
     }
     void synchroPreviewUsesNextRequestOnly() {
         for(int scenario=0;scenario<5;++scenario) {

@@ -95,8 +95,8 @@ QtObject {
                 {number:1,code:83764718,location:8,player:0},{number:2,description:-1,code:14558127,location:2,player:1}]})
         property var request: sample.homeMode || replayMode ? ({}) :
             ({serial:6,message:16,respondingToChain:true,options:[{index:0,location:2,instance:120},{index:1,decline:true}]})
+        property string chatNotice: "欢迎来到房间，请保持良好的对局礼仪。"
         property var chatEntries: [
-            {side:"system",role:"系统",author:"系统",text:"欢迎来到房间，请保持良好的对局礼仪。"},
             {side:"opponent",role:"对方",author:"夜航星",text:"准备好了吗？"},
             {side:"own",role:"我方",author:"星海旅人",self:true,text:"你好，请多指教！"}]
     }

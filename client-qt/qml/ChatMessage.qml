@@ -1,38 +1,27 @@
 import QtQuick
 import QtQuick.Controls
 import "Theme.js" as Theme
+import "ChatEmotes.js" as Emotes
 
 Item {
     id: row
     required property var entry
-    readonly property bool systemMessage: entry.side === "system"
+    readonly property var message: Emotes.format(entry.text)
     readonly property bool selfMessage: entry.self === true
     readonly property color accent: entry.side === "own" ? Theme.own
         : entry.side === "opponent" ? Theme.opponent : Theme.link
-    height: systemMessage ? systemText.implicitHeight + 10 : bubble.y + bubble.height
+    height: bubble.y + bubble.height
 
     // 独立测量未换行的正文，避免气泡宽度与正文换行相互影响。
     Text {
         id: naturalBody
         visible: false
-        text: row.entry.text; textFormat: Text.PlainText
+        text: body.text; textFormat: body.textFormat
         font: body.font
     }
 
-    Text {
-        id: systemText
-        objectName: "chatSystemText"
-        visible: row.systemMessage
-        x: 7; y: 5; width: parent.width - 14
-        text: "系统：" + row.entry.text
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        color: Theme.muted; font.pixelSize: 14
-        lineHeight: 1.15
-    }
     Item {
         id: sender
-        visible: !row.systemMessage
         width: parent.width * 0.90; height: Math.max(role.implicitHeight, author.implicitHeight)
         x: row.selfMessage ? parent.width - width : 0
         Text {
@@ -57,7 +46,6 @@ Item {
     Rectangle {
         id: bubble
         objectName: "chatBubble"
-        visible: !row.systemMessage
         y: sender.height + 5
         width: Math.min(parent.width * 0.90, Math.ceil(naturalBody.implicitWidth) + 20)
         x: row.selfMessage ? parent.width - width : 0
@@ -75,11 +63,12 @@ Item {
             objectName: "chatMessageText"
             // 中文字形下方含字体下伸空间，向下补偿 1px，使视觉留白均衡。
             x: 10; y: 9; width: parent.width - 20
-            text: row.entry.text; textFormat: Text.PlainText
+            text: row.message.body
+            textFormat: row.message.styled ? Text.StyledText : Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.text; font.pixelSize: 16
         }
     }
     Accessible.role: Accessible.StaticText
-    Accessible.name: entry.role + "，" + entry.author + "：" + entry.text
+    Accessible.name: entry.role + "，" + entry.author + "：" + message.label
 }

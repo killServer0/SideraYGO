@@ -35,6 +35,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
+    Q_PROPERTY(QString chatNotice READ chatNotice NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
     Q_PROPERTY(QList<quint32> recentOwnCards READ recentOwnCards NOTIFY stateChanged)
     Q_PROPERTY(QList<quint32> recentOpponentCards READ recentOpponentCards NOTIFY stateChanged)
@@ -140,6 +141,7 @@ public:
     int messageOffset() const {return messageOffset_;}
     int chatOffset() const {return chatOffset_;}
     QVariantList chatEntries() const { return chatEntries_; }
+    QString chatNotice() const { return chatNotice_; }
     QVariantMap info() const;
     QList<quint32> recentOwnCards() const {return recentCards(0);}
     QList<quint32> recentOpponentCards() const {return recentCards(1);}
@@ -290,6 +292,7 @@ private:
     QStringList messages_;
     QStringList chatMessages_;
     QVariantList chatEntries_;
+    QString chatNotice_;
     int chatSeatSwap_=0; // 按网络顺序更新，不使用可能仍在播放上一阶段的场面状态。
     QVariantMap request_;
     QVector<QByteArray> responses_;

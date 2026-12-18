@@ -58,6 +58,14 @@ Windows 回放面板默认以 1.5 倍速导出，也可单独选择视频倍速�
 
 指示物按同一实例上各类正数数量求和，悬停数字按类显示。素材单独计数。用 `liveDetailsUseCurrentValuesAndCounterNames` 和 `currentNameResetsOnSetAndLeave` 检查增量查询及重置，用 `test_fieldCounterBadges` 和 `test_crowdedFieldStatus` 检查悬停和双方视角的排版。
 
+### 聊天提示和表情
+
+收到 `STOC_CHAT` 后，发送者编号 8 及以上的消息只更新 `chatNotice`。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
+
+表情沿用普通聊天的 UTF-16LE 文本和结尾空字符。编码和顺序见 YGOMobile 的 [TextureLoader.EMOTICON_KEYS](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/render/field/TextureLoader.java) 和 [EmotionDialog](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/ui/dialogs/lobby/EmotionDialog.java)。点选后发送一条独立编码，收到服务器回送后再展示。接收端在聊天气泡内按原顺序显示文字和已识别的表情，图片由客户端本地绘制。
+
+用 `chatIsSeparateFromConnectionLog`、`chatAndTipUseLegacyWireFormat` 检查提示替换和发包。用 `test_chatNoticeAndEmotes`、`test_chatSenderStylesAndLongMessages` 和 `test_zLiveLayoutAndGraveRefresh` 核对滚动、草稿、混排及模拟房间收发。
+
 ### 联机操作等待
 
 客户端成功写出对局回答、先后攻选择或投降后，超过 500 毫秒仍未收到下一条完整对局消息时，在底部决斗盘显示「等待服务器响应」。满一秒显示已等秒数，满三秒转为橙色，已在房间内的玩家可在提示旁手动发送 `/tip`，已开局且提交过卡组的玩家也可直接点「一键重连」。这条聊天命令保留输入草稿，不会重发对局操作。收到对局消息（含对方行动通知）、服务器错误或连接断开时立即清除，不等动画播放。聊天、计时和观战人数变化不影响计时。猜拳需要双方选择，不计入等待。

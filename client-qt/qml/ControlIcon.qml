@@ -31,6 +31,10 @@ Canvas {
             stroke(11,4,3,12,11,20);stroke(4,12,21,12)
         } else if(kind==="chevron") {
             stroke(5,9,12,16,19,9)
+        } else if(kind==="smile") {
+            circle(12,12,9)
+            stroke(9,9,9,10);stroke(15,9,15,10)
+            ctx.beginPath();ctx.arc(12,12,5,Math.PI*0.18,Math.PI*0.82);ctx.stroke()
         } else if(kind==="latest") {
             stroke(5,5,12,12,19,5);stroke(5,12,12,19,19,12)
         } else if(kind==="pin") {

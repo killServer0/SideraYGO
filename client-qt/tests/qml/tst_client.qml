@@ -4407,9 +4407,79 @@ Item {
             verify(Math.abs(bubble.width-row.width*0.9)<1,"长消息达到宽度上限后换行")
             verify(body.y+body.implicitHeight<=bubble.height)
             compare(findChild(row,"chatSenderRole").text,"对方")
-            row.entry={author:"系统",text:"欢迎来到房间",side:"system",role:"系统",self:false}
-            verify(!bubble.visible)
-            verify(findChild(row,"chatSystemText").visible)
+            row.entry={author:"系统",text:"&laugh",side:"opponent",role:"对方"}
+            tryVerify(()=>bubble.visible && body.implicitHeight>=44 && bubble.width>=64)
+            compare(row.message.label,"[大笑]")
+            row.entry={author:"玩家",text:"你好&good&stick_tongue<img src='x'>&unknown",side:"own",role:"我方"}
+            compare(row.message.label,"你好[点赞][吐舌]<img src='x'>&unknown")
+            verify(body.text.includes("&lt;img") && body.text.includes("&amp;unknown"))
+            row.entry={author:"玩家",text:"&unknown",side:"own",role:"我方"}
+            compare(body.textFormat,Text.PlainText)
+            compare(body.text,"&unknown")
+        }
+        function test_chatNoticeAndEmotes() {
+            const chat=item("chatPanel"), list=item("chatMessages"), input=item("chatInput")
+            const notice=item("chatSystemText"), area=item("chatNoticeView"), picker=item("chatEmotePicker")
+            const rows=Array.from({length:30},(_,i)=>({
+                author:"夜航星",role:"对方",side:"opponent",text:i===29?"好呀&good":"消息 "+i
+            }))
+            const sent=[]
+            const session={active:true,joined:true,chatEntries:rows,chatNotice:"",sendChat:code=>{sent.push(code);return true}}
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"session",value:session})
+            tryVerify(()=>list.count===30 && list.atYEnd && !notice.visible)
+            const banner=createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"notice",value:"欢迎来到房间"})
+            tryVerify(()=>notice.visible && notice.opacity===1 && list.atYEnd)
+            compare(notice.text,"欢迎来到房间")
+            compare(notice.textFormat,Text.PlainText)
+            tryCompare(notice,"y",0)
+            const top=notice.mapToItem(chat,0,0).y
+            mouseWheel(list,40,40,0,480)
+            tryVerify(()=>!list.atYEnd && !list.moving)
+            const offset=list.contentY-list.originY
+            banner.value="很长的通知".repeat(30)
+            tryVerify(()=>notice.lineCount>2 && area.interactive)
+            area.contentY=40
+            banner.value="上一条"
+            banner.value="本局由夜航星先攻"
+            tryCompare(notice,"opacity",1)
+            tryCompare(notice,"y",0)
+            compare(notice.text,banner.value)
+            compare(area.contentY,0)
+            compare(notice.mapToItem(chat,0,0).y,top)
+            fuzzyCompare(list.contentY-list.originY,offset,1)
+            verify(!list.unread && list.count===30)
+            list.showLatest()
+            input.text="保留草稿"
+            const codes=["laugh","ridiculous","stick_tongue","reluctant","sweat","confused","surprised","bawl",
+                         "angry","rage","sneaky","obedient","good","cool","despise","shy"]
+            try {
+                waitForRendering(chat)
+                const button=item("chatEmoteButton")
+                compare(button.x+button.width,item("sendChatButton").x)
+                verify(button.x>=input.width-input.rightPadding)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-notice.png")
+                mouseClick(item("chatEmoteButton"))
+                tryCompare(picker,"opened",true)
+                const corner=picker.contentItem.mapToItem(chat,0,picker.availableHeight)
+                verify(corner.x>=0 && corner.y<input.mapToItem(chat,0,0).y,JSON.stringify(corner))
+                mouseClick(item("chatEmoteButton"))
+                tryCompare(picker,"visible",false)
+                for(const code of codes) {
+                    mouseClick(item("chatEmoteButton"))
+                    tryCompare(picker,"opened",true)
+                    const choice=findChild(picker.contentItem,"chatEmote-"+code)
+                    tryCompare(choice.contentItem,"status",Image.Ready)
+                    if(code==="laugh" && captureDirectory) {
+                        waitForRendering(picker.contentItem)
+                        grabImage(ui.contentItem).save(captureDirectory+"/chat-emotes.png")
+                    }
+                    mouseClick(choice)
+                    tryCompare(picker,"visible",false)
+                    compare(input.text,"保留草稿")
+                }
+                compare(sent,codes.map(code=>"&"+code))
+                compare(list.count,30)
+            } finally { picker.close(); input.clear() }
         }
         function test_chatReadingPositionAndLatest() {
             const chat=item("chatPanel"), list=item("chatMessages")
@@ -4505,8 +4575,8 @@ Item {
                 return [start.x,start.y,end.x-start.x,end.y-start.y]
             }
             try {
+                override(chat,"notice","欢迎来到房间，请保持良好的对局礼仪。")
                 override(chat,"entries",[
-                    {side:"system",role:"系统",author:"系统",text:"欢迎来到房间，请保持良好的对局礼仪。"},
                     {side:"opponent",role:"对方",author:"测试玩家",text:"准备好了吗？"},
                     {side:"own",self:true,role:"我方",author:"Player",text:"你好"}
                 ])
@@ -4514,13 +4584,14 @@ Item {
                 override(control,"session",testSession)
                 override(control,"showSignal",true)
                 override(control,"phaseName","准备阶段")
-                tryVerify(()=>messages.itemAtIndex(2)!==null)
-                const row=messages.itemAtIndex(2), body=findChild(row,"chatMessageText")
+                tryVerify(()=>messages.itemAtIndex(1)!==null)
+                tryCompare(item("chatSystemText"),"y",0)
+                const row=messages.itemAtIndex(1), body=findChild(row,"chatMessageText")
                 compare(body.font.pixelSize,16)
                 compare(item("chatInput").font.pixelSize,body.font.pixelSize)
                 override(item("cardInformationPanel"),"card",client.cardInfo(89631139))
                 const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
-                    item("chainQuestion"),item("chainYes"),item("timingEvent"),item("cardEffectText"),
+                    item("chatSystemText"),item("chatEmoteButton"),item("chainQuestion"),item("chainYes"),item("timingEvent"),item("cardEffectText"),
                     item("detailArtwork"),item("detailLevel"),item("detailType"),item("detailATK"),item("detailDEF"),
                     item("playerFrame-0"),item("centerOverlay")]
                 // 低于下限时重排，放大后再缩回也应恢复每个控件的原始位置和尺寸。
@@ -8035,6 +8106,15 @@ Item {
             verify(!sendTip.enabled && replyWait.visible)
             tryCompare(testDriver,"sentChats",["你好，测试发送","/tip"])
             compare(chatInput.text,"保留草稿")
+            mouseClick(item("chatEmoteButton"))
+            const emotes=item("chatEmotePicker")
+            tryCompare(emotes,"opened",true)
+            mouseClick(findChild(emotes.contentItem,"chatEmote-good"))
+            tryCompare(testDriver,"sentChats",["你好，测试发送","/tip","&good"])
+            compare(chatInput.text,"保留草稿")
+            testDriver.roomPacket(0x19,"010026006c0061007500670068000000") // 对方发送 &laugh
+            tryCompare(item("chatMessages"),"count",2)
+            tryVerify(()=>item("chatMessages").itemAtIndex(1)?.message.label==="[大笑]")
             mouseClick(reconnect)
             tryVerify(()=>client.session.reconnectFailed && reconnect.visible)
             verify(replyWait.text.includes("重连失败"))
@@ -8046,7 +8126,7 @@ Item {
             chatInput.forceActiveFocus()
             tryCompare(chatInput,"activeFocus",true)
             testDriver.pressReturn(chatInput)
-            tryCompare(testDriver,"sentChats",["你好，测试发送","/tip","保留草稿"])
+            tryCompare(testDriver,"sentChats",["你好，测试发送","/tip","&good","保留草稿"])
             compare(chatInput.text,"")
             item("duelStage").forceActiveFocus()
             for(const name of ["pile-0-1","pile-0-64"]) {

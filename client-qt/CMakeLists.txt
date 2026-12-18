@@ -56,7 +56,7 @@ qt_add_qml_module(SideraYGO
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/AttributeArt.js qml/CardInformationPanel.qml qml/CardFacts.qml qml/CardSearchResult.qml qml/SeriesDialog.qml qml/CardReferenceDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/DuelTray.qml qml/DuelHistory.qml qml/PileSpread.qml qml/PileLayout.js qml/ReplayLibrary.qml qml/ReplaySaveDialog.qml qml/ReplayPanel.qml
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml qml/DuelResultDialog.qml qml/HistoryList.qml qml/SearchInput.qml qml/PublicCardGrid.qml
     qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/DockAccent.qml qml/DockFace.qml qml/WaitHeading.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
-    qml/ChainMarkers.qml
+    qml/ChainMarkers.qml qml/ChatEmotes.js
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
     qml/art/sidera.ico qml/art/stardust.png
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)

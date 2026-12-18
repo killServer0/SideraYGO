@@ -139,7 +139,7 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         matchWins_[0]=matchWins_[1]=matchDraws_=0;timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;clockTimer_.stop();
         replayMode_=true;replayPlaying_=replayLength()>1;replayPerspective_=0;replayPosition_=0;state_={};state_.cardType=cardType;
         pendingOverlayMoves_.clear();presentationTimer_.stop();pendingPresentation_.clear();clearRequest();
-        error_.clear();messageOffset_=chatOffset_=0;messages_.clear();chatMessages_.clear();chatEntries_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
+        error_.clear();messageOffset_=chatOffset_=0;messages_.clear();chatMessages_.clear();chatEntries_.clear();chatNotice_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
         emit replayReset();stepReplay();return true;
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
