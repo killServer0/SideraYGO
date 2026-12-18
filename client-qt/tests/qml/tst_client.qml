@@ -2906,6 +2906,38 @@ Item {
                 compare(speed.currentText,"0.5×")
             } finally {session.leave()}
         }
+        function test_zzzReplayJournalSharesCards(){
+            const session=client.session,dialog=item("duelLogDialog")
+            const check=(list,side)=>{
+                tryCompare(list,"count",5)
+                const codes=[46986414,53129443,53129443,14558127]
+                for(let i=0;i<codes.length;++i) {
+                    tryVerify(()=>!!list.itemAtIndex(i+1))
+                    const row=list.itemAtIndex(i+1)
+                    compare(row.event.side,side)
+                    verify(findChild(row,"historyCard-"+codes[i]).visible)
+                }
+            }
+            try {
+                ui.width=1920;ui.height=1080
+                verify(testDriver.startReplayJournalFixture())
+                session.seekReplay(session.replayLength)
+                const list=item("historyEntries")
+                check(list,1)
+                mouseMove(findChild(list.itemAtIndex(3),"historyCard-53129443"),8,8)
+                tryVerify(()=>client.detail.code===53129443)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-journal.png")
+                dialog.open()
+                tryCompare(dialog,"opened",true)
+                const full=findChild(dialog.contentItem,"duelLogList")
+                check(full,1)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-journal-full.png")
+                dialog.close()
+                tryCompare(dialog,"visible",false)
+                session.swapReplayView()
+                check(list,0)
+            } finally {dialog.close();session.leave()}
+        }
         function test_zzzReplayHistoryAfterSeek(){
             const session=client.session
             const dialog=item("duelLogDialog")

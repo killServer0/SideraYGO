@@ -52,8 +52,12 @@ public:
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。
     void setHandInference(bool enabled);
     QList<quint32> publicCodes[2]; // 按引擎玩家编号保存，随录像跳转、练习撤销重建。
-    bool seesPrivateCards(int player) const {return !spectator_ && player==perspectivePlayer;}
-    quint32 lastMoveCode() const { return lastMoveCodes_[perspectivePlayer]; }
+    DuelState replayHistoryView() const;
+    bool seesPrivateCards(int player) const {return !spectator_ && (sharedHistory_ || player==perspectivePlayer);}
+    quint32 lastMoveCode() const {
+        const auto code=lastMoveCodes_[perspectivePlayer];
+        return code || !sharedHistory_ ? code : lastMoveCodes_[perspectivePlayer^1];
+    }
     quint32 historyCode(int player,int location,int sequence,int sub=0) const;
     int perspectivePlayer = 0;
     bool started = false;
@@ -67,6 +71,7 @@ public:
 private:
     bool cannotCheckGrave_[2] = {};
     bool spectator_=false;
+    bool sharedHistory_=false;
     quint32 lastMoveCodes_[2]={};
     quint32 historyCode(const DuelCard& card,int player,int location,int view) const;
     void parse(wire::Reader& r);

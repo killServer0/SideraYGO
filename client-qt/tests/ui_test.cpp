@@ -79,6 +79,16 @@ public slots:
         set+=QByteArray::fromHex("0102000a0108020800000000");
         return loadReplayFixture({own,other,shuffle,set});
     }
+    bool startReplayJournalFixture() {
+        using namespace sidera;
+        const auto spell=wire::integer(53129443);
+        return loadReplayFixture({QByteArray::fromHex("2801"),QByteArray::fromHex("290100"),
+            QByteArray::fromHex("5a0101")+wire::integer(46986414),
+            QByteArray::fromHex("32")+spell+QByteArray::fromHex("010126080102010a40000000"),
+            QByteArray::fromHex("32")+spell+QByteArray::fromHex("0102010a0108020800000000"),
+            QByteArray::fromHex("36")+spell+QByteArray::fromHex("01080208"),
+            QByteArray::fromHex("1f010001")+wire::integer(14558127)+QByteArray::fromHex("010100")});
+    }
     void dragCard(QQuickItem* from, QQuickItem* to) {
         auto window=from->window();
         const auto start=from->mapToScene(QPointF(from->width()/2,from->height()/2)).toPoint();

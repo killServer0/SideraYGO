@@ -770,7 +770,7 @@ private slots:
         session.seekReplay(26);
         QCOMPARE(session.duelHistory().last().toMap()["cards"].toList(),QVariantList({89631139u,38517737u}));
         session.swapReplayView();
-        QCOMPARE(session.duelHistory().last().toMap()["cards"].toList(),QVariantList({0u,0u}));
+        QCOMPARE(session.duelHistory().last().toMap()["cards"].toList(),QVariantList({89631139u,38517737u}));
         session.swapReplayView();
         session.seekReplay(frames.size());
         const auto rows=session.duelHistory();
@@ -797,7 +797,7 @@ private slots:
         QCOMPARE(third.last().toMap()["label"].toString(),QStringLiteral("除外"));
         QVERIFY(QJsonDocument::fromVariant(rows).toJson().contains("123456"));
         session.swapReplayView();
-        QVERIFY(!QJsonDocument::fromVariant(session.duelHistory()).toJson().contains("123456"));
+        QVERIFY(QJsonDocument::fromVariant(session.duelHistory()).toJson().contains("123456"));
         QCOMPARE(session.duelHistory().first().toMap()["side"].toInt(),1);
         session.seekReplay(3);QVERIFY(session.duelHistory().isEmpty());
         session.swapReplayView();
@@ -851,14 +851,16 @@ private slots:
         auto check=[&](bool reversed) {
             const auto branches=s.historyGroups().last().toMap()["branches"].toList();
             QCOMPARE(branches.size(),4);
-            const QVariantList first=reversed?QVariantList{0u,0u,0u}:QVariantList{222u,111u,111u};
-            const QVariantList second{reversed?333u:0u,444u};
+            const QVariantList first{222u,111u,111u};
+            const QVariantList second{333u,444u};
             QCOMPARE(branches[0].toMap()["cards"].toList(),first);
             QCOMPARE(branches[1].toMap()["cards"].toList(),second);
             QCOMPARE(branches[2].toMap()["count"].toInt(),1);
             QCOMPARE(branches[3].toMap()["count"].toInt(),1);
-            QCOMPARE(branches[reversed?3:2].toMap()["cards"].toList(),QVariantList{reversed?666u:555u});
-            QVERIFY(!branches[reversed?2:3].toMap().contains("cards"));
+            QCOMPARE(branches[2].toMap()["cards"].toList(),QVariantList{555u});
+            QCOMPARE(branches[3].toMap()["cards"].toList(),QVariantList{666u});
+            QCOMPARE(branches[2].toMap()["side"].toInt(),int(reversed));
+            QCOMPARE(branches[3].toMap()["side"].toInt(),int(!reversed));
             const auto rows=s.duelHistory();
             QCOMPARE(rows.at(rows.size()-4).toMap()["cards"].toList(),first);
             QCOMPARE(rows.at(rows.size()-3).toMap()["cards"].toList(),second);
@@ -871,7 +873,7 @@ private slots:
         check(true);
         s.swapReplayView();check(false);
     }
-    void journalPrivateCardsFollowTheViewingPlayer() {
+    void replayJournalSharesPrivateCardsFromBothPlayers() {
         const auto draws=QByteArray::fromHex("5a0003")+wire::integer(111)+wire::integer(222)+wire::integer(111);
         const auto check=QByteArray::fromHex("1f000001")+wire::integer(777)+QByteArray::fromHex("000100");
         const QList<QByteArray> frames{start(),QByteArray::fromHex("2800"),QByteArray::fromHex("290100"),
@@ -892,18 +894,41 @@ private slots:
         QCOMPARE(own[5].toMap()["cards"].toList(),QVariantList{555u});
         QCOMPARE(own[6].toMap()["cards"].toList(),QVariantList{777u});
         QCOMPARE(own.last().toMap()["count"].toInt(),1);
-        QVERIFY(!own.last().toMap().contains("cards"));
+        QCOMPARE(own.last().toMap()["cards"].toList(),QVariantList{666u});
         QCOMPARE(s.recentOwnCards(),QList<quint32>{777u});
+        const auto full=s.duelHistory();
         s.swapReplayView();
-        QCOMPARE(s.duelHistory().last().toMap()["cards"].toList(),QVariantList{666u});
-        for(const auto& v:s.duelHistory()) {
+        auto checkBoth=[](const QVariantList& before,const QVariantList& after) {
+            QCOMPARE(before.size(),after.size());
+            for(int i=0;i<before.size();++i) {
+                const auto row=before[i].toMap(),other=after[i].toMap();
+                QCOMPARE(other["cards"],row["cards"]);
+                if(row.contains("side"))QCOMPARE(other["side"].toInt(),row["side"].toInt()^1);
+            }
+        };
+        checkBoth(full,s.duelHistory());
+        checkBoth(own,s.historyGroups());
+        s.seekReplay(3);
+        while(s.replayPosition()<s.replayLength())s.stepReplay();
+        checkBoth(full,s.duelHistory());
+        checkBoth(own,s.historyGroups());
+        s.swapReplayView();QCOMPARE(s.historyGroups(),own);
+        // 同一批消息按实战对方视角记账时，仍然只能看到自己的私有信息。
+        DuelState live;
+        DuelJournal journal;
+        for(const auto& frame:frames) {
+            live.apply(frame);
+            live.perspectivePlayer=1;
+            journal.record(frame,live,1);
+        }
+        QCOMPARE(journal.entries().last().toMap()["cards"].toList(),QVariantList{666u});
+        for(const auto& v:journal.entries()) {
             const auto row=v.toMap();
             if(row["side"].toInt()!=1)continue;
             if(row["kind"]=="draw")QVERIFY(!row.contains("cards"));
             if(row["kind"]=="move" || row["kind"]=="set")QCOMPARE(row["cards"].toList(),QVariantList{0u});
             QVERIFY(row["kind"]!="reveal");
         }
-        s.swapReplayView();QCOMPARE(s.historyGroups(),own);
         DuelSession spectator;
         QVERIFY(spectator.loadReplay(replayCache({start(0x10),QByteArray::fromHex("2800"),draws,draw(1,666)})));
         spectator.seekReplay(spectator.replayLength());
@@ -1339,7 +1364,7 @@ private slots:
         QCOMPARE(groups.at(1).toMap()["branches"].toList().last().toMap()["cards"].toList(),QVariantList{0u});
         QCOMPARE(groups.last().toMap()["kind"].toString(),QStringLiteral("reveal"));
     }
-    void journalHidesPrivateMovesAndCombinesBattleDamage() {
+    void replayJournalSharesMovesAndCombinesBattleDamage() {
         DuelSession s;
         const QList<QByteArray> frames{start(),QByteArray::fromHex("2800"),draw(1,123456),
             move(1,2,0,1,32,0,8,123456),move(0,0,0,0,4,0,1,89631139),
@@ -1347,8 +1372,10 @@ private slots:
             QByteArray::fromHex("71"),QByteArray::fromHex("5b01b80b0000"),QByteArray::fromHex("72")};
         QVERIFY(s.loadReplay(replayCache(frames)));s.seekReplay(frames.size());
         const auto rows=s.duelHistory();
-        QVERIFY(!QJsonDocument::fromVariant(rows).toJson().contains("123456"));
-        QVERIFY(!QJsonDocument::fromVariant(s.historyGroups()).toJson().contains("123456"));
+        for(const auto& log:{rows,s.historyGroups()}) {
+            QCOMPARE(log[1].toMap()["cards"].toList(),QVariantList{123456u});
+            QCOMPARE(log[2].toMap()["cards"].toList(),QVariantList{123456u});
+        }
         QCOMPARE(rows.last().toMap()["kind"].toString(),QStringLiteral("attack"));
         QCOMPARE(rows.last().toMap()["amount"].toInt(),-3000);
         QCOMPARE(rows.last().toMap()["lp"].toInt(),5000);

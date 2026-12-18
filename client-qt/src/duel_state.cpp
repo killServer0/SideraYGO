@@ -361,6 +361,12 @@ QVariantMap DuelState::card(int id) const {
     }
     return {};
 }
+DuelState DuelState::replayHistoryView() const {
+    // 仅供录像记账。场面、公开卡片和按玩家追踪的身份仍使用原始状态。
+    auto view=*this;
+    view.sharedHistory_=!spectator_;
+    return view;
+}
 quint32 DuelState::historyCode(const DuelCard& c,int p,int l,int view) const {
     if(!c.id || c.handGuess || (l==16 && cannotCheckGrave_[view]))return 0;
     if(l==1)return 0; // 不从卡组顺序或录像里的卡号推断。
@@ -370,8 +376,10 @@ quint32 DuelState::historyCode(const DuelCard& c,int p,int l,int view) const {
 }
 quint32 DuelState::historyCode(int p,int l,int s,int sub) const {
     if(!instanceAt(p,l,s,sub))return 0;
-    const auto& c=zone(p,l&0x7f).at(s);
-    return historyCode(l&128?c.overlays.at(sub):c,p,l,perspectivePlayer);
+    const auto& host=zone(p,l&0x7f).at(s);
+    const auto& card=l&128?host.overlays.at(sub):host;
+    const auto code=historyCode(card,p,l,perspectivePlayer);
+    return code || !sharedHistory_ ? code : historyCode(card,p,l,perspectivePlayer^1);
 }
 int DuelState::instanceAt(int p,int l,int s,int sub) const {
     if(p<0 || p>1 || !l) return 0;

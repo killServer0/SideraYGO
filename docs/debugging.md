@@ -71,11 +71,11 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 图文对局记录
 
-`DuelJournal` 按当前视角生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
+`DuelJournal` 在实战中按当前视角生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
 
-回卡组、回额外、加手和里侧除外等移动先看落点是否能确认身份，再按离开原区域前的实例补图。我方已知的检索结果、盖卡、里侧除外和额外卡组也可显示。对方未公开的卡、洗手后的推测和禁止查看的墓地不补图。回到卡组后不按原位置认牌。录像为两个视角分别维护记录，首张位于主卡组的 `MSG_CONFIRM_CARDS` 只在指定玩家的记录里显示「确认」。
+回卡组、回额外、加手和里侧除外等移动先看落点是否能确认身份，再按离开原区域前的实例补图。实战只显示我方已知的身份，洗手后的推测和禁止查看的墓地不补图。录像通过 `DuelState::replayHistoryView()` 合并双方在当时能确认的卡片，包括检索结果、盖卡、里侧除外、额外卡组和仅一方收到的 `MSG_CONFIRM_CARDS`。侧栏和展开记录都保留这些信息。切换视角只交换双方归属。回到卡组后不按原位置认牌。
 
-我方抽卡按 `MSG_DRAW` 中的顺序保留卡图和实际张数，同名卡不合并。侧栏保留我方已知的常规抽卡。对方和观战的抽卡行只保留张数，常规单抽仍只进展开记录。起手沿用开局前不记账的规则。用 `journalPrivateCardsFollowTheViewingPlayer` 检查视角隔离，用 `DuelJournal::test_cardFlow`、`test_returnHandBeforeRedraw` 和 `test_delayedDrawShowsEffectCard` 检查常规抽卡、同环多抽和延迟补上来源后的卡图。
+录像双方与实战我方抽卡按 `MSG_DRAW` 中的顺序保留卡图和实际张数，同名卡不合并，侧栏保留常规抽卡。实战对方和观战的抽卡行只保留张数，常规单抽只进展开记录。起手沿用开局前不记账的规则。用 `replayJournalSharesPrivateCardsFromBothPlayers` 检查回放与实战的可见范围，用 `test_zzzReplayJournalSharesCards` 对照 `replay-journal.png` 和 `replay-journal-full.png` 检查两处记录和悬停详情，用 `DuelJournal::test_cardFlow`、`test_returnHandBeforeRedraw` 和 `test_delayedDrawShowsEffectCard` 检查常规抽卡、同环多抽和延迟补上来源后的卡图。
 
 用 `journalLiveAndPracticeHandReturns` 和 `journalReturnsHandsBeforeRedraw` 核对联机批量移动、练习重建、录像单步、跳转和切换视角。用 `journalUsesOnlyTraceableIdentities` 和 `journalKeepsKnownSetsAndCostsWithoutGuessing` 检查隐藏区域、费用和观战，用 `journalGroupsDrawAndFusionUsingKnownMaterials` 核对融合素材和抽卡。用 `DuelJournal::test_returnHandBeforeRedraw` 对照 `history-return.png` 和 `history-return-full.png`，检查「上膛」洗回手牌的卡图、悬停详情和重新抽卡的张数。
 
@@ -87,7 +87,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。我方已知的盖卡直接显示，未知盖卡只在同一环的公开消息匹配盖放实例时补图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
 
-用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。用 `test_cardNamesFollowRowCount` 和 `history-names-228.png` 核对卡名。测试资源缺图时使用卡片占位图标，图片不会写回资源目录。
+用 `journalTracksChainPublicCardsAndReplayView` 和 `replayJournalSharesMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。用 `test_cardNamesFollowRowCount` 和 `history-names-228.png` 核对卡名。测试资源缺图时使用卡片占位图标，图片不会写回资源目录。
 
 ## 换备测试
 
@@ -267,7 +267,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 快速模式下跨区移卡为 167 毫秒。普通手牌确认区分已展示的我方手牌和需要向玩家展示的牌面。前者在手牌行按实例短暂亮起，无需再等待。后者保留展示时间，同批手牌同时展示。用 `handConfirmationDoesNotBlockOwnRevealedCard`、`test_handPulseDoesNotHideOrBlock`、`test_strikeFollowsCurveToTarget` 检查时序和攻击落点。
 
-录像双方手牌使用与实战我方相同的正面展示和洗牌动效。收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，未知卡仍显示卡背。回放可见性不改写 `publicHand`、公开卡片列表或分视角记录。用 `replayHandsReorderFaceUpFromEitherView`、`liveOpponentHandStillShufflesConcealed` 和 `checkOwnHandShuffle` 检查洗牌。用 `test_zzzReplayHandsStayVisible` 核对抽牌、盖放、切换视角和悬停详情，对照 `replay-hands-0.png` 和 `replay-hands-1.png`。
+录像双方手牌使用与实战我方相同的正面展示和洗牌动效。收到 `MSG_SHUFFLE_HAND` 时只平移换位的已知卡图，未知卡仍显示卡背。手牌正面展示不改写 `publicHand` 或公开卡片列表。用 `replayHandsReorderFaceUpFromEitherView`、`liveOpponentHandStillShufflesConcealed` 和 `checkOwnHandShuffle` 检查洗牌。用 `test_zzzReplayHandsStayVisible` 核对抽牌、盖放、切换视角和悬停详情，对照 `replay-hands-0.png` 和 `replay-hands-1.png`。
 
 左下角时点按最小字号的实际字宽判断是否换行。用 `test_timingClockKeepsSingleLinePosition` 对比「即将结束主要阶段」和「结束阶段中」的垂直位置，并检查长事件仍能换行。
 

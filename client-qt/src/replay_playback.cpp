@@ -254,11 +254,11 @@ void DuelSession::seekReplayTurn(int turn) {
     stepReplay();
 }
 void DuelSession::recordReplayEvent(const QByteArray& message,quint32 source) {
-    // 两边能看到的手牌、墓地可能不同。同步生成两份有上限的记录，切换时不用重放整局。
-    journal_.record(message,state_,gameNumber_,nullptr,source);
-    auto other=state_;
-    other.perspectivePlayer^=1;
-    otherReplayJournal_.record(message,other,gameNumber_,nullptr,source);
+    // 两个视角共用双方当时已知的信息，只交换我方和对方的归属。
+    auto view=state_.replayHistoryView();
+    journal_.record(message,view,gameNumber_,nullptr,source);
+    view.perspectivePlayer^=1;
+    otherReplayJournal_.record(message,view,gameNumber_,nullptr,source);
 }
 void DuelSession::swapReplayView() {
     if(!replayMode_)return;
