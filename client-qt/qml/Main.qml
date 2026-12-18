@@ -253,9 +253,12 @@ ApplicationWindow {
         NumberAnimation { target: window; property: "relationPulse"; to: 0; duration: 440; easing.type: Easing.InOutSine }
         PauseAnimation { duration: 120 }
     }
+    // 扣除外边距和两道栏间距后按 1∶4∶1 分配。边栏取四列牌堆的整倍数，小窗保留十字正文和操作区。
+    readonly property int sideGap: 10
+    readonly property real columnWidth: (workspace.width - 2 * (workspaceLayout.frameInset + sideGap)) / 6
     readonly property int sidePanelWidth: preparingPractice
         ? Math.round(Math.max(186, Math.min(264, workspace.width * 0.118)))
-        : Math.round(Math.max(208, workspace.width * 0.162))
+        : Math.max(232, 4 * Math.round(columnWidth / 4))
     onPreparingPracticeChanged: pinnedDetail=null
 
     component ActionButton: UiButton {
@@ -348,9 +351,7 @@ ApplicationWindow {
         Item {
             id: duelBody
             Layout.fillWidth: true; Layout.fillHeight: true
-            readonly property real inset: window.preparingPractice || window.videoRendering ? 0 : window.sidePanelWidth+10
-            readonly property real railWidth: window.preparingPractice || window.videoRendering ? 0
-                : Math.max(232, Math.round(workspace.width * 0.169)) + 10
+            readonly property real inset: window.preparingPractice || window.videoRendering ? 0 : window.sidePanelWidth + window.sideGap
             Rectangle {
                 anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
                 visible: !window.preparingPractice
@@ -368,7 +369,7 @@ ApplicationWindow {
                 visible: !window.preparingPractice && !window.videoRendering
                 opacity: homeTransition.panels
                 anchors.left: parent.left; anchors.leftMargin: details.width
-                anchors.right: parent.right; anchors.rightMargin: duelBody.railWidth - 10
+                anchors.right: parent.right; anchors.rightMargin: activityPanel.width
                 y: -workspaceLayout.frameInset
                 height: duelStage.height-y
                 Rectangle {
@@ -413,7 +414,7 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: duelBody.inset
-                anchors.rightMargin: duelBody.railWidth
+                anchors.rightMargin: duelBody.inset
                 spacing: 10
                 Item {
                     id: duelStage
@@ -603,7 +604,6 @@ ApplicationWindow {
                             Qt.callLater(practiceDeckPicker.updateProjection)
                         transform:Translate {
                             id: tableTranslation
-                            x: (duelBody.railWidth-duelBody.inset)/2 * tabletopRig.blend
                             y: tabletopRig.blend > 0
                                 ? (tabletopRig.homeCenterY/window.uiScale - pileCounterLayer.stageOrigin.y - tabletopRig.y - tabletopRig.height/2) * tabletopRig.blend
                                 : -(window.preparingPractice ? tabletopRig.homeLift*duelStage.sceneScale*(1-practiceDeckPicker.zoom) : 0)
@@ -833,7 +833,7 @@ ApplicationWindow {
                 objectName: "activityPanel"
                 anchors.right: parent.right
                 anchors.top: parent.top; anchors.bottom: parent.bottom
-                width: Math.max(1,duelBody.railWidth-10)
+                width: window.sidePanelWidth
                 visible: !window.videoRendering && !window.preparingPractice
                 readonly property bool showSideCards: intermission.idle
                 opacity: homeTransition.panels
@@ -1064,7 +1064,7 @@ ApplicationWindow {
                 x:tabletopRig.x; y:tabletopRig.y
                 width:tabletopRig.width; height:tabletopRig.height
                 scale:tabletopRig.scale
-                transform:Translate {x:tableTranslation.x; y:tableTranslation.y}
+                transform:Translate {y:tableTranslation.y}
                 Item {
                     id: counterSurface
                     x:duelField.x; y:duelField.y

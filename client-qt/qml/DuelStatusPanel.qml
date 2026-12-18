@@ -119,7 +119,9 @@ Item {
             }
         }
         objectName: "playerFrame-" + relativePlayer
-        width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.playerWidth
+        // 对局栏宽包含玩家卡外框，内侧为头像和血条保留等距留白。
+        readonly property real frameInset: status.stacked ? -frame.anchors.margins : 0
+        width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.playerWidth - 2 * frameInset
         height: status.homeProfile ? (status.accountLoggedIn ? 68 : 48) * unit : 80 * unit
         AccountRating {
             id: rating
@@ -136,6 +138,7 @@ Item {
         }
         Rectangle {
             id: frame
+            objectName: "playerBorder-" + player.relativePlayer
             anchors.fill:parent;anchors.margins:status.homeProfile ? 0 : -3*player.unit
             radius:13*player.unit
             // 内侧圆弧与外框同心，横条止于右侧圆弧的切点。
@@ -349,6 +352,6 @@ Item {
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
             + "，手牌 " + handCount + " 张" + (status.info.timeLimit > 0 ? "，剩余 " + timeLeft + " 秒" : "")
     }
-    PlayerPanel { id: own; relativePlayer: 0; y: status.stacked ? 92 * unit : 0; anchors.left: parent.left }
-    PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; visible:!status.homeProfile }
+    PlayerPanel { id: own; relativePlayer: 0; y: status.stacked ? 92 * unit : 0; anchors.left: parent.left; anchors.leftMargin: frameInset }
+    PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; anchors.rightMargin: frameInset; visible:!status.homeProfile }
 }

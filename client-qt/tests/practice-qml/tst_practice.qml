@@ -115,7 +115,8 @@ Item {
             wait(100)
             const end=point(500,360)
             verify((midway.y-start.y)*(midway.y-end.y)<0,"镜头在两个实际端点之间移动")
-            verify((midway.x-start.x)*(midway.x-end.x)<0,"镜头平移到左右栏之间")
+            for(const center of [start,midway,end])
+                fuzzyCompare(center.x,ui.contentItem.width/2,1,"左右栏等宽，进场时牌桌保持水平居中")
             compare(item("tabletopCameraRig").scale,1)
             compare(item("centerOverlay").opacity,1)
             verify(item("duelStage").clip && item("pileCounterLayer").clip,"进入牌局后恢复中栏裁剪")
@@ -132,6 +133,7 @@ Item {
             transition.progress=0.36
             wait(60)
             fuzzyCompare(point(500,360).y,midway.y,1,"进退使用同一条镜头曲线")
+            fuzzyCompare(point(500,360).x,ui.contentItem.width/2,1,"退场时牌桌保持水平居中")
             verify((duelCenter.y-point(500,360).y)*(start.y-point(500,360).y)<0)
             verify(!box.visible && !ui.preparingPractice)
             capture("return-middle")
@@ -153,6 +155,7 @@ Item {
             tryCompare(projection,"opacity",1)
             waitForRendering(ui.contentItem)
             capture("returned")
+            fuzzyCompare(point(500,360).x,ui.contentItem.width/2,1,"回到首页时牌桌保持水平居中")
             checkSource()
         }
         function test_returnFromReplay(){

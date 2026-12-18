@@ -2647,6 +2647,7 @@ Item {
                     fuzzyCompare(panel.mapToItem(history,0,0).y,history.height+10,1)
                     fuzzyCompare(panel.mapToItem(history,0,0).x,0,1)
                     fuzzyCompare(panel.width,history.width,1)
+                    compare(panel.width,item("cardInformationPanel").width,"录像左右边栏等宽")
                     fuzzyCompare(panel.y+panel.height,panel.parent.height,1)
                     const before=positions()
                     for(const [x,y,w,h] of before)
@@ -7319,8 +7320,20 @@ Item {
             const area=client.liveMode?item("centerOverlay"):duelInfo
             const ap = action.mapToItem(area, 0, 0)
             if(action.visible)verify(ap.y>=0 && action.mapToItem(area,0,action.height).y <= area.height + 1, "操作按钮不能溢出操作区")
-            verify(history.width>=232 && history.width>=info.width && history.width<=info.width*1.12,"右栏略宽于左栏")
-            compare(info.width,Math.round(Math.max(208,workspace.width*0.162)))
+            verify(info.width>=232)
+            compare(info.width%4,0,"右侧牌堆可均分四列")
+            const unit=(workspace.width-2*12-2*10)/6
+            fuzzyCompare(info.width,Math.max(232,unit),2,"扣除外边距与间距后，每侧占六分之一，按四列就近取整")
+            const effectText=item("cardEffectText")
+            const textColumns=Math.floor((effectText.width-effectText.rightPadding)/(effectText.font.pixelSize+effectText.font.letterSpacing))
+            verify(textColumns>=(data.tag==="maximized" ? 16 : 10),"卡文正文每行可容纳的全角字数 "+textColumns)
+            compare(history.width,info.width,"左右边栏等宽")
+            for (const player of [0,1]) {
+                const border=item("playerBorder-"+player)
+                fuzzyCompare(border.width,info.width,0.01)
+                fuzzyCompare(border.mapToItem(history,0,0).x,0,0.01,"玩家卡外框与记录对齐")
+            }
+            fuzzyCompare(stage.mapToItem(workspace,stage.width/2,0).x,workspace.width/2,1,"牌桌居中于窗口")
             verify(ip.x+info.width<hp.x)
             fuzzyCompare(hand.mapToItem(stage,hand.width/2,0).x,stage.width/2,1,"手牌居中于整张决斗场地")
             fuzzyCompare(item("opponentHandRow").mapToItem(stage,hand.width/2,0).x,stage.width/2,1)
@@ -7966,7 +7979,7 @@ Item {
                 verify(!item("playerFrame-1").current)
                 compare(gameTurn.text,"第 1 回合")
                 compare(client.scene.opponentGrave.length, 6)
-                if(captureDirectory && (data.tag === "minimum" || data.tag === "standard")) {
+                if(captureDirectory && (data.tag === "minimum" || data.tag === "standard" || data.tag === "maximized")) {
                     wait(750)
                     grabImage(ui.contentItem).save(captureDirectory + "/live-" + data.tag + ".png")
                 }
