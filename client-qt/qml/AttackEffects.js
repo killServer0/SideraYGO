@@ -57,52 +57,83 @@ function declaration(c, a) {
     }
 }
 
-// 方框沿屏幕轻微偏转，避免斜攻和反向攻击时竖起来。四角亮度先于边线衰减。
-function shockFrame(c,t,rotation) {
+
+// 两条不同曲率的星轨在撞点交叉。前端先甩出，尾端追过撞点后整条消散。
+function sweep(c,t,angle,radius,bend,warm) {
+    const front=1-Math.pow(1-Math.min(1,t*2.5),3)
+    const start=-0.56+1.47*t*t
+    const end=0.34+0.66*front
     c.save()
-    c.rotate(-rotation*Math.PI/180+0.24-0.23*t)
-    const size=1-Math.pow(1-t,4)
-    const w=51+size*77, h=34+size*53
-    for(const [width,color] of [[14,"#292c80ff"],[7,"#6b36bfff"],[3.5,"#6ee7ff"],[1.4,"#f8ffff"]]) {
-        c.strokeStyle=color
-        c.lineWidth=width
-        c.strokeRect(-w,-h,2*w,2*h)
+    c.rotate(angle)
+    function blade(width,offset,color) {
+        c.beginPath()
+        for(const side of [1,-1]) {
+            for(let i=0;i<=24;++i) {
+                const u=side>0 ? i/24 : 1-i/24
+                const v=start+u*(end-start)
+                const y=bend*v*v+Math.sin(u*Math.PI)*(side*width+offset)
+                if(!i && side>0)c.moveTo(v*radius,y)
+                else c.lineTo(v*radius,y)
+            }
+        }
+        c.closePath()
+        c.fillStyle=color
+        c.fill()
     }
-    c.globalAlpha*=1-t
-    for(const x of [-1,1])for(const y of [-1,1]) {
-        c.save()
-        c.translate(x*w,y*h)
-        c.rotate(Math.atan2(y*h,x*w))
-        point(c,28,3,"#d1f7ff")
-        c.rotate(Math.PI/2)
-        point(c,9,2,"#ffffff")
-        c.restore()
-    }
+    blade(19,0,warm?"#30ff8e21":"#303e97ff")
+    blade(9,0,warm?"#95ff9c32":"#9071dbff")
+    blade(4,0,warm?"#fff4ab":"#c2faff")
+    blade(1.7,0,"#ffffff")
+    blade(1,-15,warm?"#ffffca":"#aeecff")
+    blade(0.8,22,warm?"#dcffb34a":"#db68dbff")
     c.restore()
 }
 
-// 每条碎光的方向和速度固定，逐帧回放与录像导出保持一致。
-function impact(c,t,rotation) {
-    if(t<=0)return
-    const spread=1-(1-t)*(1-t)
-    c.globalAlpha=1-t*t
-    shockFrame(c,t,rotation)
-    c.globalAlpha=1-t
-    glow(c,78,"#fffce4","#adffb452","#00ff7825")
-    for(let i=0;i<18;++i) {
-        const speed=((i*7)%17)/17
-        c.save()
-        c.rotate(i*2.4+0.22)
-        c.translate(9+spread*(54+speed*76),0)
-        point(c,(12+speed*36)*(1-t),1.3+speed*1.7,i%3 ? "#ffe095" : "#9fecff")
-        c.restore()
-    }
-    c.globalAlpha=Math.pow(1-t,2)
-    c.rotate(0.36)
-    for(let i=0;i<4;++i) {
-        const length=(i%2 ? 60 : 108)*(1-0.6*t)
-        point(c,length,8,"#adffb544")
-        point(c,length,3.5,"#ffffff")
+function star(c,length,width,color) {
+    for(let k=0;k<4;++k) {
+        point(c,k%2 ? length*0.58 : length,width,color)
         c.rotate(Math.PI/2)
     }
+}
+
+// 撞击方向决定碎片飞散的主轴，轨迹由进度直接计算，录像变速也不会随机跳帧。
+function impact(c,t,rotation) {
+    if(t<=0)return
+    const spread=1-Math.pow(1-t,3)
+    const fade=1-t*t
+    const angle=-rotation*Math.PI/180
+    c.globalAlpha=fade
+    glow(c,146,"#f5162647","#a2071230","#00051531")
+    glow(c,119,"#eeffffff","#ac269bff","#002c4fff")
+    for(let i=0;i<32;++i) {
+        const speed=((i*13)%31)/31
+        const direction=i*2.4
+        const reach=spread*(58+speed*116)
+        c.save()
+        c.rotate(direction)
+        c.translate(10+reach,0)
+        c.globalAlpha=fade*(0.5+speed*0.5)
+        const color=i%3 ? "#ffcb66" : "#85edff"
+        if(i%5===0) {
+            c.rotate(angle-direction+0.25)
+            star(c,6+speed*11,2.5,"#fffbe4")
+        } else {
+            const length=(20+speed*65)*(1-t)**2
+            point(c,length,2.3+speed*3,color)
+            point(c,length*0.8,1.5,"#fffdf1")
+        }
+        c.restore()
+    }
+    // 蓝白长刃向两侧扩张，金色短刃逆向划过，形成偏心的 S 形余迹。
+    c.globalAlpha=fade
+    const tilt=angle-0.65+0.35*spread
+    sweep(c,t,tilt,193,56,false)
+    sweep(c,t,tilt+Math.PI,170,48,false)
+    sweep(c,t,angle+0.86-0.48*spread,141,-54,true)
+    sweep(c,t,angle+Math.PI+0.86-0.48*spread,130,-40,true)
+    c.globalAlpha=(1-t)**2
+    glow(c,92,"#ffffffff","#fffec156","#00ff7011")
+    c.rotate(angle+0.24)
+    star(c,120*(1-t),15,"#ffffd3")
+    star(c,146*(1-t),4,"#ffffff")
 }

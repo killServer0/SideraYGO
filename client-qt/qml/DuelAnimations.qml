@@ -880,10 +880,11 @@ Item {
             readonly property real turn: (heading*180/Math.PI+360)%180-90
             readonly property real halfEdge: (from.rotation%180 ? from.slot?.width : from.slot?.height)/2 || 58
             readonly property real distance: Math.max(0,Math.hypot(dx,dy)-halfEdge*1.05)
-            // 短促蓄力后加速，前缘触及目标中心，停两帧再回弹。
-            readonly property real drive: flow<0.5 ? Math.pow(Math.max(0,(flow-0.12)/0.38),1.65)
-                : 1-animationSurface.smooth((flow-0.58)/0.42)
-            readonly property real reach: collision ? distance*drive-10*Math.sin(Math.PI*Math.min(1,flow/0.24))
+            // 先向后压，再加速撞上目标。命中时卡片急停，碎光继续飞出，不移动牌桌。
+            readonly property real windup: collision ? Math.sin(Math.PI*Math.min(1,flow/0.32))**2 : 0
+            readonly property real drive: flow<0.5 ? Math.pow(Math.max(0,(flow-0.16)/0.34),2)
+                : 1-animationSurface.smooth((flow-0.68)/0.32)
+            readonly property real reach: collision ? distance*drive-17*windup
                 : 9*Math.sin(flow*Math.PI)
             readonly property real impact: collision && flow>0.5 ? (flow-0.5)*2 : 0
             readonly property real head: Math.min(1,flow/0.68)
@@ -904,7 +905,7 @@ Item {
             }
             Canvas {
                 id:trail
-                readonly property real margin: (arrow.collision ? 176 : 64)*arrow.unit
+                readonly property real margin: (arrow.collision ? 216 : 64)*arrow.unit
                 x: (arrow.collision ? arrow.span : 0)-margin
                 y: (arrow.collision ? 0 : -arrow.bow)-margin
                 width: (arrow.collision ? 0 : arrow.span)+2*margin

@@ -404,7 +404,7 @@ Item {
                                             rotation: fieldCard.rotation; scale: fieldCard.scale
                                             cardData: fieldCard.cardData; compact: true; enabled: false
                                             opacity: strike ? (0.08+index*0.11)*Math.min(1,strike.drive*4)
-                                                *Math.max(0,Math.min(1,(0.64-strike.flow)/0.14)) : 0
+                                                *Math.max(0,Math.min(1,(0.66-strike.flow)/0.16)) : 0
                                             transform: Translate {
                                                 x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
                                                 y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)
@@ -428,8 +428,9 @@ Item {
                                         readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
                                         readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
                                         readonly property real impact:strike && strike.defender===cardData.instance && strike.impact
-                                            ? Math.sin(strike.impact*Math.PI*4)*(1-strike.impact)*8 : 0
-                                        scale:charging ? 1+0.05*strike.drive : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
+                                            ? Math.sin(strike.impact*Math.PI*3.5)*(1-strike.impact)**3*23 : 0
+                                        scale:charging ? 1+0.05*strike.drive+0.08*Math.sin(Math.PI*strike.drive)
+                                            : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
                                         transform:Translate {
                                             x:fieldCard.advanceX+(fieldCard.impact ? fieldCard.impact*Math.cos(fieldCard.strike.heading) : 0)
                                             y:fieldCard.advance+(fieldCard.impact ? fieldCard.impact*Math.sin(fieldCard.strike.heading) : 0)

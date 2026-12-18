@@ -1784,6 +1784,10 @@ Item {
                 to:{player:1,location:4,sequence:target,position:1}})
             const hitMotion=a.attackMotion, card=item("card-"+attacker)
             findChild(hitMotion,"strikeTimeline").pause()
+            const table=item("duelField").tableSurface
+            const fixed=table.mapToItem(ui.contentItem,500,360)
+            hitMotion.flow=0.16
+            verify(hitMotion.reach<0,"冲刺前向后蓄力")
             hitMotion.flow=0.46
             verify(card.charging && card.scale>1 && hitMotion.reach>60)
             if(captureDirectory) {
@@ -1791,12 +1795,16 @@ Item {
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-rush.png")
             }
             hitMotion.flow=0.55
-            verify(Math.abs(victim.impact)>0.1)
+            verify(victim.impact>8)
+            compare(table.mapToItem(ui.contentItem,500,360),fixed)
             verifyStrikeContact(card,hitMotion)
             if(captureDirectory) {
                 wait(50)
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-landing.png")
             }
+            hitMotion.flow=0.66
+            verifyStrikeContact(card,hitMotion)
+            compare(table.mapToItem(ui.contentItem,500,360),fixed)
             findChild(hitMotion,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
             compare(card.advance,0);compare(card.advanceX,0);compare(card.scale,1)
