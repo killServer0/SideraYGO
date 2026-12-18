@@ -372,6 +372,17 @@ ApplicationWindow {
                 anchors.right: parent.right; anchors.rightMargin: activityPanel.width
                 y: -workspaceLayout.frameInset
                 height: duelStage.height-y
+                // 看手牌时也能用余光注意到读秒。只照亮桌沿，不改变响应光带或卡面。
+                Rectangle {
+                    objectName: "clockWarning"
+                    visible: fieldClock.available && fieldClock.urgent
+                    anchors.bottom: parent.bottom
+                    width: parent.width; height: fieldClock.seconds <= 10 ? 50 : 32
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Qt.alpha(fieldClock.ink, 0) }
+                        GradientStop { position: 1; color: Qt.alpha(fieldClock.ink, fieldClock.seconds <= 10 ? 0.38 : 0.23) }
+                    }
+                }
                 Rectangle {
                     objectName: "duelDivider"
                     width: parent.width; height: 2; y: parent.height-4
@@ -560,7 +571,7 @@ ApplicationWindow {
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
                         parent: window.preparingPractice ? duelStage : activityPanel
-                        stacked: !window.preparingPractice
+                        maximumHeight: activityPanel.height * 0.35
                         opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
                         visible: !window.videoRendering && !activityPanel.showSideCards && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
@@ -577,8 +588,6 @@ ApplicationWindow {
                         opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
                         homeScale: window.sizes.hud / Theme.homeSizes.hud
-                        targetPlayerHeight: window.sizes.hud / 100 * (window.preparingPractice
-                            ? duelStage.opponentHandSize * duelStage.playScale : opponentHand.heightFor(opponentHand.cards.length))
                     }
                     // 练习起手由牌堆飞入。手牌栏直接用镜头到位后的布局，落下后不再随桌面上移。
                     Item { id: practiceHands; anchors.fill: tabletopRig; z: 2 }
@@ -653,6 +662,7 @@ ApplicationWindow {
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             gameNumber: window.session.info.gameNumber || 1
+                            hasClock: fieldClock.visible
                             live: client.liveMode && !window.preparingPractice && !intermission.idle
                             movingInstances: duelAnimations.movingInstances
                             fieldHints: duelAnimations.fieldHints
@@ -752,6 +762,30 @@ ApplicationWindow {
                             visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
+                    }
+                    // 选卡列表盖住阶段时，把同一只钟移到选卡标题上方，留出场上卡片。
+                    DuelClock {
+                        id: fieldClock
+                        objectName: "fieldClock"
+                        info: fieldStatus.info
+                        onTable: true
+                        property bool playing: window.networkDuel && !window.session.observer && !window.session.reconnecting
+                        readonly property bool available: playing && timed && fieldStatus.live && info.started && !info.finished
+                            && !window.preparingPractice && !window.videoRendering
+                        readonly property Item tray: !available ? null : duelInteraction.pileView.visible
+                            ? duelInteraction.pileView : duelInteraction.gallery.visible ? duelInteraction.gallery : null
+                        parent: tray ? tray.clockSlot : duelStage
+                        visible: available
+                        opacity: homeTransition.hands
+                        z: 4
+                        readonly property real cell: duelInteraction.cellWidth
+                        width: tray ? parent.width : cell * 0.84; height: tray ? parent.height : cell * 0.32
+                        readonly property var dialog: responseDialog.visible ? responseDialog
+                            : duelInteraction.effectDialog.visible ? duelInteraction.effectDialog : null
+                        readonly property real coveredHeight: dialog && dialog.width > 3 * cell ? dialog.height
+                            : duelInteraction.responseWidth > 3 * cell ? reserve.height : 0
+                        x: tray ? 0 : duelInteraction.cueCenter.x - width / 2 - (coveredHeight ? 0 : 2 * cell)
+                        y: tray ? 0 : duelInteraction.cueCenter.y + (coveredHeight ? -coveredHeight / 2 - height - 6 : cell * 0.12)
                     }
                     WaitHeading {
                         id: sideWaiting
@@ -864,7 +898,7 @@ ApplicationWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 8
                             height: 32
-                            width: Math.min(implicitWidth, Math.max(0, duelStage.width - 2 * (fieldStatus.playerWidth + 18)))
+                            width: Math.min(implicitWidth, Math.max(0, duelStage.width - 36))
                             z: 6
                             spacing: 4
                             Label {

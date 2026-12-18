@@ -8,6 +8,7 @@ import "CardGeometry.js" as Geometry
 Control {
     id: tray
     required property var controller
+    readonly property alias clockSlot: clockSlot
     property bool browsing: false
     property int player: 0
     property bool grid: false
@@ -150,6 +151,12 @@ Control {
             x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
+            Item {
+                id: clockSlot
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: children.length > 0
+                width: Math.min(108, parent.width - 12); height: width * 0.36
+            }
             FontMetrics { id: titleFont; font.pixelSize: 24; font.bold: true }
             Label {
                 width: parent.width - 12; x: 6

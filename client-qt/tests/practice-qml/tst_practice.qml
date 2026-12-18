@@ -954,7 +954,7 @@ Item {
                 fuzzyCompare(end.x-point.x,870,1)
                 fuzzyCompare(end.y-point.y,72,1)
                 fuzzyCompare(ui.uiScale,Math.min(size[0]/1100,size[1]/760,Math.min(size[0]/1280,size[1]/940)*1.2),0.0001)
-                fuzzyCompare(hud.targetPlayerHeight,stage.opponentHandSize*stage.playScale*1.20,0.001)
+                fuzzyCompare(hud.height,48,0.01,"首页账号卡保持独立尺寸")
                 verify(point.x>=0 && end.x<=stage.width)
                 verify(end.y<=stage.height && point.y>stage.height*0.65)
                 fuzzyCompare(stage.height-end.y,26,1)
@@ -1031,15 +1031,13 @@ Item {
                 const actual=playerGeometry()
                 duelSizes.push(actual)
                 const expected=duelSizes[0]
-                const opponentHand=item("opponentHandRow")
-                const target=opponentHand.heightFor(opponentHand.cards.length)*1.03
-                fuzzyCompare(item("fieldStatusPanel").targetPlayerHeight,target,0.001)
+                verify(!item("fieldClock").visible && !item("playerWins-0").visible)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-"+size[0]+".png")
                 // 首页使用独立账号卡，对局玩家面板在不同窗口保持内部比例。
                 const ratio=actual.height/expected.height
-                fuzzyCompare(actual.height,item("fieldStatusPanel").width*80/280,0.01)
+                fuzzyCompare(actual.height,item("fieldStatusPanel").width*183/280,0.01)
                 // 字号是整数。直接从设计字号换算，避免把小窗的取整误差再乘进大窗。
-                compare(actual.font,Math.round(28*item("fieldStatusPanel").hudScale),"玩家面板 LP 字号按右栏宽度取整")
+                compare(actual.font,Math.round(34*item("fieldStatusPanel").hudScale),"玩家面板 LP 字号按右栏宽度取整")
                 for(const key of ["width","height","avatar","score"])
                     fuzzyCompare(actual[key],expected[key]*ratio,0.01,"玩家面板保持内部比例 "+key)
             }

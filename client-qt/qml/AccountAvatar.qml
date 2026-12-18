@@ -6,7 +6,7 @@ Item {
     property bool lookupEnabled: true
     property string endpoint: "https://api.moecube.com/accounts/users/"
     property url imageSource: ""
-    property real topLeftRadius: 0
+    property real cornerRadius: 0
     property int generation: 0
     property var pendingRequest: null
     property int attempts: 0
@@ -82,9 +82,9 @@ Item {
     }
     Image {
         id: picture; anchors.fill: parent; source: avatar.imageSource
-        asynchronous: true; cache: avatar.topLeftRadius > 0
+        asynchronous: true; cache: avatar.cornerRadius > 0
         fillMode: Image.PreserveAspectFit
-        visible: status === Image.Ready && avatar.topLeftRadius <= 0
+        visible: status === Image.Ready && avatar.cornerRadius <= 0
         onSourceChanged: if(roundedPicture.visible) roundedPicture.requestPaint()
         onStatusChanged: {
             if(status === Image.Error) avatar.retryLater()
@@ -98,7 +98,7 @@ Item {
         transformOrigin: Item.TopLeft
         scale: 1/Screen.devicePixelRatio
         antialiasing: true
-        visible: picture.status === Image.Ready && avatar.topLeftRadius > 0
+        visible: picture.status === Image.Ready && avatar.cornerRadius > 0
         onVisibleChanged: if(visible) requestPaint()
         onImageLoaded: requestPaint()
         property url paintedSource: ""
@@ -108,12 +108,14 @@ Item {
                 if(String(paintedSource)) unloadImage(paintedSource)
                 paintedSource=picture.source
             }
-            const ctx=getContext("2d"),r=avatar.topLeftRadius*Screen.devicePixelRatio
+            const ctx=getContext("2d"),r=avatar.cornerRadius*Screen.devicePixelRatio
             ctx.reset()
             ctx.beginPath()
             ctx.moveTo(0,r)
             ctx.arc(r,r,r,Math.PI,1.5*Math.PI)
-            ctx.lineTo(width,0);ctx.lineTo(width,height);ctx.lineTo(0,height)
+            ctx.arc(width-r,r,r,1.5*Math.PI,2*Math.PI)
+            ctx.arc(width-r,height-r,r,0,0.5*Math.PI)
+            ctx.arc(r,height-r,r,0.5*Math.PI,Math.PI)
             ctx.closePath();ctx.clip()
             const w=picture.paintedWidth*Screen.devicePixelRatio,h=picture.paintedHeight*Screen.devicePixelRatio
             ctx.drawImage(picture,(width-w)/2,(height-h)/2,w,h)

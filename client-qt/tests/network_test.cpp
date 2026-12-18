@@ -1194,10 +1194,13 @@ private slots:
     void matchSideDeckingKeepsConnectionAndValidatesEntireDeck() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
-        QByteArray host(20,'\0');host[5]=1;peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));QTRY_VERIFY(s.joined());
+        QByteArray host(18,'\0');host[5]=1;wire::u16(host,240);
+        peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));QTRY_VERIFY(s.joined());
         DeckList deck;deck.zones[0]={10,11};deck.zones[1]={20};deck.zones[2]={12,21};
         QVERIFY(s.submitDeckData(deck.data()));QSignalSpy sent(&s,&DuelSession::packetSent),side(&s,&DuelSession::sideStarted);
         peer->write(wire::packet(0x15)+wire::packet(1,start()));QTRY_COMPARE(s.info()["gameNumber"].toInt(),1);
+        peer->write(wire::packet(0x18,QByteArray::fromHex("01000900")));
+        QTRY_COMPARE(s.info()["opponentTime"].toInt(),9);
         peer->write(wire::packet(1,draw(0,10))+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
         const auto completed=s.state().scene();
         QVERIFY(s.resultPending());s.confirmResult();QVERIFY(!s.resultPending());QVERIFY(s.active());
@@ -1211,6 +1214,10 @@ private slots:
         QCOMPARE(s.error(),QStringLiteral("请检查换备的卡片和各区张数后重新提交。"));
         QVERIFY(s.submitDeckData(swapped.data()));QVERIFY(s.error().isEmpty());
         peer->write(wire::packet(0x15)+wire::packet(1,start(1)));QTRY_COMPARE(s.info()["gameNumber"].toInt(),2);
+        QCOMPARE(s.info()["ownTime"].toInt(),240);QCOMPARE(s.info()["opponentTime"].toInt(),240);
+        QCOMPARE(s.info()["timePlayer"].toInt(),-1);QCOMPARE(s.info()["ownWins"].toInt(),1);
+        peer->write(wire::packet(0x18,QByteArray::fromHex("01002500")));
+        QTRY_COMPARE(s.info()["timePlayer"].toInt(),0);QCOMPARE(s.info()["ownTime"].toInt(),37);
         QVERIFY(!s.siding());QCOMPARE(s.deck().data(),swapped.data());QCOMPARE(s.state().scene()["ownHand"].toList().size(),0);
         peer->write(wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["opponentWins"].toInt(),1);
         peer->write(wire::packet(7));QTRY_VERIFY(s.siding());

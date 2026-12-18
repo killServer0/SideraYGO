@@ -7,7 +7,7 @@ Item {
     property var info: ({})
     property bool live: false
     property bool homeProfile: false
-    property real homeScale: hudScale
+    property real homeScale: 1
     property bool practiceMode: false
     readonly property string uiFontFamily: "Microsoft YaHei UI"
     property var account: null
@@ -17,14 +17,12 @@ Item {
     property int ownHandCount: 0
     property int opponentHandCount: 0
     property bool avatarLookupEnabled: true
-    property real maximumPlayerWidth: Infinity
-    property real targetPlayerHeight: 0
-    // 信息栏始终占场地区域同一比例，避免大窗口被固定像素上限压小。
-    readonly property real playerWidth: 280 * hudScale
-    property bool stacked: false
-    readonly property real hudScale: stacked ? width / 280 : targetPlayerHeight > 0 ? targetPlayerHeight / 87
-        : Math.min(width * 0.28, maximumPlayerWidth) / 280
-    implicitHeight: (stacked ? 172 : 80) * hudScale
+    readonly property bool match: live && !homeProfile && !practiceMode && info.match === true
+    readonly property bool timed: live && !homeProfile && info.timeLimit > 0
+    readonly property real designHeight: timed ? 230 : 183
+    property real maximumHeight: Infinity
+    readonly property real hudScale: Math.min(width / 280, maximumHeight / designHeight)
+    implicitHeight: homeProfile ? (accountLoggedIn ? 68 : 48) * homeScale : designHeight * hudScale
     height: implicitHeight
     FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
     readonly property bool lifeBusy: own.counting || other.counting
@@ -37,37 +35,63 @@ Item {
         other.resetLife()
     }
 
-    component Metric: Item {
-        id: metric
-        property bool timer: false
-        property string value: ""
-        property color ink: Theme.secondary
-        implicitWidth: (timer ? 71 : 43) * status.hudScale
-        implicitHeight: 18 * status.hudScale
-        Canvas {
-            id: metricIcon
-            width: 14 * status.hudScale; height: 16 * status.hudScale
-            anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset(); ctx.scale(width / 14, height / 16)
-                ctx.strokeStyle = metric.ink; ctx.lineWidth = 1.2; ctx.lineJoin = "round"
-                if(metric.timer) {
-                    ctx.beginPath(); ctx.arc(7, 9, 5, 0, Math.PI * 2); ctx.stroke()
-                    ctx.beginPath(); ctx.moveTo(5, 1); ctx.lineTo(9, 1)
-                    ctx.moveTo(7, 1); ctx.lineTo(7, 4); ctx.moveTo(7, 6); ctx.lineTo(7, 9); ctx.lineTo(9, 10); ctx.stroke()
-                } else {
-                    ctx.strokeRect(5, 3, 7, 10)
-                    ctx.beginPath(); ctx.moveTo(3, 4); ctx.lineTo(2, 13); ctx.lineTo(9, 14); ctx.stroke()
-                }
+    // 共用一块玻璃底，比分、LP 和分隔线沿中轴排布。
+    Rectangle {
+        id: board
+        objectName: "matchBoard"
+        visible: !status.homeProfile
+        anchors.fill: parent
+        radius: 17 * status.hudScale
+        readonly property color surface: Theme.surface(status.Window.window)
+        readonly property bool glass: status.Window.window?.appearance?.glass ?? true
+        readonly property color base: Qt.alpha(surface, glass ? 0.38 : 1)
+        border.color: "#7288a7cb"
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Qt.tint(board.base, Qt.alpha(Theme.own, 0.18)) }
+            GradientStop { position: 0.48; color: board.base }
+            GradientStop { position: 0.52; color: board.base }
+            GradientStop { position: 1; color: Qt.tint(board.base, Qt.alpha(Theme.opponent, 0.17)) }
+        }
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 1
+            radius: parent.radius
+            gradient: Gradient {
+                GradientStop {position: 0; color: "#1cdef4ff"}
+                GradientStop {position: 0.46; color: "transparent"}
+                GradientStop {position: 1; color: "#78030b1d"}
             }
-            Connections { target: metric; function onInkChanged() { metricIcon.requestPaint() } }
         }
         Text {
-            anchors.left: parent.left; anchors.leftMargin: 19 * status.hudScale
-            anchors.verticalCenter: parent.verticalCenter
-            text: metric.value; color: metric.ink
-            font.family: status.uiFontFamily; font.pixelSize: 12 * status.hudScale; font.weight: Font.Medium
+            objectName: "gameIndex"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: (status.match ? 11 : 27) * status.hudScale
+            text: status.match ? "G" + (status.info.gameNumber || 1) : "VS"
+            color: status.match ? Theme.gold : Theme.secondary
+            font.family: numberFont.name; font.weight: Font.Bold
+            font.pixelSize: (status.match ? 16 : 24) * status.hudScale
+            font.italic: !status.match
+        }
+        Text {
+            id: separator
+            visible: status.match
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 29 * status.hudScale; height: 42 * status.hudScale
+            text: ":"; color: Theme.secondary
+            font.family: numberFont.name; font.pixelSize: 28 * status.hudScale
+            verticalAlignment: Text.AlignVCenter
+        }
+        Rectangle {
+            y: 83 * status.hudScale; height: 39 * status.hudScale
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: 1; color: "#508faed2"
+        }
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 126 * status.hudScale; height: 39 * status.hudScale
+            text: "LP"; color: Theme.secondary
+            font.family: numberFont.name; font.weight: Font.DemiBold
+            font.pixelSize: 14 * status.hudScale; verticalAlignment: Text.AlignVCenter
         }
     }
     component PlayerPanel: Item {
@@ -79,8 +103,7 @@ Item {
             : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
         readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
-        readonly property int timeLeft: Math.max(0, (opponent ? status.info.opponentTime : status.info.ownTime) || 0)
-        readonly property bool timed: status.live && !status.homeProfile && status.info.timeLimit > 0
+        readonly property int wins: (opponent ? status.info.opponentWins : status.info.ownWins) || 0
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
         readonly property color accent: opponent ? Theme.opponent : Theme.own
@@ -119,10 +142,8 @@ Item {
             }
         }
         objectName: "playerFrame-" + relativePlayer
-        // 对局栏宽包含玩家卡外框，内侧为头像和血条保留等距留白。
-        readonly property real frameInset: status.stacked ? -frame.anchors.margins : 0
-        width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.playerWidth - 2 * frameInset
-        height: status.homeProfile ? (status.accountLoggedIn ? 68 : 48) * unit : 80 * unit
+        width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.width / 2
+        height: status.height
         AccountRating {
             id: rating
             objectName: "playerRating-" + player.relativePlayer
@@ -137,169 +158,174 @@ Item {
             }
         }
         Rectangle {
-            id: frame
-            objectName: "playerBorder-" + player.relativePlayer
-            anchors.fill:parent;anchors.margins:status.homeProfile ? 0 : -3*player.unit
-            radius:13*player.unit
-            // 内侧圆弧与外框同心，横条止于右侧圆弧的切点。
-            // 首页头像与外框之间有留白，只有贴边的对局头像和分数条需要随外框裁切。
-            readonly property real innerRadius: status.homeProfile ? 0 : radius + anchors.margins
-            color: status.homeProfile ? (playerHover.hovered ? Theme.buttonHover : "#b40f223e") : Theme.surface(player.Window.window)
-            border.color: status.homeProfile ? "#465c98bf" : Qt.alpha(player.accent,player.current?0.78:0.35)
+            visible: status.homeProfile
+            anchors.fill: parent; radius: 13 * player.unit
+            color: playerHover.hovered ? Theme.buttonHover : "#b40f223e"
+            border.color: "#465c98bf"
         }
         Item {
             id: portrait
             objectName: "playerPortrait-" + player.relativePlayer
-            x: status.homeProfile ? 7 * player.unit : 0
-            anchors.verticalCenter: parent.verticalCenter
-            width: status.homeProfile ? (status.accountLoggedIn ? 48 : 36) * player.unit : player.height - ratingStrip.height
-            height: status.homeProfile ? width : parent.height
+            readonly property real imageRadius: status.homeProfile ? 0 : 12 * player.unit
+            width: status.homeProfile ? (status.accountLoggedIn ? 48 : 36) * player.unit : 58 * player.unit
+            height: width
+            x: status.homeProfile ? 7 * player.unit : (parent.width-width)/2 + (player.opponent ? 5 : -5) * player.unit
+            y: status.homeProfile ? (parent.height-height)/2 : 15 * player.unit
+            Rectangle {
+                visible: !status.homeProfile
+                anchors.fill: parent; anchors.margins: -3 * player.unit
+                radius: 15 * player.unit
+                color: Qt.alpha(player.accent, player.current ? 0.22 : 0.06)
+                border.width: player.current ? 2 * player.unit : 1
+                border.color: Qt.alpha(player.accent, player.current ? 1 : 0.50)
+            }
             AccountAvatar {
-                id: remoteAvatar
                 objectName: "playerAvatar-" + player.relativePlayer
-                width: parent.width; height: width
-                topLeftRadius: frame.innerRadius
+                anchors.fill: parent
+                cornerRadius: portrait.imageRadius
                 accountName: player.accountName
                 lookupEnabled: player.avatarLookup
             }
             Rectangle {
-                id: ratingStrip
-                objectName: "playerRatingStrip-" + player.relativePlayer
-                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 19 * player.unit; color: player.accent
-                visible: !status.homeProfile
-                // 软件渲染仅设置 bottomLeftRadius 会按不透明矩形剔除下方的外框。
-                radius: frame.innerRadius
-                topLeftRadius: 0; topRightRadius: 0; bottomRightRadius: 0
+                visible: !status.homeProfile && player.first
+                width: 21 * player.unit; height: width; radius: width / 2
+                x: player.opponent ? parent.width-width/2 : -width/2
+                y: parent.height-height*0.80
+                color: player.accent; border.color: Theme.canvas; border.width: player.unit
                 Text {
-                    objectName: "playerRatingLabel-" + player.relativePlayer
-                    visible: rating.available
-                    anchors.fill: parent; anchors.margins: 1 * player.unit
-                    text: rating.available ? "D.P " + Math.round(rating.points) : ""
-                    color: Theme.primaryInk; font.family: status.uiFontFamily; font.weight: Font.DemiBold
-                    font.pixelSize: 12 * player.unit
-                    fontSizeMode: Text.Fit; minimumPixelSize: 1
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    objectName: "firstBadge-" + player.relativePlayer
+                    anchors.centerIn: parent
+                    text: "先"; color: Theme.primaryInk
+                    font.family: status.uiFontFamily; font.pixelSize: 13 * player.unit; font.bold: true
                 }
             }
         }
-        Rectangle {
+        Text {
+            objectName: "playerWins-" + player.relativePlayer
+            visible: status.match
+            width: 29 * player.unit; height: separator.height; y: separator.y
+            x: player.opponent ? 4 * player.unit : parent.width-width-4 * player.unit
+            text: String(player.wins); color: player.accent
+            font.family: numberFont.name; font.weight: Font.Bold; font.pixelSize: 35 * player.unit
+            fontSizeMode: Text.Fit; minimumPixelSize: 1
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+        Item {
             id: score
-            visible: !status.homeProfile
             objectName: "playerScore-" + player.relativePlayer
-            x: 66 * player.unit
-            width: player.width - 66 * player.unit; height: parent.height; color: "transparent"
-            Rectangle {
-                id: lifeTrack
-                width: parent.width - frame.innerRadius; height: 3 * player.unit; color: Theme.input
-                Rectangle {
-                    objectName: "playerLifeBar-" + player.relativePlayer
-                    width: parent.width * Math.max(0, Math.min(1, player.displayedLife / 8000))
-                    height: parent.height; color: player.accent
-                }
+            visible: !status.homeProfile
+            anchors.fill: parent
+            readonly property real center: portrait.x + portrait.width/2
+            Text {
+                id: nameLabel
+                objectName: "playerName-" + player.relativePlayer
+                y: 79 * player.unit; height: 24 * player.unit
+                width: parent.width - 20 * player.unit; x: score.center-width/2
+                text: player.playerName; textFormat: Text.PlainText
+                color: Theme.text; elide: Text.ElideRight
+                font.family: status.uiFontFamily; font.pixelSize: 16 * player.unit; font.weight: Font.Bold
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
-            Rectangle {
-                y: 3 * player.unit; width: parent.width; height: 24 * player.unit; color: "transparent"
+            Text {
+                visible: player.current
+                objectName: "turnMarker-" + player.relativePlayer
+                x: player.opponent ? portrait.x+portrait.width+7*player.unit : portrait.x-width-7*player.unit
+                y: portrait.y + (portrait.height-height)/2
+                text: player.opponent ? "◀" : "▶"; color: player.accent
+                font.pixelSize: 13 * player.unit
+            }
+            Row {
+                id: stats
+                y: 103 * player.unit; height: 21 * player.unit
+                x: score.center - width/2; spacing: 8 * player.unit
                 Text {
-                    objectName: "playerName-" + player.relativePlayer
-                    anchors.fill: parent
-                    anchors.leftMargin: (status.homeProfile ? 12 : 34) * player.unit
-                    anchors.rightMargin: 22 * player.unit
-                    anchors.topMargin:3*player.unit;anchors.bottomMargin:3*player.unit
-                    text: player.playerName; color: Theme.number; elide: Text.ElideRight
-                    font.family: status.uiFontFamily; font.pixelSize: 14 * player.unit; font.weight: Font.Bold
-                    horizontalAlignment: Text.AlignLeft; verticalAlignment: Text.AlignVCenter
+                    objectName: "playerRatingLabel-" + player.relativePlayer
+                    visible: rating.available
+                    height: parent.height; width: Math.min(implicitWidth, 70 * player.unit)
+                    text: rating.available ? "D.P " + Math.round(rating.points) : ""
+                    color: player.accent; font.family: numberFont.name; font.weight: Font.DemiBold
+                    font.pixelSize: 14 * player.unit; fontSizeMode: Text.Fit; minimumPixelSize: 1
+                    verticalAlignment: Text.AlignVCenter
                 }
-                Rectangle {
-                    x: 10 * player.unit
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 19 * player.unit; height: width; radius: width / 2
-                    color: player.accent; antialiasing: true
-                    visible: !status.homeProfile && player.first
-                    Text {
-                        objectName: "firstBadge-" + player.relativePlayer
-                        anchors.centerIn: parent
-                        text: "先"; color: Theme.hud
-                        font.family: status.uiFontFamily; font.pixelSize: 13 * player.unit; font.bold: true
+                Row {
+                    objectName: "playerHandCount-" + player.relativePlayer
+                    readonly property string value: String(player.handCount)
+                    height: parent.height; spacing: 2 * player.unit
+                    Item {
+                        width: 17 * player.unit; height: parent.height
+                        ControlIcon {
+                            anchors.centerIn: parent
+                            width: parent.width * 2; height: width; scale: 0.5
+                            kind: "history-hand"; ink: Theme.secondary
+                        }
                     }
-                }
-                Text {
-                    x: parent.width-width-8 * player.unit
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "▶"; color: player.accent
-                    font.pixelSize: 9 * player.unit; visible: player.current
+                    Text {
+                        height: parent.height; width: Math.min(implicitWidth, 22 * player.unit)
+                        text: parent.value; color: Theme.text
+                        font.family: numberFont.name; font.pixelSize: 15 * player.unit; font.weight: Font.DemiBold
+                        fontSizeMode: Text.Fit; minimumPixelSize: 1
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
             Item {
                 objectName: "playerLifeArea-" + player.relativePlayer
-                x: 12 * player.unit; y: 27 * player.unit
-                width: parent.width - 24 * player.unit; height: 31 * player.unit
-                Text {
-                    id: lifeLabel
-                    text: "LP"; color: Theme.secondary; font.family: numberFont.name
-                    font.pixelSize: 12 * player.unit; font.weight: Font.Medium
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                }
+                y: 126 * player.unit; height: 39 * player.unit
+                width: parent.width - 32 * player.unit; x: score.center-width/2
                 Text {
                     id: lifeValue
                     objectName: "playerLife-" + player.relativePlayer
-                    anchors.left: lifeLabel.right; anchors.leftMargin: 8 * player.unit
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    anchors.rightMargin: change.visible ? change.width + 7 * player.unit : 0
-                    height:parent.height-4*player.unit
-                    text: status.homeProfile ? "8000" : status.live ? String(Math.round(player.displayedLife)) : "—"
-                    color: Theme.number; font.family: numberFont.name; font.weight: Font.DemiBold
-                    font.pixelSize: (text.length >= 6 ? 25 : 28) * player.unit
-                    // 高 LP 仍完整显示；极长数值缩字号，不截断或简写。
+                    width: parent.width - (change.visible ? change.width + 4 * player.unit : 0)
+                    height: parent.height
+                    text: status.live ? String(Math.round(player.displayedLife)) : "—"
+                    color: Theme.number; font.family: numberFont.name; font.weight: Font.Bold
+                    font.pixelSize: 34 * player.unit
                     fontSizeMode: Text.Fit; minimumPixelSize: 1
-                    horizontalAlignment: Text.AlignLeft; verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 }
                 Text {
                     id: change
                     objectName: "playerLifeDelta-" + player.relativePlayer
-                    visible: deltaTimer.running && !status.homeProfile && status.live
-                    x: lifeValue.x + lifeValue.contentWidth + 7 * player.unit
-                    width: Math.min(implicitWidth, parent.width * 0.4)
-                    height: lifeValue.height; anchors.verticalCenter: parent.verticalCenter
+                    visible: deltaTimer.running && status.live
+                    anchors.right: parent.right
+                    width: Math.min(implicitWidth, parent.width * 0.42)
+                    height: parent.height
                     text: (player.delta > 0 ? "+" : "−") + Math.abs(player.delta)
                     color: player.delta > 0 ? "#70ec91" : "#ff747e"
-                    font.family: numberFont.name; font.weight: Font.Bold; font.pixelSize: 21 * player.unit
+                    font.family: numberFont.name; font.weight: Font.Bold; font.pixelSize: 17 * player.unit
                     fontSizeMode: Text.Fit; minimumPixelSize: 1
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             Rectangle {
-                y: 58 * player.unit; width: parent.width; color: "transparent"
-                height: parent.height - y - (player.timed ? lifeTrack.height : 0)
-                Row {
-                    visible: !status.homeProfile
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: implicitWidth
-                    x: 12 * player.unit
-                    spacing: 9 * player.unit
-                    Metric {
-                        id: handMetric
-                        objectName: "playerHandCount-" + player.relativePlayer; value: String(player.handCount)
-                        width: 43 * player.unit
-                    }
-                    Metric {
-                        id: timeMetric
-                        objectName: "playerTime-" + player.relativePlayer
-                        width: 71 * player.unit
-                        timer: true; value: player.timed ? player.timeLeft + "s" : "—"
-                        ink: player.timed && player.timeLeft <= 30 ? "#ffb67c"
-                            : status.info.timePlayer === player.relativePlayer ? player.accent : Theme.secondary
-                    }
+                id: lifeTrack
+                x: player.opponent ? 4 * player.unit : 12 * player.unit
+                y: 165 * player.unit; width: parent.width - 16 * player.unit
+                height: 5 * player.unit; color: Qt.alpha(player.accent, 0.16); radius: height/2
+                Rectangle {
+                    objectName: "playerLifeBar-" + player.relativePlayer
+                    x: player.opponent ? 0 : parent.width-width
+                    width: parent.width * Math.max(0, Math.min(1, player.displayedLife / 8000))
+                    height: parent.height; color: player.accent; radius: parent.radius
                 }
             }
+            DuelClock {
+                id: timeMetric
+                objectName: "playerTime-" + player.relativePlayer
+                info: status.info; side: player.relativePlayer
+                timed: status.timed
+                x: lifeTrack.x; width: lifeTrack.width; height: 33 * player.unit; y: 180 * player.unit
+            }
             Rectangle {
-                visible: player.timed
-                anchors.bottom: parent.bottom
-                width: lifeTrack.width; height: lifeTrack.height; color: lifeTrack.color
+                visible: status.timed
+                x: lifeTrack.x; y: 216 * player.unit
+                width: lifeTrack.width; height: 3 * player.unit
+                color: Qt.alpha(timeMetric.ink, 0.18); radius: height/2
                 Rectangle {
                     objectName: "playerTimeBar-" + player.relativePlayer
-                    width: player.timed ? parent.width * Math.min(1, player.timeLeft / status.info.timeLimit) : 0
-                    height: parent.height; color: timeMetric.ink
+                    x: player.opponent ? 0 : parent.width-width
+                    width: status.timed ? parent.width * Math.min(1, timeMetric.seconds / status.info.timeLimit) : 0
+                    height: parent.height; color: timeMetric.ink; radius: parent.radius
                 }
             }
         }
@@ -349,9 +375,11 @@ Item {
         ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
             + (first ? " · 先攻" : "")
             + (current ? " · 当前回合" : "") + " · 手牌 " + handCount + " 张"
+            + (status.match ? " · 小局 " + wins + " 胜" : "")
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
-            + "，手牌 " + handCount + " 张" + (status.info.timeLimit > 0 ? "，剩余 " + timeLeft + " 秒" : "")
+            + "，手牌 " + handCount + " 张" + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
+            + (status.match ? "，小局 " + wins + " 胜" : "")
     }
-    PlayerPanel { id: own; relativePlayer: 0; y: status.stacked ? 92 * unit : 0; anchors.left: parent.left; anchors.leftMargin: frameInset }
-    PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; anchors.rightMargin: frameInset; visible:!status.homeProfile }
+    PlayerPanel { id: own; relativePlayer: 0; anchors.left: parent.left }
+    PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; visible: !status.homeProfile }
 }

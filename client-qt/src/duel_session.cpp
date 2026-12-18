@@ -588,6 +588,9 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                     earlierOpponentCards_=distinctCards(before.publicCodes[before.perspectivePlayer^1]+earlierOpponentCards_);
                 else earlierOpponentCards_.clear();
                 ++gameNumber_;
+                // G2 起先后攻可能互换。首个计时包到来前不能显示上局同一座次的剩余时间。
+                clockTimer_.stop();timePlayer_=-1;
+                timeLeft_[0]=timeLeft_[1]=timeLimit_;
                 resultPending_=duelEnded_=false;
                 state_.rememberOpponentHand=!observer() && !practiceMode_;
                 state_.setHandInference(handMemory_);

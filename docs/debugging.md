@@ -177,9 +177,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_zzzReplayPanelLayout` 检查录像面板从对局记录下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
 
-检查玩家面板左上角时，用 `test_playerAvatarFollowsFrameCorner` 加载方形头像，再切换为竖版头像。设置 `YGO_TEST_CAPTURE_DIR` 后查看 `avatar-home.png` 和 `avatar-duel.png`，核对首页头像垂直居中且左上角保留原图像素，对局头像与血条顶边对齐且左上角沿框裁切。圆形占位图无法暴露方形头像的直角问题。
+右上角记分牌左边是我方，右边是对方。三局两胜在两头像之间显示局次和比分，先攻标记贴在头像外侧，当前回合用亮框和箭头标记。设置 `YGO_TEST_CAPTURE_DIR` 后，用 `test_playerAvatarFollowsFrameCorner` 对照 `avatar-home.png` 和 `avatar-duel.png`，检查首页原图四角、对局圆角和竖版头像居中。用 `test_scoreboardGlassCorners` 检查共用玻璃外框，截图为 `player-rating.png`。
 
-玩家面板顶部显示血条，限时对局底部按各自剩余秒数与房间时限的比例显示时间条。颜色跟随计时数字，剩余 30 秒及以下变为橙色。用 `test_playerTimeBarFollowsClock` 检查计时变化，用 `test_playerHudHighLifeAndLiveMetrics` 检查双方比例和缩放。设置 `YGO_TEST_CAPTURE_DIR` 后运行 `test_playerRatingStripStaysInsideCorner` 可查看 `player-rating.png`，核对 D.P 左下圆角和上下两条的右侧留白。
+血条和时间条从中线向两侧延伸。场地计时始终显示我方秒数，按房间的 `timePlayer` 判断是否正在扣时。剩余 30 秒及以下变橙，10 秒及以下变红，我方正在扣时时下方桌沿同步提示。宽弹窗会把时钟移到上方，选卡时移入标题栏。用 `test_matchClockAndScore` 检查不同窗口和切换扣时方，对照 `match-minimum.png`、`match-maximized.png` 和 `match-tray.png`。用 `test_playerTimeBarFollowsClock`、`test_playerHudHighLifeAndLiveMetrics` 核对比例和大数值，用 `matchSideDeckingKeepsConnectionAndValidatesEntireDeck` 检查 G2 交换先后攻后的比分和时钟。
 
 联机的高级规则默认收起。用 `test_roomDialogFitsBothModes` 检查加入、本机建房、远程建房和高级规则的布局。对局查卡沿用首页的 `SeriesDialog`，查询不改变左侧原有卡片。数据与资源页只显示启用时与两套快照匹配的版本。
 

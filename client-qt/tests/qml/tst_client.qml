@@ -12,7 +12,7 @@ Item {
     height: 1
     App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
     Component { id: translationPanel; App.CardInformationPanel { width:310; height:690; inSidebar:true; stacked:true; card:({}) } }
-    Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
+    Component { id: playerHudComponent; App.DuelStatusPanel { width: 280; avatarLookupEnabled: false } }
     Component { id: playerHudBackdrop; Rectangle { color: Theme.canvas; z: 300 } }
     Component { id: responseComponent; App.ResponseDialog {} }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
@@ -1120,7 +1120,7 @@ Item {
         function test_playerHudHighLifeAndLiveMetrics() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:6,opponentHandCount:12})
             verify(hud!==null)
-            for(const width of [620,840,1400]) for(const lp of [0,4000,8000,12500,100000,2147483647]) {
+            for(const width of [232,280,416]) for(const lp of [0,4000,8000,12500,100000,2147483647]) {
                 hud.width=width
                 hud.info={started:true,turn:3,turnPlayer:1,firstPlayer:0,
                     ownName:"长昵称玩家abcdefghijk",opponentName:"对方玩家",ownLP:lp,opponentLP:8000,
@@ -1138,10 +1138,12 @@ Item {
                     const timeBar=findChild(hud,"playerTimeBar-"+player)
                     verify(timeBar.visible)
                     compare(timeBar.parent.width,lifeTrack.width)
-                    fuzzyCompare(timeBar.parent.y+timeBar.parent.height,score.height,0.01)
+                    fuzzyCompare(timeBar.parent.y+timeBar.parent.height,score.height-11*hud.hudScale,0.01)
                     fuzzyCompare(timeBar.width/timeBar.parent.width,(player===0?19:206)/300,0.001)
-                    compare(portrait.x,0);verify(score.x>=portrait.width)
-                    verify(Math.abs(portrait.y+portrait.height-score.height)<0.01,"头像与信息栏底边对齐")
+                    compare(lifeTrack.x,timeBar.parent.x)
+                    const name=findChild(hud,"playerName-"+player)
+                    verify(portrait.y+portrait.height<=name.y)
+                    fuzzyCompare(portrait.x+portrait.width/2,name.x+name.width/2,0.01,"头像和昵称居中对齐")
                     const area=findChild(hud,"playerLifeArea-"+player),label=findChild(hud,"playerLife-"+player)
                     verify(label.y>=0 && label.y+label.height<=area.height+1,"数字上下保留空间")
                     compare(String(findChild(hud,"playerAvatar-"+player).imageSource),"")
@@ -1153,7 +1155,9 @@ Item {
             compare(findChild(hud,"playerTime-1").value,"206s")
             compare(findChild(hud,"firstBadge-0").text,"先")
             verify(findChild(hud,"firstBadge-0").visible && !findChild(hud,"firstBadge-1").visible)
-            compare(findChild(hud,"playerName-0").x,findChild(hud,"playerName-1").x)
+            const left=findChild(hud,"playerName-0"),right=findChild(hud,"playerName-1")
+            fuzzyCompare(left.x+left.width+right.x,hud.width/2,0.01,"双方昵称左右对称")
+            verify(!findChild(hud,"turnMarker-0").visible && findChild(hud,"turnMarker-1").visible)
             verify(!findChild(hud,"playerFrame-0").current)
             verify(findChild(hud,"playerFrame-1").current)
             hud.info={started:true,firstPlayer:1,timeLimit:0,ownLP:8000,opponentLP:8000}
@@ -1162,7 +1166,7 @@ Item {
             verify(!findChild(hud,"playerTimeBar-0").parent.visible)
         }
         function test_playerLifeRollAndReset() {
-            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:620,live:true,info:{ownLP:8000}})
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:232,live:true,info:{ownLP:8000}})
             const value=findChild(hud,"playerLife-0"),delta=findChild(hud,"playerLifeDelta-0")
             const bar=findChild(hud,"playerLifeBar-0")
             hud.playLife({player:0,previousLP:8000,nextLP:7000,delta:-1000,duration:1000})
@@ -1192,11 +1196,11 @@ Item {
             hud.resetLife()
             verify(!hud.lifeBusy && !delta.visible);compare(value.text,"0");compare(bar.width,0)
         }
-        function test_playerRatingBelowAvatarAndOrderBesideName() {
+        function test_ratingAndHandBesideEachOther() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:20,opponentHandCount:20,
                 info:{started:true,firstPlayer:1,ownLP:8000,opponentLP:8000,timeLimit:999,ownTime:999,opponentTime:999}})
             wait(1)
-            for(const width of [620,840,1400]) for(const points of [1186,12000]) {
+            for(const width of [232,280,416]) for(const points of [1186,12000]) {
                 hud.width=width
                 for(const player of [0,1]) {
                     const rating=findChild(hud,"playerRating-"+player),label=findChild(hud,"playerRatingLabel-"+player)
@@ -1205,25 +1209,28 @@ Item {
                     const timer=findChild(hud,"playerTime-"+player),hand=findChild(hud,"playerHandCount-"+player)
                     const portrait=findChild(hud,"playerPortrait-"+player),avatar=findChild(hud,"playerAvatar-"+player)
                     const score=findChild(hud,"playerScore-"+player),badge=findChild(hud,"firstBadge-"+player)
-                    const p=label.mapToItem(portrait,0,0),b=badge.mapToItem(score,0,0)
+                    const p=label.mapToItem(score,0,0),b=badge.mapToItem(score,0,0)
                     verify(label.visible);compare(label.text,"D.P "+points)
-                    verify(p.y>=avatar.height,"积分在头像下面")
-                    verify(p.x>=0 && p.x+label.width<=portrait.width && p.y+label.height<=portrait.height,"积分不得超出头像栏")
-                    verify(b.x>=0 && b.x+badge.width<=findChild(hud,"playerName-"+player).x && b.y+badge.height<=27*hud.hudScale,"先攻标志在姓名左侧")
+                    verify(p.y>=portrait.y+avatar.height,"积分在头像下面")
+                    const h=hand.mapToItem(score,0,0)
+                    verify(p.x>=0 && p.x+label.width<h.x && h.x+hand.width<=score.width,"积分与手牌不重叠")
+                    verify(p.y+label.height<=findChild(hud,"playerLifeArea-"+player).y)
+                    verify(b.x>=0 && b.x+badge.width<=score.width && b.y+badge.height<=findChild(hud,"playerName-"+player).y)
+                    verify(b.y>portrait.y && b.y<portrait.y+portrait.height,"先攻标志贴头像下角")
                     verify(label.contentWidth<=label.width+1,"MC 分数完整显示")
                     rating.points=-1;verify(!label.visible);compare(label.text,"")
                 }
             }
         }
-        function test_playerRatingStripStaysInsideCorner() {
+        function test_scoreboardGlassCorners() {
             // grabImage 按像素裁切，给高 DPI 截图留出完整的面板区域。
             const scale=ui.screen.devicePixelRatio
-            const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:1080*scale,height:180*scale})
-            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:16,y:18,width:1048,targetPlayerHeight:156.6,
+            const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:460*scale,height:400*scale})
+            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:16,y:18,width:420,
                 live:true,ownHandCount:5,opponentHandCount:4,
                 info:{started:true,firstPlayer:0,turn:1,turnPlayer:0,ownLP:8000,opponentLP:6000,
                       ownName:"Player 1",opponentName:"Player 2",timeLimit:300,ownTime:210,opponentTime:30,timePlayer:0}})
-            const strip=findChild(hud,"playerRatingStrip-0")
+            const board=findChild(hud,"matchBoard")
             waitForRendering(hud)
             findChild(hud,"playerRating-0").points=1186
             findChild(hud,"playerRating-1").points=12000
@@ -1231,11 +1238,10 @@ Item {
             verify(findChild(hud,"playerRatingLabel-0").visible)
             const frame=grabImage(backdrop)
             if(captureDirectory)frame.save(captureDirectory+"/player-rating.png")
-            const p=strip.mapToItem(backdrop,0,strip.height)
+            const p=board.mapToItem(backdrop,0,board.height)
             function bottomPixel(x) { return frame.pixel(Math.round((p.x+x)*scale),Math.round((p.y-2)*scale)) }
-            compare(bottomPixel(24),strip.color)
-            verify(!Qt.colorEqual(bottomPixel(2),strip.color),"积分底色不得盖住玩家面板的左下圆角")
-            verify(!Qt.colorEqual(bottomPixel(2),backdrop.color),"积分圆角下的面板边框不能断开")
+            for(const x of [2,board.width-2])compare(bottomPixel(x),backdrop.color,"玻璃外框两侧圆角留空")
+            for(const x of [36,board.width-36])verify(!Qt.colorEqual(bottomPixel(x),backdrop.color),"面板底边不能断开")
         }
         function test_playerAvatarFollowsFrameCorner_data() {
             return [{tag:"home",home:true},{tag:"duel",home:false}]
@@ -1243,7 +1249,7 @@ Item {
         function test_playerAvatarFollowsFrameCorner(data) {
             const scale=ui.screen.devicePixelRatio
             const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:600*scale,height:196*scale})
-            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:20,y:18,width:2000,live:!data.home,
+            const hud=createTemporaryObject(playerHudComponent,backdrop,{x:20,y:18,width:560,homeScale:2,live:!data.home,
                 homeProfile:data.home,accountLoggedIn:true,accountUsername:"测试玩家",ownHandCount:5,
                 info:{started:true,firstPlayer:0,ownName:"测试玩家",ownLP:8000,timeLimit:300,ownTime:210,timePlayer:0}})
             const avatar=findChild(hud,"playerAvatar-0"),rating=findChild(hud,"playerRating-0")
@@ -1262,13 +1268,13 @@ Item {
             verify(pixel(avatar.width+4,20).r<0.4,"高 DPI 头像不得越过右边界")
             if(data.home){
                 verify(pixel(2,2).r>0.8,"首页头像内缩后完整保留左上角")
-                compare(avatar.topLeftRadius,0)
+                compare(avatar.cornerRadius,0)
                 fuzzyCompare(p.y-hud.y,(findChild(hud,"playerFrame-0").height-avatar.height)/2,0.01,"首页头像垂直居中")
-                verify(!findChild(hud,"playerRatingStrip-0").visible)
+                verify(!findChild(hud,"matchBoard").visible)
             }else{
                 verify(pixel(2,2).r<0.4,"对局方形头像的左上角须沿外框留白")
-                compare(p.y,hud.y,"头像和血条顶边对齐")
-                compare(findChild(hud,"playerRatingStrip-0").y,avatar.height)
+                verify(p.y>hud.y,"头像在对阵面板内保留顶边距")
+                verify(pixel(avatar.width-2,2).r<0.4 && pixel(avatar.width-2,avatar.height-2).r<0.4,"对局头像右侧圆角")
             }
             avatar.imageSource=testDriver.avatarFixtureEndpoint()+"art/avatar"
             tryCompare(avatar,"status",Image.Ready)
@@ -1276,6 +1282,92 @@ Item {
                 frame=grabImage(backdrop)
                 return pixel(60,60).r>0.95 && pixel(60,60).g<0.05 && pixel(2,60).r<0.4
             },1500,"换成竖版头像后应按原比例居中")
+        }
+        function test_matchClockAndScore() {
+            const hud=item("fieldStatusPanel"), stage=item("duelStage"), field=item("duelField")
+            const control=item("duelInteraction"), clock=item("fieldClock"), phase=item("currentPhaseIndicator")
+            const own=item("playerTime-0"), other=item("playerTime-1")
+            const overrides=[]
+            function bind(target,property,value) {
+                const b=createTemporaryObject(temporaryBinding,ui.contentItem,{target,property,value})
+                overrides.push(b)
+                return b
+            }
+            const info={started:true,turn:3,turnPlayer:1,firstPlayer:1,match:true,gameNumber:2,ownWins:1,opponentWins:0,
+                        ownLP:7500,opponentLP:6200,ownName:"星海旅人",opponentName:"月下观星者",
+                        timeLimit:300,timePlayer:0,ownTime:137,opponentTime:204}
+            try {
+                const state=bind(hud,"info",info)
+                const playing=bind(clock,"playing",true)
+                bind(hud,"live",true)
+                bind(field,"live",true)
+                bind(field,"turn",3)
+                bind(control,"phaseName","主要阶段 1")
+                wait(50)
+                bind(item("playerRating-0"),"points",1650)
+                bind(item("playerRating-1"),"points",1432)
+                for(const size of test_layout_data()) {
+                    ui.width=size.w;ui.height=size.h
+                    waitForRendering(stage)
+                    verify(clock.visible && phase.visible && clock.running && !other.running)
+                    const bottom=phase.mapToItem(stage,phase.width/2,phase.height)
+                    fuzzyCompare(clock.x+clock.width/2,bottom.x,clock.cell*0.03)
+                    verify(clock.y>=bottom.y && clock.y+clock.height<control.cueCenter.y+clock.cell/2)
+                    for(const side of [0,1]) {
+                        const wins=item("playerWins-"+side),time=item("playerTime-"+side)
+                        const avatar=item("playerPortrait-"+side)
+                        verify(wins.visible && time.visible && wins.y+wins.height<time.y)
+                        verify(side ? wins.x+wins.width<=avatar.x : wins.x>=avatar.x+avatar.width,"小局分在头像之间")
+                        compare(wins.text,side ? "0" : "1")
+                        compare(item("gameIndex").text,"G2")
+                    }
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/match-"+size.tag+".png")
+                }
+                state.value=Object.assign({},info,{ownTime:9})
+                control.browseZone(0,64)
+                tryCompare(clock,"parent",control.pileView.clockSlot)
+                waitForRendering(stage)
+                verify(clock.visible && clock.filled && clock.value==="9s")
+                const p=clock.mapToItem(control.pileView,0,0)
+                verify(p.y>=0 && p.x>=0 && p.x+clock.width<=findChild(control.pileView,"galleryGrid").x)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/match-tray.png")
+                control.pileView.close()
+                tryCompare(clock,"parent",stage)
+                const layout=boundsOf(clock,stage)
+                playing.value=false
+                verify(!clock.visible)
+                playing.value=true
+                for(const seconds of [31,30,11,10,0,65535]) {
+                    state.value=Object.assign({},info,{ownTime:seconds})
+                    waitForRendering(stage)
+                    compare(clock.value,seconds+"s")
+                    compare(own.value,clock.value)
+                    compare(clock.ink,own.ink)
+                    compare(clock.filled,true)
+                    compare(own.filled,seconds<=30)
+                    compare(item("clockWarning").visible,seconds<=30)
+                    compare(boundsOf(clock,stage),layout)
+                    for(const timer of [own,clock]) {
+                        const label=findChild(timer,"clockSeconds")
+                        verify(label.contentWidth<=label.width+1 && label.contentHeight<=label.height+1)
+                    }
+                    if(seconds===10)verify(clock.ink.g<0.55)
+                    if(seconds===30)verify(clock.ink.g>0.6 && clock.ink.b<0.5)
+                }
+                state.value=Object.assign({},info,{timePlayer:1,ownTime:9})
+                verify(!clock.running && !clock.filled && other.running)
+                verify(!item("clockWarning").visible)
+                compare(clock.value,"9s","对方扣时时保留我方读数")
+                state.value=Object.assign({},info,{timePlayer:-1,match:false})
+                verify(!clock.running && !other.running && !item("playerWins-0").visible)
+                state.value=Object.assign({},info,{finished:true})
+                verify(!clock.visible)
+                state.value=Object.assign({},info,{timeLimit:0})
+                verify(!clock.visible && !own.visible && !other.visible)
+            } finally {
+                control.pileView.close()
+                for(const binding of overrides)binding.destroy()
+            }
         }
         function test_playerTimeBarFollowsClock() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true})
@@ -1293,7 +1385,7 @@ Item {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
             verify(!findChild(hud,"playerLife-0").visible)
             compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
-            verify(!findChild(hud,"playerRatingStrip-0").visible)
+            verify(!findChild(hud,"matchBoard").visible)
             verify(!findChild(hud,"playerTimeBar-0").parent.visible)
             compare(findChild(hud,"playerRatingLabel-0").text,"")
             verify(!findChild(hud,"playerFrame-1").visible)
@@ -1315,10 +1407,10 @@ Item {
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})
             let previous=null
-            for(const width of [600,900,1200,1800]) {
+            for(const width of [232,280,360,416]) {
                 hud.width=width;waitForRendering(hud)
                 const player=findChild(hud,"playerFrame-0"),avatar=findChild(hud,"playerAvatar-0"),life=findChild(hud,"playerLife-0")
-                verify(Math.abs(player.width/width-0.28)<0.001,"玩家信息栏不能在大窗口触发固定宽度上限")
+                verify(Math.abs(player.width/width-0.5)<0.001,"玩家信息栏不能在大窗口触发固定宽度上限")
                 if(previous) {
                     const factor=width/previous.width
                     verify(Math.abs(player.height/previous.height-factor)<0.001)
@@ -4591,7 +4683,7 @@ Item {
                 ui.width=w;ui.height=h
                 waitForRendering(ui.contentItem)
                 fuzzyCompare(ui.uiScale,ratio,0.00001)
-                fuzzyCompare(hud.targetPlayerHeight,hand.heightFor(hand.cards.length)*1.03,0.001)
+                fuzzyCompare(hud.height,183*hud.hudScale,0.001)
                 const buttons=item("handTimingControls")
                 verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width+0.01)
                 verify(buttons.spacing>=4)
@@ -4725,8 +4817,8 @@ Item {
                 ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
                 const start=prompt.mapToItem(stage,0,0),end=prompt.mapToItem(stage,prompt.width,prompt.height)
                 const opponentHand=item("opponentHandRow")
-                verify(hud.stacked && hud.mapToItem(stage,0,0).x>stage.width)
-                verify(hud.playerWidth>=230 && hud.height<stage.height*0.36)
+                verify(hud.mapToItem(stage,0,0).x>stage.width)
+                verify(hud.width>=230 && hud.height<stage.height*0.36)
                 const hand=item("ownHandRow"),controls=item("handTimingControls")
                 const controlStart=controls.mapToItem(stage,0,0),controlEnd=controls.mapToItem(stage,controls.width,controls.height)
                 verify(Math.abs(start.x-10)<0.01,"文字固定左边距")
@@ -7313,8 +7405,8 @@ Item {
             const hudPoint=hud.mapToItem(stage,0,0)
             verify(hudPoint.x>stage.width && hudPoint.y>=0)
             const ownHud=item("playerFrame-0"), opponentHud=item("playerFrame-1")
-            fuzzyCompare(ownHud.mapToItem(stage,0,0).x,opponentHud.mapToItem(stage,0,0).x,1)
-            verify(opponentHud.mapToItem(ownHud,0,opponentHud.height).y<0,"对方在上，我方在下")
+            fuzzyCompare(ownHud.mapToItem(stage,0,0).y,opponentHud.mapToItem(stage,0,0).y,1)
+            fuzzyCompare(opponentHud.mapToItem(ownHud,0,0).x,ownHud.width,0.01,"双方并排，我方在左")
             verify(item("pile-1-1").mapToItem(stage,128,0).x<hudPoint.x)
             const action = client.liveMode ? item("timingCue") : item("beginSelectionButton")
             const area=client.liveMode?item("centerOverlay"):duelInfo
@@ -7328,11 +7420,9 @@ Item {
             const textColumns=Math.floor((effectText.width-effectText.rightPadding)/(effectText.font.pixelSize+effectText.font.letterSpacing))
             verify(textColumns>=(data.tag==="maximized" ? 16 : 10),"卡文正文每行可容纳的全角字数 "+textColumns)
             compare(history.width,info.width,"左右边栏等宽")
-            for (const player of [0,1]) {
-                const border=item("playerBorder-"+player)
-                fuzzyCompare(border.width,info.width,0.01)
-                fuzzyCompare(border.mapToItem(history,0,0).x,0,0.01,"玩家卡外框与记录对齐")
-            }
+            const border=item("matchBoard")
+            fuzzyCompare(border.width,info.width,0.01)
+            fuzzyCompare(border.mapToItem(history,0,0).x,0,0.01,"记分牌与记录对齐")
             fuzzyCompare(stage.mapToItem(workspace,stage.width/2,0).x,workspace.width/2,1,"牌桌居中于窗口")
             verify(ip.x+info.width<hp.x)
             fuzzyCompare(hand.mapToItem(stage,hand.width/2,0).x,stage.width/2,1,"手牌居中于整张决斗场地")

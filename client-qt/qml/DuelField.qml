@@ -9,6 +9,7 @@ Item {
     property var scene: ({})
     property var interaction: null
     property int phase: 0
+    property bool hasClock: false
     function showPhase(duration,tint) {
         phaseLight.color=tint
         phasePulse.duration=duration
@@ -431,7 +432,7 @@ Item {
                     objectName: "currentPhaseIndicator"
                     opacity: field.entryProgress
                     visible: field.live && text.length > 0
-                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
+                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2 - (field.hasClock ? 23 : 0)
                     width: 100; height: 68; topPadding: 26
                     text: field.interaction?.classic ? field.interaction.phaseName : field.phaseLabel(field.phase)
                     font.pixelSize: field.interaction?.classic ? 20 : 29; font.weight: Font.Bold
