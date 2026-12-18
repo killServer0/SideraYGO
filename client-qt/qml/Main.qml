@@ -1043,6 +1043,7 @@ ApplicationWindow {
 
     DuelAnimations {
         id: duelAnimations; objectName: "duelAnimations"
+        attackDeclaration: window.session.active && !intermission.idle ? window.session.info.attackDeclaration || null : null
         entryProgress: homeTransition.retracting ? 0 : homeTransition.entryProgress
         opacity: homeTransition.hands
         anchors.fill: parent; z: 50

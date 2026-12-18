@@ -9,131 +9,136 @@ function glow(c, radius, core, tint, edge) {
     c.fillRect(-radius,-radius,2*radius,2*radius)
 }
 
-function point(c, length, width, color) {
-    c.beginPath()
-    c.moveTo(-length*0.16,0)
-    c.lineTo(0,-width)
-    c.lineTo(length,0)
-    c.lineTo(0,width)
-    c.closePath()
-    c.fillStyle=color
-    c.fill()
-}
-
-// 宣言只预告方向。收束的双轨沿弧线滑过，光锋在目标处淡出。
-function declaration(c, a) {
-    const end=a.head, start=Math.max(a.tail,end-0.54), unit=a.unit
-    c.globalAlpha=Math.min(1,a.flow*7,(1-a.flow)/0.32)
-    function ribbon(thickness,offset,color) {
-        c.beginPath()
-        for(const side of [1,-1]) {
-            for(let i=0;i<=16;i++) {
-                const u=side===1 ? i/16 : 1-i/16
-                const t=start+(end-start)*u
-                const swell=Math.sin(Math.PI*u)*unit
-                const y=a.pathY(t)+swell*(offset+side*thickness*u)
-                if(i===0 && side===1)c.moveTo(t*a.span,y)
-                else c.lineTo(t*a.span,y)
-            }
-        }
-        c.closePath()
-        c.fillStyle=color
-        c.fill()
-    }
-    ribbon(12,0,"#334c99cc")
-    ribbon(4,0,"#ac9deafa")
-    ribbon(1.9,0,"#edffff")
-    for(const side of [-1,1])ribbon(1.4,side*7,"#ab8febff")
-    c.translate(end*a.span,a.pathY(end))
-    c.rotate(Math.atan2(4*a.bow*(2*end-1),a.span))
-    c.scale(unit,unit)
-    glow(c,19,"#ffffff","#809deafa","#002688ff")
-    for(const side of [-1,1]) {
-        c.beginPath()
-        c.moveTo(4,0);c.lineTo(-24,side*15);c.lineTo(-6,0)
-        c.closePath()
-        c.fillStyle="#e2fcff"
-        c.fill()
-    }
-}
-
-
-// 两条不同曲率的星轨在撞点交叉。前端先甩出，尾端追过撞点后整条消散。
-function sweep(c,t,angle,radius,bend,warm) {
-    const front=1-Math.pow(1-Math.min(1,t*2.5),3)
-    const start=-0.56+1.47*t*t
-    const end=0.34+0.66*front
+function flare(c,w,h,core,tint,edge) {
     c.save()
-    c.rotate(angle)
-    function blade(width,offset,color) {
-        c.beginPath()
-        for(const side of [1,-1]) {
-            for(let i=0;i<=24;++i) {
-                const u=side>0 ? i/24 : 1-i/24
-                const v=start+u*(end-start)
-                const y=bend*v*v+Math.sin(u*Math.PI)*(side*width+offset)
-                if(!i && side>0)c.moveTo(v*radius,y)
-                else c.lineTo(v*radius,y)
-            }
-        }
-        c.closePath()
-        c.fillStyle=color
-        c.fill()
-    }
-    blade(19,0,warm?"#30ff8e21":"#303e97ff")
-    blade(9,0,warm?"#95ff9c32":"#9071dbff")
-    blade(4,0,warm?"#fff4ab":"#c2faff")
-    blade(1.7,0,"#ffffff")
-    blade(1,-15,warm?"#ffffca":"#aeecff")
-    blade(0.8,22,warm?"#dcffb34a":"#db68dbff")
+    c.scale(w,h)
+    glow(c,1,core,tint,edge)
     c.restore()
 }
 
-function star(c,length,width,color) {
-    for(let k=0;k<4;++k) {
-        point(c,k%2 ? length*0.58 : length,width,color)
-        c.rotate(Math.PI/2)
+function line(c,x,y,X,Y,w,color) {
+    c.beginPath();c.moveTo(x,y);c.lineTo(X,Y)
+    c.lineWidth=w;c.strokeStyle=color;c.stroke()
+}
+function pulse(c,width,height,alpha) {
+    c.globalAlpha=alpha
+    flare(c,width,height,"#ffffff","#cc91d9ff","#002569dd")
+    flare(c,width,2,"#ffffff","#eccefcff","#005ab8ff")
+}
+
+// 固定的弧形指向带，尖端留在目标卡内，直攻则停在桌沿内侧。
+function declaration(c,span,direct) {
+    const start=Math.min(32,span*0.18), tip=span-(direct?18:10)
+    const length=tip-start, size=Math.min(1,length/115)
+    if(size<=0)return
+    const bow=Math.min(26,length*0.08), neck=length-35*size
+    function path(x){return -4*bow*(x/length)*(1-x/length)}
+    c.translate(start,0)
+    const g=c.createLinearGradient(0,0,length,0)
+    g.addColorStop(0,"#003fceff")
+    g.addColorStop(0.14,"#9047c8ff")
+    g.addColorStop(0.82,"#db58d8ff")
+    g.addColorStop(1,"#f4eeffff")
+    c.beginPath()
+    for(const side of [-1,1]) {
+        if(side===1)c.lineTo(neck,path(neck)+23*size)
+        for(let i=0;i<=24;i++) {
+            const u=side===1 ? 1-i/24 : i/24
+            const x=neck*u, y=path(x)+side*size*(5+6*u)
+            if(!i && side<0)c.moveTo(x,y)
+            else c.lineTo(x,y)
+        }
+        if(side<0) {
+            c.lineTo(neck,path(neck)-23*size)
+            c.lineTo(length,0)
+        }
+    }
+    c.closePath()
+    c.lineJoin="round"
+    c.lineWidth=5*size;c.strokeStyle="#ac061b36";c.stroke()
+    c.lineWidth=2*size;c.strokeStyle="#c6faff";c.stroke()
+    c.fillStyle=g;c.fill()
+    c.beginPath()
+    c.moveTo(0,0);c.quadraticCurveTo(length/2,-2*bow,length,0)
+    c.lineTo(neck,path(neck)+23*size)
+    c.lineTo(neck,path(neck)+11*size)
+    c.quadraticCurveTo(neck/2,-2*bow*neck/length+8*size,0,5*size)
+    c.closePath()
+    c.fillStyle="#614d84db";c.fill()
+    for(let i=1;i<=2;++i) {
+        const x=neck-(i*16)*size
+        for(const side of [-1,1])
+            line(c,x-7*size,path(x-7*size)+side*8*size,x,path(x),2.5*size,"#e2fcff")
     }
 }
 
-// 撞击方向决定碎片飞散的主轴，轨迹由进度直接计算，录像变速也不会随机跳帧。
-function impact(c,t,rotation) {
-    if(t<=0)return
-    const spread=1-Math.pow(1-t,3)
-    const fade=1-t*t
-    const angle=-rotation*Math.PI/180
-    c.globalAlpha=fade
-    glow(c,146,"#f5162647","#a2071230","#00051531")
-    glow(c,119,"#eeffffff","#ac269bff","#002c4fff")
-    for(let i=0;i<32;++i) {
-        const speed=((i*13)%31)/31
-        const direction=i*2.4
-        const reach=spread*(58+speed*116)
-        c.save()
-        c.rotate(direction)
-        c.translate(10+reach,0)
-        c.globalAlpha=fade*(0.5+speed*0.5)
-        const color=i%3 ? "#ffcb66" : "#85edff"
-        if(i%5===0) {
-            c.rotate(angle-direction+0.25)
-            star(c,6+speed*11,2.5,"#fffbe4")
-        } else {
-            const length=(20+speed*65)*(1-t)**2
-            point(c,length,2.3+speed*3,color)
-            point(c,length*0.8,1.5,"#fffdf1")
+function directImpact(c,t) {
+    const fade=(1-t)**1.6, p=1-(1-t)**3
+    for(const side of [-1,1]){
+        c.save();c.scale(side,1)
+        for(let i=0;i<12;i++){
+            const u=(t-i*0.012)/(1-i*0.012)
+            if(u<=0)continue
+            const v=1-(1-u)**4
+            c.save()
+            c.rotate(0.006*i*i)
+            c.translate((80+122*Math.cos(i*1.53)**2)*v,0)
+            pulse(c,132*(1-u),i%3===0?14:3,(1-u)**1.4*(1-i/16))
+            c.restore()
         }
         c.restore()
     }
-    // 蓝白长刃向两侧扩张，金色短刃逆向划过，形成偏心的 S 形余迹。
-    c.globalAlpha=fade
-    const tilt=angle-0.65+0.35*spread
-    sweep(c,t,tilt,193,56,false)
-    sweep(c,t,tilt+Math.PI,170,48,false)
-    sweep(c,t,angle+0.86-0.48*spread,141,-54,true)
-    sweep(c,t,angle+Math.PI+0.86-0.48*spread,130,-40,true)
-    c.globalAlpha=(1-t)**2
-    glow(c,92,"#ffffffff","#fffec156","#00ff7011")
-    c.rotate(angle+0.24)
-    star(c,120*(1-t),15,"#ffffd3")
-    star(c,146*(1-t),4,"#ffffff")
+    pulse(c,128+172*p,28,fade)
+    flare(c,88,65,"#ffffff","#dd97e7ff","#002966bc")
+}
+
+function impact(c,t,rotation,direct) {
+    if(t<=0 || t>=1)return
+    const angle=rotation*Math.PI/180
+    c.rotate((direct && angle>0 ? Math.PI : 0)-angle)
+    c.globalAlpha=(1-t)**1.35
+    flare(c,146,117,"#b7e8fcff","#775583bd","#00001739")
+    if(direct) {
+        directImpact(c,t)
+        return
+    }
+    // 怪兽受击时，以目标卡为中心依次展开三层折射面。
+    c.rotate(0.16)
+    for(let i=0;i<3;i++) {
+        const u=(t-i*0.083)/(1-i*0.083)
+        if(u<=0)continue
+        const v=1-(1-u)**3
+        c.save()
+        c.translate((i-1)*v*11,(i-1)*v*21)
+        c.rotate((i-1)*0.14+0.085*v)
+        const w=31+v*74,h=40+v*69
+        c.globalAlpha=(1-u)**1.55
+        const g=c.createLinearGradient(-w,-h,w,h)
+        g.addColorStop(0,"#899ae6ff");g.addColorStop(0.23,"#115cc6ff")
+        g.addColorStop(0.52,"#0017346e");g.addColorStop(1,"#5558b9ff")
+        c.fillStyle=g;c.fillRect(-w,-h,2*w,2*h)
+        for(const side of [-1,1]) {
+            c.save()
+            if(side<0)c.rotate(Math.PI)
+            for(let k=0;k<2;k++){
+                const l=k?h:w, y=k?w:h
+                c.save()
+                if(k)c.rotate(Math.PI/2)
+                c.translate(0,-y)
+                const e=c.createLinearGradient(-l,0,l,0)
+                e.addColorStop(0,"#ffffffff");e.addColorStop(0.24,"#9c82ceff")
+                e.addColorStop(0.60,"#105acaff");e.addColorStop(1,"#e297fcff")
+                line(c,-l,0,l,0,7,"#3057c2ff")
+                line(c,-l,0,l,0,1.6,e)
+                line(c,-l+4,3,-l+18,3,0.7,"#d5f5ff")
+                c.translate(-l,0)
+                flare(c,24,5,"#ffffff","#a779deff","#003086cc")
+                c.restore()
+            }
+            c.restore()
+        }
+        c.restore()
+    }
+    pulse(c,124,24,(1-t)**2.5)
+    flare(c,53,47,"#ffffff","#eea3efff","#003574c2")
 }

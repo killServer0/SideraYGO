@@ -328,10 +328,19 @@ QVariantMap DuelState::info() const {
         link["targets"]=targets;
         links.append(link);
     }
-    return {{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
+    QVariantMap result{{"started",started},{"ownLP",lp[perspectivePlayer]},{"opponentLP",lp[perspectivePlayer^1]},
             {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"firstPlayer",perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
             {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason},
             {"deckReversed",deckReversed},{"disabledField",disabledField},{"chainLinks",links},{"rule",rule},{"cannotCheckGrave",cannotCheckGrave_[perspectivePlayer]}};
+    // 只存实例。回放切视角、同场移位或翻开守备怪兽时，按当前场面重新投影。
+    if(attack_.attacker) {
+        const auto from=locationOf(attack_.attacker);
+        const auto to=attack_.defender ? locationOf(attack_.defender)
+            : QVariantMap{{"player",from.value("player").toInt()^1},{"location",2}};
+        if(from.value("location")==4 && (!attack_.defender || to.value("location")==4))
+            result["attackDeclaration"]=QVariantMap{{"from",from},{"to",to}};
+    }
+    return result;
 }
 QVariantMap DuelState::locationOf(int id) const {
     if(!id) return {};
@@ -597,6 +606,7 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
+        if((l!=nl || p!=np) && attack_.involves(c.id))clearAttackDeclaration();
         // 先按离开前的视角记账。录像移动帧可能带私有卡号，随后区域刷新也可能清空身份。
         for(int view:{0,1})lastMoveCodes_[view]=historyCode(c,p,l,view);
         if(nl==1 || (nl==64 && !(npos&5)))c.forgetHistory();
@@ -685,6 +695,7 @@ void DuelState::parse(Reader& r) {
         auto code1=r.u32(); int p1=r.u8(),l1=r.u8(),s1=r.u8(),pos1=r.u8();
         auto code2=r.u32(); int p2=r.u8(),l2=r.u8(),s2=r.u8(),pos2=r.u8();
         auto& a=at(p1,l1,s1); auto& b=at(p2,l2,s2);
+        if((p1!=p2 || l1!=l2) && (attack_.involves(a.id) || attack_.involves(b.id)))clearAttackDeclaration();
         reveal(p1,a,code1); reveal(p2,b,code2);
         if(l1==16) leaveGrave(a.id);
         if(l2==16) leaveGrave(b.id);
@@ -712,9 +723,13 @@ void DuelState::parse(Reader& r) {
         lp[p]=int(std::clamp<qint64>(next,0,2147483647)); break;
     }
     case 40:
+        clearAttackDeclaration();
         turnPlayer=r.u8(); key(turnPlayer,1); ++turn; phase=0; resetTurnUses();break;
-    case 41: phase=r.u16(); break;
-    case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
+    case 41:
+        phase=r.u16();
+        if(phase!=0x20 && phase!=0x40)clearAttackDeclaration();
+        break;
+    case 5: clearAttackDeclaration();winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
         int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); c.reversed=false; c.forgetHistory(); } break;
     }
@@ -899,12 +914,20 @@ void DuelState::parse(Reader& r) {
         if(type==4) selectChainOption(player,value); // HINT_OPSELECTED，观战、练习和录像也会收到。
         break;
     }
+    case 110: {
+        const auto source=r.u32(),target=r.u32();
+        attack_={packedInstance(source),packedInstance(target)};
+        // 有目标但无法定位时不能误画为直攻。
+        if((target&0xff00) && !attack_.defender)clearAttackDeclaration();
+        break;
+    }
+    case 112: case 114: clearAttackDeclaration();break;
     // 这些事件只影响动画或提示，不改变上述区域、卡片身份与生命值。
-    case 3: case 61: case 65: case 112: case 113: case 114: break;
+    case 3: case 61: case 65: case 113: break;
     case 34: r.u8(); break;
     case 170: r.skip(4); break;
     case 133: r.skip(1); break;
-    case 110: case 120: r.skip(8); break;
+    case 120: r.skip(8); break;
     case 101: case 102: {
         const auto type=r.u16();int p=r.u8(),l=r.u8(),s=r.u8();int count=r.u16();
         auto& c=at(p,l,s);auto counters=c.values.value("counters").toMap();const auto id=QString::number(type);
@@ -913,6 +936,7 @@ void DuelState::parse(Reader& r) {
         c.values.insert("counters",counters);break;
     }
     case 111: {
+        clearAttackDeclaration();
         for(int i=0;i<2;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();const int attack=r.i32(),defense=r.i32();r.u8();
             if(l) {auto& c=at(p,l,s);c.values.insert("attack",attack);c.values.insert("defense",defense);}

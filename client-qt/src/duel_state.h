@@ -37,6 +37,7 @@ public:
     bool selectChainOption(int player, quint32 option);
     void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
+    void clearAttackDeclaration() { attack_={}; }
     QVariantList effectUses(quint32 code, int instance, int player) const;
     int declaringSource(int player) const;
     QVariantMap scene() const;
@@ -69,6 +70,10 @@ public:
     bool deckReversed = false;
     quint32 disabledField = 0;
 private:
+    struct AttackDeclaration {
+        int attacker=0, defender=0;
+        bool involves(int id) const { return id && (attacker==id || defender==id); }
+    } attack_;
     bool cannotCheckGrave_[2] = {};
     bool spectator_=false;
     bool sharedHistory_=false;

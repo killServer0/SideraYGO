@@ -1278,6 +1278,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
             item.insert("shuffleHand",true);
             options.append(item);
         }
+        state_.clearAttackDeclaration();
         eventText_.clear();
         publishRequest(QStringLiteral("请选择操作"),options);
     } else if(msg==12||msg==13) {
@@ -1285,7 +1286,10 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
         if(msg==12) {code=r.u32();player=r.u8();location=r.u8();sequence=r.u8();sub=r.u8();}
         d=r.u32(); options.append(option(QStringLiteral("是"),wire::integer(1)));options.append(option(QStringLiteral("否"),wire::integer(0)));
         QString title;
-        if(msg==13) title=desc(d);
+        if(msg==13) {
+            if(d==30)state_.clearAttackDeclaration(); // 回卷询问开始，旧对象已经失效。
+            title=desc(d);
+        }
         else if(d==0 || d==221) {
             const int locationId=locationString(location,sequence);
             title=formatQuestion(desc(d?d:200),{locationId?desc(locationId):QStringLiteral("未知区域"),name(code)});

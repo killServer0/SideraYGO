@@ -1760,9 +1760,13 @@ Item {
             verify(source>=0 && target>=0)
             const attacker=client.scene.ownMonsters[source].instance
             const defender=client.scene.opponentMonsters[target].instance
-            a.play({kind:"attack",duration:240,attacker,defender,
+            const direction=item("attackDirection")
+            const event={kind:"attack",duration:240,attacker,defender,
                 from:{player:0,location:4,sequence:source,position:1},
-                to:{player:1,location:4,sequence:target,position:1}})
+                to:{player:1,location:4,sequence:target,position:1}}
+            const declaration=createTemporaryObject(temporaryBinding,ui.contentItem,
+                {target:a,property:"attackDeclaration",value:event})
+            a.play(event)
             const strike=a.attackMotion
             findChild(strike,"strikeTimeline").pause()
             compare(strike.duration,240)
@@ -1770,22 +1774,29 @@ Item {
             verify(item("card-"+attacker).advance<0)
             verify(!item("card-"+attacker).charging && strike.impact===0)
             verify(item("card-"+attacker).advanceX*(strike.to.center.x-strike.from.center.x)>0)
-            verify(strike.tail>0 && strike.head<1 && strike.pathY(strike.head)<-10)
+            verify(direction.visible && direction.opacity===1 && !direction.direct)
+            const origin=direction.mapToItem(a,0,direction.height/2)
+            verify(Math.hypot(origin.x-strike.from.center.x,origin.y-strike.from.center.y)<0.01)
             if(captureDirectory) {
                 wait(50)
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-arc.png")
             }
             strike.flow=0.68
-            const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
+            const point=direction.mapToItem(a,direction.span,direction.height/2)
             verify(Math.hypot(point.x-strike.to.center.x,point.y-strike.to.center.y)<0.01)
             const victim=item("card-"+defender)
             const center=victim.mapToItem(a,victim.width/2,victim.height/2)
-            verify(Math.hypot(point.x-center.x,point.y-center.y)<1,"光点应落在实际受击卡中心")
+            verify(Math.hypot(point.x-center.x,point.y-center.y)<1,"宣言方向应对准实际受击卡中心")
             strike.flow=0.81
             compare(victim.impact,0)
             verify(Math.abs(strike.reach)<=9)
             findChild(strike,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
+            verify(direction.visible && direction.opacity===1 && !a.transitionBusy,"前探结束后保持指向，不阻塞操作")
+            const held=direction.mapToItem(a,direction.span,direction.height/2)
+            verify(Math.hypot(held.x-point.x,held.y-point.y)<0.01)
+            declaration.value=null
+            verify(!direction.visible,"攻击无效后立即收起指向")
             a.play({kind:"attack",collision:true,duration:360,attacker,defender,
                 from:{player:0,location:4,sequence:source,position:1},
                 to:{player:1,location:4,sequence:target,position:1}})
@@ -1824,7 +1835,7 @@ Item {
             reverse.flow=0.5
             verifyStrikeContact(victim,reverse)
             reverse.flow=0.68
-            const hit=reverse.mapToItem(a,reverse.head*reverse.span,reverse.pathY(reverse.head))
+            const hit=reverse.mapToItem(a,reverse.span,0)
             const other=item("card-"+attacker)
             const aim=other.parent.mapToItem(a,other.parent.width/2,other.parent.height/2)
             verify(Math.abs(aim.x-center.x)>10 && Math.hypot(hit.x-aim.x,hit.y-aim.y)<1)
@@ -1869,7 +1880,7 @@ Item {
                 verifyStrikeContact(card,strike)
                 verify(player ? card.advance>0 : card.advance<0)
                 strike.flow=0.68
-                const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
+                const point=strike.mapToItem(a,strike.span,0)
                 const expected=table.mapToItem(a,table.width/2,player ? table.height-26 : 6)
                 const contact=hand.mapFromItem(a,point.x,point.y)
                 const overlap=player ? contact.y : hand.height-contact.y

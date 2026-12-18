@@ -616,13 +616,19 @@ private slots:
             battle+QByteArray::fromHex("01040204")+QByteArray(9,0),battle+QByteArray(13,0)})));
         s.playReplay(false);s.seekReplay(4);s.setReplaySpeed(2);
         QSignalSpy events(&s,&DuelSession::animationRequested),sounds(&s,&DuelSession::soundRequested);
-        s.stepReplay();s.stepReplay();
+        s.stepReplay();
+        QVERIFY(s.info().contains("attackDeclaration"));
+        s.stepReplay();
+        QVERIFY(!s.info().contains("attackDeclaration"));
         QCOMPARE(events.size(),1);
         const auto cue=events.takeFirst().first().toMap();
         QCOMPARE(cue["collision"].toBool(),false);
         QCOMPARE(cue["defender"].toInt(),s.state().instanceAt(1,4,0));
         QVERIFY(sounds.isEmpty());
-        s.stepReplay();s.stepReplay();
+        s.stepReplay();
+        QVERIFY(s.info().contains("attackDeclaration"));
+        s.stepReplay();
+        QVERIFY(!s.info().contains("attackDeclaration"));
         QCOMPARE(events.size(),2);
         const auto hit=events.last().first().toMap();
         QVERIFY(hit["collision"].toBool());
@@ -638,6 +644,33 @@ private slots:
         QCOMPARE(direct["to"].toMap()["player"].toInt(),1);
         QCOMPARE(direct["to"].toMap()["location"].toInt(),2);
         QCOMPARE(sounds.last().first().toString(),QStringLiteral("directattack"));
+    }
+    void attackDeclarationTracksParticipants() {
+        DuelState state;
+        state.apply(start());
+        state.apply(move(0,1,39,0,4,0,1,89631139));
+        state.apply(move(1,1,39,1,4,2,4,14558127));
+        const auto declare=QByteArray::fromHex("6e0004000101040204");
+        const auto direction=[&]{return state.info().value("attackDeclaration").toMap();};
+        state.apply(declare);
+        state.apply(QByteArray::fromHex("71")); // 进入伤害步骤，尚未计算伤害。
+        QCOMPARE(direction()["to"].toMap()["sequence"].toInt(),2);
+        state.perspectivePlayer=1;
+        QCOMPARE(direction()["from"].toMap()["player"].toInt(),1);
+        QCOMPARE(direction()["to"].toMap()["player"].toInt(),0);
+        state.apply(QByteArray::fromHex("6e0004000100000000"));
+        QCOMPARE(direction()["to"].toMap()["location"].toInt(),2);
+        QCOMPARE(direction()["to"].toMap()["player"].toInt(),0);
+        state.apply(QByteArray::fromHex("72"));
+        QVERIFY(direction().isEmpty());
+        state.apply(declare);
+        state.apply(move(1,4,2,1,16,0,1,14558127));
+        QVERIFY(direction().isEmpty());
+        state.apply(declare); // 空格不能被误解为直攻。
+        QVERIFY(direction().isEmpty());
+        state.apply(QByteArray::fromHex("6e0004000100000000"));
+        state.apply(QByteArray::fromHex("290001"));
+        QVERIFY(direction().isEmpty());
     }
     void drawsStaySequentialAtDoubleSpeed() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

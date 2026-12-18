@@ -75,6 +75,7 @@ Item {
     // 关系数据可能先于分批提示到达，等待中的对象也要收到进度，避免先露出完整边框。
     readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
     readonly property var attackMotion: flights.find(f=>f.motion==="attack") || null
+    property var attackDeclaration: null
     readonly property var activationCues: flights.filter(f=>f.motion==="localCue" && f.style==="activate")
     readonly property var handCues: flights.filter(f=>f.motion==="localCue" && f.style==="handShow")
     readonly property var handActivation: flights.find(f=>f.handActivation) || null
@@ -858,6 +859,47 @@ Item {
             NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
         }
     }
+    // 宣言关系随对局状态保持，独立于前探动画，不占用操作和录像推进的等待队列。
+    Canvas {
+        id: direction
+        objectName: "attackDirection"
+        z: -1
+        readonly property var route: animationSurface.attackDeclaration
+        function project(spot) {
+            // mapToItem 不跟踪祖先的窗口缩放。
+            if(!spot || !animationSurface.width || !animationSurface.height)return null
+            const pose=animationSurface.locate(spot,"attack")
+            return pose ? Geometry.normalized(pose) : null
+        }
+        readonly property var sourcePose: project(route?.from)
+        readonly property var targetPose: project(route?.to)
+        readonly property real dx: sourcePose && targetPose ? targetPose.center.x-sourcePose.center.x : 0
+        readonly property real dy: sourcePose && targetPose ? targetPose.center.y-sourcePose.center.y : 0
+        readonly property real span: Math.hypot(dx,dy)
+        readonly property real unit: {
+            const p=sourcePose?.corners
+            return p ? Math.hypot(p[0].x-p[3].x,p[0].y-p[3].y)/116 : 0
+        }
+        readonly property bool direct: route?.to?.location===2
+        visible: span>0 && unit>0 && !animationSurface.attackMotion?.collision && !animationSurface.collecting
+        opacity: animationSurface.attackMotion ? Math.min(1,animationSurface.attackMotion.flow*4) : 1
+        x: sourcePose?.center.x || 0
+        y: (sourcePose?.center.y || 0)-height/2
+        width: Math.ceil(span)
+        height: Math.ceil(136*unit)
+        transformOrigin: Item.Left
+        rotation: Math.atan2(dy,dx)*180/Math.PI
+        onVisibleChanged: if(visible)requestPaint()
+        onRouteChanged: requestPaint()
+        onPaint: {
+            const c=getContext("2d")
+            c.reset()
+            if(!visible)return
+            c.translate(0,height/2)
+            c.scale(unit,unit)
+            AttackEffects.declaration(c,span/unit,direct)
+        }
+    }
     Component {
         id: attackComponent
         Item {
@@ -872,7 +914,6 @@ Item {
             required property bool collision
             property real flow: 0
             readonly property real span: Math.hypot(to.center.x-from.center.x,to.center.y-from.center.y)
-            readonly property real bow: Math.min(span*0.09,32)
             // 卡片在桌面上运动，光迹在屏幕上绘制，两者不能混用透视投影前后的角度。
             readonly property real dx: (to.slot || to.center).x-(from.slot || from.center).x
             readonly property real dy: (to.slot || to.center).y-(from.slot || from.center).y
@@ -887,9 +928,6 @@ Item {
             readonly property real reach: collision ? distance*drive-17*windup
                 : 9*Math.sin(flow*Math.PI)
             readonly property real impact: collision && flow>0.5 ? (flow-0.5)*2 : 0
-            readonly property real head: Math.min(1,flow/0.68)
-            readonly property real tail: Math.max(0,(flow-0.27)/0.73)
-            function pathY(t) { return -4*bow*t*(1-t) }
             x:from.center.x; y:from.center.y
             rotation:Math.atan2(to.center.y-from.center.y,to.center.x-from.center.x)*180/Math.PI
             transformOrigin:Item.TopLeft
@@ -905,26 +943,22 @@ Item {
             }
             Canvas {
                 id:trail
-                readonly property real margin: (arrow.collision ? 216 : 64)*arrow.unit
-                x: (arrow.collision ? arrow.span : 0)-margin
-                y: (arrow.collision ? 0 : -arrow.bow)-margin
-                width: (arrow.collision ? 0 : arrow.span)+2*margin
-                height: (arrow.collision ? 0 : arrow.bow)+2*margin
+                visible: arrow.collision
+                readonly property real margin: (arrow.defender ? 216 : 320)*arrow.unit
+                x: arrow.span-margin
+                y: -margin
+                width: visible ? 2*margin : 0
+                height: width
                 Connections {
                     target:arrow
-                    function onFlowChanged(){if(!arrow.collision || arrow.impact>0)trail.requestPaint()}
+                    function onFlowChanged(){if(arrow.impact>0)trail.requestPaint()}
                 }
                 onPaint:{
                     const c=getContext("2d")
                     c.reset()
                     c.translate(margin,margin)
-                    if(arrow.collision) {
-                        c.scale(arrow.unit,arrow.unit)
-                        AttackEffects.impact(c,arrow.impact,arrow.rotation)
-                    } else {
-                        c.translate(0,arrow.bow)
-                        AttackEffects.declaration(c,arrow)
-                    }
+                    c.scale(arrow.unit,arrow.unit)
+                    AttackEffects.impact(c,arrow.impact,arrow.rotation,!arrow.defender)
                 }
             }
         }
