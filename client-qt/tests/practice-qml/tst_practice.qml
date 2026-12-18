@@ -536,18 +536,52 @@ Item {
                 if(i===3){
                     const name = key => findChild(settings.contentItem,"cardName-"+key)
                     const art = key => findChild(settings.contentItem,"cardArt-"+key)
+                    const cat = findChild(settings.contentItem,"previewName-31425736")
+                    const sun = findChild(settings.contentItem,"previewName-11587414")
+                    const reading = findChild(settings.contentItem,"previewRuby-11587414")
+                    const effect = findChild(settings.contentItem,"previewText-31425736")
                     verify(name("local").checked && art("local").checked)
+                    compare(cat.text,"奶油蛋糕杯猫☆味美喵")
+                    compare(sun.text,"真正的太阳神")
+                    verify(!cat.truncated && !sun.truncated && !reading.visible)
+                    const localEffect = effect.text
                     mouseClick(name("jp_name"))
                     mouseClick(art("en"))
                     verify(name("jp_name").checked && art("en").checked)
                     if(client.cardDisplay.busy) {
                         tryCompare(client.cardDisplay,"busy",false,120000)
                         compare(client.cardDisplay.status,"")
-                        compare(findChild(settings.contentItem,"cardDisplayPreviewName").text,"増殖するG")
+                        compare(cat.text,"カプシー☆ヤミー")
+                        compare(sun.text,"真なる太陽神")
+                        verify(reading.visible)
+                        compare(reading.text,"しんなるたいようしん")
+                        verify(effect.text.startsWith("このカード名"))
                         mouseClick(art("jp"))
-                        tryVerify(()=>!!client.cardDisplay.picture(23434538),30000)
+                        tryVerify(()=>!!client.cardDisplay.picture(31425736) && !!client.cardDisplay.picture(11587414),30000)
                         wait(350)
                         if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/settings-jp.png")
+                        mouseClick(name("en_name"))
+                        compare(cat.text,"Cupsy☆Yummy")
+                        compare(sun.text,"The True Sun God")
+                        verify(!reading.visible && effect.text.startsWith("If you control"))
+                        const titles = new Set()
+                        for(const key of ["local","sc_name","md_name","nwbbs_n","cnocg_n"]) {
+                            mouseClick(name(key))
+                            if(key==="sc_name") {
+                                verify(effect.text.includes("等级2的同步怪兽"))
+                                const links = client.cardDetails(11587414).textCards
+                                compare(links["拉之翼神龙"],10000010)
+                                mouseClick(art("sc"))
+                                tryVerify(()=>!!client.cardDisplay.picture(31425736) && !!client.cardDisplay.picture(11587414),30000)
+                                if(captureDirectory) {
+                                    wait(350)
+                                    grabImage(ui.contentItem).save(captureDirectory+"/settings-sc.png")
+                                }
+                            } else compare(effect.text,localEffect)
+                            titles.add(cat.text + "/" + sun.text)
+                            verify(!cat.truncated && !sun.truncated)
+                        }
+                        compare(titles.size,5)
                     }
                     mouseClick(name("local"))
                     mouseClick(art("local"))

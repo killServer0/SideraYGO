@@ -3166,6 +3166,10 @@ Item {
             const number = EffectText.segments(rule)[1]
             compare(EffectText.translatedSpan(number,rule,translated).text, "②：次。")
             compare(EffectText.translatedSpan(number,rule,"Unnumbered text."),null)
+            const sc = "①：效果一。\n②：将“拉之翼神龙”加入手牌。"
+            const part = EffectText.translatedSpan(number,rule,sc)
+            compare(part.text,"②：将“拉之翼神龙”加入手牌。")
+            verify(EffectText.layout(sc,part,[],16,[],{"拉之翼神龙":10000010}).html.includes("card:10000010"))
             const panel = translationPanel.createObject(ui.contentItem)
             try {
                 panel.z=9999

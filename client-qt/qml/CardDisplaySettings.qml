@@ -54,48 +54,66 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
-        text: "译名与在线卡图来自百鸽，日英卡文来自 Yaml Yugi。在线卡图按卡号请求并缓存。"
+        text: "百鸽提供译名和在线卡图，Yaml Yugi 提供简中、日英卡文。在线卡图按卡号请求并缓存。"
         color: Theme.muted; font.pixelSize: 13; wrapMode: Text.Wrap
     }
-    Rectangle {
+    RowLayout {
         Layout.fillWidth: true; Layout.fillHeight: true
         Layout.minimumHeight: 126
-        radius: 12; color: Theme.input; border.color: Theme.borderSoft
-        readonly property var sample: {
-            const language = pane.display.language
-            const count = client.cardCount
-            return pane.visible ? client.cardInfo(23434538) : ({})
-        }
-        id: preview
-        RowLayout {
-            anchors.fill: parent; anchors.margins: 12; spacing: 16
-            CardImage {
-                Layout.preferredHeight: parent.height
-                Layout.preferredWidth: Math.round(parent.height * 177 / 254)
-                record: preview.sample
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true; mipmap: true
-                sourceSize: Qt.size(354,508)
-            }
-            ColumnLayout {
-                Layout.fillWidth: true; Layout.fillHeight: true
-                spacing: 4
-                Label {
-                    text: preview.sample.ruby || ""; visible: !!text
-                    textFormat: Text.PlainText; color: Theme.secondary; font.pixelSize: 12
+        spacing: 10
+        Repeater {
+            // 两张卡的译名组合可以区分五套中文来源。
+            model: [31425736, 11587414]
+            Rectangle {
+                id: preview
+                required property int modelData
+                Layout.fillWidth: true; Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                radius: 12; color: Theme.input; border.color: Theme.borderSoft
+                readonly property var sample: {
+                    const language = pane.display.language
+                    const count = client.cardCount
+                    return pane.visible ? client.cardInfo(modelData) : ({})
                 }
-                Label {
-                    objectName: "cardDisplayPreviewName"
-                    text: preview.sample.name || ""
-                    textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 18; font.bold: true
+                RowLayout {
+                    anchors.fill: parent; anchors.margins: 10; spacing: 10
+                    CardImage {
+                        Layout.preferredHeight: parent.height
+                        Layout.preferredWidth: Math.round(parent.height * 177 / 254)
+                        record: preview.sample
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true; mipmap: true
+                        sourceSize: Qt.size(354,508)
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        Layout.minimumWidth: 0
+                        spacing: 3
+                        Label {
+                            objectName: "previewRuby-" + preview.modelData
+                            Layout.fillWidth: true
+                            visible: pane.display.language === "jp_name"
+                            Layout.preferredHeight: 16
+                            text: preview.sample.ruby || ""
+                            textFormat: Text.PlainText; color: Theme.secondary; font.pixelSize: 12
+                        }
+                        Label {
+                            objectName: "previewName-" + preview.modelData
+                            Layout.fillWidth: true
+                            text: preview.sample.name || ""
+                            textFormat: Text.PlainText; color: Theme.text; font.pixelSize: 16; font.bold: true
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            objectName: "previewText-" + preview.modelData
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            Layout.minimumWidth: 0; Layout.minimumHeight: 0
+                            text: preview.sample.text || ""
+                            textFormat: Text.PlainText; color: Theme.secondary; font.pixelSize: 14
+                            wrapMode: Text.Wrap; elide: Text.ElideRight
+                        }
+                    }
                 }
-                Label {
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
-                    text: preview.sample.text || ""
-                    textFormat: Text.PlainText; color: Theme.secondary; font.pixelSize: 14
-                    wrapMode: Text.Wrap; maximumLineCount: 5; elide: Text.ElideRight
-                }
-                Item { Layout.fillHeight: true }
             }
         }
     }

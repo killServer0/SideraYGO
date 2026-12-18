@@ -44,8 +44,8 @@ private slots:
         const QJsonObject names{{"89631139",QJsonObject{{"cnocg_n","蓝眼白龙"},{"en_name","Blue-Eyes White Dragon"},
             {"jp_name","青眼の白龍"},{"jp_ruby","ブルーアイズ・ホワイト・ドラゴン"}}}};
         const auto effects=CardDisplay::readEffects(R"([{"password":89631139,
-            "text":{"ja":"条件。①：<ruby>白龍<rt>はくりゅう</rt></ruby>の効果。②：次。","en":"Monster."},
-            "pendulum_effect":{"ja":"①：先。","en":"Pendulum."}}])");
+            "text":{"ja":"条件。①：<ruby>白龍<rt>はくりゅう</rt></ruby>の効果。②：次。","en":"Monster.","zh-CN":"说明。①：选择。●甲。●乙。②：抽牌。"},
+            "pendulum_effect":{"ja":"①：先。","en":"Pendulum.","zh-CN":"灵摆。"}}])");
         catalog.setDisplay("jp_name",names,effects);
         const auto info=catalog.cardDetails(89631139);
         QCOMPARE(info["name"].toString(),QStringLiteral("青眼の白龍"));
@@ -64,6 +64,16 @@ private slots:
         QCOMPARE(catalog.card(89631139)["text"],info["ruleText"]);
         catalog.setDisplay("sc_name",names,effects);
         QCOMPARE(catalog.cardName(89631139),QStringLiteral("青眼白龙"));
+        QCOMPARE(catalog.card(89631139)["text"],info["ruleText"]);
+        auto official=names;
+        official.insert("89631139",QJsonObject{{"sc_name","青眼白龙"}});
+        catalog.setDisplay("sc_name",official,effects);
+        const auto sc=catalog.cardDetails(89631139);
+        QCOMPARE(sc["text"].toString(),QStringLiteral("【灵摆效果】\n灵摆。\n【怪兽效果】\n说明。\n①：选择。\n●甲。\n●乙。\n②：抽牌。"));
+        QCOMPARE(sc["ruleText"],info["ruleText"]);
+        QCOMPARE(catalog.deckSearch("抽牌",{{"effects",true}}).size(),1);
+        catalog.setDisplay("sc_name",official,{});
+        QCOMPARE(catalog.card(89631139)["text"],info["ruleText"]);
         QVERIFY(CardDisplay::readNames("invalid","invalid").isEmpty());
     }
 
@@ -104,14 +114,24 @@ private slots:
         QCoreApplication::setApplicationName("CardDisplayLive");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        // 模拟从仅含日英卡文的旧版缓存升级。
+        QFile previousNames(dir.filePath("names.json"));
+        QVERIFY(previousNames.open(QIODevice::WriteOnly));
+        previousNames.write(R"({"89631139":{"sc_name":"青眼白龙"}})");
+        previousNames.close();
+        QFile cache(dir.filePath("effects.json"));
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        cache.write(R"({"etag":"legacy","89631139":{"jp_name":"旧版"}})");
+        cache.close();
         CardDisplay display;
         display.initialize(dir.path(),false);
-        display.setLanguage("jp_name");
+        display.setLanguage("sc_name");
         QTRY_VERIFY_WITH_TIMEOUT(!display.busy(),120000);
         QVERIFY2(display.status().isEmpty(),qPrintable(display.status()));
         QVERIFY(display.names()["89631139"]["jp_ruby"].toString().contains("ブルーアイズ"));
         QVERIFY(display.effects()["14558127"]["jp_name"].toString().contains("①"));
         QVERIFY(display.effects()["16178681"]["en_name"].toString().contains("【怪兽效果】"));
+        QVERIFY(display.effects()["31425736"]["sc_name"].toString().contains("同步怪兽"));
         display.setPictures("jp");
         QSignalSpy spy(&display,&CardDisplay::pictureReady);
         QVERIFY(display.picture(89631139).isEmpty());
@@ -119,7 +139,10 @@ private slots:
         CardDisplay offline;
         offline.initialize(dir.path(),true);
         QCOMPARE(offline.picture(89631139),display.picture(89631139));
-        QVERIFY(!offline.effects().isEmpty());
+        QCOMPARE(offline.language(),QString("sc_name"));
+        QCOMPARE(offline.effects()["31425736"]["sc_name"].toString(),display.effects()["31425736"]["sc_name"].toString());
+        offline.setLanguage("jp_name");
+        QVERIFY(offline.effects()["14558127"]["jp_name"].toString().contains("①"));
     }
 
     void shareEditedDeck() {

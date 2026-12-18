@@ -203,10 +203,12 @@ void CardCatalog::setDisplay(const QString& language,const QJsonObject& names,co
         for(const auto& value : row) entry.aliases.append(value.toString());
         entry.aliases.removeDuplicates();
         entry.name=row.value(language).toString();
+        // zh-CN 还收录了其他中文译文，只对有简中官方译名的卡启用。
+        const bool officialChinese=language=="sc_name" && !entry.name.isEmpty();
         if(entry.name.isEmpty()) entry.name=source.name;
         else if(language=="jp_name" && entry.name!=row.value("jp_ruby").toString())
             entry.ruby=row.value("jp_ruby").toString();
-        if(language=="jp_name" || language=="en_name")
+        if(officialChinese || language=="jp_name" || language=="en_name")
             entry.text=effects.value(id).toObject().value(language).toString();
         if(!alternate) displayCodes_.insert(entry.name,code);
         display_.insert(code,std::move(entry));
@@ -243,8 +245,8 @@ void CardCatalog::addDetailLinks(QVariantMap& data) const {
     QStringList references;
     QVariantMap cards;
     const bool translated=data.contains("ruleText");
-    static const QRegularExpression foreignQuotes(QStringLiteral(R"re([「"]([^「」"\r\n]+)[」"])re"));
-    auto matches = (translated?foreignQuotes:quotedName).globalMatch(text);
+    static const QRegularExpression translatedQuotes(QStringLiteral(R"re([「“"]([^「」“”"\r\n]+)[」”"])re"));
+    auto matches = (translated?translatedQuotes:quotedName).globalMatch(text);
     while(matches.hasNext()) {
         const auto name = matches.next().captured(1);
         if(!translated && seriesCodes_.contains(name) && !references.contains(name)) references.append(name);

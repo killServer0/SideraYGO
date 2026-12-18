@@ -259,7 +259,7 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
         // 用半个字宽的空白替换编号冒号，保留原有字符偏移及正文里的标点。
         const display = numbered ? line.replace(effectNumber, "$1\u2002") : line
         let body = escape(display.slice(replace ? 1 : 0))
-        if (links.length || names.length) body = body.replace(/[「"]([^「」"]+)[」"]/g, (quote, name, offset) => {
+        if (links.length || names.length) body = body.replace(/[「“"]([^「」“”"]+)[」”"]/g, (quote, name, offset) => {
             const id = links.indexOf(name)
             const code = targets[name]
             if (id < 0 && !code) return quote

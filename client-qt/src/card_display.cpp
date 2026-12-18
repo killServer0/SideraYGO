@@ -7,6 +7,7 @@
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMap>
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -20,7 +21,14 @@ const QStringList languages{"local","sc_name","md_name","nwbbs_n","cnocg_n","jp_
 const QStringList images{"local","jp","en","sc","ygopro"};
 const QString api = "https://ygocdb.com/api/v0/cards.zip";
 constexpr int MiB = 1024*1024;
-bool foreign(const QString& language) { return language=="jp_name" || language=="en_name"; }
+bool usesEffects(const QString& language) {
+    return language=="sc_name" || language=="jp_name" || language=="en_name";
+}
+
+// 旧缓存只有日英卡文。仍可离线使用，补简中时不能带旧 ETag 请求 304。
+bool needsEffects(const QString& language,const QJsonObject& effects) {
+    return usesEffects(language) && (effects.isEmpty() || (language=="sc_name" && !effects.contains("scIncluded")));
+}
 
 bool save(const QString& path, const QByteArray& data) {
     try { validateResourceLocation(path); } catch(const std::exception&) { return false; }
@@ -52,9 +60,9 @@ void prepare(QObject* owner, const QString& path, Parse parse, Done done) {
 }
 
 QString clean(QString value) {
-    // 不执行来源中的标记，日文效果编号统一另起一行。
+    // 不执行来源中的标记，效果编号和选项统一另起一行。
     static const QRegularExpression ruby("<rt>[^<]*</rt>|</?ruby>");
-    static const QRegularExpression number("(?<!^)(?<!\\n)(?=[①-⑳][：:])");
+    static const QRegularExpression number("(?<!^)(?<!\\n)(?=[①-⑳][：:]|●)");
     return value.remove(ruby).replace("\r","").trimmed().replace(number,"\n");
 }
 }
@@ -89,22 +97,23 @@ QJsonObject CardDisplay::readNames(const QByteArray& zip, const QByteArray& chec
 
 QJsonObject CardDisplay::readEffects(const QByteArray& json) {
     const auto cards=QJsonDocument::fromJson(json).array();
+    static const QMap<QString,QString> keys{{"ja","jp_name"},{"en","en_name"},{"zh-CN","sc_name"}};
     QJsonObject result;
     for(const auto& row : cards) {
         const auto card=row.toObject();
         const int code=card["password"].toInt();
         if(code<=0) continue;
         QJsonObject effects;
-        for(const QString lang : {QString("ja"),QString("en")}) {
+        for(const auto& [lang,key] : keys.asKeyValueRange()) {
             auto text=clean(card["text"][lang].toString());
             const auto pendulum=clean(card["pendulum_effect"][lang].toString());
             if(text.isEmpty() || text.size()>8192 || pendulum.size()>8192) continue;
             if(card.contains("pendulum_effect")) {
                 if(pendulum.isEmpty()) continue;
-                // 分区标记由 EffectText 隐藏，双语共用分隔线。
+                // 分区标记由 EffectText 隐藏，各语言共用分隔线。
                 text="【灵摆效果】\n"+pendulum+"\n【怪兽效果】\n"+text;
             }
-            effects.insert(lang=="ja"?"jp_name":"en_name",text);
+            effects.insert(key,text);
         }
         if(!effects.isEmpty()) result.insert(QString::number(code),effects);
     }
@@ -120,21 +129,21 @@ void CardDisplay::initialize(const QString& directory,bool offline) {
     if(images.contains(pictures)) pictures_=pictures;
     if(languages.contains(language)) language_=language;
     names_=load(directory_+"/names.json");
-    if(foreign(language_)) effects_=load(directory_+"/effects.json");
+    if(usesEffects(language_)) effects_=load(directory_+"/effects.json");
     emit changed();
     emit picturesChanged();
-    if(language_!="local" && (names_.isEmpty() || (foreign(language_) && effects_.isEmpty()))) refresh();
+    if(language_!="local" && (names_.isEmpty() || needsEffects(language_,effects_))) refresh();
 }
 
 void CardDisplay::setLanguage(const QString& value) {
     if(!languages.contains(value) || language_==value || busy_) return;
     language_=value;
     if(!directory_.isEmpty()) QSettings().setValue("cards/language",value);
-    if(foreign(value) && effects_.isEmpty() && !directory_.isEmpty()) effects_=load(directory_+"/effects.json");
+    if(usesEffects(value) && effects_.isEmpty() && !directory_.isEmpty()) effects_=load(directory_+"/effects.json");
     status_.clear();
     emit statusChanged();
     emit changed();
-    if(value!="local" && (names_.isEmpty() || (foreign(value) && effects_.isEmpty()))) refresh();
+    if(value!="local" && (names_.isEmpty() || needsEffects(value,effects_))) refresh();
 }
 
 void CardDisplay::get(const QString& url,int limit,Callback done,const QByteArray& etag) {
@@ -182,8 +191,8 @@ void CardDisplay::refresh() {
 }
 
 void CardDisplay::updateEffects() {
-    if(!foreign(language_)) return finish(true);
-    status_=QStringLiteral("正在更新日英卡文…");
+    if(!usesEffects(language_)) return finish(true);
+    status_=QStringLiteral("正在更新卡文…");
     emit statusChanged();
     get("https://dawnbrandbots.github.io/yaml-yugi/cards.json",160*MiB,
         [this](QByteArray data,QByteArray tag) {
@@ -192,13 +201,14 @@ void CardDisplay::updateEffects() {
             prepare(this,directory_+"/effects.json",[data,tag] {
                 auto result=readEffects(data);
                 result.insert("etag",QString::fromLatin1(tag));
+                result.insert("scIncluded",true);
                 return result;
             },[this](QJsonObject effects) {
                 if(effects.isEmpty()) return finish(false);
                 effects_=std::move(effects);
                 finish(true);
             });
-        },effects_.value("etag").toString().toLatin1());
+        },effects_.contains("scIncluded") ? effects_.value("etag").toString().toLatin1() : QByteArray{});
 }
 
 void CardDisplay::finish(bool success) {
