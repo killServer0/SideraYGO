@@ -77,7 +77,7 @@ Item {
                     color:"transparent";border.color:"#ffe2a0";border.width:2
                     opacity:handCard.gleam
                 }
-                knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand) ? 1-lift : 0
+                knownBackAmount: Theme.showsKnownBack(cardData, row.opponentHand, client.session.replayMode) ? 1-lift : 0
                 backIndex: Theme.backIndex(row.opponentHand ? 1 : 0, 2, cardData)
                 compact: true; cardData: modelData
                 targetHint: row.targetHints.find(hint=>hint.instance===modelData.instance) || null

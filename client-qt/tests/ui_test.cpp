@@ -39,13 +39,8 @@ public slots:
     void enablePracticeAnimations() {controller_.duelSession().setPresentationEnabled(true);}
     bool startFastReplayFixture(bool targetMonster = false, int draws = 3, bool withTurns = false, bool effects = false, bool finished = false) {
         using namespace sidera;
-        auto& session=controller_.duelSession();session.leave();session.setPresentationEnabled(true);session.setReplaySpeed(4);
-        QByteArray start=QByteArray::fromHex("040005");wire::u32(start,8000);wire::u32(start,8000);
-        for(int p=0;p<2;++p){wire::u16(start,40);wire::u16(start,15);}
         QByteArray draw=QByteArray::fromHex("5a0001");wire::u32(draw,89631139);
-        const QByteArray metadata="{\"players\":[\"first\",\"second\"]}";
-        QByteArray cache="YGEC1\n";wire::u32(cache,metadata.size());cache+=metadata;
-        QList<QByteArray> frames{start};
+        QList<QByteArray> frames;
         for(int i=0;i<draws;++i) {
             if(withTurns)frames.append(QByteArray::fromHex(i%2?"2801":"2800"));
             auto nextDraw=draw;
@@ -59,7 +54,7 @@ public slots:
             const auto disabled=QByteArray::fromHex("0600040c0000000000080001000000");
             const auto target=QByteArray::fromHex("530100040000");
             const auto attack=QByteArray::fromHex("0600040c0000000001000034080000");
-            frames={start,move,disabled,target,attack,target};
+            frames={move,disabled,target,attack,target};
         }
         if(effects) {
             QByteArray move(1,char(50));wire::u32(move,46986414);
@@ -69,12 +64,20 @@ public slots:
                 b+=QByteArray::fromHex("00040000000400");
                 wire::u32(b,46986414u*16+slot);wire::u8(b,number);return b;
             };
-            frames={start,move,link(1,0),link(2,1),QByteArray::fromHex("4802"),
+            frames={move,link(1,0),link(2,1),QByteArray::fromHex("4802"),
                     QByteArray::fromHex("4902"),QByteArray::fromHex("4801"),QByteArray::fromHex("4a")};
         }
         if(finished)frames.append(QByteArray::fromHex("050001"));
-        for(const auto& frame:frames){wire::u32(cache,frame.size());cache+=frame;}
-        return session.loadReplay(cache);
+        return loadReplayFixture(frames);
+    }
+    bool startReplayHandsFixture() {
+        using namespace sidera;
+        QByteArray own=QByteArray::fromHex("5a0001");wire::u32(own,89631139);
+        QByteArray other=QByteArray::fromHex("5a0102");wire::u32(other,46986414);wire::u32(other,53129443);
+        QByteArray shuffle=QByteArray::fromHex("210102");wire::u32(shuffle,53129443);wire::u32(shuffle,46986414);
+        QByteArray set(1,char(50));wire::u32(set,53129443);
+        set+=QByteArray::fromHex("0102000a0108020800000000");
+        return loadReplayFixture({own,other,shuffle,set});
     }
     void dragCard(QQuickItem* from, QQuickItem* to) {
         auto window=from->window();
@@ -407,6 +410,17 @@ public slots:
         fixturePeer_->write(wire::packet(1,b));
     }
 private:
+    bool loadReplayFixture(QList<QByteArray> frames) {
+        using namespace sidera;
+        auto& session=controller_.duelSession();session.leave();session.setPresentationEnabled(true);session.setReplaySpeed(4);
+        QByteArray start=QByteArray::fromHex("040005");wire::u32(start,8000);wire::u32(start,8000);
+        for(int p=0;p<2;++p){wire::u16(start,40);wire::u16(start,15);}
+        frames.prepend(start);
+        const QByteArray metadata="{\"players\":[\"first\",\"second\"]}";
+        QByteArray cache="YGEC1\n";wire::u32(cache,metadata.size());cache+=metadata;
+        for(const auto& frame:frames){wire::u32(cache,frame.size());cache+=frame;}
+        return session.loadReplay(cache);
+    }
     QStringList sentChats_;
     QTemporaryDir directory_;
     sidera::ClientController controller_;

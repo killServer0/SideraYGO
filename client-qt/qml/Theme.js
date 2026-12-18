@@ -76,10 +76,10 @@ function backIndex(player, location, card) {
         && card?.kind !== "hidden" && !card?.inferred && extraDeckType(card))
     return (player === 1 ? 2 : 0) + (extra ? 1 : 0)
 }
-// 手牌没有场上的 faceDown 标记。知道对方手牌的身份不等于它正在公开。
-function showsKnownBack(card, opponentHand) {
+// 录像可直接看双方手牌，不改变实战中这张牌是否公开的记录。
+function showsKnownBack(card, opponentHand, replayMode) {
     if (card.empty || card.known === false || card.kind === "hidden") return false
-    return opponentHand ? !card.publicHand : card.faceDown === true
+    return opponentHand ? !replayMode && !card.publicHand : card.faceDown === true
 }
 var selected = "#adffe2"
 var operable = "#ffd360"

@@ -831,7 +831,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         const int p=r.u8(),l=msg==32?1:msg==33?2:64;
         const auto key=(p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent"))+(l==1?"Deck":l==2?"Hand":"Extra");
         const auto cards=state_.scene().value(key).toList();
-        if(msg==33 && p==state_.perspectivePlayer) {
+        if(msg==33 && (replayMode_ || p==state_.perspectivePlayer)) {
             // 洗手后同名卡可能重建实例。只用卡号配对画面位置，不改服务端顺序或实例关系。
             // 原位相同的卡不动，剩下的同名卡按原顺序各取一次；不推断未公开卡。
             const auto old=before.scene().value(key).toList();

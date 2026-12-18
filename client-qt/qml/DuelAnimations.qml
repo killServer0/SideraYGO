@@ -163,7 +163,7 @@ Item {
     // 看得到卡号不等于这面朝上，例如已知的对方手牌和里侧除外卡。
     function backFacing(card, zone) {
         if(!card?.code || card.known===false)return true
-        if(zone.location===2)return zone.player===1 && !card.publicHand
+        if(zone.location===2)return Theme.showsKnownBack(card,zone.player===1,client.session.replayMode)
         return !!card.faceDown
     }
     function smooth(value) {
@@ -276,7 +276,7 @@ Item {
             activationReveal:event.style==="activationReveal",
             revealTravel:event.style==="activationReveal" && !event.brief ? 0.22 : 0.3,
             revealBack: fromBack,
-            handLanding: flip && move && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
+            handLanding: flip && move && !client.session.replayMode && event.from.player===1 && event.from.location===2 && [4,8].includes(event.to.location),
             handTransfer: handTransfer && !collecting,
             knownSet: knownSet,
             tableMove: tableMove, departure:event.departure || "",
@@ -511,8 +511,8 @@ Item {
                 pose.camera || from.table?.camera || {x:0,y:0,z:1024},width,height,pose.clearance) : null
             readonly property bool showingFinal: opening ? opening.faceUp!==turningDown : faceTurn>=0.5
             readonly property real faceAngle: opening ? 0 : (handTransfer && !turningDown ? 180 : -180) * (showingFinal ? faceTurn-1 : faceTurn)
-            readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource) ? 1 : 0
-            readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget) ? 1 : 0
+            readonly property real sourceBack: Theme.showsKnownBack(initialCard, opponentSource, client.session.replayMode) ? 1 : 0
+            readonly property real targetBack: Theme.showsKnownBack(finalCard, opponentTarget, client.session.replayMode) ? 1 : 0
             readonly property bool closingReveal: motion==="reveal" && (opponentSource || tableFlip) && progress>0.75
             readonly property real shownBack: {
                 if(motion==="reveal")return showingFinal ? 0 : closingReveal ? targetBack : sourceBack

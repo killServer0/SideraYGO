@@ -471,7 +471,7 @@ private slots:
             }
         }
     }
-    void searchedHandReordersFaceUpOnlyForItsOwner() {
+    void replayHandsReorderFaceUpFromEitherView() {
         for(int player:{0,1})for(double speed:{1.0,4.0}) {
             DuelSession s;s.setReplaySpeed(speed);
             QByteArray shuffle;wire::u8(shuffle,33);wire::u8(shuffle,player);wire::u8(shuffle,3);
@@ -498,14 +498,35 @@ private slots:
             events.clear();s.stepReplay();
             QVERIFY(events.isEmpty()); // 顺序没变，重复洗手消息不能产生额外闪烁。
             s.swapReplayView();s.seekReplay(5);s.stepReplay();
-            QCOMPARE(events.size(),3);
+            QCOMPARE(events.size(),2);
             for(const auto& args:events) {
                 const auto event=args[0].toMap();
-                QCOMPARE(event["kind"].toString(),QStringLiteral("shuffleHand"));
-                QVERIFY(!event["fromCard"].toMap()["known"].toBool());
-                QCOMPARE(event["from"].toMap()["sequence"],event["to"].toMap()["sequence"]);
+                QCOMPARE(event["kind"].toString(),QStringLiteral("move"));
+                QCOMPARE(event["from"].toMap()["player"].toInt(),1);
+                QVERIFY(event["fromCard"].toMap()["known"].toBool());
+                QCOMPARE(event["fromCard"].toMap()["code"],event["card"].toMap()["code"]);
+                QVERIFY(event["from"].toMap()["sequence"]!=event["to"].toMap()["sequence"]);
             }
+            events.clear();s.stepReplay();QVERIFY(events.isEmpty());
         }
+    }
+    void liveOpponentHandStillShufflesConcealed() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        peer->write(room(0)+wire::packet(1,start())+wire::packet(1,draw(1,123))
+            +wire::packet(1,draw(1,456))+wire::packet(1,shuffleHand(1,2))+wire::packet(1,QByteArray::fromHex("2800")));
+        QTRY_COMPARE(s.state().turn,1);
+        int count=0;
+        for(const auto& args:events) {
+            const auto event=args[0].toMap();
+            if(event["kind"]!="shuffleHand")continue;
+            ++count;
+            QVERIFY(!event["fromCard"].toMap()["known"].toBool());
+            QCOMPARE(event["from"].toMap()["sequence"],event["to"].toMap()["sequence"]);
+        }
+        QCOMPARE(count,2);
     }
     void handConfirmationDoesNotBlockOwnRevealedCard() {
         for(double speed:{1.0,4.0}) {

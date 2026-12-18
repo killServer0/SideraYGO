@@ -2686,6 +2686,50 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayHandsStayVisible(){
+            const session=client.session
+            try {
+                verify(testDriver.startReplayHandsFixture())
+                session.seekReplay(2)
+                session.stepReplay()
+                const motion=item("duelAnimations")
+                const draw=motion.flights.find(f=>f.motion==="move" && f.destinationLocation.location===2)
+                verify(draw && draw.flip && !draw.turningDown)
+                compare(draw.targetBack,0)
+                session.seekReplay(3)
+                session.stepReplay()
+                compare(motion.flights.length,2)
+                for(const slide of motion.flights) {
+                    compare(slide.motion,"move")
+                    verify(!slide.flip && !slide.presentedCard.concealed)
+                    compare(slide.presentedCard.backOpacity,0)
+                }
+                session.seekReplay(4)
+                session.stepReplay()
+                const set=motion.flights.find(f=>f.destinationLocation.location===8)
+                verify(set.turningDown && !set.handLanding)
+                compare(set.sourceBack,0)
+                compare(set.targetBack,1)
+                tryCompare(motion,"activeCount",0)
+                for(let view=0;view<2;++view) {
+                    waitForRendering(ui.contentItem)
+                    for(const side of ["ownHand","opponentHand"]) {
+                        const card=client.scene[side][0]
+                        const tile=findChild(item(side+"Row"),"card-"+card.instance)
+                        verify(!tile.concealed && !card.publicHand)
+                        compare(tile.backOpacity,0,side)
+                    }
+                    const spell=client.scene[view?"ownSpells":"opponentSpells"][2]
+                    const cover=findChild(item("duelField"),"card-"+spell.instance)
+                    verify(spell.faceDown && !cover.concealed)
+                    compare(cover.backOpacity,1)
+                    mouseMove(cover,cover.width/2,cover.height/2)
+                    tryVerify(()=>client.detail.code===53129443)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-hands-"+view+".png")
+                    session.swapReplayView()
+                }
+            } finally {session.leave()}
+        }
         function test_zzzReplayVideoTable(){
             const s=client.session, field=item("duelField")
             ui.width=1440;ui.height=1080
