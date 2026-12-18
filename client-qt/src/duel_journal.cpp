@@ -34,21 +34,37 @@ bool triggersDraw(quint32 code,bool special,int zones,int monsters) {
     }
 }
 
-void groupDraw(QVariantList& branches,QVariantMap& draw,int sourceSide) {
-    // 选择不代表已经抽卡，等同一环真的抽到对应数量时再替换提示。
-    const auto choice=QStringLiteral("已选择：抽%1张卡").arg(draw.value("count").toInt());
-    for(int i=branches.size()-1;i>=0;--i) {
-        const auto& branch=get<QVariantMap>(branches.at(i));
-        if(branch.value("kind")!="selection" || branch.value("side")!=draw.value("side"))continue;
-        const auto text=branch.value("label").toString().remove(' ');
-        if(text==choice || text==QStringLiteral("已选择：抽卡") || text==QStringLiteral("已选择：抽卡效果")) {
-            branches.removeAt(i);
-            break;
-        }
+bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result) {
+    if(choice.value("kind")!="selection" || choice.value("side")!=result.value("side")
+       || result.value("invalid").toBool() || result.value("pending").toBool())return false;
+    auto text=choice.value("label").toString();
+    const auto prefix=QStringLiteral("已选择：");
+    if(!text.startsWith(prefix))return false;
+    text.remove(0,prefix.size());
+    const auto kind=result.value("kind");
+    if(kind=="draw") {
+        text.remove(' ');
+        return text==QStringLiteral("抽卡") || text==QStringLiteral("抽卡效果")
+            || text==QStringLiteral("抽%1张卡").arg(result.value("count").toInt());
     }
-    const int side=draw.value("side").toInt();
-    if(side!=sourceSide)
-        draw["label"]=(side?QStringLiteral("对方"):QStringLiteral("我方"))+draw.value("label").toString();
+    const auto label=result.value("label").toString();
+    if(kind=="summon" || kind=="set")
+        return text==label || (text==QStringLiteral("特殊召唤") && label==QStringLiteral("特召"));
+    if(kind!="move")return false;
+    // 只认效果本身的动作。破坏、丢弃等在侧栏显示原因，不能按最终去向合并。
+    const auto reason=result.value("reason").toUInt();
+    if(!(reason&0x40) || (reason&0x1000000))return false; // REASON_EFFECT / REASON_REPLACE
+    const auto why=result.value("why").toString();
+    if(!why.isEmpty())return why!=QStringLiteral("费用") && why!=QStringLiteral("素材") && text==why;
+    if(text==label)return true;
+    switch(result.value("to").toInt()) {
+    case 1:return text==QStringLiteral("回到卡组");
+    case 2:return text==QStringLiteral("加入手卡") || text==QStringLiteral("回到手卡")
+               || text==QStringLiteral("返回手卡") || text==QStringLiteral("回到手牌");
+    case 16:return text==QStringLiteral("送去墓地");
+    case 64:return text==QStringLiteral("回到额外卡组");
+    default:return false;
+    }
 }
 }
 int DuelJournal::append(QVariantMap row) {
@@ -98,13 +114,15 @@ QVariantList DuelJournal::groups() const {
             if(cost && row.value("paidBySource").toBool() && cards.size()==1)continue;
             parent["latestSerial"]=row.value("serial");
             auto branches=parent.value("branches").toList();
-            if(kind=="draw")groupDraw(branches,row,parent.value("side").toInt());
+            // 只折叠本环紧邻的一次选择，展开记录仍保留原文和顺序。
+            if(!branches.isEmpty() && !parent.value("invalid").toBool() && !parent.value("replaced").toBool()
+               && repeatsChoice(get<QVariantMap>(branches.constLast()),row))branches.removeLast();
+            if(kind=="draw" && row.value("side")!=parent.value("side"))
+                row["label"]=(row.value("side").toInt()?QStringLiteral("对方"):QStringLiteral("我方"))+row.value("label").toString();
             if(row.contains("destroyed")) {
                 // 同名不同卡、部分对象被破坏时仍保留完整的取对象记录。
                 if(row.value("destroyed")==parent.value("targets") && cards==parent.value("cards").toList())
                     parent["targetDestroyed"]=true;
-                for(int i=branches.size()-1;i>=0;--i)
-                    if(branches.at(i).toMap().value("label")==QStringLiteral("已选择：破坏"))branches.removeAt(i);
             }
             // 连锁内按一次融合合并素材。不同去向仍在原始记录逐条保留。
             if(fusionMaterial(row)) {

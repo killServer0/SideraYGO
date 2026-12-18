@@ -1052,6 +1052,87 @@ private slots:
             QList<QByteArray>{QByteArray::fromHex("4901"),QByteArray::fromHex("5a00020000000000000000"),end});
         QCOMPARE(source(),purulia);
     }
+    void journalGroupsChoiceWithResult() {
+        DuelJournal journal;
+        DuelState state;
+        auto send=[&](const QByteArray& frame){state.apply(frame);journal.record(frame,state,1);};
+        auto branches=[&]{return journal.groups().last().toMap()["branches"].toList();};
+        send(start());
+        send(QByteArray::fromHex("2800"));
+        send(QByteArray::fromHex("46")+wire::integer(92731385)+QByteArray::fromHex("000400000004000000000001"));
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        // 水仙女人鱼选择检索梅洛人鱼。确认公开补在原移动上，展开时选择仍在。
+        journal.recordSelection(0,QStringLiteral("已选择：加入手卡"));
+        QCOMPARE(branches().last().toMap()["kind"],"selection");
+        auto effectMove=[](int zone,int reason=0x40) {
+            auto frame=move(0,1,39,0,zone,0,zone==2?8:1,74078255);
+            frame.replace(13,4,wire::integer(reason));
+            return frame;
+        };
+        const auto before=journal;
+        const auto initial=state;
+        send(effectMove(2));
+        send(confirmHand(0,0,74078255));
+        QCOMPARE(branches().size(),1);
+        QCOMPARE(branches().last().toMap()["label"],QStringLiteral("加手"));
+        QCOMPARE(branches().last().toMap()["cards"].toList(),QVariantList{74078255u});
+        QCOMPARE(journal.entries().at(journal.entries().size()-2).toMap()["label"],QStringLiteral("已选择：加入手卡"));
+
+        // 落点改变或本环被无效时保留原选择。
+        journal=before;state=initial;
+        send(effectMove(16));
+        QCOMPARE(branches().size(),2);
+        journal=before;state=initial;
+        send(QByteArray::fromHex("4c01"));
+        send(effectMove(2));
+        QCOMPARE(branches().size(),2);
+    }
+    void journalMatchesOnlyOneEquivalentChoice() {
+        const auto check=[](const QString& choice,int side,const QByteArray& frame,bool merge) {
+            DuelJournal journal;
+            DuelState state;
+            auto send=[&](const QByteArray& f){state.apply(f);journal.record(f,state,1);};
+            send(start());
+            send(QByteArray::fromHex("2800"));
+            // 惊喜奖品在发动时选择，等到实际特召成功才能收起选择。
+            send(QByteArray::fromHex("46e322c00100080205000802302e021c01"));
+            const auto text=QStringLiteral("已选择：")+choice;
+            journal.recordSelection(side,text);
+            journal.recordSelection(side,text);
+            send(QByteArray::fromHex("4701"));
+            send(QByteArray::fromHex("4801"));
+            if(frame.at(0)==62)send(move(0,1,39,0,4,0,1,68810435));
+            if(frame.at(0)==54)send(move(0,1,39,0,8,0,8,74078255));
+            send(frame);
+            if(frame.at(0)==62) {
+                QCOMPARE(journal.groups().last().toMap()["branches"].toList().size(),3);
+                send(QByteArray::fromHex("3f"));
+            }
+            const auto rows=journal.groups().last().toMap()["branches"].toList();
+            QCOMPARE(rows.size(),merge?2:3);
+            QCOMPARE(rows.first().toMap()["label"],text);
+            QVERIFY(rows.last().toMap()["kind"]!="selection");
+        };
+        auto moveCard=[](int zone,int reason=0x40) {
+            auto frame=move(0,1,39,0,zone,0,1,74078255);
+            frame.replace(13,4,wire::integer(reason));
+            return frame;
+        };
+        check("送去墓地",0,moveCard(16),true);
+        check("除外",0,moveCard(32),true);
+        check("除外",1,moveCard(32),false);
+        check("送去墓地",0,moveCard(16,0x41),false);
+        check("破坏",0,moveCard(16,0x41),true);
+        check("送墓",0,moveCard(16,0x80),false);
+        check("送墓",0,moveCard(16,0x48),false);
+        check("送去墓地并抽卡",0,moveCard(16),false);
+        check("双方的卡回到手卡",0,moveCard(2),false);
+        check("场地回到手卡",0,moveCard(2),false);
+        check("抽2张卡",0,draw(0,74078255),false);
+        check("特殊召唤",0,QByteArray::fromHex("3e")+wire::integer(68810435)+QByteArray::fromHex("00040001"),true);
+        check("盖放",0,QByteArray::fromHex("36")+wire::integer(74078255)+QByteArray::fromHex("00080008"),true);
+    }
     void journalGroupsDrawAndFusionUsingKnownMaterials() {
         DuelJournal journal;
         DuelState state;
