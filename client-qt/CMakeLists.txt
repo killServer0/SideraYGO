@@ -13,7 +13,7 @@ qt_add_library(sidera_client_model STATIC
     src/resource_update.cpp src/resource_update.h
     src/app_identity.cpp src/app_identity.h
     src/card_display.cpp src/card_display.h
-    src/card_catalog.cpp src/card_catalog.h
+    src/card_catalog.cpp src/card_catalog.h src/card_order.h
     ../gframe/deck_share.cpp
     src/deck_document.cpp src/deck_document.h
     src/player_files.cpp src/player_files.h src/legacy_import.cpp src/legacy_import.h

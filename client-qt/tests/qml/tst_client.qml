@@ -7433,6 +7433,9 @@ Item {
                 verify(!input.inputMethodComposing)
                 compare(input.text,"")
             }
+            input.text = "测试卡 4"
+            compare(dialog.rows.map(c=>c.code),Array.from(client.deckEditor.sortedCodes([44508094,46986414])))
+            input.clear()
             testDriver.composeText(input,"","89631139")
             compare(dialog.matches.length,1)
             for (const term of ["测试卡 8963","测试卡 89631139"]) {

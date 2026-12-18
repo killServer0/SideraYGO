@@ -68,6 +68,7 @@ private:
     QHash<QString, quint32> cardCodesByName_;
     QHash<QString, QVector<quint32>> mentionsByName_;
     QVector<quint32> order_;
+    QVector<quint32> searchOrder_;
     QHash<int, QString> strings_;
     QHash<quint16, QString> setNames_;
     QMultiHash<QString, quint16> seriesCodes_;

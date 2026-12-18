@@ -1009,7 +1009,10 @@ private slots:
         c.inspectCode(89631139);
         QCOMPARE(c.detail()["series"].toStringList(), (QStringList{"Blue Eyes","Dark Magician"}));
         QCOMPARE(c.detail()["textSeries"].toStringList(), QStringList{"Other"});
-        QCOMPARE(c.deckSearch("",{{"series","Parent"}}).size(),2);
+        const auto parent = c.deckSearch("",{{"series","Parent"}});
+        QCOMPARE(parent.size(),2);
+        QCOMPARE(parent.first().toMap().value("code").toUInt(),89631139u);
+        QCOMPARE(parent.last().toMap().value("code").toUInt(),2u);
         QCOMPARE(c.deckSearch("",{{"series","Parent"},{"type",2}}).size(),1);
         QCOMPARE(c.deckSearch("",{{"series","Dark Magician"}}).size(),1);
         const auto blue = c.deckSearch("",{{"series","Blue Eyes"}});
@@ -1053,14 +1056,17 @@ private slots:
             for(const auto& row : rows) ids.append(row.toMap().value("code").toUInt());
             return ids;
         };
-        QCOMPARE(codes(c.search("融合")),QList<quint32>({2,1,3,89631139,5}));
+        QCOMPARE(codes(c.search("融合")),QList<quint32>({2,1,89631139,3,5}));
         QCOMPARE(codes(c.search("原卡")),QList<quint32>({89631139,2}));
-        QCOMPARE(codes(c.cardsMentioning(1)),QList<quint32>({3,89631139}));
+        QCOMPARE(codes(c.cardsMentioning(1)),QList<quint32>({89631139,3}));
         QCOMPARE(codes(c.cardsMentioning(2)),codes(c.cardsMentioning(1)));
         CardCatalog catalog;
         QString error;
         QVERIFY(catalog.load(dir.path(),&error));
         QCOMPARE(codes(catalog.search("融合",1)),QList<quint32>({2}));
+        QCOMPARE(codes(catalog.search("融",3)),QList<quint32>({1,2,3}));
+        QCOMPARE(codes(catalog.search("融",4)),QList<quint32>({1,2,3,89631139}));
+        QCOMPARE(codes(catalog.search("",1)),QList<quint32>({89631139}));
         QCOMPARE(codes(catalog.search("原卡",1)),QList<quint32>({89631139}));
         QCOMPARE(c.detail().value("code").toUInt(),89631139u);
     }

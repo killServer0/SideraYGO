@@ -1,4 +1,5 @@
 #include "card_catalog.h"
+#include "card_order.h"
 
 #include <QDir>
 #include <QFile>
@@ -28,6 +29,7 @@ bool CardCatalog::load(const QString& root, QString* error, const QString& super
     cardCodesByName_.clear();
     mentionsByName_.clear();
     order_.clear();
+    searchOrder_.clear();
     strings_.clear();
     setNames_.clear();
     seriesCodes_.clear();
@@ -93,8 +95,17 @@ bool CardCatalog::load(const QString& root, QString* error, const QString& super
         if(!previous || (!card.alias && cards_.constFind(previous)->alias))
             cardCodesByName_.insert(card.name,code);
     }
-    // 同名异画共用反查结果。按卡号遍历，同一张卡多次记述只收录一次。
-    for(const auto code : order_) {
+    // 检索在截取数量前按组卡顺序遍历。原卡解析和宣言仍沿用卡号顺序。
+    searchOrder_ = order_;
+    const auto key = [this](quint32 code) {
+        const auto& c = cards_.constFind(code).value();
+        return CardOrderKey{code,c.type,c.level,c.attack,c.defense};
+    };
+    std::sort(searchOrder_.begin(),searchOrder_.end(),[&](quint32 a,quint32 b) {
+        return key(a) < key(b);
+    });
+    // 同名异画共用反查结果，同一张卡多次记述只收录一次。
+    for(const auto code : searchOrder_) {
         const auto& card = cards_.constFind(code).value();
         auto matches = quotedName.globalMatch(card.text);
         while(matches.hasNext()) {
@@ -398,7 +409,9 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         return value>=0 && (!filters.contains(key+"Min") || value>=filters.value(key+"Min").toInt())
             && (!filters.contains(key+"Max") || value<=filters.value(key+"Max").toInt());
     };
-    for(auto id:order_) {
+    // 系列查询展示全部成员。普通组卡筛选保留原有的前 200 张候选范围。
+    const auto& candidates = sets.isEmpty() ? order_ : searchOrder_;
+    for(auto id:candidates) {
         const auto& c=cards_[id];
         if(c.type&TYPE_TOKEN || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)))continue;
         if(!sets.isEmpty() && std::none_of(sets.cbegin(), sets.cend(), [&](quint16 set) {
@@ -448,8 +461,9 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
     const auto code = needle.toUInt(&isCode);
     if(isCode && cards_.contains(code)) return {cardDetails(code)};
     // 在截取上限前排好优先级，短卡名也能先看到本卡、异画和直接记述。
-    QVector<quint32> partialNames, exactMentions, partialMentions;
-    for(const auto id : order_) {
+    QVector<quint32> partialNames;
+    QSet<quint32> exactMentions, partialMentions;
+    for(const auto id : searchOrder_) {
         const auto& name = cards_.constFind(id)->name;
         const int match=nameMatch(id,needle);
         if(!match) continue;
@@ -459,13 +473,22 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
             append(original);
             append(id);
         } else partialNames.append(id);
-        if(!needle.isEmpty() && id == original)
-            (exact ? exactMentions : partialMentions).append(mentionsByName_.value(name));
+        if(!needle.isEmpty() && id == original) {
+            auto& mentions = exact ? exactMentions : partialMentions;
+            for(auto ref : mentionsByName_.value(name)) mentions.insert(ref);
+        }
     }
-    for(auto id : exactMentions) append(id,true);
+    // 多个卡名的记述合并后仍按同一顺序展示，不按被记述的卡名分段。
+    const auto appendMentions = [&](const QSet<quint32>& mentions) {
+        if(mentions.isEmpty()) return;
+        for(auto id : searchOrder_) {
+            if(result.size() >= limit) break;
+            if(mentions.contains(id)) append(id,true);
+        }
+    };
+    appendMentions(exactMentions);
     for(auto id : partialNames) append(id);
-    std::sort(partialMentions.begin(),partialMentions.end());
-    for(auto id : partialMentions) append(id,true);
+    appendMentions(partialMentions);
     return result;
 }
 

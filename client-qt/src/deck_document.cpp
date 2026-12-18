@@ -1,6 +1,7 @@
 #include "../../gframe/deck_manager.h"
 #include "../../gframe/deck_share.h"
 #include "deck_document.h"
+#include "card_order.h"
 #include "player_files.h"
 #include "resource_update.h"
 #include <QDir>
@@ -353,21 +354,16 @@ void DeckDocument::sortCards() {
 }
 QList<quint32> DeckDocument::sortedCodes(QList<quint32> codes) const {
     if(codes.size()<2)return codes;
-    QMap<quint32,QVariantMap> cards;
-    for(auto id:std::as_const(codes))if(!cards.contains(id))cards[id]=cardInfo?cardInfo(id):QVariantMap{};
-    // 与原版 DataManager::deck_sort_lv 一致：类型、等级、攻守，最后卡号。
-    const auto less=[&](quint32 a,quint32 b){
-        const auto& left=cards[a];const auto& right=cards[b];
-        const auto x=left.value("type").toUInt(),y=right.value("type").toUInt();
-        if((x&7)!=(y&7))return (x&7)<(y&7);
-        if((x&7)==1) {
-            const auto tx=(x&0x48020c0)?(x&0x48020c1):(x&0x31),ty=(y&0x48020c0)?(y&0x48020c1):(y&0x31);
-            if(tx!=ty)return tx<ty;
-            for(const auto* key:{"level","attack","defense"})if(left.value(key).toInt()!=right.value(key).toInt())return left.value(key).toInt()>right.value(key).toInt();
-        } else if((x&0xfffffff8)!=(y&0xfffffff8))return (x&0xfffffff8)<(y&0xfffffff8);
-        return a<b;
-    };
-    std::stable_sort(codes.begin(),codes.end(),less);
+    QHash<quint32,CardOrderKey> keysByCode;
+    for(auto id : std::as_const(codes)) {
+        if(keysByCode.contains(id)) continue;
+        const auto card = cardInfo ? cardInfo(id) : QVariantMap{};
+        keysByCode.insert(id,{id,card.value("type").toULongLong(),card.value("level").toInt(),
+                              card.value("attack").toInt(),card.value("defense").toInt()});
+    }
+    std::stable_sort(codes.begin(),codes.end(),[&](quint32 a,quint32 b) {
+        return keysByCode.value(a) < keysByCode.value(b);
+    });
     return codes;
 }
 void DeckDocument::beginSide(const DeckList& currentDeck,const DeckList& matchDeck) {
