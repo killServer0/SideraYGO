@@ -79,12 +79,37 @@ Control {
     readonly property real tileHeight: grid ? Math.min(gridHeight,Math.max(54,(height-10)/2-8))
         : extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
     readonly property real tileWidth: tileHeight * 177 / 254
+    // 表侧、里侧各自保留原顺序。仅在相邻卡可操作状态不同时留出分组间距。
+    readonly property var breaks: {
+        const result = []
+        if (extra) {
+            for (let i = 1; i < entries.length; ++i)
+                if (!!entries[i-1].actions.length !== !!entries[i].actions.length) result.push(i)
+        }
+        return result
+    }
+    readonly property real groupGap: 14
+    // 窄窗里限制分组消耗的宽度，避免连锁或多个分组挤掉其他卡的点击范围。
+    readonly property real groupStep: {
+        if (!breaks.length) return 0
+        if (!fitExtra) return tileWidth + groupGap
+        const span = Math.max(0, rail.width - 20 - tileWidth)
+        const regular = entries.length - 1 - breaks.length
+        const reserved = Math.min(tileWidth * 0.32, span / (entries.length - 1))
+        return Math.min(tileWidth + groupGap, (span - regular * reserved) / breaks.length)
+    }
+    function offsetFor(index) {
+        if (!breaks.length) return index * stride
+        return index * stride + breaks.filter(i => i <= index).length * (groupStep - stride)
+    }
     readonly property real stride: {
         if (grid) return tileWidth+6
         if (counters) return 136
         const natural = tileWidth + Geometry.handGap
         if (entries.length < 2) return natural
-        const available = (rail.width - 20 - tileWidth) / (entries.length - 1)
+        const regular = entries.length - 1 - breaks.length
+        if (!regular) return groupStep
+        const available = (rail.width - 20 - tileWidth - breaks.length * groupStep) / regular
         const minimum = fitExtra ? 1 : tileWidth * (browsing && !extra ? 0.52 : 0.62)
         return Math.min(natural, Math.max(minimum, available))
     }
@@ -93,6 +118,7 @@ Control {
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
     readonly property real naturalWidth: entries.length * (counters ? 136 : tileWidth + Geometry.handGap)
+        + breaks.length * (groupGap - Geometry.handGap)
     readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
         requestSerial = request.serial
@@ -113,7 +139,7 @@ Control {
                 focus < 0 ? rail.contentHeight : row*(tileHeight+8)+(tileHeight-rail.height)/2))
             return
         }
-        rail.contentX = i >= 0 ? Math.min(last, Math.max(0, i*stride + (tileWidth-rail.width)/2))
+        rail.contentX = i >= 0 ? Math.min(last, Math.max(0, offsetFor(i) + (tileWidth-rail.width)/2))
                               : browsing && !extra ? last : 0
     }
     onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
@@ -227,7 +253,7 @@ Control {
             anchors.right: tray.grid ? parent.right : actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
+            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + tray.offsetFor(tray.entries.length-1) + (tray.counters ? tray.stride : tray.tileWidth))
             contentHeight: tray.grid ? Math.max(height,Math.ceil(tray.entries.length/4)*(tray.tileHeight+8)) : height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -254,9 +280,11 @@ Control {
                     required property int index
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
+                    readonly property real exposedWidth: index === tray.entries.length-1 ? tile.width
+                        : Math.min(tile.width, tray.breaks.includes(index+1) ? tray.groupStep : tray.stride)
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
-                    x: tray.grid ? (index%4)*rail.width/4+(rail.width/4-tray.tileWidth)/2 : Math.max(10,(rail.width-tray.naturalWidth)/2) + index * tray.stride
+                    x: tray.grid ? (index%4)*rail.width/4+(rail.width/4-tray.tileWidth)/2 : Math.max(10,(rail.width-tray.naturalWidth)/2) + tray.offsetFor(index)
                     y: tray.grid ? Math.floor(index/4)*(tray.tileHeight+8) : tray.counters ? 12 : (rail.height - height) / 2 - 2
                     width: tray.counters ? tray.stride : tray.tileWidth
                     height: tray.tileHeight
@@ -283,6 +311,7 @@ Control {
                         knownBackAmount: tray.extra ? 0 : Theme.showsKnownBack(cardData,false) ? 1 : 0
                         chosen: tray.selecting && (slot.order >= 0 || slot.entry.alreadySelected === true)
                         activatable: slot.playable
+                        extraRimWidth: tray.extra && slot.playable ? slot.exposedWidth : 0
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra
@@ -293,8 +322,7 @@ Control {
                             + (slot.entry.copies ? "\n可选 "+slot.entry.copies.length+" 张，已选 "+slot.picked+" 张" : "")
                         containmentMask: QtObject {
                             function contains(point: point): bool {
-                                return point.x>=0 && point.y>=0 && point.y<tile.height &&
-                                    point.x < (slot.index===tray.entries.length-1 ? tile.width : Math.min(tile.width,tray.stride))
+                                return point.x>=0 && point.y>=0 && point.y<tile.height && point.x<slot.exposedWidth
                             }
                         }
                         property var pressedEntry

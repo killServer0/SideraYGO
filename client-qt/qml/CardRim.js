@@ -28,6 +28,35 @@ function operable(ctx, w, h, gold) {
     frame(ctx, w, h, 1.02, "#fff4b0", 0.56, 0.896)
 }
 
+// 额外卡组叠放时只让上下沿发光，侧边向卡面中段渐隐。随卡片一起被邻卡遮住。
+function extra(ctx, w, h, exposed) {
+    const glow = ctx.createLinearGradient(0, -6, 0, 1)
+    glow.addColorStop(0, "rgba(255,165,30,0)")
+    glow.addColorStop(0.7, "rgba(255,178,36,0.32)")
+    glow.addColorStop(1, "rgba(255,213,91,0.62)")
+    const side = ctx.createLinearGradient(0, 0, 0, 38)
+    side.addColorStop(0, "#ffce50")
+    side.addColorStop(1, "rgba(255,172,42,0)")
+    const edge = ctx.createLinearGradient(0, 0, w, 0)
+    edge.addColorStop(0, "#fff6ba")
+    edge.addColorStop(0.3, "#ffcb51")
+    edge.addColorStop(0.7, "#ffcb51")
+    edge.addColorStop(1, "#fff6ba")
+    ctx.save()
+    for (let i = 0; i < 2; ++i) {
+        ctx.fillStyle = glow
+        ctx.fillRect(0, -6, exposed, 6)
+        ctx.fillStyle = side
+        ctx.fillRect(0, 0, 1.35, 38)
+        ctx.fillRect(w - 1.35, 0, 1.35, 38)
+        ctx.fillStyle = edge
+        ctx.fillRect(0, -1, w, 1.6)
+        ctx.translate(0, h)
+        ctx.scale(1, -1)
+    }
+    ctx.restore()
+}
+
 function question(ctx, w, h) {
     const d = 1.7
     halo(ctx, w, h, 1.75, "#0ceaca", 7.8, 0.56)

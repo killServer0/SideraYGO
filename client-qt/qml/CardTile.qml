@@ -12,6 +12,7 @@ AbstractButton {
     property bool chosen: false
     property bool selectable: false
     property bool activatable: false
+    property real extraRimWidth: 0
     property Item waveSurface: null
     property bool muted: false
     property bool counterHovered: false
@@ -254,7 +255,7 @@ AbstractButton {
         anchors.margins: -7 * tile.markerScale
         enabled: false
         z: 1
-        active: tile.visible && (tile.hoverRim || tile.operable || tile.effectQuestion)
+        active: tile.visible && (tile.hoverRim || tile.operable || tile.effectQuestion || tile.extraRimWidth > 0)
         sourceComponent: Canvas {
             id: rimCanvas
             antialiasing: true
@@ -266,6 +267,7 @@ AbstractButton {
                 target: tile
                 function onHoverRimChanged() { rimCanvas.requestPaint() }
                 function onOperableChanged() { rimCanvas.requestPaint() }
+                function onExtraRimWidthChanged() { rimCanvas.requestPaint() }
                 function onEffectQuestionChanged() { rimCanvas.requestPaint() }
             }
             onPaint: {
@@ -278,6 +280,7 @@ AbstractButton {
                 ctx.lineCap = "round"
                 const w = tile.width / unit, h = tile.height / unit
                 if (tile.effectQuestion) Rim.question(ctx, w, h)
+                else if (tile.extraRimWidth > 0) Rim.extra(ctx, w, h, tile.extraRimWidth / unit)
                 else if (tile.operable) Rim.operable(ctx, w, h, Theme.operable)
                 if (tile.hoverRim) Rim.hover(ctx, w, h, inset ? 2.5 : 0)
             }
@@ -295,7 +298,7 @@ AbstractButton {
     Loader {
         objectName: "cardActivityLoader"
         anchors.fill: parent
-        active: tile.visible && (tile.effectActive || (tile.activatable && !tile.chosen))
+        active: tile.visible && (tile.effectActive || (tile.activatable && tile.extraRimWidth <= 0 && !tile.chosen))
         sourceComponent: CardActivity { effectActive: tile.effectActive; waveSurface: tile.waveSurface }
     }
     // 蓝色流光和选择框都在卡外。洋红色角光始终贴着同一条内缘，只有主动悬停才收放。

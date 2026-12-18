@@ -6249,7 +6249,7 @@ Item {
             const card = findChild(board.control.pileView.contentItem, "extraDeckCard-3")
             verify(card !== null)
             tryCompare(card, "artworkReady", true)
-            verify(card.activatable && !card.effectActive,"可特殊召唤的卡片使用外扩波纹")
+            verify(card.activatable && !card.effectActive,"可特殊召唤的卡片与正在发动的卡片状态独立")
             mouseClick(card)
             compare(testSession.answeredSerial, 62)
             compare(testSession.answeredChoices, [7])
@@ -6318,6 +6318,7 @@ Item {
         }
         function test_extraDeckGroupsPrioritizeActions() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.width=1140
             const cards=Array.from({length:15},(_,i)=>Object.assign({},client.cardInfo(89631139),
                 {instance:600+i,known:true,faceDown:i>=3}))
             board.field.scene={ownExtra:cards}
@@ -6339,20 +6340,21 @@ Item {
             verify(tile(2).enabled && tile(7).enabled && tile(2).activatable && tile(7).activatable)
             compare(tile(7).contentItem.opacity,1,"可操作的里侧卡也显示完整亮度")
             compare(tile(7).backOpacity,0)
-            const wave=findChild(tile(2),"cardActivityLoader")
-            tryVerify(()=>wave.item!==null && wave.item.waveProgress>0)
-            verify(!wave.item.effectActive)
-            compare(wave.item.accent,Theme.available)
-            const spread=wave.item.waveSpread
-            wait(120)
-            verify(wave.item.waveSpread!==spread,"可发动的额外卡片使用外扩波纹")
-            compare(wave.item.progress,0,"可操作提示不能播放正在发动的绕边流光")
-            const gapX=place(0).x-place(2).x-tile(2).width
-            const gapY=place(8).y-place(7).y
+            for (const card of [tile(2),tile(7)]) {
+                verify(card.extraRimWidth > 0)
+                verify(findChild(card,"cardRimLoader").active)
+                verify(!findChild(card,"cardActivityLoader").active,"可操作额外卡没有持续波纹")
+            }
+            compare(tile(0).extraRimWidth,0)
             const hand=item("ownHandRow")
             const gap=hand.stepFor(2)-hand.heightFor(2)*177/254
-            fuzzyCompare(gapX,gap,0.01,"底栏空间充足时保留手牌间距")
-            compare(gapY,0,"底栏横向铺开")
+            fuzzyCompare(place(1).x-place(0).x-tile(0).width,gap,0.01,"组内保留正常手牌间距")
+            for (const pair of [[2,0],[1,7],[7,3]]) {
+                const before=pair[0],after=pair[1]
+                fuzzyCompare(place(after).x-place(before).x-tile(before).width,popup.groupGap,0.01)
+                compare(place(after).y,place(before).y,"分组不改变卡片高度")
+            }
+            verify(popup.groupGap>gap)
             verify(findChild(popup,"galleryGrid").clip && tile(2).containmentMask,"底栏统一裁剪，悬停不改变点击范围")
             verify(!tile(0).activatable && tile(0).opacity===1 && tile(0).contentItem.opacity===1 && !tile(0).effectActive && !tile(0).activatable)
             mouseClick(tile(0));compare(testSession.answerCount,0)
@@ -6369,61 +6371,90 @@ Item {
             tryCompare(popup,"visible",false)
             compare(testSession.answerCount,1)
         }
-        function test_extraDeckWaveReachesBeyondHalfGap() {
+        function test_extraDeckStaticRimAndGroupHitArea() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
-            // 波纹沿原卡边扩散，允许压到相邻卡的外边缘。
-            board.control.presentationCenter=Qt.point(300,200)
             board.control.handCardHeight=116
-            const cards=Array.from({length:10},(_,i)=>Object.assign({},client.cardInfo(89631139),
+            const cards=Array.from({length:15},(_,i)=>Object.assign({},client.cardInfo(89631139),
                 {instance:600+i,known:true,faceDown:true}))
             board.field.scene={ownExtra:cards}
-            testSession.request={serial:78,message:11,options:["特殊召唤","发动效果"].map((action,i)=>
-                ({index:i,instance:600+i,relativePlayer:0,location:64,sequence:i,action}))}
+            testSession.request={serial:78,message:11,options:Array.from({length:8},(_,i)=>
+                ({index:40+i,instance:600+i,relativePlayer:0,location:64,sequence:i,
+                    action:i===0?"发动效果":"特殊召唤"}))}
             const popup=board.control.pileView
             board.control.activateZone(0,64)
             tryCompare(popup,"opened",true)
             const tile=i=>findChild(popup.contentItem,"extraDeckCard-"+i)
-            tryVerify(()=>tile(0).artworkReady && tile(1).artworkReady && tile(2).artworkReady)
-            const wave=findChild(tile(0),"cardActivityLoader").item
-            const other=findChild(tile(1),"cardActivityLoader").item
-            verify(!wave.effectActive && !other.effectActive)
-            for(const activity of [wave,other]) {
-                findChild(activity,"waveTimeline").pause()
-                activity.waveProgress=0.45
+            const rail=findChild(popup,"galleryGrid")
+            const pos=i=>tile(i).mapToItem(rail,0,0)
+            tryVerify(()=>tile(0).artworkReady && tile(7).artworkReady && tile(8).artworkReady)
+            for(const width of [680,1100]) {
+                board.width=width
+                board.control.chainInset=width===680 ? 164 : 0
+                waitForRendering(board)
+                compare(rail.contentWidth,rail.width)
+                verify(pos(14).x+tile(14).width<=rail.width)
+                for(let i=0;i<15;++i) {
+                    fuzzyCompare(pos(i).y,pos(0).y,0.01)
+                    if(i)verify(pos(i).x>pos(i-1).x)
+                    const exposed=i===14 ? tile(i).width : Math.min(tile(i).width,pos(i+1).x-pos(i).x)
+                    verify(tile(i).containmentMask.contains(Qt.point(exposed-1,30)))
+                    verify(!tile(i).containmentMask.contains(Qt.point(exposed+1,30)))
+                    fuzzyCompare(tile(i).extraRimWidth,i<8 ? exposed : 0,0.01)
+                }
             }
+            fuzzyCompare(pos(8).x-pos(7).x-tile(7).width,popup.groupGap,0.01)
+            // 固定透明边缘背后的底色，避免手牌动画影响像素对照。
+            popup.background=Qt.createQmlObject('import QtQuick; Rectangle { color: "#14213a" }',popup)
+            mouseMove(board,20,20)
+            tryVerify(()=>[0,7,8].every(i=>!tile(i).hovered && tile(i).artworkReady))
             waitForRendering(ui.contentItem)
-            waitForRendering(wave.waveSurface)
             const frame=grabImage(ui.contentItem)
+            if(captureDirectory)frame.save(captureDirectory+"/extra-deck-rim.png")
             const scale=ui.screen.devicePixelRatio
             function pixel(image,card,x,y) {
                 const p=card.mapToItem(ui.contentItem,x,y)
                 return image.pixel(Math.round(p.x*scale),Math.round(p.y*scale))
             }
-            function yellow(color) { return color.r>0.72 && color.g>0.65 && color.g-color.b>0.17 }
-            // 同一帧检查弹窗边缘和行列间隙，避免只验证动画在跑，漏掉实际画面被裁切。
-            const a=tile(0), b=tile(1)
-            // 沿外法线取样，覆盖变细的波峰及分数缩放后的像素对齐误差。
-            function beyondGap(card,x,y,dx,dy) {
-                for(let d=Geometry.handGap/2+1;d<Geometry.handGap;d+=0.5)
-                    if(yellow(pixel(frame,card,x+dx*d,y+dy*d)))return true
+            function gold(image,card,y) {
+                for(let d=-2;d<=1;d+=0.5) {
+                    const c=pixel(image,card,10,y+d)
+                    if(c.r>0.72 && c.g>0.6 && c.g-c.b>0.17)return true
+                }
                 return false
             }
-            if(captureDirectory)frame.save(captureDirectory+"/extra-deck-wave.png")
-            verify(beyondGap(a,0,a.height/2,-1,0) && beyondGap(a,a.width/2,0,0,-1),
-                "特召波纹在弹窗外沿也应完整显示")
-            verify(beyondGap(b,b.width,b.height/2,1,0) && beyondGap(b,b.width/2,b.height,0,1),
-                "发动波纹应扩散到行列间距的一半以外")
-            const neighbor=tile(2)
-            other.waveProgress=0.8
-            waitForRendering(ui.contentItem)
-            const outer=grabImage(ui.contentItem)
-            function covered(card,x,y) {
-                return !Qt.colorEqual(pixel(outer,card,x,y),pixel(frame,card,x,y))
+            wait(160)
+            const later=grabImage(ui.contentItem)
+            for(const card of [tile(0),tile(7),tile(8)]) {
+                for(const y of [0,card.height]) {
+                    compare(gold(frame,card,y),card.activatable)
+                    compare(gold(later,card,y),card.activatable)
+                    for(const d of [-3,-1,1,3])
+                        compare(pixel(later,card,10,y+d),pixel(frame,card,10,y+d),card.objectName+" y="+(y+d))
+                }
             }
-            verify([0,1,2].some(x=>covered(neighbor,x,neighbor.height/2)),"黄光应盖过右邻卡边缘")
-            verify(!covered(tile(6),tile(6).width/2,1),"单排的黄光不能越过相邻卡")
-            verify(!covered(neighbor,8,neighbor.height/2),"相邻卡片的内部不应被染色")
-            popup.close()
+            const y=pos(7).y
+            mouseMove(tile(7),tile(7).width-3,40)
+            tryVerify(()=>tile(7).hovered)
+            compare(pos(7).y,y)
+            mouseClick(tile(7),tile(7).width-3,40)
+            compare(testSession.answeredChoices,[47])
+        }
+        function test_centerTrayCoversPileCounts() {
+            const ctl=item("duelInteraction"),field=item("duelField")
+            const layer=field.counterLayer
+            verify(!!layer)
+            const floating=item("pileFloatingCount-0-32"),badge=item("pileCountBadge-0-32")
+            verify(floating.visible && badge.floating)
+            try {
+                ctl.browseZone(0,64)
+                tryCompare(ctl.pileView,"visible",true)
+                compare(field.counterLayer,null)
+                verify(!floating.visible && badge.visible && !badge.floating)
+                compare(badge.opacity,1)
+                verify(item("pileCountBadge-0-1").visible)
+            } finally { ctl.pileView.close() }
+            compare(field.counterLayer,layer)
+            verify(floating.visible && badge.floating)
         }
         function test_extraDeckChainKeepsOriginalResponseIndex() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)

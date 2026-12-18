@@ -669,8 +669,9 @@ ApplicationWindow {
                             pileShuffles:duelAnimations.pileShuffles
                             pileMoves:duelAnimations.pileMoves
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
-                            // 镜头在移动时让数字留在牌堆上，跟随同一份透视变换。
-                            counterLayer:deckEditorDialog.visible || homeTransition.moving ? null : counterSurface
+                            // 中央选卡时数字留在牌桌上，避免浮动计数层越过选卡条。镜头移动时同样跟随牌堆。
+                            counterLayer: deckEditorDialog.visible || homeTransition.moving || duelInteraction.trayOpen
+                                ? null : counterSurface
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
