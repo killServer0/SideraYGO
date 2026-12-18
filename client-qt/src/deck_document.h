@@ -61,6 +61,7 @@ public:
     Q_INVOKABLE bool undo();
     bool canUndo() const {return !siding_ && !history_.isEmpty();}
     Q_INVOKABLE void sort();
+    Q_INVOKABLE QList<quint32> sortedCodes(QList<quint32> codes) const;
     Q_INVOKABLE void resetSide();
     Q_INVOKABLE int cardLimit(quint32 code) const;
     void setBanlists(const QVariantList& lists);

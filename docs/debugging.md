@@ -101,12 +101,12 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 - 练习右栏的「原局重练」复用本局随机种子和临时牌表。圆箭头仍按当前起手模式重新洗牌。「调整」打开临时副本，确认后才替换本局，取消时保留场面和撤销记录。用 `standardPracticeReplayOpening` 对比重练前后的开局录像，用 `test_customOpeningUsesExchangedExtra` 检查连续换备、恢复随机五张和 20 张起手的悬停范围。对照 `practice-panel.png`、`practice-20.png`。对局按钮组在右栏玩家信息下居中排列，用 `test_handControlsAndHudKeepClearOfCards` 检查与手牌的间隔。
 
-- 单卡效果确认与底栏「发动效果」使用相同的肯定回答。用 `test_fieldTriggerAtSource` 检查同名卡、横放卡、场地魔法和按住时更换请求，用 `test_zLiveLayoutAndGraveRefresh` 检查点卡、查看牌堆和右键跳过。对照 `trigger-effect.png`。手牌和右栏牌堆可按当前请求选择操作。
+- 单卡诱发保留中央确认和来源卡高亮，点来源卡打开操作菜单，选择「发动效果」才提交。用 `test_fieldTriggerAtSource` 检查同名卡、横放卡、场地魔法和按住时更换请求，用 `test_zLiveLayoutAndGraveRefresh` 检查点卡、查看牌堆和右键跳过。对照 `trigger-effect.png`。手牌和右栏牌堆可按当前请求选择操作。
 
 - `test_parallelTunerChoicesStayLocal` 分别用攻击和守备完成同调召唤。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放，截图为 `summon-position.png`、`summon-attack.png` 和 `summon-defense.png`。
 - `test_centeredPositionFollowsZone` 检查双方怪兽区和共享额外区的中央攻守选择、缩放、卡图与文字点击及跨区取消，交换选项顺序后仍提交原始索引。`test_zoneDoubleClickDoesNotChoosePosition` 模拟选区后立刻返回询问，验证双击只选格、下一次单击可直接落牌。`test_positionCoverAndRequestChange` 检查里侧卡背、按下后请求变化及独立询问。`test_positionChoiceAvailability` 检查临时看牌后恢复、落点被占和同方向选表里。`test_positionDockPreviewsChosenZone` 和 `test_faceDownPositionUsesCover` 检查三、四项选择的落点预览和卡背。
 - 场上、手牌与中央多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。「确认」或「完成」可在刚选的卡旁点击。列表滚动或无法避开相邻候选时保留列表按钮。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回列表和逐次选材时的索引重排。
-- 普通选卡请求仅在全部候选来自我方主卡组、卡号已知且位置可区分时按卡号合并。角标分母是请求中该卡号的可选张数，不能据此推断未列出的副本。每次点击依次取一个未选序号，可多选同名卡。用 `test_deckSearchPicksMultipleCopies` 和 `test_zLiveLayoutAndGraveRefresh` 检查，截图为 `deck-choice.png` 和 `grave-choice.png`。
+- 普通选卡请求仅在全部候选来自我方主卡组、卡号已知且位置可区分时按卡号合并，按组卡器默认顺序排列。每组保留原始响应索引和组内顺序。角标分母是请求中该卡号的可选张数，不能据此推断未列出的副本。每次点击依次取一个未选序号，可多选同名卡。用 `test_deckSearchPicksMultipleCopies` 和 `test_zLiveLayoutAndGraveRefresh` 检查，截图为 `deck-choice.png` 和 `grave-choice.png`。
 - 中键锁定左栏当时的详情，悬停仍更新场上关系。再次中键、点击图钉、回到首页或重置录像解除。见 `test_middlePinsDuelDetail`。再次点击当前时点按钮回到默认时点，自动略过部分普通可选窗口。「可用」在有可发动效果时询问。见 `test_timingButtonsIgnoreLetterKeys`。
 
 ## 星海界面和交互检查

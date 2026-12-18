@@ -193,70 +193,10 @@ Item {
     signal cardActivated(int instance, var anchor)
     component FieldCard: CardTile {
         id: sourceCard
-        required property bool changesVisible
-        // 只有底栏明确询问「发动效果」时才允许直接回答，其他是非题保留原选项。
-        readonly property var control: field.interaction
-        readonly property var question: control?.request
-        readonly property bool offerActivation: !!question?.effectName
-            && (question.effectDescription===0 || question.effectDescription===221)
-            && control.effectSource(cardData.instance) && !control.promptOpen
         property int pressedSerial: -1
-        onPressed: pressedSerial=offerActivation ? question.serial : -1
-        onClicked: {
-            if(offerActivation || pressedSerial!==-1) {
-                if(offerActivation && pressedSerial===question.serial)control.send(0,pressedSerial)
-                return
-            }
+        onPressed: pressedSerial=field.interaction?.request.serial ?? -1
+        onClicked: if(pressedSerial===(field.interaction?.request.serial ?? -1))
             field.cardActivated(cardData.instance,sourceCard)
-        }
-        Loader {
-            // 在卡片自身坐标中向攻守一侧让开插画，旋转后文字仍正对玩家。
-            readonly property bool sideways: Math.abs(sourceCard.rotation) === 90
-            anchors.centerIn: parent
-            anchors.horizontalCenterOffset: sideways && !sourceCard.changesVisible ? -16 : 0
-            anchors.verticalCenterOffset: sideways || sourceCard.changesVisible ? 0 : 21
-            width: (sideways ? sourceCard.height : sourceCard.width) - 2
-            height: 31
-            rotation: -sourceCard.rotation
-            active: sourceCard.offerActivation
-            z: 10
-            sourceComponent: Label {
-                id: trigger
-                objectName: "fieldTrigger"
-                text: "发动"
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                color: sourceCard.hovered && !sourceCard.down ? "#062133" : "#edfffd"
-                font.pixelSize: 22
-                font.bold: true
-                font.letterSpacing: 3
-                leftPadding: font.letterSpacing
-                readonly property color band: sourceCard.down ? "#105464" : sourceCard.hovered ? "#8cfff2" : "#061c32"
-                background: Rectangle {
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: Qt.alpha(trigger.band,0.08) }
-                        GradientStop { position: 0.21; color: Qt.alpha(trigger.band,0.94) }
-                        GradientStop { position: 0.79; color: Qt.alpha(trigger.band,0.94) }
-                        GradientStop { position: 1; color: Qt.alpha(trigger.band,0.08) }
-                    }
-                    Repeater {
-                        model: 2
-                        Rectangle {
-                            required property int index
-                            width: parent.width; height: 1.5
-                            y: index ? parent.height - height : 0
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: "#004cf9ea" }
-                                GradientStop { position: 0.5; color: "#94fff5" }
-                                GradientStop { position: 1; color: "#004cf9ea" }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
     function placeIndex(p, l, s) { return interaction ? interaction.placeOption(p, l, s) : -1 }
     property real tiltDegrees: 20
@@ -453,7 +393,6 @@ Item {
                                     muted: field.isNegated(cardData)
                                     effectPending: field.hasPendingEffect(cardData)
                                     counterHovered: fieldStatus.counterHovered
-                                    changesVisible: fieldStatus.changesVisible
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
                                     compact: true
@@ -761,7 +700,6 @@ Item {
                             muted: field.isNegated(cardData)
                             effectPending: field.hasPendingEffect(cardData)
                             counterHovered: spellStatus.counterHovered
-                            changesVisible: spellStatus.changesVisible
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true
                             rotation: modelData.opponent ? 180 : 0

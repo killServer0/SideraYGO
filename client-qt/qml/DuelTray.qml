@@ -51,7 +51,8 @@ Control {
             if(!piles.has(option.code))piles.set(option.code,Object.assign({},option,{copies:[]}))
             piles.get(option.code).copies.push(option.index)
         }
-        return Array.from(piles.values())
+        const codes=client.deckEditor.sortedCodes(Array.from(piles.keys()))
+        return Array.from(codes,code=>piles.get(code))
     }
     readonly property bool sortRequest: selecting && request.message === 25
     readonly property string sourceName: {

@@ -10,6 +10,7 @@
 #include <QSet>
 #include <QTextStream>
 #include <algorithm>
+#include <utility>
 #include <QDateTime>
 
 namespace sidera {
@@ -348,8 +349,12 @@ void DeckDocument::sort() {
     edited(previous);
 }
 void DeckDocument::sortCards() {
+    for(auto& zone:deck_.zones)zone=sortedCodes(zone);
+}
+QList<quint32> DeckDocument::sortedCodes(QList<quint32> codes) const {
+    if(codes.size()<2)return codes;
     QMap<quint32,QVariantMap> cards;
-    for(const auto& zone:deck_.zones)for(auto id:zone)if(!cards.contains(id))cards[id]=cardInfo?cardInfo(id):QVariantMap{};
+    for(auto id:std::as_const(codes))if(!cards.contains(id))cards[id]=cardInfo?cardInfo(id):QVariantMap{};
     // 与原版 DataManager::deck_sort_lv 一致：类型、等级、攻守，最后卡号。
     const auto less=[&](quint32 a,quint32 b){
         const auto& left=cards[a];const auto& right=cards[b];
@@ -362,7 +367,8 @@ void DeckDocument::sortCards() {
         } else if((x&0xfffffff8)!=(y&0xfffffff8))return (x&0xfffffff8)<(y&0xfffffff8);
         return a<b;
     };
-    for(auto& zone:deck_.zones)std::stable_sort(zone.begin(),zone.end(),less);
+    std::stable_sort(codes.begin(),codes.end(),less);
+    return codes;
 }
 void DeckDocument::beginSide(const DeckList& currentDeck,const DeckList& matchDeck) {
     // 换备是本场比赛的临时副本，保留玩家可能尚未保存的编辑稿。

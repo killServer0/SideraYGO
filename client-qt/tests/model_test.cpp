@@ -1103,7 +1103,11 @@ private slots:
     }
     void deckSortUsesLegacyTypeAndLevelOrder() {
         DeckDocument doc;doc.cardInfo=[](quint32 code){return QVariantMap{{"name",QString::number(code)},{"type",code==1?2:code==2?4:17},{"level",code==3?4:8}};};
-        for(auto code:{1u,3u,2u,4u})QVERIFY(doc.add(code));doc.sort();
+        for(auto code:{1u,3u,2u,4u})QVERIFY(doc.add(code));
+        const auto original=doc.data();
+        QCOMPARE(doc.sortedCodes({1,3,2,4}),(QList<quint32>{4,3,1,2}));
+        QCOMPARE(doc.data(),original);
+        doc.sort();
         QCOMPARE(doc.data()["main"].toList(),(QVariantList{4u,3u,1u,2u}));
     }
     void cardDeclarationFiltersTokensAliasesAndServerExpressions() {
