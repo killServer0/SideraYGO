@@ -1686,7 +1686,15 @@ Item {
                 }
                 mouseClick(item("chainYes"))
                 verify(!item("chainQuestion").visible && session.request.message===16)
+                const control=item("duelInteraction"), serial=session.request.serial
                 mouseClick(card)
+                compare(session.request.serial,serial)
+                tryCompare(control.menu,"opened",true)
+                compare(control.menuOptions.length,1)
+                const activate=findChild(control.menu.contentItem,"cardAction-0")
+                compare(activate.actionText,"发动效果")
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chain-action-menu.png")
+                mouseClick(activate)
                 tryVerify(()=>session.request.serial===undefined)
             } finally {
                 session.chainMode=oldMode

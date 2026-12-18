@@ -135,7 +135,7 @@ Control {
         }
         if (controller.chainAsking) return
         const actions = browsing ? entry.actions : entry.choices || [entry]
-        if (actions.length > 1) controller.activateOptions(actions, anchor)
+        if (actions.length > 1 || (controller.chainRequest && actions.length)) controller.activateOptions(actions, anchor)
         else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)
         else if (selecting) controller.toggle(entry.index,anchor)
         else if (browsing && entry.card?.instance && !extra) client.activateCard(entry.card.instance)

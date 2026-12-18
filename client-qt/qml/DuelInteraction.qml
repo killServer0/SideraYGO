@@ -269,10 +269,6 @@ Item {
     }
     function activateOptions(choices, anchor, pile=null) {
         if(!choices.length || chainAsking) return
-        if (classic && chainRequest && choices.length === 1) {
-            send(choices[0].index, request.serial)
-            return
-        }
         if(actionRequest || request.message===12 || choices.length > 1) {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
