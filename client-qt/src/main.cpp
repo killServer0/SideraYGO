@@ -17,7 +17,9 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QStandardPaths>
 #include <QImage>
+#include <QImageReader>
 #include <QLockFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -43,6 +45,10 @@ int main(int argc, char* argv[]) {
         std::fflush(stderr);
     });
     QGuiApplication app(argc, argv);
+    if(qEnvironmentVariableIsSet("SIDERA_CHECK_WEBP") && !QImageReader::supportedImageFormats().contains("webp")) {
+        qWarning("WebP plugin missing");
+        return 2;
+    }
     sidera::TabFocusFilter tabFocusFilter(&app);
     QGuiApplication::setApplicationDisplayName("Sidera YGO");
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Sidera/Client/qml/art/sidera.ico")));
@@ -118,6 +124,10 @@ int main(int argc, char* argv[]) {
             if(!QDir().mkpath(directory)) {qWarning("无法创建本地数据目录");return 2;}
         }
         controller.setManagedUserRoot(user);
+    }
+    if(!smokeProfile && !parser.isSet("connection-check")) {
+        const auto cache=managedHome.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::CacheLocation):managedHome;
+        controller.cardDisplay()->initialize(cache+"/card-display",parser.isSet("offline"));
     }
     controller.duelSession().setPresentationEnabled(true);
     if(managedHome.isEmpty())controller.loadData(QUrl::fromLocalFile(root));

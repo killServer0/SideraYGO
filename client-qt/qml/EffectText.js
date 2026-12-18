@@ -258,7 +258,7 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
         // 用半个字宽的空白替换编号冒号，保留原有字符偏移及正文里的标点。
         const display = numbered ? line.replace(effectNumber, "$1\u2002") : line
         let body = escape(display.slice(replace ? 1 : 0))
-        if (links.length || names.length) body = body.replace(/「([^「」]+)」/g, (quote, name, offset) => {
+        if (links.length || names.length) body = body.replace(/[「"]([^「」"]+)[」"]/g, (quote, name, offset) => {
             const id = links.indexOf(name)
             const code = targets[name]
             if (id < 0 && !code) return quote
@@ -267,7 +267,7 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
             const group = id >= 0 && (!code || /^(?:卡|魔法|陷阱|系列|(?:通常|效果|融合|同调|超量|连接|仪式|灵摆)?怪兽)/.test(suffix))
             const href = group ? "series:" + id : "card:" + code
             const color = current ? "#ffda78" : span ? "#95a9c6" : group ? "#9deafa" : "#ffbf9f"
-            return '「<a href="' + href + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>」'
+            return quote[0] + '<a href="' + href + '" style="text-decoration:underline;color:' + color + '">' + name + '</a>' + quote[quote.length-1]
         })
         if (numbered && !span)
             body = body.replace(/^\s*[①-⑳]/, '<span style="color:#94dcff;font-weight:bold">$&</span>')
@@ -305,6 +305,30 @@ function hasFaceUpHint(e, code, hint) {
 }
 
 // 中央询问和卡文高亮使用同一段落；描述编号的低位并不等于卡文序号。
+// 用本地脚本和中文卡文定位，再按分区、编号映射。英文无编号时不猜测段落。
+function translatedSpan(part, source, text) {
+    if (!part || source === text) return part
+    const original = segments(source).find(p => p.start <= part.start && p.end >= part.end)
+    const number = original && effectNumber.exec(original.text)?.[1].trim()
+    if (!number) return null
+    const candidates = segments(text).filter(p => p.zone === original.zone &&
+        effectNumber.exec(p.text)?.[1].trim() === number)
+    if (candidates.length !== 1) return null
+    const target = candidates[0]
+    if (part.start === original.start && part.end === original.end) return target
+    const bullets = p => {
+        const pattern = /^●.*$/gm, result = []
+        let bullet
+        while ((bullet = pattern.exec(p.text))) result.push(bullet)
+        return result
+    }
+    const a = bullets(original), b = bullets(target)
+    const i = a.findIndex(m => original.start + m.index === part.start)
+    if (i < 0 || a.length !== b.length) return null
+    const start = target.start + b[i].index
+    return {start, end:start+b[i][0].length, text:b[i][0]}
+}
+
 function linkHighlight(client, text, link) {
     if (!link?.code || !(link.description >= 0) || link.solved || link.negated) return null
     const context = Object.assign({location:link.location || 0}, client.effectContext(link.code,link.description))

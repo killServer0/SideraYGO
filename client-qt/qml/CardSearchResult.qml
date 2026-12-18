@@ -35,11 +35,18 @@ AbstractButton {
         }
         ColumnLayout {
             Layout.fillWidth: true
+            spacing: 1
+            Label {
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: result.modelData.ruby || ""; visible: !!text
+                textFormat: Text.PlainText; elide: Text.ElideRight
+                color: Theme.secondary; font.pixelSize: 11
+            }
             Label {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: result.modelData.name; textFormat: Text.PlainText
                 color: Theme.text; font.pixelSize: 15; font.bold: true
-                wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                wrapMode: Text.Wrap; maximumLineCount: result.modelData.ruby ? 1 : 2; elide: Text.ElideRight
             }
             RowLayout {
                 Layout.fillWidth: true

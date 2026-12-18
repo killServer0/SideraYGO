@@ -27,10 +27,12 @@ Rectangle {
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
         ? card.code : 0
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
+    readonly property string ruleText: card.ruleText ? card.ruleText.replace(/\r\n?/g, "\n") : plainText
     function effectContext(code, desc, location) {
         return Object.assign({location}, client.effectContext(code, desc))
     }
-    readonly property var highlight: effectCode ? EffectText.linkHighlight(client,plainText,effectLink) : null
+    readonly property var highlight: effectCode ? EffectText.translatedSpan(
+        EffectText.linkHighlight(client,ruleText,effectLink),ruleText,plainText) : null
     // 只有当前卡的记录变化才重新读脚本，场面和倒计时刷新不重排正文。
     readonly property string usageKey: inSidebar && card.effectUses?.length
         ? JSON.stringify([card.code,card.effectUses]) : ""
@@ -40,7 +42,8 @@ Rectangle {
         const [code, uses] = JSON.parse(usageKey)
         for (const use of uses) {
             const context = effectContext(code, use.description, use.location)
-            const part = EffectText.locate(plainText, context, use.description, use.selectedOption, use)
+            const part = EffectText.translatedSpan(EffectText.locate(ruleText, context,
+                use.description, use.selectedOption, use),ruleText,plainText)
             if (part && !spans.some(s => s.start === part.start)) spans.push(part)
         }
         return spans

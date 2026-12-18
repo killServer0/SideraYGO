@@ -433,11 +433,12 @@ Item {
                     x:(index%4)*177/4+(index%4-1.5)*4*amount
                     y:Math.floor(index/4)*254/6-10*amount
                     width:177/4;height:254/6;clip:true;opacity:1-amount
-                    Image {
+                    CardImage {
                         id: fragment
+                        record: dissolve.card
                         x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
                         width:177;height:254
-                        source:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
+                        fallback:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
                         sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
                     }
                     Image {

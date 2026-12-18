@@ -11,6 +11,7 @@ Item {
     width: 1
     height: 1
     App.Main { id: ui; width: 1100; height: 760; avatarLookupEnabled: false }
+    Component { id: translationPanel; App.CardInformationPanel { width:310; height:690; inSidebar:true; stacked:true; card:({}) } }
     Component { id: playerHudComponent; App.DuelStatusPanel { width: 760; avatarLookupEnabled: false } }
     Component { id: playerHudBackdrop; Rectangle { color: Theme.canvas; z: 300 } }
     Component { id: responseComponent; App.ResponseDialog {} }
@@ -3157,6 +3158,26 @@ Item {
             compare(first.height,last.height)
             verify(last.x+last.width<=hand.width+0.1)
             verify(hand.stepFor(16)<first.width)
+        }
+        function test_cardReadingAndTranslatedEffects() {
+            const rule = "①：效果一。\n②：效果二。"
+            const translated = "条件。\n①：最初。\n②：次。"
+            const number = EffectText.segments(rule)[1]
+            compare(EffectText.translatedSpan(number,rule,translated).text, "②：次。")
+            compare(EffectText.translatedSpan(number,rule,"Unnumbered text."),null)
+            const panel = translationPanel.createObject(ui.contentItem)
+            try {
+                panel.z=9999
+                panel.card={name:"青眼の白龍",ruby:"ブルーアイズ・ホワイト・ドラゴン",text:translated,type:17,level:8,race:"龙",attack:3000,defense:2500}
+                waitForRendering(panel)
+                const reading=findChild(panel,"cardReading")
+                const title=findChild(panel,"detailName")
+                verify(reading.visible && !reading.truncated)
+                verify(reading.mapToItem(panel,0,reading.height).y <= title.mapToItem(panel,0,0).y+1)
+                if(captureDirectory)grabImage(panel).save(captureDirectory+"/card-jp.png")
+                panel.card={name:"Blue-Eyes White Dragon",text:"Monster text."}
+                verify(!reading.visible)
+            } finally {panel.destroy()}
         }
         function test_effectTextAmbiguity() {
             const context = client.effectContext(46986414, 46986414*16)

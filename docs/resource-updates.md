@@ -79,6 +79,14 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 星海模式优先尝试 `star/<动作>.wav`，其余使用 `voice/<动作>.wav`。缺少文件或无法解码时继续回退。专用召唤声可回退到特殊召唤，支付生命值可回退到伤害。原版没有独立处理的连锁结算等事件保持静音。特召消息没有直接标明方式，客户端依公开卡号、来源区域及灵摆区状态选择声音。例如从额外卡组里侧登场的同调怪兽使用同调声，墓地苏生使用普通特召声。由效果直接从额外卡组叫出的怪兽可能与正规召唤听起来相同。
 
+## 可选卡名、卡文与卡图
+
+首页「设置 → 卡片显示」分别选择卡片展示名和图源。默认沿用本地 YGOPro 名称、中文正文和 MyCard 卡图。其他中文选项为简中官方、Master Duel、NWBBS 和 CNOCG，只换卡名。日文与英文同时切换正文，包括灵摆和怪兽两段。日文读音按整个卡名显示，读音与卡名相同则省略。查卡、组卡和宣言可用已缓存的各套卡名或假名，原卡号与本地中文仍可用。缺少资料时逐项沿用本地内容，文字语言不改变对局规则。英文正文无可靠编号时不推断高亮位置。
+
+- [百鸽 API](https://ygocdb.com/api) 提供译名、读音和四套在线卡图。首次选择非默认译名时检查 `cards.zip.md5`，版本变化才下载 ZIP，只在内存中读取并校验 `cards.json`。Qt 6.8.3 的 `QZipReader` 是私有接口，升级 SDK 时要复测。首次选择日文或英文时下载 [Yaml Yugi](https://github.com/DawnbrandBots/yaml-yugi) 的 OCG/TCG 汇总数据，只保留日英效果。后续可点「更新译名与卡文」检查两处来源，日英卡文使用 ETag。
+- 卡图按实际卡号请求，包括异画。在线图源能看到所请求的卡号。解码成功后写入缓存，加载中或失败时显示本地图。默认不请求外部图源。`--offline` 仅读缓存。正常托管模式的缓存位于 `resources/card-display/`，独立于游戏快照和玩家目录。展示设置保存在 `cards/language` 和 `cards/pictures`。
+- Build 和 Package 优先使用 SDK 内的 Qt Image Formats。缺少时 `tools/windows/prepare-webp.ps1` 下载固定摘要的同版插件到构建目录，打包时复制 WebP 插件与 SBOM，独立启动检查验证解码器可见。设置 `SIDERA_TEST_LIVE_CARD_DISPLAY=1` 可在隔离测试目录实测资料下载、日文图、离线复用和设置预览。
+
 ## 与 MyCard 相同的官方源
 
 - 应用目录使用 <https://cdntx.moecube.com/apps.json>，备用节点为 <https://cdncf.moecube.com/apps.json>。分别选择 `ygopro` 和 `ygopro-super-pre` 的 Windows 版本。以下路径中的 `ygopro` 可替换成对应的模块 ID。

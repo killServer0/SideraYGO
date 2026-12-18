@@ -22,6 +22,8 @@ static const QRegularExpression quotedName(QStringLiteral(
 
 bool CardCatalog::load(const QString& root, QString* error, const QString& superPre) {
     root_ = QDir(root).absolutePath();
+    display_.clear();
+    displayCodes_.clear();
     cards_.clear();
     cardCodesByName_.clear();
     mentionsByName_.clear();
@@ -186,6 +188,45 @@ QStringList CardCatalog::seriesNames(quint32 code) const {
     return names;
 }
 
+void CardCatalog::setDisplay(const QString& language,const QJsonObject& names,const QJsonObject& effects) {
+    display_.clear();
+    displayCodes_.clear();
+    if(names.isEmpty()) return;
+    for(const auto code : order_) {
+        const auto& source=cards_.constFind(code).value();
+        // 仅同名异画继承原卡，规则上同名的另一张卡仍保留自己的资料。
+        const bool alternate=source.alias && originalName(source.alias)==source.name;
+        const auto id=QString::number(alternate?source.alias:code);
+        const auto row=names.value(id).toObject();
+        if(row.isEmpty()) continue;
+        Translation entry;
+        for(const auto& value : row) entry.aliases.append(value.toString());
+        entry.aliases.removeDuplicates();
+        entry.name=row.value(language).toString();
+        if(entry.name.isEmpty()) entry.name=source.name;
+        else if(language=="jp_name" && entry.name!=row.value("jp_ruby").toString())
+            entry.ruby=row.value("jp_ruby").toString();
+        if(language=="jp_name" || language=="en_name")
+            entry.text=effects.value(id).toObject().value(language).toString();
+        if(!alternate) displayCodes_.insert(entry.name,code);
+        display_.insert(code,std::move(entry));
+    }
+}
+
+int CardCatalog::nameMatch(quint32 code,const QString& needle) const {
+    const auto& name=cards_.constFind(code)->name;
+    if(!name.compare(needle,Qt::CaseInsensitive)) return 2;
+    bool partial=name.contains(needle,Qt::CaseInsensitive);
+    const auto it=display_.constFind(code);
+    if(it!=display_.cend()) {
+        for(const auto& alias : it->aliases) {
+            if(!alias.compare(needle,Qt::CaseInsensitive)) return 2;
+            partial=partial || alias.contains(needle,Qt::CaseInsensitive);
+        }
+    }
+    return partial?1:0;
+}
+
 QVariantMap CardCatalog::cardDetails(quint32 code) const {
     auto data = card(code);
     addDetailLinks(data);
@@ -201,12 +242,16 @@ void CardCatalog::addDetailLinks(QVariantMap& data) const {
     const auto ownName = data.value("name").toString();
     QStringList references;
     QVariantMap cards;
-    auto matches = quotedName.globalMatch(text);
+    const bool translated=data.contains("ruleText");
+    static const QRegularExpression foreignQuotes(QStringLiteral(R"re([「"]([^「」"\r\n]+)[」"])re"));
+    auto matches = (translated?foreignQuotes:quotedName).globalMatch(text);
     while(matches.hasNext()) {
         const auto name = matches.next().captured(1);
-        if(seriesCodes_.contains(name) && !references.contains(name)) references.append(name);
-        if(const auto target = cardCodesByName_.value(name); target && name != ownName)
+        if(!translated && seriesCodes_.contains(name) && !references.contains(name)) references.append(name);
+        if(const auto target = cardCodesByName_.value(name); !translated && target && name != originalName(code))
             cards.insert(name, target);
+        if(const auto target=displayCodes_.value(name); translated && target && name!=ownName)
+            cards.insert(name,target);
     }
     data.insert("textSeries", references);
     data.insert("textCards", cards);
@@ -257,13 +302,23 @@ QVariantMap CardCatalog::card(quint32 code) const {
     const QString stats = (c.type & 1) ? ((c.type & 0x4000000)
         ? QString("ATK %1 · LINK %2").arg(attack).arg(c.level)
         : QString("ATK %1 / DEF %2").arg(attack, defense)) : QString();
-    return {{"code", c.code}, {"name", c.name}, {"text", c.text}, {"kind", kind}, {"typeLabel", type},
+    QVariantMap result{{"code", c.code}, {"name", c.name}, {"text", c.text}, {"kind", kind}, {"typeLabel", type},
             {"attribute", flags(c.attribute, 1010)}, {"race", flags(c.race, 1020)},
             {"baseRace",c.race},{"baseAttribute",c.attribute},
             {"type",c.type},{"attack",c.attack},{"defense",c.defense},{"baseAttack",c.attack},{"baseDefense",c.defense},
             {"printedAttack",c.attack},{"printedDefense",c.defense},
             {"level", c.level}, {"rank",c.level},{"link",c.level},{"alias",c.alias},
             {"leftScale",c.leftScale},{"rightScale",c.rightScale},{"stats", stats}, {"image", imagePath(code)}};
+    const auto display=display_.constFind(code);
+    if(display!=display_.cend()) {
+        result["name"]=display->name;
+        if(!display->ruby.isEmpty()) result["ruby"]=display->ruby;
+        if(!display->text.isEmpty()) {
+            result["ruleText"]=c.text;
+            result["text"]=display->text;
+        }
+    }
+    return result;
 }
 
 bool CardCatalog::declarable(quint32 code,const QVariantList& opcodes) const {
@@ -308,7 +363,7 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
     for(const auto code:order_) {
         if(result.size()>=100) break;
         if(numeric && code==exact) continue;
-        if(cards_[code].name.contains(needle,Qt::CaseInsensitive) && declarable(code,opcodes)) result.append(card(code));
+        if(nameMatch(code,needle) && declarable(code,opcodes)) result.append(card(code));
     }
     return result;
 }
@@ -361,8 +416,9 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
         if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;
         if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
-        if(!needle.isEmpty() && QString::number(id)!=needle && !c.name.contains(needle,Qt::CaseInsensitive)
-           && !(filters.value("effects").toBool() && c.text.contains(needle,Qt::CaseInsensitive)))continue;
+        if(!needle.isEmpty() && QString::number(id)!=needle && !nameMatch(id,needle)
+           && !(filters.value("effects").toBool() && (c.text.contains(needle,Qt::CaseInsensitive)
+                || display_.value(id).text.contains(needle,Qt::CaseInsensitive))))continue;
         result.append(sets.isEmpty() ? card(id) : cardDetails(id));
         if(sets.isEmpty() && result.size()==200)break;
     }
@@ -370,7 +426,7 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
 }
 QVariantList CardCatalog::cardsMentioning(quint32 code) const {
     QVariantList result;
-    for(auto id : mentionsByName_.value(cardName(code))) result.append(cardDetails(id));
+    for(auto id : mentionsByName_.value(originalName(code))) result.append(cardDetails(id));
     return result;
 }
 
@@ -393,8 +449,9 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
     QVector<quint32> partialNames, exactMentions, partialMentions;
     for(const auto id : order_) {
         const auto& name = cards_.constFind(id)->name;
-        if(!name.contains(needle,Qt::CaseInsensitive)) continue;
-        const bool exact = name.compare(needle,Qt::CaseInsensitive) == 0;
+        const int match=nameMatch(id,needle);
+        if(!match) continue;
+        const bool exact=match==2;
         const auto original = cardCodesByName_.value(name);
         if(exact) {
             append(original);

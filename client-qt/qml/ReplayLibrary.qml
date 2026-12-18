@@ -397,10 +397,10 @@ AnimatedDialog {
                     color: Theme.button
                     border.color: Theme.border
                     radius: 2
-                    Image {
+                    CardImage {
                         id: face
                         anchors.fill: parent
-                        source: thumb.card.image
+                        record: thumb.card
                         sourceSize.width: 128
                         asynchronous: true
                     }

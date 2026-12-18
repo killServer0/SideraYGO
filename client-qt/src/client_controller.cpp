@@ -38,6 +38,21 @@ QString ClientController::fieldTexture(quint32 code) const {
 }
 
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
+    connect(&display_,&CardDisplay::changed,this,[this] {
+        applyDisplay();
+        const auto code=detail_.value("code").toUInt();
+        if(code && detail_.value("known",true).toBool()) {
+            const auto info=catalog_.card(code);
+            for(auto key : {"name","text","ruby","ruleText"}) {
+                if(info.contains(key)) detail_.insert(key,info.value(key));
+                else detail_.remove(key);
+            }
+        }
+        emit detailChanged();
+        emit catalogChanged();
+        emit deckEditor_.changed();
+        emit sceneChanged();
+    });
     connect(&legacyImport_,&LegacyImport::completed,this,[this](const QUrl& firstDeck){
         if(!firstDeck.isEmpty() && homeMode() && !session_.active() && !deckEditor_.hasUnsavedDraft()
            && deckEditor_.file().isEmpty())deckEditor_.open(firstDeck);
@@ -94,6 +109,8 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     session_.description=[this](quint32 id){return catalog_.description(id);};
     session_.materialInfo=[this](quint32 code) {
         auto card=catalog_.card(code);
+        card.insert("name",catalog_.originalName(code));
+        if(card.contains("ruleText")) card.insert("text",card.value("ruleText"));
         card.insert("script",effectContext(code,0).value("source"));
         return card;
     };
@@ -346,6 +363,10 @@ QVariantMap ClientController::enrich(QVariantMap raw) const {
     return result;
 }
 
+void ClientController::applyDisplay() {
+    catalog_.setDisplay(display_.language(),display_.names(),display_.effects());
+}
+
 bool ClientController::applyResourceUpdate() {
     if(!pendingResources_ || !homeMode() || session_.active() || engine_.busy() || engine_.hosting()
        || mycard_.matching() || mycard_.busy() || deckEditor_.siding())return false;
@@ -356,6 +377,7 @@ bool ClientController::applyResourceUpdate() {
     if(userRoot_.isEmpty())deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),false);
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);
+    applyDisplay();
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPreRoot_,next->replayScripts);
     session_.setProbeDataRoot(root_,superPreRoot_);
@@ -402,6 +424,7 @@ bool ClientController::loadResources(const QUrl& directory,const QString& superP
         }
     }
     const bool loaded = catalog_.load(root_, &error_, superPre);
+    if(loaded) applyDisplay();
     deckEditor_.setBanlists(banlists());
     selection_.clear();
     zones_.clear();

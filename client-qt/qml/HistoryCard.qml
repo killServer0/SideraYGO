@@ -32,14 +32,15 @@ AbstractButton {
             radius: 4; color: Theme.canvas
             Item {
                 anchors.fill: parent; anchors.margins: 1; clip: true
-                Image {
+                CardImage {
                     id: art
+                    record: thumb.card
                     // 截取卡面中部的插画，避开卡名、星级与效果框。
                     width: parent.width / 0.74
                     height: width * 1.44
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: -height * 0.18
-                    source: thumb.code ? thumb.card.image || "" :
+                    fallback: thumb.code ? thumb.card.image || "" :
                         thumb.visible ? Theme.backSource(thumb.Window.window?.appearance?.cardBacks?.sourceFor(0) || "") : ""
                     sourceSize.width: 144
                     asynchronous: true

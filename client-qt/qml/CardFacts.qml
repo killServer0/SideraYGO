@@ -26,6 +26,15 @@ ColumnLayout {
         ? seriesRow.implicitHeight - (seriesButtons.itemAt(0)?.height ?? seriesRow.implicitHeight) : 0)
     spacing: narrow ? 1 : 3
 
+    Label {
+        objectName: "cardReading"
+        Layout.fillWidth: true; Layout.minimumWidth: 0
+        visible: !!text
+        text: facts.card.ruby || ""
+        textFormat: Text.PlainText
+        color: Theme.secondary; font.pixelSize: 12
+        wrapMode: Text.WrapAnywhere
+    }
     GridLayout {
         Layout.fillWidth: true; Layout.minimumWidth: 0
         columns: facts.inSidebar || title.implicitWidth + passcode.implicitWidth + columnSpacing <= width ? 2 : 1

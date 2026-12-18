@@ -8,6 +8,7 @@ Sidera YGO 由 SRDS 继续开发，基于 Fluorohydride/ygopro 及后续贡献�
 | ocgcore | 子模块 `a82cf030165cb3b2f0428ca9fc76e6d108845e73` | MIT，见 `ocgcore/LICENSE`，Copyright 2015 Fluorohydride |
 | 卡片脚本 | 子模块 `66232744a40518620b921940292e4e6998753acc` | GPL v2，见 `script/LICENSE`；脚本各自保留贡献者信息 |
 | Qt | 6.8.3，Core/Gui/Quick/QuickControls2/Qml/Sql/Network 等 | 多许可证，按具体文件及模块声明选择；本次 SDK 中所用主要模块头文件均列出 LGPL-3.0-only、GPL-2.0-only、GPL-3.0-only 或商业授权选项；不是将所有 Qt 模块一概视为 GPL v2 |
+| Qt Image Formats | Qt 6.8.3 的 qwebp 插件 | [Qt Image Formats](https://code.qt.io/cgit/qt/qtimageformats.git/tree/?h=v6.8.3)，随包保留插件 SBOM，内含 [libwebp](https://chromium.googlesource.com/webm/libwebp/+/refs/heads/main/COPYING) |
 | libevent | 2.1.12-stable，`event/` | BSD 3-Clause 及随附的个别文件声明，保留 `event/LICENSE` |
 | libarchive | 3.8.11，`libarchive/`，静态链接的资源解包组件 | BSD 类许可证及各文件声明，原文 `libarchive/COPYING`；[固定发布版本](https://github.com/libarchive/libarchive/releases/tag/v3.8.11) |
 | Zstandard | 1.6.0，`zstd/`，静态链接 | 采用 BSD 3-Clause，原文 `zstd/LICENSE`；[固定发布版本](https://github.com/meta/zstd/releases/tag/v1.6.0) |
@@ -24,6 +25,8 @@ Qt 官方资料：[Qt 6.8 licensing](https://doc.qt.io/qt-6.8/licensing.html)、
 ## 素材与商标
 
 现有 MyCard 图标、默认头像和其他界面素材为既有实现所引用内容，独立迁移不改变其作者和权属。图标和头像的独立再分发授权尚需逐项核实，不能将其自动列为本项目 GPL 授权；本次不添加或重绘正式 Logo。
+
+可选译名、日文读音和在线卡图来自[百鸽](https://ygocdb.com/api)，日英效果文字取自 [Yaml Yugi](https://github.com/DawnbrandBots/yaml-yugi)。客户端按需读取这些来源的公开数据，程序包和源码仓库不包含其卡库或卡图。
 
 外部 `cards.cdb`、卡图、音效及玩家自己的卡组等不随程序自动打包。卡片文字、图像、商标和音频可能拥有独立权利，使用者及发行者应分别确认。Yu-Gi-Oh! 属于其权利人，本项目不暗示 KONAMI 的认可或授权。
 

@@ -3,7 +3,7 @@ project(SideraYGO VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Sql Network)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Sql Network Concurrent)
 qt_standard_project_setup(REQUIRES 6.8)
 if(MSVC)
     add_compile_options(/utf-8 /W4)
@@ -12,6 +12,7 @@ endif()
 qt_add_library(sidera_client_model STATIC
     src/resource_update.cpp src/resource_update.h
     src/app_identity.cpp src/app_identity.h
+    src/card_display.cpp src/card_display.h
     src/card_catalog.cpp src/card_catalog.h
     ../gframe/deck_share.cpp
     src/deck_document.cpp src/deck_document.h
@@ -25,7 +26,7 @@ qt_add_library(sidera_client_model STATIC
     src/synchro_preview.cpp
     src/duel_journal.cpp src/duel_journal.h
     src/duel_session.cpp src/duel_session.h src/duel_reconnect.cpp src/duel_state.cpp src/duel_state.h)
-target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE archive_static sidera_engine_lzma)
+target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE Qt6::CorePrivate Qt6::Concurrent Qt6::Gui archive_static sidera_engine_lzma)
 target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)
 if(WIN32)
     target_link_libraries(sidera_client_model PRIVATE Crypt32)
@@ -48,7 +49,7 @@ target_link_libraries(SideraYGO PRIVATE sidera_client_audio sidera_client_model 
 qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
-    QML_FILES qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml qml/PositionChoice.qml
+    QML_FILES qml/CardImage.qml qml/CardDisplaySettings.qml qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml qml/PositionChoice.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/MyCardMonth.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/DeckTitle.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml

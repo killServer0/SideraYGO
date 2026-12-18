@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonObject>
 #include <QString>
 #include <QVariantMap>
 #include <QVector>
@@ -36,7 +37,13 @@ public:
     QString description(quint32 id) const;
     QString raceName(quint64 value) const { return flags(value, 1020); }
     QString attributeName(quint64 value) const { return flags(value, 1010); }
+    void setDisplay(const QString& language, const QJsonObject& names, const QJsonObject& effects);
     QString cardName(quint32 code) const {
+        const auto display=display_.constFind(code);
+        if(display!=display_.cend()) return display->name;
+        return originalName(code);
+    }
+    QString originalName(quint32 code) const {
         const auto it=cards_.constFind(code);
         return it==cards_.cend()?QString():it->name;
     }
@@ -46,6 +53,13 @@ public:
     QString counterName(quint32 type) const;
     QString victoryReason(quint32 value) const {return victoryReasons_.value(value);}
 private:
+    struct Translation {
+        QString name, ruby, text;
+        QStringList aliases;
+    };
+    QHash<quint32,Translation> display_;
+    QHash<QString,quint32> displayCodes_;
+    int nameMatch(quint32 code,const QString& needle) const;
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;
     QString imagePath(quint32 code) const;

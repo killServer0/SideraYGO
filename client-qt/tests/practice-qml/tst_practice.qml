@@ -527,12 +527,31 @@ Item {
             compare(ui.appearance.variant,0)
             verify(!reset.enabled)
             const bounds=[settings.x,settings.y,settings.width,settings.height]
-            for(const i of [1,2,0]) {
+            for(const i of [3,1,2,0]) {
                 mouseClick(findChild(settings.contentItem,"settingsTab-"+i))
                 waitForRendering(ui.contentItem)
                 compare(findChild(settings.contentItem,"settingsData").visible,i===1)
                 compare(findChild(settings.contentItem,"settingsAbout").visible,i===2)
                 compare(bounds,[settings.x,settings.y,settings.width,settings.height])
+                if(i===3){
+                    const name = key => findChild(settings.contentItem,"cardName-"+key)
+                    const art = key => findChild(settings.contentItem,"cardArt-"+key)
+                    verify(name("local").checked && art("local").checked)
+                    mouseClick(name("jp_name"))
+                    mouseClick(art("en"))
+                    verify(name("jp_name").checked && art("en").checked)
+                    if(client.cardDisplay.busy) {
+                        tryCompare(client.cardDisplay,"busy",false,120000)
+                        compare(client.cardDisplay.status,"")
+                        compare(findChild(settings.contentItem,"cardDisplayPreviewName").text,"増殖するG")
+                        mouseClick(art("jp"))
+                        tryVerify(()=>!!client.cardDisplay.picture(23434538),30000)
+                        wait(350)
+                        if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/settings-jp.png")
+                    }
+                    mouseClick(name("local"))
+                    mouseClick(art("local"))
+                }
                 if(i===1){
                     const toggle=findChild(settings.contentItem,"autoSaveReplays")
                     verify(toggle.visible && !toggle.checked)

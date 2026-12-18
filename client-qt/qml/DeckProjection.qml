@@ -148,9 +148,9 @@ Item {
                             y:Math.floor(index/section.columns)*height
                             z:index
                             width:projection.unit;height:width*254/177;color:"#283240"
-                            Image {
+                            CardImage {
                                 id:art;anchors.fill:parent;anchors.margins:0.5
-                                source:tile.cardData.image || ""
+                                record:tile.cardData
                                 asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
                                 fillMode:Image.PreserveAspectFit
                                 onStatusChanged:Qt.callLater(projection.publishIfReady)

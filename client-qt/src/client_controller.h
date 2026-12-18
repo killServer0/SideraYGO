@@ -1,6 +1,7 @@
 #pragma once
 
 #include "card_catalog.h"
+#include "card_display.h"
 #include "legacy_import.h"
 #include "replay_index.h"
 #include "selection_session.h"
@@ -16,6 +17,7 @@ namespace sidera {
 
 class ClientController : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject* cardDisplay READ cardDisplay CONSTANT)
     Q_PROPERTY(int cardCount READ cardCount NOTIFY catalogChanged)
     Q_PROPERTY(QVariantMap resourceVersions READ resourceVersions NOTIFY catalogChanged)
     Q_PROPERTY(QString dataRoot READ dataRoot NOTIFY catalogChanged)
@@ -47,6 +49,7 @@ class ClientController : public QObject {
     Q_PROPERTY(QVariantMap hoveredCard READ hoveredCard NOTIFY hoveredChanged)
     Q_PROPERTY(QVariantMap hoveredPosition READ hoveredPosition NOTIFY hoveredChanged)
 public:
+    CardDisplay* cardDisplay() { return &display_; }
     explicit ClientController(QObject* parent = nullptr);
     void setManagedUserRoot(const QString& root);
     QString soundMode() const {return soundMode_;}
@@ -138,6 +141,8 @@ private:
     QVariantMap enrich(QVariantMap raw) const;
     void setFeedback(const QString& value);
     std::unique_ptr<LoadedResources> pendingResources_;
+    void applyDisplay();
+    CardDisplay display_;
     CardCatalog catalog_;
     ReplayIndex replayIndex_{this};
     LegacyImport legacyImport_{this};

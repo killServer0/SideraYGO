@@ -111,15 +111,16 @@ Item {
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 4; spacing: 4
                     Repeater {
-                        model: ["外观", "数据与资源", "关于"]
+                        model: ["外观", "卡片显示", "数据与资源", "关于"]
                         IconAction {
-                            symbol: ["spark", "folder", "info"][index]; caption: true
+                            readonly property int page: [0,3,1,2][index]
+                            symbol: ["spark", "folder", "info", "search"][page]; caption: true
                             required property string modelData
                             required property int index
-                            objectName: "settingsTab-" + index
+                            objectName: "settingsTab-" + page
                             Layout.fillWidth: true; Layout.preferredWidth: 1
-                            text: modelData; checked: pages.currentIndex === index
-                            onClicked: pages.currentIndex = index
+                            text: modelData; checked: pages.currentIndex === page
+                            onClicked: pages.currentIndex = page
                         }
                     }
                 }
@@ -314,6 +315,7 @@ Item {
                         text: "项目主页"; onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO")
                     }
                 }
+                CardDisplaySettings {}
             }
             RowLayout {
                 Layout.fillWidth:true; Layout.preferredHeight:34

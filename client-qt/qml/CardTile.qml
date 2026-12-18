@@ -132,11 +132,12 @@ AbstractButton {
             radius: 1
             color: tile.cardColor
         }
-        Image {
+        CardImage {
             id: artwork
+            record: tile.concealed ? null : tile.cardData
             anchors.fill: parent
             anchors.margins: 1
-            source: tile.concealed ? Theme.backSource(tile.backPath) : (tile.cardData.image || "")
+            fallback: tile.concealed ? Theme.backSource(tile.backPath) : (tile.cardData.image || "")
             fillMode: tile.concealed ? Image.Stretch : Image.PreserveAspectFit
             asynchronous: true
             // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
@@ -160,7 +161,7 @@ AbstractButton {
             enabled: false
             sourceComponent: Image {
                 Accessible.name: "已无效"
-                source: tile.cardData.image ? "image://cardtone/negated/" + encodeURIComponent(tile.cardData.image) : ""
+                source: artwork.faceUrl ? "image://cardtone/negated/" + encodeURIComponent(artwork.faceUrl) : ""
                 sourceSize: artwork.sourceSize
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
@@ -179,10 +180,10 @@ AbstractButton {
         Loader {
             anchors.fill: artwork
             opacity: tile.grayscaleOpacity
-            active: tile.grayscale && !tile.concealed && !!tile.cardData.image
+            active: tile.grayscale && !tile.concealed && !!artwork.faceUrl
             sourceComponent: Image {
                 objectName: "grayscaleArtwork"
-                source: "image://cardtone/power/" + encodeURIComponent(tile.cardData.image)
+                source: "image://cardtone/power/" + encodeURIComponent(artwork.faceUrl)
                 sourceSize: artwork.sourceSize
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true

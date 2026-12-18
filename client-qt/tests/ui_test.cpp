@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
+#include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -314,6 +315,13 @@ public slots:
             for (int x = 210; x < 390; ++x)
                 sleeve.setPixelColor(x, y, x < 300 ? Qt::green : Qt::transparent);
         if (!sleeve.save(directory_.filePath(QStringLiteral("卡背 #1.png")))) qFatal("Cannot create sleeve fixture");
+        if(qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_CARD_DISPLAY")) {
+            QCoreApplication::setOrganizationName("SRDS.Tests");
+            QCoreApplication::setApplicationName("CardDisplayUi");
+            QSettings::setDefaultFormat(QSettings::IniFormat);
+            QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,directory_.path());
+            controller_.cardDisplay()->initialize(directory_.filePath("display"),false);
+        }
         if(!controller_.loadData(QUrl::fromLocalFile(directory_.path()))) qFatal("Cannot load test fixture");
     }
     void qmlEngineAvailable(QQmlEngine* engine) {
