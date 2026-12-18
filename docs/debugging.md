@@ -29,6 +29,19 @@ $env:QT_QUICK_BACKEND = 'software'
 
 环境初建、构建入口变更或发布前执行完整 Build/Package；其他任务按风险选择相关测试。失败后先定位环境或实现问题，不通过删除/跳过断言或改变业务行为掩盖错误。
 
+## Windows 客户端外观预览
+
+给用户看界面时，用独立工具加载本地 `Main.qml`，以正式客户端的 Qt Quick 默认后端在隐藏窗口绘制。工具使用临时配置与独立测试数据，禁止显示窗口，不读桌面像素，不启动或替换正式运行包。
+
+```powershell
+pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -CardCode 14558127
+pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -Scene Home
+```
+
+输出在 `build/preview/`，同场景同卡号再次出图会覆盖上次预览。对局使用本地示例牌桌，输出 `duel-卡号.png` 和同帧裁出的 `duel-卡号-detail.png`，首页输出 `home.png`。使用主屏可用区域扣除标题栏估算最大化内容区，按主屏实际缩放绘制。对照字重请打开 PNG 原图，聊天缩略图会再次缩放。
+
+Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行包。在正常的 Windows 开发环境单独调用，若当前环境强制离屏平台或软件后端，工具会拒绝输出。可在调用进程中设置 `QSG_INFO=1` 核对图形设备。升级 Qt 后复核高 DPI 下画面四边和详情裁剪。特殊交互仍用下方的软件离屏测试验证，交付此类截图时注明渲染差异。
+
 ## 程序自身截图
 
 客户端在 `client-qt/src/main.cpp` 提供：

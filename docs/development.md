@@ -84,10 +84,11 @@ Windows 配置使用 `SRDS/SideraYGO`，本地数据位于 `%LOCALAPPDATA%/SRDS/
 ./tools/windows/dev.ps1 -Action Build
 ./tools/windows/dev.ps1 -Action Test
 ./tools/windows/dev.ps1 -Action Package
+./tools/windows/dev.ps1 -Action Preview
 ./tools/windows/dev.ps1 -Action Run
 ```
 
-Build 包含 Release 构建、CTest、Python 单元测试、录像手牌可见性及两个独立 C++ 回归；Test 只测试当前已有构建。Package 另外生成并验证独立运行包，同时生成主目录 EXE 入口。Run 打开上次打包的可见程序，默认与双击运行包 EXE 的参数一致，不自动构建；供用户主动使用，代理调用前需获明确许可。修改源码后需重新 Package。`-DataRoot` 可显式指定另一份独立测试资源，`-Replay` 可指定录像；未提供录像会明确跳过该外部样本用例。
+Build 包含 Release 构建、CTest、Python 单元测试、录像手牌可见性及两个独立 C++ 回归；Test 只测试当前已有构建。Package 另外生成并验证独立运行包，同时生成主目录 EXE 入口。Preview 用隐藏窗口输出[原生分辨率预览](debugging.md#windows-客户端外观预览)，不切换运行包。Run 打开上次打包的可见程序，默认与双击运行包 EXE 的参数一致，不自动构建；供用户主动使用，代理调用前需获明确许可。修改源码后需重新 Package。`-DataRoot` 可显式指定另一份独立测试资源，`-Replay` 可指定录像；未提供录像会明确跳过该外部样本用例。
 
 每个 worktree 有独立的 build 目录；本地配置不随 Git 复制，需要在新工作树中配置后再次 Setup。可复用只读 Qt SDK，不要复制旧 CMake 缓存，也不要共享可写测试卡组。自动测试默认离屏、软件渲染；实际窗口、硬件声画和真实服务验收属于独立范围，代理不得因此自行操作桌面。
 

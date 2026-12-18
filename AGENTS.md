@@ -63,9 +63,10 @@
 - 不顺手升级核心、删除上游或全局改名。保持 MyCard/YGOPRO、YDK/YRP、资源格式和旧用户配置迁移兼容；保留 GPL 和第三方署名。不自动发布 Release 或上传游戏资源/录像；历史修改遵循全局授权。
 - 使用独立 build/dev-data；禁止测试改写玩家安装、卡组、账号、原始录像。卡库与脚本匹配，练习需非空卡组；配置/资源/凭据不入 Git。worktree 不共享可写 build、测试数据或 CMake 缓存，可共享只读 SDK。
 ## 开发与验证
-- 统一入口 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action <Setup|Build|Test|Package|Run>；Actions 同用此入口，本机路径在忽略的 .codex/local.psd1。
+- 统一入口 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action <Setup|Build|Test|Package|Preview|Run>；Actions 同用此入口，本机路径在忽略的 .codex/local.psd1。
 - Build 构建并测试；Test 只测试现有二进制，改代码后先 Build；Package 构建测试并生成独立包。Run 打开上次打包的可见程序，代理执行须获上述许可。
-- Build/Test/Package 已启用 QT_QPA_PLATFORM=offscreen 和 QT_QUICK_BACKEND=software。直接运行界面验证也必须设置；仅 --software/--smoke-test 不保证隐藏。后台助手不得弹窗抢焦点。
+- Build/Test/Package 已启用 QT_QPA_PLATFORM=offscreen 和 QT_QUICK_BACKEND=software。直接运行界面测试和客户端自检也必须设置；仅 --software/--smoke-test 不保证隐藏。后台助手不得弹窗抢焦点。
+- 给用户看界面外观时优先用 Preview 在隐藏窗口中按正式客户端的 Windows 图形后端、主屏缩放和最大化内容区出图，保留原始分辨率，字体细节可附同帧局部。只有这个独立出图工具走原生路径，不开可见窗口，不截桌面。若只能提供软件渲染图，说明差异。
 - 界面变更检查程序自身的离屏截图与测试。环境初建、构建入口变更或发布前运行完整 Build/Package；其他修改按风险验证。外部录像缺失和用例跳过如实报告；离屏/模拟通过不等于真实线上、硬件声画验收。
 - 启动正式客户端前检查进程和配置影响（离屏和独立资源目录不等于隔离用户配置），必要时备份并恢复用户选择。推送前核查 .github/workflows/ 的当前触发行为，遵循全局授权。
 ## 按需阅读

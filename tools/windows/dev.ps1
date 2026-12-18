@@ -1,8 +1,10 @@
 ﻿param(
-    [ValidateSet('Setup', 'Build', 'Test', 'Package', 'Run')][string]$Action = 'Build',
+    [ValidateSet('Setup', 'Build', 'Test', 'Package', 'Preview', 'Run')][string]$Action = 'Build',
     [string]$QtPath,
     [string]$DataRoot,
-    [string]$Replay
+    [string]$Replay,
+    [ValidateSet('Duel','Home')][string]$Scene = 'Duel',
+    [uint32]$CardCode = 14558127
 )
 $ErrorActionPreference = 'Stop'
 $explicitDataRoot = $PSBoundParameters.ContainsKey('DataRoot') -and $DataRoot
@@ -87,6 +89,17 @@ try {
     $DataRoot = (Resolve-Path -LiteralPath $DataRoot).Path
     if (-not (Get-ChildItem -LiteralPath (Join-Path $DataRoot 'deck') -Filter '*.ydk' -File -Recurse -ErrorAction SilentlyContinue)) {
         throw '测试资源需要非空 deck/*.ydk；请使用独立测试卡组，不要指向玩家真实数据。'
+    }
+    if ($Action -eq 'Preview') {
+        # 独立工具只导出隐藏窗口，不启动正式客户端，也不切换运行包。
+        $QtPath = (Resolve-Path -LiteralPath $QtPath).Path
+        $build = Join-Path $repoRoot 'build/sidera-main'
+        $env:PATH = (Join-Path $QtPath 'bin') + ';' + $env:PATH
+        $plugins = & (Join-Path $PSScriptRoot 'prepare-webp.ps1') -QtPath $QtPath -BuildPath $build
+        Invoke-Native 'cmake' @('-S', '.', '-B', $build, '-G', 'Visual Studio 17 2022', '-A', 'x64', "-DCMAKE_PREFIX_PATH=$QtPath", '-DBUILD_TESTING=ON')
+        Invoke-Native 'cmake' @('--build', $build, '--config', 'Release', '--target', 'sidera_preview', '--parallel', '4')
+        Invoke-Native (Join-Path $build 'Release/sidera_preview.exe') @($DataRoot, $Scene.ToLowerInvariant(), $CardCode, (Join-Path $plugins 'plugins'))
+        return
     }
     if ($Replay) {
         $env:YGO_ENGINE_TEST_REPLAY = (Resolve-Path -LiteralPath $Replay).Path
