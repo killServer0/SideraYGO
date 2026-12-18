@@ -78,7 +78,7 @@ ApplicationWindow {
             duelInteraction.gallery.close()
             duelInteraction.menu.close()
             window.pinnedDetail=null
-            window.tabHeld=false
+            duelInteraction.browser.close()
             client.hoveredInstance=0
             duelField.clearPhase()
             duelAnimations.clear()
@@ -256,13 +256,7 @@ ApplicationWindow {
     readonly property int sidePanelWidth: preparingPractice
         ? Math.round(Math.max(186, Math.min(264, workspace.width * 0.118)))
         : Math.round(Math.max(208, workspace.width * 0.162))
-    property bool tabHeld: false
-    onActiveChanged: if (!active) tabHeld = false
-    onPreparingPracticeChanged: {
-        pinnedDetail=null
-        tabHeld=false
-        spreadButton.checked=false
-    }
+    onPreparingPracticeChanged: pinnedDetail=null
 
     component ActionButton: UiButton {
         onPressed: client.playUiSound("button")
@@ -356,7 +350,7 @@ ApplicationWindow {
             Layout.fillWidth: true; Layout.fillHeight: true
             readonly property real inset: window.preparingPractice || window.videoRendering ? 0 : window.sidePanelWidth+10
             readonly property real railWidth: window.preparingPractice || window.videoRendering ? 0
-                : Math.max(246, Math.min(440, Math.round(workspace.width * 0.194))) + 10
+                : Math.max(232, Math.round(workspace.width * 0.169)) + 10
             Rectangle {
                 anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
                 visible: !window.preparingPractice
@@ -446,9 +440,8 @@ ApplicationWindow {
                     function heightScaleFor(h) { return (h - 12 - topSpace(h)) / scaleHeight }
                     readonly property real heightScale: heightScaleFor(height)
                     function scaleFor(w, h) { return Math.min((w - 12) / 1000, heightScaleFor(h)) }
-                    // 给取对象横移和牌堆换排留出桌沿，首页与导出镜头不变。
-                    readonly property real sceneScale: window.preparingPractice || window.videoRendering
-                        ? scaleFor(width, height) : Math.min((width-12)/1160,heightScale)
+                    // 两侧信息栏独立占位，按卡垫的完整宽度和双方手牌的总高度取较小缩放。
+                    readonly property real sceneScale: scaleFor(width,height)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
                     readonly property real playHeight:height-window.reserveHeight-10
                     readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
@@ -575,8 +568,8 @@ ApplicationWindow {
                         account:client.mycard
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                        anchors.leftMargin: window.preparingPractice ? 24 : 4; anchors.rightMargin: window.preparingPractice ? 10 : 4
-                        anchors.topMargin: window.preparingPractice ? 74 : 4; z: 5
+                        anchors.leftMargin: window.preparingPractice ? 24 : 0; anchors.rightMargin: window.preparingPractice ? 10 : 0
+                        anchors.topMargin: window.preparingPractice ? 74 : 0; z: 5
                         info: intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
                         live: client.liveMode && !intermission.idle
                         ownHandCount: (window.scene.ownHand || []).length
@@ -640,10 +633,6 @@ ApplicationWindow {
                             onCardActivated: (instance, anchor) => { client.activateCard(instance); duelInteraction.activateCard(instance, anchor) }
                         }
                         DuelField {
-                            spreadHeld: !window.videoRendering && (window.tabHeld || spreadButton.checked) && !window.preparingPractice && !homeTransition.moving
-                                && !deckEditorDialog.visible && (!responseDialog.visible || responseDialog.docked) && !surrenderDialog.visible
-                                && !duelLogDialog.visible && !seriesDialog.visible && !homeCardSearch.visible
-                                && !cardReference.visible && !exitDialog.visible && !duelAnimations.collecting && !intermission.idle
                             hintedZones: duelAnimations.hintedZones
                             id: duelField
                             enabled: !intermission.idle
@@ -754,41 +743,14 @@ ApplicationWindow {
                             shuffleOption: duelInteraction.shuffleOption
                             onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
-                            anchors.right: parent.right
+                            anchors.horizontalCenter: parent.horizontalCenter
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: Math.min(6 * duelStage.buttonScale, parent.width / 48)
-                            buttonHeight: Math.min(42 * duelStage.buttonScale, (parent.width - buttonCount*spacing)/(buttonCount+1))
+                            spacing: Math.max(5,Math.min(10 * duelStage.buttonScale, parent.width / 32))
+                            buttonHeight: Math.min(42 * duelStage.buttonScale, (parent.width - (buttonCount-1)*spacing)/buttonCount)
                             textSize: 16 * duelStage.buttonScale
                             z: 5
                             visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
-                        }
-                    }
-                    UiButton {
-                        id: spreadButton
-                        objectName: "spreadToggle"
-                        parent: railControls
-                        z: 6
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: handTimingControls.buttonHeight; height: width
-                        leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
-                        opacity: homeTransition.hands
-                        visible: !window.videoRendering && !window.preparingPractice && !window.session.siding && !intermission.idle
-                        enabled: !homeTransition.moving && !duelAnimations.exitingPractice
-                        checkable: true
-                        highlighted: window.tabHeld
-                        onVisibleChanged: if(!visible) checked=false
-                        text: checked ? "收回牌堆" : "展开牌堆"
-                        Accessible.name: text
-                        Accessible.description: ToolTip.text
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 300
-                        ToolTip.text: text+"  ·  按住 Tab 也可临时展开"
-                        contentItem: ControlIcon {
-                            kind: "spread"
-                            ink: spreadButton.emphasized ? Theme.primaryInk : Theme.own
-                            scale: 0.69
                         }
                     }
                     WaitHeading {
@@ -878,7 +840,7 @@ ApplicationWindow {
                     id: railControls
                     y: fieldStatus.y + fieldStatus.height + 12
                     width: parent.width
-                    height: handTimingControls.buttonHeight
+                    height: handTimingControls.visible ? handTimingControls.buttonHeight : window.networkDuel && window.session.observer ? 42 : 0
                 }
                 ColumnLayout {
                     anchors.top: railControls.bottom; anchors.topMargin: 10

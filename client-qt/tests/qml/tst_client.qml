@@ -896,7 +896,8 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/join-room.png")
             const tabs=findChild(dialog.contentItem,"roomTabs");tabs.currentIndex=1;waitForRendering(ui.contentItem)
             verify(dialog.height * ui.uiScale<=ui.height-32)
-            tryVerify(()=>button.mapToItem(dialog.contentItem,0,0).y+button.height<=dialog.contentItem.height)
+            // 0.85 缩放下映射到底边可能多出一个浮点末位。
+            tryVerify(()=>button.mapToItem(dialog.contentItem,0,button.height).y<=dialog.contentItem.height+1e-9)
             wait(120)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/create-room.png")
             compare(findChild(dialog.contentItem,"roomMode").currentIndex,1)
@@ -2480,7 +2481,7 @@ Item {
                 compare(field.spreadProgress,0,"片段从首帧起收拢牌堆")
                 verify(!field.showPiles)
                 waitForRendering(field)
-                for(const name of ["cardInformationPanel","duelHistory","replayPanel","spreadToggle",
+                for(const name of ["cardInformationPanel","duelHistory","replayPanel",
                                    "fieldStatusPanel","centerOverlay","chainMarkers","duelDivider"])
                     verify(!item(name).visible,name)
                 verify(field.width>normal)
@@ -4422,7 +4423,7 @@ Item {
                 fuzzyCompare(ui.uiScale,ratio,0.00001)
                 fuzzyCompare(hud.targetPlayerHeight,hand.heightFor(hand.cards.length)*1.03,0.001)
                 const buttons=item("handTimingControls")
-                verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width-item("spreadToggle").width)
+                verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width+0.01)
                 verify(buttons.spacing>=4)
                 fuzzyCompare(item("timingCue").scale,1.20,0.001)
                 fuzzyCompare(item("timingClock").scale,item("duelInteraction").cellWidth/160,0.001)
@@ -4563,10 +4564,8 @@ Item {
                 verify(controlEnd.y<item("chatPanel").mapToItem(stage,0,0).y)
                 verify(end.x<stage.width/2)
                 verify(controls.mapToItem(stage,0,0).x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
-                const spread=item("spreadToggle"),edge=spread.mapToItem(stage,0,0)
-                fuzzyCompare(edge.y,controlStart.y,0.1)
-                verify(edge.x+spread.width+controls.spacing<=controlStart.x+0.1)
-                verify(edge.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"展开按钮不能覆盖手牌")
+                verify(!findChild(ui.contentItem,"spreadToggle"))
+                fuzzyCompare(controls.x+controls.width/2,controls.parent.width/2,1)
                 const buttons=[findChild(controls,"surrenderButton"),findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
                     compare(buttons[i].width,buttons[i].height,"时点按钮保持正方形")
@@ -5675,7 +5674,7 @@ Item {
             tryCompare(board.control.menu,"opened",true)
             board.control.cancelOrFinish()
         }
-        function test_splitPositionFollowsZone() {
+        function test_centeredPositionFollowsZone() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const options=[{index:7,position:4,label:"表侧守备",code:89631139},
                            {index:3,position:1,label:"表侧攻击",code:89631139}]
@@ -5687,44 +5686,37 @@ Item {
                 compare(testSession.answeredSerial,811)
                 testSession.request={serial:812,message:19,mode:"position",options:options}
                 waitForRendering(board)
-                const split=findChild(cell,"diagonalChoice")
-                verify(!!split && split.visible)
-                verify(!findChild(board,"positionChoices").visible)
-                const attack=findChild(split,"sliceArt-1"),defense=findChild(split,"sliceArt-4")
+                const menu=findChild(board,"positionChoices")
+                verify(menu.visible && !findChild(cell,"diagonalChoice"))
+                const attack=findChild(board,"positionArt-1"),defense=findChild(board,"positionArt-4")
                 tryCompare(attack,"artworkReady",true)
                 tryCompare(defense,"artworkReady",true)
-                compare(attack.parent.rotation,0)
-                compare(defense.parent.rotation,-90)
+                compare(attack.rotation,0)
+                compare(defense.rotation,-90)
                 compare(attack.cardData.code,89631139)
                 compare(defense.cardData.code,89631139)
                 for(const [w,h] of [[710,360],[900,440]]) {
                     board.field.width=w;board.field.height=h
                     waitForRendering(board)
-                    for(const [x,y] of [[0,0],[128,0],[0,128],[128,128]])
-                        compare(split.mapToItem(board,x,y),cell.mapToItem(board,x,y))
-                    mouseMove(split,70,22)
-                    tryCompare(split,"hoveredSide",0)
-                    mouseMove(split,105,58)
-                    tryCompare(split,"hoveredSide",1)
-                    mouseMove(split,64,64)
-                    tryCompare(split,"hoveredSide",-1)
-                }
-                for(const [x,y] of [[28,100],[64,64],[104,24]])mouseClick(split,x,y)
-                mousePress(split,28,40)
-                mouseMove(split,90,99)
-                mouseRelease(split,90,99)
-                mousePress(split,28,40)
-                mouseMove(split,90,99)
-                mouseMove(split,28,40)
-                compare(split.hoveredSide,-1)
-                mouseRelease(split,28,40)
-                compare(testSession.answeredSerial,811)
-                if(s===5)mouseClick(split,p?105:70,p?58:22)
-                else mouseClick(split,p?89:29,p?99:39)
+                    fuzzyCompare(menu.x+menu.width/2,menu.parent.width/2,1)
+                    fuzzyCompare(menu.y+menu.height/2,menu.parent.height/2,1)
+                    const left=findChild(menu,"positionChoice-1"),right=findChild(menu,"positionChoice-4")
+                    verify(left.width>=140 && left.height>=160 && left.x+left.width<right.x)
+                    mouseMove(left,left.width/2,left.height/2)
+                    tryCompare(board.control,"positionPreview",left)
+                    mouseMove(right,right.width/2,right.height/2)
+                    tryCompare(board.control,"positionPreview",right)
+                    mousePress(left,24,28)
+                    mouseMove(right,24,28)
+                    mouseRelease(right,24,28)
+                    compare(testSession.answeredSerial,811)
+                    }
+                    const choice=findChild(menu,p?"positionChoice-4":"positionChoice-1")
+                    mouseClick(choice,choice.width/2,s===5?choice.height-18:choice.height/2)
                 compare(testSession.answeredSerial,812)
                 compare(testSession.answeredChoices,[p?7:3])
                 compare(board.control.lastZone,null)
-                tryVerify(()=>!findChild(board,"diagonalChoice"))
+                tryCompare(menu,"visible",false)
             }
         }
         function test_zoneDoubleClickDoesNotChoosePosition() {
@@ -5748,28 +5740,28 @@ Item {
             }
             compare(testSession.answerCount,1)
             compare(testSession.request.serial,814)
-            const split=findChild(cell,"diagonalChoice")
-            verify(!!split && split.visible)
-            mouseClick(split,89,99)
+            verify(!findChild(cell,"diagonalChoice"))
+            tryCompare(findChild(board,"positionChoices"),"visible",true)
+            mouseClick(findChild(board,"positionChoice-4"))
             compare(testSession.answeredSerial,814)
             compare(testSession.answeredChoices,[1])
         }
-        function test_splitPositionCoverAndRequestChange() {
+        function test_positionCoverAndRequestChange() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const options=[{index:0,position:1,label:"表侧攻击",code:89631139},
                            {index:1,position:8,label:"里侧守备",code:89631139}]
             board.control.lastZone={player:0,location:4,sequence:2}
             testSession.request={serial:815,message:19,mode:"position",options:options}
             waitForRendering(board)
-            const split=findChild(board,"diagonalChoice")
-            const cover=findChild(split,"sliceArt-8")
+            const defend=()=>findChild(board,"positionChoice-8")
+            const cover=findChild(board,"positionArt-8")
             verify(cover.concealed && !cover.cardData.image)
             const count=testSession.answerCount
-            mousePress(split,89,99)
+            mousePress(defend(),89,99)
             testSession.request={serial:816,message:19,mode:"position",options:options}
-            mouseRelease(split,89,99)
+            mouseRelease(board,14,14)
             compare(testSession.answerCount,count)
-            mouseClick(split,89,99)
+            mouseClick(defend(),89,99)
             compare(testSession.answeredSerial,816)
             compare(testSession.answeredChoices,[1])
             testSession.request={serial:817,message:19,mode:"position",options:options}
@@ -5791,12 +5783,13 @@ Item {
             verify(!findChild(board,"fieldSlot-0-4-1").modelData.empty)
             verify(!findChild(board,"diagonalChoice") && findChild(board,"positionChoices").visible)
             ctl.lastZone={player:0,location:4,sequence:0}
-            tryVerify(()=>!!findChild(board,"diagonalChoice"))
+            const menu=findChild(board,"positionChoices")
+            tryCompare(menu,"visible",true)
             ctl.browseZone(0,64)
             tryCompare(ctl.pileView,"opened",true)
-            tryVerify(()=>!findChild(board,"diagonalChoice"))
+            tryCompare(menu,"visible",false)
             ctl.pileView.close()
-            tryVerify(()=>!!findChild(board,"diagonalChoice"))
+            tryCompare(menu,"visible",true)
             compare(testSession.request.serial,820)
             testSession.request={serial:821,message:19,mode:"position",options:[defend,set]}
             waitForRendering(board)
@@ -6260,6 +6253,40 @@ Item {
             compare(testSession.answeredChoices, [1])
             tryCompare(dialog, "opened", false)
         }
+        function test_duelFactsHierarchy() {
+            const panel=item("cardInformationPanel"), body=item("cardEffectText")
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:panel,property:"card",value:Object.assign({},client.cardInfo(14558127),
+                    {name:"灰流丽",type:0x1021,level:3,race:"不死",attack:0,defense:1800,series:["测试"]})
+            })
+            try {
+                for(const [w,h] of [[1100,760],[1920,1080],[2560,1377]]) {
+                    ui.width=w; ui.height=h;waitForRendering(ui.contentItem)
+                    const facts=item("detailFactsView")
+                    const size=key=>item("detail"+key).font.pixelSize*facts.factsScale
+                    verify(size("Name")>=body.font.pixelSize*1.2)
+                    for(const key of ["Level","Tag-0","Race","ATK","DEF"])
+                        verify(size(key)>=body.font.pixelSize,key+" 小于效果正文")
+                    verify(facts.contentHeight<=facts.height)
+                }
+            } finally {fixture.when=false}
+        }
+        function test_duelReaderSeparatesIntro() {
+            const panel=item("cardInformationPanel"), body=item("cardEffectText")
+            const text="这个卡名的效果1回合只能使用1次。\n①：从卡组抽1张。\n②：将这张卡除外。"
+            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:panel,property:"card",value:{type:2,name:"测试卡",text:text}
+            })
+            try {
+                waitForRendering(ui.contentItem)
+                const intro=body.sourceLine(0),first=body.sourceLine(text.indexOf("①")),second=body.sourceLine(text.indexOf("②"))
+                verify(intro.height<first.height && first.height===second.height)
+                verify(second.y-first.y>first.height+body.font.pixelSize*0.5)
+                verify(body.font.letterSpacing>0)
+                compare(body.documentLayout.dividers.length,1)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/reader-spacing.png")
+            } finally { fixture.when=false }
+        }
         function test_duelDetailsKeepPositions() {
             const info=item("cardInformationPanel")
             const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
@@ -6356,7 +6383,7 @@ Item {
             compare(client.detail.image, "")
             compare(item("detailName").text, "未公开卡片")
         }
-        function test_spreadUsesRightPanelSpace() {
+        function test_graveBrowserKeepsChatDraft() {
             ui.width=1100;ui.height=760
             const field=item("duelField"),stage=item("duelStage"),chat=item("chatPanel")
             waitForRendering(ui.contentItem)
@@ -6371,13 +6398,14 @@ Item {
             stage.forceActiveFocus()
             testDriver.holdTab(stage,true)
             try {
-                tryCompare(field,"spreadProgress",1)
-                const fan=item("spread-0-16")
-                const tile=findChild(fan,"spreadCard-8718")
-                const p=tile.mapToItem(stage,tile.width/2,tile.height/2)
-                verify(p.x<chatLeft && p.x<stage.width && chat.visible,"展开牌堆时仍保留聊天")
-                mouseClick(tile)
-                tryCompare(item("pileBrowser"),"opened",true)
+                compare(field.spreadProgress,0)
+                mouseClick(item("pile-0-16"))
+                const browser=item("pileBrowser")
+                tryCompare(browser,"opened",true)
+                const tile=findChild(browser,"card-8718")
+                verify(tile && browser.mapToItem(stage,0,0).x>=stage.width)
+                verify(tile.mapToItem(stage,tile.width/2,0).x>chatLeft && chat.visible)
+                tryVerify(()=>browser.mapToItem(chat,0,browser.height).y<0)
                 compare(item("pileBrowser").cards.length,19)
                 testDriver.holdTab(stage,false)
                 tryCompare(field,"spreadProgress",0)
@@ -6466,7 +6494,7 @@ Item {
             tryCompare(menu,"visible",false)
             compare(testSession.answerCount,3)
         }
-        function test_heldTabSpreadsAndReleases() {
+        function test_tabKeepsPilesStacked() {
             ui.requestActivate()
             tryCompare(ui,"active",true)
             const field=item("duelField"), stage=item("duelStage")
@@ -6476,32 +6504,28 @@ Item {
             verify(history.visible && chat.visible)
             stage.forceActiveFocus()
             testDriver.holdTab(stage,true)
-            const openingDuration=item("spreadMotion").duration
             try {
-                tryCompare(field,"spreadProgress",1,1000)
+                wait(250)
+                compare(field.spreadProgress,0)
+                verify(!findChild(ui.contentItem,"spreadToggle") && !field.showPiles)
                 verify(stage.activeFocus)
-                verify(info.visible && history.visible && chat.visible)
+                verify(info.visible && history.visible && chat.visible && stage.clip)
                 compare(stable(),before)
-                verify(stage.clip)
                 for (const p of [0,1]) for (const l of [16,32]) {
-                    const spread=item("spread-"+p+"-"+l)
-                    verify(spread.visible && spread.poses.length===spread.cards.length)
-                    const first=spread.poses[0]
-                    compare(first.u,0);compare(first.v,0)
-                    verify((first.corners[1].x-first.corners[0].x)*(p?-1:1)>0)
-                    verify(!item("cardPile-"+p+"-"+l).visible)
-                    verify(!item("pileFloatingCount-"+p+"-"+l).visible)
+                    verify(!item("spread-"+p+"-"+l).visible)
+                    verify(item("cardPile-"+p+"-"+l).visible)
+                    verify(item("pileFloatingCount-"+p+"-"+l).visible)
+                    mouseClick(item("pile-"+p+"-"+l))
+                    const browser=item("pileBrowser")
+                    tryCompare(browser,"opened",true)
+                    compare([browser.player,browser.location],[p,l])
+                    compare(browser.cards.length,item("pile-"+p+"-"+l).cards.length)
+                    compare(stable(),before)
+                    verify(chat.visible)
                 }
                 verify(item("cardPile-0-1").visible && item("cardPile-0-64").visible)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/held-tab.png")
-                const spread=item("spread-0-16")
-                const last=spread.cards[spread.cards.length-1]
-                mouseClick(findChild(spread,"spreadCard-"+last.instance))
-                tryCompare(item("pileBrowser"),"opened",true)
-                compare(item("pileBrowser").cards.length,spread.cards.length)
             } finally {
                 testDriver.holdTab(stage,false)
-                compare(item("spreadMotion").duration,openingDuration)
                 item("pileBrowser").close()
             }
             tryCompare(field,"spreadProgress",0)
@@ -6510,28 +6534,7 @@ Item {
             compare(stable(),before)
             testDriver.holdTab(stage,true);wait(50);testDriver.holdTab(stage,false)
             tryCompare(field,"spreadProgress",0)
-            const button=item("spreadToggle")
-            verify(button.visible && button.enabled && !button.checked)
-            mouseMove(button,button.width/2,button.height/2)
-            tryVerify(()=>button.ToolTip.visible)
-            verify(button.ToolTip.text.includes("按住 Tab"))
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/spread-shortcut.png")
-            fuzzyCompare(button.contentItem.width,button.height,0.1,"三张叠放的卡片图标不能被按钮留白挤窄")
-            const position=boundsOf(button,stage)
-            const shuffle=item("shuffleHandButton")
-            fuzzyCompare(position[1],shuffle.mapToItem(stage,0,0).y,1)
-            verify(position[0]+button.width<item("surrenderButton").mapToItem(stage,0,0).x)
-            mouseClick(button)
-            tryCompare(field,"spreadProgress",1)
-            verify(button.checked && button.visible && history.visible && chat.visible)
-            compare(boundsOf(button,stage),position)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/spread-toggle.png")
-            testDriver.holdTab(stage,true)
-            testDriver.holdTab(stage,false)
-            compare(field.spreadHeld,true)
-            mouseClick(button)
-            tryCompare(field,"spreadProgress",0)
-            verify(!button.checked && history.visible && chat.visible)
+            verify(!field.spreadHeld && history.visible && chat.visible)
             compare(stable(),before)
         }
         function test_opponentExtraLandsBesideStack() {
@@ -6566,7 +6569,11 @@ Item {
         function test_gravesClearDeck(data) {
             ui.width=data.w;ui.height=data.h
             waitForRendering(ui.contentItem)
-            const field=item("duelField")
+            // 仅组件测试模拟旧铺牌空间。实战已将两侧空位还给牌桌。
+            const stage=item("duelStage")
+            const field=createTemporaryObject(boardFixture,ui.contentItem).field
+            field.width=stage.width-12
+            field.height=field.projectedHeight*Math.min(field.width/1160,stage.heightScale)
             for (const player of [0,1]) for (const count of [6,18,40,60]) {
                 const x=player?116:884,y=player?232:488
                 const plan=Piles.layout(field,player,16,count,0,x,y)
@@ -7088,7 +7095,7 @@ Item {
             const area=client.liveMode?item("centerOverlay"):duelInfo
             const ap = action.mapToItem(area, 0, 0)
             if(action.visible)verify(ap.y>=0 && action.mapToItem(area,0,action.height).y <= area.height + 1, "操作按钮不能溢出操作区")
-            verify(history.width>=246 && history.width>info.width,"保留四列墓地空间")
+            verify(history.width>=232 && history.width>=info.width && history.width<=info.width*1.12,"右栏略宽于左栏")
             compare(info.width,Math.round(Math.max(208,workspace.width*0.162)))
             verify(ip.x+info.width<hp.x)
             fuzzyCompare(hand.mapToItem(stage,hand.width/2,0).x,stage.width/2,1,"手牌居中于整张决斗场地")
@@ -7146,6 +7153,7 @@ Item {
             const edge=artwork.mapToItem(info,artwork.width,artwork.height)
             const title=name.mapToItem(info,0,0),body=effect.mapToItem(info,0,0)
             verify(title.y>edge.y,"卡名在卡图下方")
+            verify(artwork.width>=info.width*0.50 && artwork.width<=info.width*0.72,"详情卡图保持适中的宽度")
             fuzzyCompare(artwork.mapToItem(info,artwork.width/2,0).x,info.width/2,1)
             verify(body.y>title.y+name.height && Math.abs(body.x-10)<1,"资料在卡图与卡文之间")
             verify(effect.width>=info.width-20 && effect.height>info.height*0.27,"效果正文占满内宽并可滚动")
@@ -7590,19 +7598,20 @@ Item {
             verify(!control.zoneActivatable(0,64))
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/summon-response.png")
             const field=item("duelField")
-            testDriver.holdTab(stage,true)
+            control.browseZone(0,16)
             try {
-                tryCompare(field,"spreadProgress",1)
+                const browser=control.browser
+                tryCompare(browser,"visible",true)
                 const graveId=client.scene.ownGrave[0].instance
-                const target=item("spreadCard-"+graveId)
-                verify(target.activatable)
+                verify(!!findChild(browser,"card-"+graveId))
                 mouseClick(item("chainYes"))
                 tryCompare(cue,"visible",false)
                 verify(!control.menu.visible && client.session.request.message===16)
                 control.cancelOrFinish()
                 tryCompare(cue,"visible",true)
-            } finally {testDriver.holdTab(stage,false)}
-            tryCompare(field,"spreadProgress",0)
+                verify(browser.visible)
+            } finally {control.browser.close()}
+            compare(field.spreadProgress,0)
             tryCompare(item("timingEvent"),"text","特殊召唤成功时")
             compare(item("timingEvent").lineCount,1)
             verify(!item("timingEvent").truncated && item("timingEvent").contentWidth<=clock.width)
@@ -7750,10 +7759,10 @@ Item {
             testDriver.sendFixtureMessage("0f000001020200000000001005000000000001100500")
             const control=item("duelInteraction")
             tryVerify(()=>control.gallery.visible && control.options[0].location===16)
-            mouseClick(item("spreadToggle"))
-            tryCompare(item("duelField"),"spreadProgress",1)
-            const graveCard=item("spreadCard-"+client.scene.ownGrave[5].instance)
-            verify(findChild(graveCard,"cardCandidateOutline").visible)
+            control.browseZone(0,16)
+            tryCompare(control.browser,"visible",true)
+            const graveCard=findChild(control.gallery,"galleryCard-0")
+            verify(graveCard.visible && control.browser.visible)
             mouseClick(graveCard)
             compare(control.selected,[0])
             tryCompare(item("nearConfirm"),"visible",true)
@@ -7761,10 +7770,11 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/grave-choice.png")
             mouseClick(item("nearConfirm"))
             tryVerify(()=>client.session.request.serial===undefined)
-            mouseClick(item("spreadToggle"))
-            tryCompare(item("duelField"),"spreadProgress",0)
+            verify(control.browser.visible)
+            control.browser.close()
+            compare(item("duelField").spreadProgress,0)
             testDriver.sendFixtureMessage("0f0000010304a3a9570500010000a3a9570500010100a3a95705000102002248990000010300")
-            tryVerify(()=>control.gallery.visible && control.options[0].location===1)
+            tryVerify(()=>control.gallery.visible && control.options[0]?.location===1)
             const copies=findChild(control.gallery,"galleryCard-0")
             mouseClick(copies);mouseClick(copies)
             compare(control.selected,[0,1])

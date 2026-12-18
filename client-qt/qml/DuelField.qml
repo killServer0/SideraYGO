@@ -113,26 +113,6 @@ Item {
         }
         return false
     }
-    // 复用格子对双方和共享额外区的映射。没有可用空格时，不能隐藏底栏。
-    readonly property Item positionCell: {
-        if(!interaction?.positionRequest || !interaction.lastZone)return null
-        for(let i=0;i<zoneRows.count;++i) {
-            const row=zoneRows.itemAt(i)
-            if(row?.modelData.location!==4)continue
-            for(let j=0;j<row.cells.count;++j) {
-                const cell=row.cells.itemAt(j)
-                if(cell?.placing && cell.modelData.empty)return cell
-            }
-        }
-        return null
-    }
-    Loader {
-        parent: field.positionCell || field
-        anchors.fill: parent
-        z: 10
-        active: !!field.interaction?.splitPositions && !field.interaction.trayOpen
-        sourceComponent: PositionChoice { controller: field.interaction }
-    }
     function pointFor(location, target) {
         const p = location.player, l = location.location & 0x7f, s = location.sequence
         let x, y
@@ -391,7 +371,7 @@ Item {
                                 width: 128; height: 128
                                 color: picked ? "#9663bca9" : linked===2 ? "#665ce5a6" : linked===1 ? "#665aaaf4" : pick >= 0 ? "#305cbaa4" : "transparent"
                                 border.color: Theme.available
-                                border.width: picked || (placing && !field.interaction.splitPositions) ? 2.5 : 0
+                                border.width: picked || placing ? 2.5 : 0
                                 antialiasing: true
                                 // 预览只占已选空格，和正式落牌共用透视与朝向，不参与场上交互。
                                 Loader {

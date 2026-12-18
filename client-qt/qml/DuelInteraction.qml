@@ -64,13 +64,6 @@ Item {
     // 选区答复到下一次询问之间会短暂无请求，只让紧随其后的表示形式使用这次落点。
     property var lastZone: null
     readonly property bool positionRequest: request.mode==="position" && options.length>0
-    // 斜切格的两侧只表达方向。独立询问或同一方向还要区分表里时，底栏列出全部选项。
-    readonly property var splitPositions: {
-        if(!positionRequest || options.length!==2 || !playField?.positionCell)return null
-        const attack=options.find(o=>o.position===1 || o.position===2)
-        const defense=options.find(o=>o.position===4 || o.position===8)
-        return attack && defense ? [attack,defense] : null
-    }
     readonly property var positionPreview: positions.visible && lastZone && positions.hoveredOption?.hovered
         ? positions.hoveredOption : null
     readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
@@ -616,13 +609,13 @@ Item {
         objectName: "positionChoices"
         parent: interaction.responseHost || interaction
         anchors.horizontalCenter: parent.horizontalCenter
-        y: interaction.responseHost ? (parent.height-height)/2 : parent.height-height-10
-        visible: interaction.positionRequest && !interaction.splitPositions && !interaction.trayOpen
+        anchors.verticalCenter: parent.verticalCenter
+        visible: interaction.positionRequest && !interaction.trayOpen
         z: 25
         spacing: 14
         property Item hoveredOption: null
         Repeater {
-            model: interaction.positionRequest && !interaction.splitPositions ? interaction.options : []
+            model: interaction.positionRequest ? interaction.options.slice().sort((a,b)=>a.position-b.position) : []
             delegate: AbstractButton {
                 id: positionOption
                 required property var modelData
@@ -632,37 +625,40 @@ Item {
                 readonly property color accent: defense ? Theme.own : Theme.gold
                 readonly property var previewCard: interaction.positionCard(modelData)
                 property int pressedSerial: -1
-                width: 120; height: 144
+                width: Math.min(160, (Math.max(1,interaction.stage?.width || interaction.width)-64)/Math.max(1,interaction.options.length))
+                height: Math.min(196, positions.parent.height-4)
                 padding: 0
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus
-                text: faceDown ? modelData.label : defense ? "守备" : "攻击"
+                text: faceDown ? modelData.label : defense ? "守备表示" : "攻击表示"
                 Accessible.name: modelData.label
                 background: Rectangle {
-                    radius: 7
-                    color: positionOption.hovered ? "white" : positionOption.accent
+                    radius: 12
+                    color: positionOption.down ? Theme.canvas : positionOption.hovered ? "#fa253b56" : "#f7102037"
+                    border.width: positionOption.hovered ? 2 : 1
+                    border.color: Qt.alpha(positionOption.accent,positionOption.hovered ? 1 : 0.62)
                     Rectangle {
-                        anchors { fill: parent; margins: 2; bottomMargin: 32 }
-                        radius: 5
-                        color: positionOption.down ? Theme.canvas : positionOption.hovered
-                            ? Theme.buttonHover : "#101f37"
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6 }
+                        color: Qt.alpha(positionOption.accent,positionOption.hovered ? 0.24 : 0.12)
+                        height: 34; radius: 7
                     }
                 }
                 contentItem: Item {
                     CardTile {
                         objectName: "positionArt-"+positionOption.modelData.position
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 7
-                        width: 68; height: width*254/177
+                        y: (parent.height-44-height)/2
+                        height: Math.min(parent.height-64,parent.width-20); width: height*177/254
                         compact: true; enabled: false
                         rotation: positionOption.defense ? -90 : 0
                         cardData: positionOption.previewCard
                     }
                     Text {
                         anchors.bottom: parent.bottom
-                        width: parent.width; height: 32
+                        anchors.bottomMargin: 6
+                        width: parent.width; height: 34
                         text: positionOption.text
-                        color: Theme.primaryInk
+                        color: positionOption.accent
                         font.pixelSize: 18; font.bold: true
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter

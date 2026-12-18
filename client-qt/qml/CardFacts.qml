@@ -8,6 +8,7 @@ ColumnLayout {
     id: facts
     required property var card
     required property bool inSidebar
+    property bool duelReader: false
     signal seriesRequested(string name)
     readonly property var category: CardTypes.describe(card)
     readonly property bool monster: !!(card.type & 1) || (!card.type && !!card.stats)
@@ -51,11 +52,12 @@ ColumnLayout {
                 id: titleMetrics
                 text: facts.inSidebar ? facts.card.name || "" : ""
                 font.bold: true
-                font.pixelSize: 17
+                font.pixelSize: facts.duelReader ? 26 : 17
             }
             font.pixelSize: {
                 if (!facts.inSidebar) return 18
-                const fit = Math.floor(17 * width / Math.max(1, titleMetrics.advanceWidth))
+                const fit = Math.floor(titleMetrics.font.pixelSize * width / Math.max(1, titleMetrics.advanceWidth))
+                if (facts.duelReader) return fit < 22 ? 23 : Math.min(26, fit)
                 return fit < 14 ? 16 : Math.min(17, fit)
             }
             font.bold: true
@@ -81,7 +83,7 @@ ColumnLayout {
             readonly property string text: facts.category.label
             Accessible.name: text
             visible: facts.category.tags.length > 0 || (facts.monster && !facts.link)
-            readonly property int lineHeight: facts.narrow ? 19 : 22
+            readonly property int lineHeight: facts.duelReader ? 30 : facts.narrow ? 19 : 22
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             spacing: facts.narrow ? 3 : 4
@@ -93,7 +95,7 @@ ColumnLayout {
                 text: facts.xyz ? (facts.card.rank ?? facts.card.level ?? "?") + " 阶"
                     : "★ " + (facts.card.level ?? "?")
                 color: Theme.gold
-                font.pixelSize: facts.narrow ? 14 : 16
+                font.pixelSize: facts.duelReader ? 21 : facts.narrow ? 14 : 16
                 font.bold: true
             }
             Repeater {
@@ -107,7 +109,7 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                     text: modelData.label
                     color: modelData.accent
-                    font.pixelSize: facts.narrow ? 12 : 13
+                    font.pixelSize: facts.duelReader ? 20 : facts.narrow ? 12 : 13
                     font.bold: true
                     leftPadding: facts.narrow ? 3 : 5; rightPadding: leftPadding
                     background: Rectangle {
@@ -127,7 +129,7 @@ ColumnLayout {
                 id: badge
                 objectName: "detailAttribute"
                 visible: facts.singleAttribute && !!label
-                Layout.preferredWidth: facts.narrow ? 24 : 27; Layout.preferredHeight: Layout.preferredWidth
+                Layout.preferredWidth: facts.duelReader ? 32 : facts.narrow ? 24 : 27; Layout.preferredHeight: Layout.preferredWidth
                 Layout.leftMargin: -2
                 attribute: facts.attribute
                 label: facts.card.attribute || ""
@@ -144,7 +146,7 @@ ColumnLayout {
                 }
                 color: Theme.text
                 font.bold: true
-                font.pixelSize: facts.narrow && facts.link ? 12 : facts.narrow ? 13 : 14
+                font.pixelSize: facts.duelReader ? 21 : facts.narrow && facts.link ? 12 : facts.narrow ? 13 : 14
                 wrapMode: Text.Wrap
             }
             LayoutItemProxy {
@@ -208,7 +210,7 @@ ColumnLayout {
         Text {
             text: parent.caption
             font.family: digits.name
-            font.pixelSize: facts.narrow ? 10 : 12
+            font.pixelSize: facts.duelReader ? 16 : facts.narrow ? 10 : 12
             font.bold: true
             color: parent.ink
         }
@@ -217,7 +219,7 @@ ColumnLayout {
             Layout.fillWidth: true; Layout.minimumWidth: 0
             text: parent.value === undefined || parent.value < 0 ? "?" : String(parent.value)
             font.family: digits.name
-            font.pixelSize: facts.narrow ? 16 : 20
+            font.pixelSize: facts.duelReader ? 26 : facts.narrow ? 16 : 20
             minimumPixelSize: 11; fontSizeMode: Text.HorizontalFit
             font.bold: true
             color: Theme.number
@@ -250,16 +252,16 @@ ColumnLayout {
         target: RowLayout {
             id: scales
             spacing: facts.narrow ? 2 : 5
-            Label { text: "刻度"; color: Theme.muted; font.pixelSize: 13 }
+            Label { text: "刻度"; color: Theme.muted; font.pixelSize: facts.duelReader ? 16 : 13 }
             Label {
                 objectName: "detailLeftScale"
                 text: "◀ " + (facts.card.lscale ?? facts.card.leftScale ?? "?")
-                color: Theme.link; font.pixelSize: 14; font.bold: true
+                color: Theme.link; font.pixelSize: facts.duelReader ? 19 : 14; font.bold: true
             }
             Label {
                 objectName: "detailRightScale"
                 text: (facts.card.rscale ?? facts.card.rightScale ?? "?") + " ▶"
-                color: Theme.opponent; font.pixelSize: 14; font.bold: true
+                color: Theme.opponent; font.pixelSize: facts.duelReader ? 19 : 14; font.bold: true
             }
         }
     }
@@ -306,7 +308,7 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true; Layout.minimumWidth: 0
                         text: series.text; textFormat: Text.PlainText
-                        font.pixelSize: facts.narrow ? 12 : 13; color: Theme.own
+                        font.pixelSize: facts.duelReader ? 17 : facts.narrow ? 12 : 13; color: Theme.own
                         wrapMode: Text.Wrap
                     }
                 }

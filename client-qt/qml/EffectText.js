@@ -222,7 +222,7 @@ function paragraphs(text, pendulum) {
 }
 
 // positions 把原文行首映射到可见文档，分隔线、发动标记和自动滚动共用。
-function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pendulum = false) {
+function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pendulum = false, reading = false) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     // 链接只包含数字，保留原文字符和效果颜色。
     const links = series.map(escape)
@@ -246,14 +246,15 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
         // 段距只加在原文换行处。选项续行与 ● 后的文字对齐，不插入空格或空行。
         const previous = rows[index-1]
         const rule = split || (numbered && previous?.intro && !!previous.line.trim())
-        const gap = rule ? Math.round(pixelSize * (split ? 1.1 : 0.8))
+        const gap = rule ? Math.round(pixelSize * (split ? 1.1 : reading ? 1 : 0.8))
             : !previous?.line.trim() ? 0
-            : Math.round(pixelSize * (bullet ? 0.35 : numbered || line.startsWith("【") ? 0.5 : 0.2))
+            : Math.round(pixelSize * (bullet ? (reading ? 0.48 : 0.35) : numbered || line.startsWith("【") ? (reading ? 0.85 : 0.5) : 0.2))
         if (rule) dividers.push({start, split, gap})
         const hanging = bullet ? pixelSize : 0
         const indent = first && !replace ? pixelSize : -hanging
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
-        const style = current ? "color:#ffda78;font-weight:bold" : span ? "color:#95a9c6"
+        const size = reading && intro ? "font-size:" + Math.round(pixelSize*0.85) + "px;" : ""
+        const style = current ? (reading ? "color:#ffda78" : "color:#ffda78;font-weight:bold") : span ? "color:#95a9c6"
             : intro ? "color:#c4d5ea" : "color:#edf4ff"
         // 用半个字宽的空白替换编号冒号，保留原有字符偏移及正文里的标点。
         const display = numbered ? line.replace(effectNumber, "$1\u2002") : line
@@ -271,8 +272,9 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
         })
         if (numbered && !span)
             body = body.replace(/^\s*[①-⑳]/, '<span style="color:#94dcff;font-weight:bold">$&</span>')
-        content += '<span style="' + style + '">' + body + '</span>'
-        return '<p style="margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
+        content += '<span style="' + size + style + '">' + body + '</span>'
+        const leading = reading ? "line-height:115%;" : ""
+        return '<p style="' + leading + 'margin:0;margin-top:' + gap + 'px;margin-left:' + hanging
             + 'px;white-space:pre-wrap;text-indent:' + indent + 'px">' + content + '</p>'
     }).join("")
     return {html, positions, dividers}
