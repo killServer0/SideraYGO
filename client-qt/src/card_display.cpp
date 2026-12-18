@@ -17,7 +17,7 @@
 
 namespace sidera {
 namespace {
-const QStringList languages{"local","sc_name","md_name","nwbbs_n","cnocg_n","jp_name","en_name"};
+const QStringList languages{"local","sc_name","jp_name","en_name"};
 const QStringList images{"local","jp","en","sc","ygopro"};
 const QString api = "https://ygocdb.com/api/v0/cards.zip";
 constexpr int MiB = 1024*1024;
@@ -85,6 +85,7 @@ QJsonObject CardDisplay::readNames(const QByteArray& zip, const QByteArray& chec
         const int code=card["id"].toInt();
         if(code<=0) continue;
         QJsonObject names;
+        // 不再用于展示的译名仍可用于查卡。
         for(auto key : {"cn_name","sc_name","md_name","nwbbs_n","cnocg_n","jp_name","jp_ruby","en_name"}) {
             const auto value=card[key].toString().trimmed();
             if(!value.isEmpty() && value.size()<=256 && !value.contains('<')) names.insert(key,value);
@@ -127,7 +128,7 @@ void CardDisplay::initialize(const QString& directory,bool offline) {
     const auto language=settings.value("cards/language").toString();
     const auto pictures=settings.value("cards/pictures").toString();
     if(images.contains(pictures)) pictures_=pictures;
-    if(languages.contains(language)) language_=language;
+    language_=languages.contains(language) ? language : QStringLiteral("local");
     names_=load(directory_+"/names.json");
     if(usesEffects(language_)) effects_=load(directory_+"/effects.json");
     emit changed();

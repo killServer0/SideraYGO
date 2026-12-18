@@ -541,6 +541,14 @@ Item {
                     const reading = findChild(settings.contentItem,"previewRuby-11587414")
                     const effect = findChild(settings.contentItem,"previewText-31425736")
                     verify(name("local").checked && art("ygopro").checked)
+                    for(const key of ["md_name","nwbbs_n","cnocg_n"]) compare(name(key),null)
+                    const titles = ["local","sc_name","jp_name","en_name"].map(name)
+                    compare(titles.map(button=>button.text),["YGOPro","简中官方","日文","英文"])
+                    for(let j=1;j<titles.length;++j) {
+                        compare(titles[j].y,titles[0].y)
+                        verify(titles[j].x>titles[j-1].x)
+                    }
+                    verify(art("ygopro").x<art("sc").x && art("sc").x<art("jp").x && art("jp").x<art("en").x)
                     compare(art("local").text,"YGOPro 标清")
                     compare(art("ygopro").text,"YGOPro 高清")
                     verify(!art("local").contentItem.truncated && !art("ygopro").contentItem.truncated)
@@ -570,26 +578,22 @@ Item {
                         compare(cat.text,"Cupsy☆Yummy")
                         compare(sun.text,"The True Sun God")
                         verify(!reading.visible && effect.text.startsWith("If you control"))
-                        const titles = new Set()
-                        for(const key of ["local","sc_name","md_name","nwbbs_n","cnocg_n"]) {
-                            mouseClick(name(key))
-                            if(key==="sc_name") {
-                                verify(effect.text.includes("等级2的同步怪兽"))
-                                const links = client.cardDetails(11587414).textCards
-                                compare(links["拉之翼神龙"],10000010)
-                                mouseClick(art("sc"))
-                                tryVerify(()=>!!client.cardDisplay.picture(31425736) && !!client.cardDisplay.picture(11587414),30000)
-                                if(captureDirectory) {
-                                    wait(350)
-                                    grabImage(ui.contentItem).save(captureDirectory+"/settings-sc.png")
-                                }
-                            } else compare(effect.text,localEffect)
-                            titles.add(cat.text + "/" + sun.text)
-                            verify(!cat.truncated && !sun.truncated)
+                        mouseClick(name("sc_name"))
+                        compare(cat.text,"杯糕喵☆黯蜜")
+                        compare(sun.text,"真之太阳神")
+                        verify(!cat.truncated && !sun.truncated)
+                        verify(effect.text.includes("等级2的同步怪兽"))
+                        const links = client.cardDetails(11587414).textCards
+                        compare(links["拉之翼神龙"],10000010)
+                        mouseClick(art("sc"))
+                        tryVerify(()=>!!client.cardDisplay.picture(31425736) && !!client.cardDisplay.picture(11587414),30000)
+                        if(captureDirectory) {
+                            wait(350)
+                            grabImage(ui.contentItem).save(captureDirectory+"/settings-sc.png")
                         }
-                        compare(titles.size,5)
                     }
                     mouseClick(name("local"))
+                    compare(effect.text,localEffect)
                     mouseClick(art("local"))
                     verify(art("local").checked)
                     mouseClick(art("ygopro"))

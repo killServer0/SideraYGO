@@ -18,13 +18,10 @@ ColumnLayout {
             onClicked: pane.display.refresh()
         }
     }
-    GridLayout {
-        Layout.fillWidth: true
-        columns: 4
-        rowSpacing: 8; columnSpacing: 8
+    RowLayout {
+        Layout.fillWidth: true; spacing: 8
         Repeater {
-            model: [["local","YGOPro"],["sc_name","简中官方"],["md_name","Master Duel"],["nwbbs_n","NWBBS"],
-                    ["cnocg_n","CNOCG"],["jp_name","日文"],["en_name","英文"]]
+            model: [["local","YGOPro"],["sc_name","简中官方"],["jp_name","日文"],["en_name","英文"]]
             UiButton {
                 required property var modelData
                 objectName: "cardName-" + modelData[0]
@@ -41,7 +38,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true; spacing: 8
         Repeater {
-            model: [["local","YGOPro 标清"],["ygopro","YGOPro 高清"],["jp","日文"],["en","英文"],["sc","简中官方"]]
+            model: [["local","YGOPro 标清"],["ygopro","YGOPro 高清"],["sc","简中官方"],["jp","日文"],["en","英文"]]
             UiButton {
                 required property var modelData
                 objectName: "cardArt-" + modelData[0]
@@ -62,7 +59,6 @@ ColumnLayout {
         Layout.minimumHeight: 126
         spacing: 10
         Repeater {
-            // 两张卡的译名组合可以区分五套中文来源。
             model: [31425736, 11587414]
             Rectangle {
                 id: preview
@@ -79,7 +75,7 @@ ColumnLayout {
                     anchors.fill: parent; anchors.margins: 10; spacing: 10
                     CardImage {
                         Layout.preferredHeight: parent.height
-                        Layout.preferredWidth: Math.round(parent.height * 177 / 254)
+                        Layout.preferredWidth: Math.min(110, Math.round(parent.height * 177 / 254))
                         record: preview.sample
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true; mipmap: true

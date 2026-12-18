@@ -59,8 +59,9 @@ private slots:
         QCOMPARE(catalog.cardName(89631139),QStringLiteral("Blue-Eyes White Dragon"));
         QVERIFY(catalog.card(89631139)["text"].toString().contains("Pendulum."));
         QVERIFY(!catalog.card(89631139).contains("ruby"));
-        catalog.setDisplay("cnocg_n",names,effects);
-        QCOMPARE(catalog.cardName(89631139),QStringLiteral("蓝眼白龙"));
+        catalog.setDisplay("local",names,effects);
+        QCOMPARE(catalog.cardName(89631139),QStringLiteral("青眼白龙"));
+        QCOMPARE(catalog.search("蓝眼白龙").size(),1);
         QCOMPARE(catalog.card(89631139)["text"],info["ruleText"]);
         catalog.setDisplay("sc_name",names,effects);
         QCOMPARE(catalog.cardName(89631139),QStringLiteral("青眼白龙"));
@@ -104,6 +105,15 @@ private slots:
         second.setPictures("../");
         QCOMPARE(second.pictures(),QString("jp"));
         QCOMPARE(second.language(),QString("jp_name"));
+        for(const auto& retired : {"md_name","nwbbs_n","cnocg_n"}) {
+            QSettings().setValue("cards/language",retired);
+            CardDisplay migrated;
+            migrated.initialize(dir.path(),true);
+            QCOMPARE(migrated.language(),QString("local"));
+            QCOMPARE(migrated.pictures(),QString("jp"));
+            migrated.setLanguage(retired);
+            QCOMPARE(migrated.language(),QString("local"));
+        }
         second.setPictures("local");
         CardDisplay standard;
         standard.initialize(dir.path(),true);
