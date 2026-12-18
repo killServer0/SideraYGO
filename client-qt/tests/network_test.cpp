@@ -1075,7 +1075,8 @@ private slots:
         send(effectMove(2));
         send(confirmHand(0,0,74078255));
         QCOMPARE(branches().size(),1);
-        QCOMPARE(branches().last().toMap()["label"],QStringLiteral("加手"));
+        QCOMPARE(branches().last().toMap()["label"],QStringLiteral("卡组加手"));
+        QCOMPARE(journal.entries().last().toMap()["label"],QStringLiteral("加手"));
         QCOMPARE(branches().last().toMap()["cards"].toList(),QVariantList{74078255u});
         QCOMPARE(journal.entries().at(journal.entries().size()-2).toMap()["label"],QStringLiteral("已选择：加入手卡"));
 
@@ -1130,8 +1131,86 @@ private slots:
         check("双方的卡回到手卡",0,moveCard(2),false);
         check("场地回到手卡",0,moveCard(2),false);
         check("抽2张卡",0,draw(0,74078255),false);
+        check("自己抽2张",0,QByteArray::fromHex("5a0002")+wire::integer(74078255)+wire::integer(68810435),true);
         check("特殊召唤",0,QByteArray::fromHex("3e")+wire::integer(68810435)+QByteArray::fromHex("00040001"),true);
+        check("从卡组特殊召唤",0,QByteArray::fromHex("3e")+wire::integer(68810435)+QByteArray::fromHex("00040001"),true);
+        check("从墓地特殊召唤",0,QByteArray::fromHex("3e")+wire::integer(68810435)+QByteArray::fromHex("00040001"),false);
         check("盖放",0,QByteArray::fromHex("36")+wire::integer(74078255)+QByteArray::fromHex("00080008"),true);
+    }
+    void journalKeepsOriginsWithinOneLink() {
+        DuelJournal journal;
+        DuelState state;
+        auto send=[&](const QByteArray& frame){state.apply(frame);journal.record(frame,state,1);};
+        auto branches=[&]{return journal.groups().last().toMap()["branches"].toList();};
+        send(start());
+        send(draw(0,68810435));
+        send(move(0,0,0,0,16,0,1,68810435));
+        send(move(0,0,0,0,16,1,1,4215180));
+        send(QByteArray::fromHex("2800"));
+        send(QByteArray::fromHex("46e322c00100080205000802302e021c01"));
+        journal.recordSelection(0,QStringLiteral("已选择：特殊召唤"));
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        for(int i=0;i<3;++i) {
+            const auto code=i==2?4215180u:68810435u;
+            send(move(0,i?16:2,0,0,4,i,1,code));
+            send(QByteArray::fromHex("3e")+wire::integer(code)+QByteArray::fromHex("0004")+char(i)+char(1));
+        }
+        send(QByteArray::fromHex("3f"));
+        const auto rows=branches();
+        QCOMPARE(rows.size(),2);
+        QCOMPARE(rows[0].toMap()["label"],QStringLiteral("手卡特召"));
+        QCOMPARE(rows[0].toMap()["cards"].toList(),QVariantList{68810435u});
+        QCOMPARE(rows[1].toMap()["label"],QStringLiteral("墓地特召"));
+        QCOMPARE(rows[1].toMap()["cards"].toList(),QVariantList({68810435u,4215180u}));
+    }
+    void journalFieldSpellReturn() {
+        for(const int from:{8,16}) {
+            DuelJournal journal;
+            DuelState state;
+            auto send=[&](const QByteArray& frame){state.apply(frame);journal.record(frame,state,1);};
+            const int slot=from==8?5:0;
+            send(start());
+            send(move(0,0,0,0,from,slot,1,66975205));
+            send(QByteArray::fromHex("2800"));
+            send(QByteArray::fromHex("46e322c00100080205000802302e021c01"));
+            journal.recordSelection(0,QStringLiteral("已选择：场地回到手卡"));
+            send(QByteArray::fromHex("4701"));
+            send(QByteArray::fromHex("4801"));
+            auto back=move(0,from,slot,0,2,0,8,66975205);
+            back.replace(13,4,wire::integer(0x40));
+            send(back);
+            send(confirmHand(0,0,66975205));
+            const auto rows=journal.groups().last().toMap()["branches"].toList();
+            QCOMPARE(rows.size(),1);
+            QCOMPARE(rows.first().toMap()["label"].toString(),from==8?QStringLiteral("场上回手"):QStringLiteral("墓地回手"));
+            QCOMPARE(rows.first().toMap()["cards"].toList(),QVariantList{66975205u});
+        }
+    }
+    void journalBothPlayersReturnCards() {
+        DuelJournal journal;
+        DuelState state;
+        auto send=[&](const QByteArray& frame){state.apply(frame);journal.record(frame,state,1);};
+        send(start());
+        send(move(1,0,0,1,4,0,1,74078255));
+        send(move(0,0,0,0,4,0,1,68810435));
+        send(QByteArray::fromHex("2800"));
+        send(QByteArray::fromHex("46e322c00100080205000802302e021c01"));
+        journal.recordSelection(0,QStringLiteral("已选择：双方的卡回到手卡"));
+        send(QByteArray::fromHex("4701"));
+        send(QByteArray::fromHex("4801"));
+        // 对方先回手，结果按各自的落点归属，不按选择者覆盖。
+        for(int side:{1,0}) {
+            auto back=move(side,4,0,side,2,0,8,0);
+            back.replace(13,4,wire::integer(0x40));
+            send(back);
+        }
+        const auto rows=journal.groups().last().toMap()["branches"].toList();
+        QCOMPARE(rows.size(),2);
+        for(int i=0;i<2;++i) {
+            QCOMPARE(rows[i].toMap()["label"],QStringLiteral("场上回手"));
+            QCOMPARE(rows[i].toMap()["side"].toInt(),1-i);
+        }
     }
     void journalGroupsDrawAndFusionUsingKnownMaterials() {
         DuelJournal journal;
@@ -1245,7 +1324,8 @@ private slots:
         QCOMPARE(branches.size(),3);
         QCOMPARE(branches[0].toMap()["cards"].toList(),QVariantList{53129443u});
         QCOMPARE(branches[1].toMap()["kind"].toString(),QStringLiteral("summon"));
-        QCOMPARE(branches[2].toMap()["label"].toString(),QStringLiteral("盖放"));
+        QCOMPARE(branches[2].toMap()["label"].toString(),QStringLiteral("卡组盖放"));
+        QCOMPARE(journal.entries().last().toMap()["label"].toString(),QStringLiteral("盖放"));
         QCOMPARE(branches[2].toMap()["cards"].toList(),QVariantList{41350417u});
         QCOMPARE(branches.last().toMap()["serial"],before.last().toMap()["serial"]);
         // 另一张卡在处理结束后才公开，不回填旧环。
@@ -1492,6 +1572,26 @@ private slots:
                 QCOMPARE(event["kind"].toString(),QStringLiteral("banner"));
                 QCOMPARE(event["text"].toString(),s.messages()[seat==7?i:2*i+1]);
             }
+        }
+    }
+    void replayOmitsNoActionAfterDraw() {
+        DuelSession s;
+        s.description=[](quint32){return QStringLiteral("什么都不做");};
+        const auto hint=QByteArray::fromHex("020400")+wire::integer(1225009*16+4);
+        QVERIFY(s.loadReplay(replayCache({start(),QByteArray::fromHex("2800"),
+            QByteArray::fromHex("46")+wire::integer(1225009)+QByteArray::fromHex("000400000004000000000001"),
+            QByteArray::fromHex("4701"),QByteArray::fromHex("4801"),draw(0,74078255),hint})));
+        s.playReplay(false);
+        s.seekReplay(6);
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        s.stepReplay();
+        QVERIFY(events.isEmpty());
+        for(int view:{0,1}) {
+            if(view)s.swapReplayView();
+            const auto rows=s.historyGroups().last().toMap()["branches"].toList();
+            QCOMPARE(rows.size(),1);
+            QCOMPARE(rows.first().toMap()["kind"],"draw");
+            QCOMPARE(s.duelHistory().last().toMap()["kind"],"draw");
         }
     }
     void replayShowsBothSelectionsFromEitherSide() {

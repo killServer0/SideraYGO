@@ -26,7 +26,7 @@ Item {
     readonly property var cards: grouped ? [] : event.cards || []
     readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length ? [{cards:event.cards}] : event.branches ||
         (leadCard && event.cards.length>1 ? [{label:"其余",cards:event.cards.slice(1)}] : [])
-    readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon") && !!zoneName(event.from)
+    readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon" || kind==="set") && !!zoneName(event.from)
     readonly property bool life: event.lp!==undefined
     readonly property int prefix: expanded ? 76 : 19
     readonly property string verb: {
@@ -35,7 +35,6 @@ Item {
         if(tight && kind==="attack")return cards.length ? "" : "直攻"
         if(chain && !cards.length && event.from===2 && !tight)return "手卡发动"
         if(kind==="move" && event.why)return event.why+(expanded ? "·" : "")+event.label
-        if(grouped && kind==="summon" && event.label==="特召" && !tight)return zoneName(event.from)+"特召"
         if(kind==="summon" && event.pending)return event.label+"中"
         return event.label || ""
     }

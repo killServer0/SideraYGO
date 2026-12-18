@@ -19,7 +19,7 @@ Column {
             readonly property var cards: entry.cards || []
             readonly property bool hiddenCards: cards.length>0 && !cards.some(c=>!!c)
             readonly property bool route: !!tree.zone(entry.from) && !!tree.zone(entry.to)
-                && (entry.why==="费用" || (hiddenCards && cards.length===1))
+                && (entry.why==="费用" || (hiddenCards && cards.length===1 && (entry.to!==2 || !!entry.why)))
             readonly property string action: entry.kind==="selection" ? (entry.label || "").replace(/^已选择：/,"")
                 : entry.why || (route ? "结果" : entry.label || "")
             width: tree.width

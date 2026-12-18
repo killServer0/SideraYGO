@@ -21,6 +21,9 @@ namespace {
 QString selectionMessage(const QString& label) {
     return QStringLiteral("已选择：")+label;
 }
+bool showSelection(const QString& label) {
+    return !label.isEmpty() && label!=QStringLiteral("什么都不做");
+}
 bool isMaterialHint(quint32 id) {
     return id==511 || id==512 || id==513 || id==533; // 融合、同调、超量、连接
 }
@@ -939,7 +942,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
         else if(replayMode_ || observer() || player!=state_.perspectivePlayer) {
             const auto label=selectionLabel(type,value);
-            if(!label.isEmpty())events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",selectionMessage(label)}});
+            if(showSelection(label))events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",selectionMessage(label)}});
         }
     } else if(msg==30 || msg==42 || msg==31) {
         const int player=r.u8();if(msg==31)r.u8();const int count=r.u8();
@@ -1032,6 +1035,7 @@ QString DuelSession::selectionLabel(int type,quint32 value) const {
     }
 }
 void DuelSession::logSelection(int player,const QString& label) {
+    if(!showSelection(label))return;
     state_.recordChainChoice(player,label);
     const auto text=selectionMessage(label);
     log(text);

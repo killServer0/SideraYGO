@@ -34,18 +34,53 @@ bool triggersDraw(quint32 code,bool special,int zones,int monsters) {
     }
 }
 
-bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result) {
-    if(choice.value("kind")!="selection" || choice.value("side")!=result.value("side")
-       || result.value("invalid").toBool() || result.value("pending").toBool())return false;
+QString sourceZone(int zone) {
+    if(zone&128)return QStringLiteral("素材");
+    switch(zone) {
+    case 1:return QStringLiteral("卡组");
+    case 2:return QStringLiteral("手卡");
+    case 4:case 8:return QStringLiteral("场上");
+    case 16:return QStringLiteral("墓地");
+    case 32:return QStringLiteral("除外");
+    case 64:return QStringLiteral("额外");
+    default:return {};
+    }
+}
+
+// 仅给侧栏的结果加来源。展开记录已有独立的来源列。
+void showOrigin(QVariantMap& row) {
+    const int from=row.value("from").toInt();
+    if(!from || row.contains("why"))return;
+    if(row.value("to").toInt()==2)
+        row["label"]=sourceZone(from)+(from==1?QStringLiteral("加手"):QStringLiteral("回手"));
+    else if(row.value("label")==QStringLiteral("特召") || row.value("kind")=="set")
+        row["label"]=sourceZone(from)+row.value("label").toString();
+}
+
+bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result,const QVariantMap& parent) {
+    if(choice.value("kind")!="selection" || result.value("invalid").toBool() || result.value("pending").toBool()
+       || parent.value("invalid").toBool() || parent.value("replaced").toBool())return false;
     auto text=choice.value("label").toString();
     const auto prefix=QStringLiteral("已选择：");
     if(!text.startsWith(prefix))return false;
     text.remove(0,prefix.size());
     const auto kind=result.value("kind");
+    const int from=result.value("from").toInt();
+    const bool both=text==QStringLiteral("双方的卡回到手卡") && (from==4 || from==8);
+    if(choice.value("side")!=(both?parent:result).value("side"))return false;
     if(kind=="draw") {
         text.remove(' ');
+        if(text.startsWith(QStringLiteral("自己")))text.remove(0,2);
+        const int count=result.value("count").toInt();
         return text==QStringLiteral("抽卡") || text==QStringLiteral("抽卡效果")
-            || text==QStringLiteral("抽%1张卡").arg(result.value("count").toInt());
+            || text==QStringLiteral("抽%1张卡").arg(count) || text==QStringLiteral("抽%1张").arg(count);
+    }
+    // 来源由实际移动确认，不能拿选项猜来源。只去掉与结果一致的前缀。
+    auto zone=sourceZone(from);
+    if(from==64 && text.contains(QStringLiteral("额外卡组")))zone=QStringLiteral("额外卡组");
+    if(!zone.isEmpty()) {
+        if(text.startsWith(QStringLiteral("从")+zone))text.remove(0,zone.size()+1);
+        else if(text.startsWith(zone))text.remove(0,zone.size());
     }
     const auto label=result.value("label").toString();
     if(kind=="summon" || kind=="set")
@@ -59,7 +94,8 @@ bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result) {
     if(text==label)return true;
     switch(result.value("to").toInt()) {
     case 1:return text==QStringLiteral("回到卡组");
-    case 2:return text==QStringLiteral("加入手卡") || text==QStringLiteral("回到手卡")
+    case 2:return both || (text==QStringLiteral("场地回到手卡") && (from==8 || from==16))
+               || text==QStringLiteral("加入手卡") || text==QStringLiteral("回到手卡")
                || text==QStringLiteral("返回手卡") || text==QStringLiteral("回到手牌");
     case 16:return text==QStringLiteral("送去墓地");
     case 64:return text==QStringLiteral("回到额外卡组");
@@ -115,8 +151,7 @@ QVariantList DuelJournal::groups() const {
             parent["latestSerial"]=row.value("serial");
             auto branches=parent.value("branches").toList();
             // 只折叠本环紧邻的一次选择，展开记录仍保留原文和顺序。
-            if(!branches.isEmpty() && !parent.value("invalid").toBool() && !parent.value("replaced").toBool()
-               && repeatsChoice(get<QVariantMap>(branches.constLast()),row))branches.removeLast();
+            if(!branches.isEmpty() && repeatsChoice(get<QVariantMap>(branches.constLast()),row,parent))branches.removeLast();
             if(kind=="draw" && row.value("side")!=parent.value("side"))
                 row["label"]=(row.value("side").toInt()?QStringLiteral("对方"):QStringLiteral("我方"))+row.value("label").toString();
             if(row.contains("destroyed")) {
@@ -139,11 +174,13 @@ QVariantList DuelJournal::groups() const {
                     break;
                 }
             }
+            if(kind=="summon" && !branches.isEmpty() && fusionMaterial(get<QVariantMap>(branches.constLast()))
+               && row.value("method")==QStringLiteral("融合召唤"))row["label"]=QStringLiteral("融合");
+            showOrigin(row);
             if(!branches.isEmpty() && kind=="summon") {
                 auto& last=get<QVariantMap>(branches.last());
-                if(fusionMaterial(last) && row.value("method")==QStringLiteral("融合召唤"))
-                    row["label"]=QStringLiteral("融合");
                 if(last.value("kind")==kind && last.value("label")==row.value("label")
+                   && last.value("from")==row.value("from")
                    && last.value("side")==row.value("side") && !last.value("invalid").toBool() && !row.value("invalid").toBool()) {
                     last["cards"]=last.value("cards").toList()+cards;
                     parent["branches"]=branches;
@@ -167,6 +204,7 @@ QVariantList DuelJournal::groups() const {
                 if(!row.value("method").toString().isEmpty())row["label"]=row.value("method");
             }
         }
+        if(kind=="summon" || kind=="move" || kind=="set")showOrigin(row);
         row["turn"]=turn.value("turn");
         row["turnSide"]=turn.value("side");
         row["phaseName"]=phase;
@@ -390,7 +428,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         if(!pendingSets_.isEmpty() && (l==4 || l==8) && nl)
             pendingSets_.remove(state.instanceAt(np,nl,ns,pos));
         const auto label=destination(nl);
-        if(nl==4 && l!=4)arrivals_[state.instanceAt(np,nl,ns)]={l,p};
+        if((nl==4 || (nl==8 && (pos&10))) && l!=nl) {
+            if(const int id=state.instanceAt(np,nl,ns))arrivals_[id]={l,p};
+        }
         if(reason&0x1000) {
             for(int serial:summons_)if(auto* row=find(serial)) {
                 (*row)["pending"]=false;(*row)["invalid"]=true;
