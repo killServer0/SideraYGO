@@ -46,7 +46,7 @@ AbstractButton {
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
     readonly property bool operable: selectable && !chosen && !activatable && !selectingCandidate
     readonly property bool hoverRim: detailHovered && !emptySlot && (!!cardData.instance || !!waveSurface)
-    readonly property bool artworkReady: artwork.status === Image.Ready
+    readonly property bool artworkReady: artwork.status === Image.Ready || previewArt.status === Image.Ready
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
     readonly property color cardColor: {
@@ -134,6 +134,7 @@ AbstractButton {
         }
         CardImage {
             id: artwork
+            objectName: "cardArtwork"
             record: tile.concealed ? null : tile.cardData
             anchors.fill: parent
             anchors.margins: 1
@@ -144,6 +145,16 @@ AbstractButton {
             sourceSize: Qt.size(354,508)
             mipmap: true
             visible: status === Image.Ready
+        }
+        // 高清缓存仍需异步解码。只在等待时读当前卡的小图，切卡或盖牌不沿用旧正面。
+        Image {
+            id: previewArt
+            anchors.fill: artwork
+            source: !tile.concealed && !tile.emptySlot
+                && (artwork.status === Image.Loading || artwork.status === Image.Error)
+                ? tile.cardData.image || "" : ""
+            sourceSize: Qt.size(177, 254)
+            fillMode: Image.PreserveAspectFit
         }
         Image {
             objectName: "setCardBack"
@@ -191,7 +202,7 @@ AbstractButton {
             }
         }
         Column {
-            visible: !tile.emptySlot && artwork.status !== Image.Ready
+            visible: !tile.emptySlot && !tile.artworkReady
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
             anchors.verticalCenterOffset: tile.cardData.faceDown === true && !tile.concealed ? -5 : 0
             spacing: 5

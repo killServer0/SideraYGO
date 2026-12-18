@@ -85,7 +85,8 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 - [百鸽 API](https://ygocdb.com/api) 提供译名、读音和四套在线卡图。首次选择非默认译名时检查 `cards.zip.md5`，版本变化才下载 ZIP，只在内存中读取并校验 `cards.json`。Qt 6.8.3 的 `QZipReader` 是私有接口，升级 SDK 时要复测。首次选择简中官方、日文或英文时下载 [Yaml Yugi](https://github.com/DawnbrandBots/yaml-yugi) 的 OCG/TCG 汇总数据，提取 `zh-CN`、`ja`、`en` 三种卡文。`zh-CN` 包含其他译文，只在百鸽有 `sc_name` 时用于简中官方。旧缓存仍可离线读取日英卡文，首次补简中时不发送旧 ETag。后续可点「更新译名与卡文」检查来源，卡文使用 ETag。
 - 卡图按实际卡号请求，包括异画。在线图源能看到所请求的卡号。「YGOPro 高清」按需从百鸽下载。在线卡图解码成功后写入缓存，下载中或失败时先显示 MyCard 同源资源包的「YGOPro 标清」。选择标清时不请求在线卡图。`--offline` 只使用本地资源与缓存。正常托管模式的缓存位于 `resources/card-display/`，独立于游戏快照和玩家目录。展示设置保存在 `cards/language` 和 `cards/pictures`。
-- Build 和 Package 优先使用 SDK 内的 Qt Image Formats。缺少时 `tools/windows/prepare-webp.ps1` 下载固定摘要的同版插件到构建目录，打包时复制 WebP 插件与 SBOM，独立启动检查验证解码器可见。设置 `SIDERA_TEST_LIVE_CARD_DISPLAY=1` 可在隔离测试目录实测资料下载、日文图、离线复用和设置预览。
+- 首页投影、组卡和对局共用 354×508 的卡图缓存。磁盘上的 WebP 由 `CardPictureProvider` 在后台并行解码，最多同时处理四张。组卡和对局等待解码时，`CardTile` 用当前卡的本地缩略图先显示，换卡或切到未知牌时立即撤下旧图。用 `CardLoading` 离屏测试核对首次显示、高清替换、切卡和投影缓存复用。
+- Build 和 Package 优先使用 SDK 内的 Qt Image Formats。缺少时 `tools/windows/prepare-webp.ps1` 下载固定摘要的同版插件到构建目录，Test 复用该插件。打包时复制 WebP 插件与 SBOM，独立启动检查验证解码器可见。设置 `SIDERA_TEST_LIVE_CARD_DISPLAY=1` 可在隔离测试目录实测资料下载、日文图、离线复用和设置预览。
 
 ## 与 MyCard 相同的官方源
 

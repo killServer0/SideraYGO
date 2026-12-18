@@ -13,7 +13,8 @@ Image {
         const refresh = revision
         return display.picture(number) || fallback
     }
-    source: faceUrl
+    source: faceUrl.endsWith(".webp") && faceUrl !== fallback
+        ? "image://cardpicture/" + encodeURIComponent(faceUrl) : faceUrl
     retainWhileLoading: false
     Connections {
         target: face.number ? face.display : null

@@ -37,7 +37,7 @@ function Invoke-ExtraTests {
 
 Push-Location $repoRoot
 $savedEnvironment = @{}
-foreach ($name in @('PATH', 'QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'YGO_ENGINE_TEST_DATA', 'YGO_ENGINE_TEST_REPLAY')) {
+foreach ($name in @('PATH', 'QT_PLUGIN_PATH', 'QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'YGO_ENGINE_TEST_DATA', 'YGO_ENGINE_TEST_REPLAY')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 try {
@@ -114,6 +114,9 @@ try {
     $env:QT_QUICK_BACKEND = 'software'
     $env:YGO_ENGINE_TEST_DATA = $DataRoot
     if ($Action -eq 'Test') {
+        # 复用 Build 已准备的 WebP 插件，独立执行卡图测试时也能读写高清夹具。
+        $plugins = Join-Path $repoRoot 'build/sidera-main/qt-imageformats/plugins'
+        if (Test-Path -LiteralPath $plugins) { $env:QT_PLUGIN_PATH = "$plugins;$env:QT_PLUGIN_PATH" }
         Invoke-Native 'ctest' @('--test-dir', 'build/sidera-main', '-C', 'Release', '--output-on-failure', '--no-tests=error')
     } else {
         & (Join-Path $repoRoot 'client-qt/build.ps1') -QtPath $QtPath -DataRoot $DataRoot -Deploy:($Action -eq 'Package')

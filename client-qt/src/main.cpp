@@ -1,5 +1,6 @@
 #include "client_controller.h"
 #include "card_tone_provider.h"
+#include "card_picture_provider.h"
 #include "app_identity.h"
 #include "duel_audio.h"
 #include "replay_video.h"
@@ -161,6 +162,7 @@ int main(int argc, char* argv[]) {
     sidera::ReplayVideo video(controller);
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone", new sidera::CardToneProvider);
+    engine.addImageProvider("cardpicture", new sidera::CardPictureProvider);
     bool qmlWarning = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });
     engine.rootContext()->setContextProperty("client", &controller);

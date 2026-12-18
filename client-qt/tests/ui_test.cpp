@@ -1,6 +1,7 @@
 #include "client_controller.h"
 #include "replay_video.h"
 #include "card_tone_provider.h"
+#include "card_picture_provider.h"
 #include "tab_focus_filter.h"
 #include <QtQuickTest/quicktest.h>
 #include <QQmlEngine>
@@ -308,6 +309,7 @@ public slots:
             if(!artwork.save(directory_.filePath(QString("pics/%1.png").arg(id)))) qFatal("Cannot create test artwork");
         artwork.fill(QColor("#493222"));
         if(!artwork.save(directory_.filePath("textures/cover.jpg"))) qFatal("Cannot create test cover");
+        if(!artwork.save(directory_.filePath("textures/hd.webp"))) qFatal("Cannot create test WebP");
         // 验证本地图的中文路径、居中裁切和透明像素铺底，源文件只存在于测试临时目录。
         QImage sleeve(600, 254, QImage::Format_ARGB32);
         sleeve.fill(Qt::red);
@@ -326,6 +328,7 @@ public slots:
     }
     void qmlEngineAvailable(QQmlEngine* engine) {
         engine->addImageProvider("cardtone", new sidera::CardToneProvider);
+        engine->addImageProvider("cardpicture", new sidera::CardPictureProvider);
         engine->rootContext()->setContextProperty("client", &controller_);
         engine->rootContext()->setContextProperty("testDriver", this);
         engine->rootContext()->setContextProperty("captureDirectory", qEnvironmentVariable("YGO_TEST_CAPTURE_DIR"));

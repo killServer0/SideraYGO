@@ -151,7 +151,8 @@ Item {
                             CardImage {
                                 id:art;anchors.fill:parent;anchors.margins:0.5
                                 record:tile.cardData
-                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(177,254)
+                                // 与组卡和对局共用解码缓存，打开当前卡组无需再读一遍。
+                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(354,508)
                                 fillMode:Image.PreserveAspectFit
                                 onStatusChanged:Qt.callLater(projection.publishIfReady)
                             }

@@ -1141,6 +1141,8 @@ Item {
             const wheelHint=item("deckWheelHint")
             const selected=actualFiles.find(d=>box.isCurrent(d.file))
             verify(!!selected)
+            // 分页夹具只有虚构路径。先移出卡盒，避免悬停计时器读取不存在的牌表。
+            mouseMove(stage,2,2)
             const shelf=Array.from({length:30},(_,i)=>Object.assign({},selected,{file:"file:///demo-"+i+".ydk"}))
             shelf[27]=selected
             picker.files=shelf.slice()
