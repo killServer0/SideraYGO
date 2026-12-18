@@ -2027,9 +2027,9 @@ Item {
             waitForRendering(board)
             mouseClick(card)
             tryCompare(menu,"opened",true)
-            verify(menu.width>shortWidth && menu.width<240)
-            compare(control.menuOptions[0].description,detail)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/action-detail.png")
+            compare(menu.width,shortWidth)
+            compare(control.menuOptions[0].description,"")
+            verify(!control.effectDialog.visible)
             mouseClick(findChild(menu.contentItem,"cardAction-0"))
             compare(testSession.answeredChoices,[0])
         }
@@ -2046,8 +2046,62 @@ Item {
             waitForRendering(board)
             board.control.activateCard(11,findChild(board,"card-11"))
             tryCompare(board.control.menu,"opened",true)
-            compare(board.control.menuOptions[1].description,"选项 2（描述未收录）")
-            mouseClick(findChild(board.control.menu.contentItem,"cardAction-1"));compare(testSession.answeredChoices,[1])
+            compare(board.control.menuOptions.length,1)
+            mouseClick(findChild(board.control.menu.contentItem,"cardAction-0"))
+            const dialog=board.control.effectDialog
+            tryCompare(dialog,"opened",true)
+            compare(testSession.answerCount,0)
+            compare(dialog.request.options.map(o=>o.label),["选项 1（描述未收录）","选项 2（描述未收录）"])
+            mouseClick(findChild(dialog.contentItem,"responseOption-1"));compare(testSession.answeredChoices,[1])
+        }
+        function test_multipleEffectsKeepOriginalIndicesAndCanGoBack() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control, dialog=control.effectDialog, menu=control.menu
+            const choices=[{index:13,action:"发动效果",description:"回到持有者卡组"},
+                {index:2,action:"攻击"},{index:7,action:"发动效果",description:"变成里侧守备表示"}]
+                .map(o=>Object.assign({instance:11,location:2},o))
+            testSession.request={serial:980,message:10,options:choices}
+            waitForRendering(board)
+            mouseClick(findChild(board,"card-11"))
+            tryCompare(menu,"opened",true)
+            compare(control.menuOptions.map(o=>o.action),["发动效果","攻击"])
+            compare(control.menuOptions[0].description,"")
+            function openEffects() {
+                mouseClick(findChild(menu.contentItem,"cardAction-7"))
+                tryCompare(dialog,"opened",true)
+                compare(testSession.answerCount,0)
+                compare(dialog.request.options.map(o=>o.label),["变成里侧守备表示","回到持有者卡组"])
+                verify(!menu.visible)
+            }
+            openEffects()
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/activation-options.png")
+            mouseClick(dialog.contentItem,10,10,Qt.RightButton)
+            tryCompare(menu,"opened",true)
+            tryCompare(dialog,"visible",false)
+            openEffects()
+            mouseClick(findChild(dialog.contentItem,"responseOption-1"))
+            compare(testSession.answeredChoices,[13])
+            compare(testSession.answerCount,1)
+            tryCompare(dialog,"visible",false)
+        }
+        function test_pendingEffectsExpireWithRequest() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control, dialog=control.effectDialog
+            const options=[4,9].map(index=>({index,instance:81,location:16,relativePlayer:0,
+                action:"发动效果",description:"抽卡"}))
+            testSession.request={serial:981,message:16,options}
+            waitForRendering(board)
+            control.showChoices()
+            compare(control.galleryOptions.length,1)
+            mouseClick(findChild(control.gallery,"galleryCard-4"))
+            tryCompare(control.menu,"opened",true)
+            mouseClick(findChild(control.menu.contentItem,"cardAction-4"))
+            tryCompare(dialog,"opened",true)
+            compare(dialog.request.options.map(o=>o.label),["选项 1 · 抽卡","选项 2 · 抽卡"])
+            testSession.request={serial:982,message:11,options:[]}
+            tryCompare(dialog,"visible",false)
+            verify(!control.menu.visible)
+            compare(testSession.answerCount,0)
         }
         function test_onlyFieldBanishedPilesAreHorizontal() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -2146,6 +2200,9 @@ Item {
             control.activateZone(0,16)
             tryCompare(control.gallery,"opened",true)
             mouseClick(findChild(control.gallery.contentItem,"galleryCard-7"))
+            tryCompare(control.menu,"opened",true)
+            compare(testSession.answerCount,1)
+            mouseClick(findChild(control.menu.contentItem,"cardAction-7"))
             compare(testSession.answeredChoices,[7]);compare(testSession.answerCount,2)
             tryCompare(control.gallery,"visible",false)
             testSession.request={serial:412,message:15,min:2,max:2,title:"选择两张卡",options:choices.slice(1)}
@@ -5267,8 +5324,11 @@ Item {
             mouseClick(candidate)
             tryCompare(board.control.menu, "opened", true)
             compare(testSession.answeredSerial,-1,"点卡只打开动作菜单，选定效果后才可发送")
-            compare(board.control.menuOptions.length, 2)
-            mouseClick(findChild(board.control.menu.contentItem, "cardAction-1"))
+            compare(board.control.menuOptions.length, 1)
+            mouseClick(findChild(board.control.menu.contentItem, "cardAction-0"))
+            tryCompare(board.control.effectDialog,"opened",true)
+            compare(testSession.answeredSerial,-1)
+            mouseClick(findChild(board.control.effectDialog.contentItem,"responseOption-1"))
             compare(testSession.answeredSerial, 80)
             compare(testSession.answeredChoices, [1])
             tryVerify(()=>!candidate.activatable)

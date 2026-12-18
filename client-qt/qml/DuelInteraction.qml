@@ -117,12 +117,16 @@ Item {
     property var menuPile: null
     readonly property bool menuSourcePresent: !menuPile || pileCards(menuPile.player,menuPile.location)
         .some(c => c.instance===menuPile.instance)
-    onMenuSourcePresentChanged: if(!menuSourcePresent) cardMenu.close()
+    function closeActions() {
+        cardMenu.close()
+        effectPicker.pending = null
+    }
+    onMenuSourcePresentChanged: if(!menuSourcePresent) closeActions()
     Binding {
         target:interaction.menuAnchor
         property:"actionMenuOpen"
         when:!!interaction.menuAnchor
-        value:cardMenu.visible
+        value:cardMenu.visible || effectPicker.visible
     }
     property var galleryOptions: []
     property var gallerySerial
@@ -131,11 +135,12 @@ Item {
     property bool chainExpanded: false
     onTrayOpenChanged: if(!trayOpen) chainExpanded=false
     readonly property alias menu: cardMenu
+    readonly property alias effectDialog: effectPicker
     readonly property alias gallery: cardGallery
     readonly property alias pileView: pileTray
     // 常驻的阶段切换按钮在场上，不会占用底栏。
     readonly property bool promptRequested: replyWait.visible || (request.serial !== undefined && !commandRequest)
-    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || pileTray.visible
+    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || effectPicker.visible || pileTray.visible
 
     function selectionNeedsGallery() {
         if(request.message === 25) return true
@@ -273,10 +278,13 @@ Item {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
             const ordered = choices.slice().sort((a,b)=>rank(a)-rank(b) || a.index-b.index)
-            menuOptions = ordered.map(option => {
+            const effects=ordered.filter(o=>o.action==="发动效果")
+            menuOptions = ordered.filter(o=>o.action!=="发动效果" || o===effects[0]).map(option => {
+                if(option.action==="发动效果")
+                    return Object.assign({},option,{description:"",effects})
                 const peers=ordered.filter(other=>other.action===option.action)
                 const detail=(option.description || "").trim()
-                if(detail && (detail===option.action || (option.action==="发动效果" && detail==="发动")))
+                if(detail && detail===option.action)
                     return Object.assign({},option,{description:peers.length>1 ? "选项 "+(peers.indexOf(option)+1) : ""})
                 return peers.length>1 && !detail
                     ? Object.assign({},option,{description:"选项 "+(peers.indexOf(option)+1)+"（描述未收录）"}) : option
@@ -328,17 +336,18 @@ Item {
         if(!actionRequest || chainAsking) return
         const choices=options.filter(o=>o.relativePlayer===relativePlayer && o.location===location && !o.decline)
         if(!choices.length)return
-        if(location===16 || location===32 || location===1){
-            const groups=[]
-            for(const option of choices){
-                const key=option.instance || ("s"+(option.sequence ?? option.index))
-                let entry=groups.find(e=>e.key===key)
-                if(!entry){entry=Object.assign({},option,{key,choices:[]});groups.push(entry)}
-                entry.choices.push(option)
-            }
-            const title=(relativePlayer?"对方":"我方")+({1:"卡组",16:"墓地",32:"除外"})[location]
-            openGallery(groups,title)
-        }else openGallery(choices)
+        const area=({1:"卡组",16:"墓地",32:"除外"})[location]
+        openGallery(groupActions(choices),area ? (relativePlayer?"对方":"我方")+area : "")
+    }
+    // 场面快照中没有对应卡片时，候选列表也按卡片而非效果显示。
+    function groupActions(choices) {
+        const groups=new Map()
+        for(const option of choices) {
+            const key=option.instance || [option.relativePlayer,option.location,option.sequence ?? option.index,option.sub].join("/")
+            if(!groups.has(key))groups.set(key,Object.assign({},option,{choices:[]}))
+            groups.get(key).choices.push(option)
+        }
+        return Array.from(groups.values())
     }
     function zoneSelectable(relativePlayer, location) {
         return (commandRequest || chainRequest) && (relativePlayer === 0 || relativePlayer === 1) && location > 0
@@ -356,6 +365,7 @@ Item {
         return ""
     }
     function cancelOrFinish() {
+        if(effectPicker.visible) {effectPicker.reject();return}
         if(cardMenu.visible) {cardMenu.close();return}
         if(chainExpanded) { chainExpanded=false; return }
         if(pileTray.visible) { pileTray.close(); return }
@@ -385,7 +395,7 @@ Item {
         cardGallery.open()
     }
     function showChoices() {
-        if(cardRequest || chainRequest) openGallery(chainRequest ? chainOptions : options)
+        if(cardRequest || chainRequest) openGallery(chainRequest ? groupActions(chainOptions) : options)
     }
     function declineChain() {
         if(chainRequest && declineOption) send(declineOption.index, request.serial)
@@ -394,7 +404,7 @@ Item {
         // 新指令收到后，上一帧已按新序号打开的菜单仍然有效。
         if(pileTray.opened && pileTray.requestSerial!==request.serial)pileTray.close()
         if(sideTray.opened) sideTray.requestSerial=request.serial
-        if(menuSerial!==request.serial)cardMenu.close()
+        if(menuSerial!==request.serial)closeActions()
         if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
         materialDraft=[]
@@ -433,7 +443,7 @@ Item {
                 if(interaction.session.active && interaction.session.inDuel) {
                     pileTray.close()
                     cardGallery.close()
-                    cardMenu.close()
+                    closeActions()
                 }
                 interaction.pickHistory=[]
                 interaction.lastZone=null
@@ -666,6 +676,43 @@ Item {
             }
         }
     }
+    ResponseDialog {
+        id: effectPicker
+        objectName: "activationEffectDialog"
+        parent: interaction
+        presentationCenter: interaction.presentationCenter
+        session: interaction.session
+        modal: true
+        dim: false
+        closePolicy: Popup.CloseOnPressOutside
+        property var pending: null
+        incomingRequest: pending && pending.serial===interaction.request.serial && interaction.menuSourcePresent
+            ? pending : ({})
+        function choose(effects) {
+            const labels=effects.map(o=>(o.description || "").trim())
+            const options=effects.map((o,i)=>{
+                const text=labels[i], number="选项 "+(i+1)
+                const label=!text ? number+"（描述未收录）"
+                    : text==="发动" || text==="发动效果" ? number
+                    : labels.indexOf(text)!==labels.lastIndexOf(text) ? number+" · "+text : text
+                return {index:o.index,label}
+            })
+            pending={serial:interaction.menuSerial,message:14,min:1,max:1,title:"选择发动效果",options}
+        }
+        submitOption: (serial,index)=>{
+            if(!pending || serial!==interaction.request.serial || !interaction.menuSourcePresent)return
+            const original=pending.options[index].index
+            pending=null
+            interaction.send(original,serial)
+        }
+        rightClickEnabled: true
+        onRightClicked: reject()
+        onRejected: {
+            if(interaction.menuSerial===interaction.request.serial && interaction.menuSourcePresent)
+                cardMenu.open()
+        }
+        onAboutToHide: pending=null
+    }
     Popup {
         id: cardMenu
         objectName: "cardActionMenu"
@@ -762,7 +809,8 @@ Item {
                         client.playUiSound("button")
                         if(interaction.menuSerial !== interaction.request.serial || !interaction.menuSourcePresent) return
                         cardMenu.close()
-                        if(interaction.actionRequest || interaction.request.message===12) interaction.send(modelData.index, interaction.menuSerial)
+                        if(modelData.effects?.length>1) effectPicker.choose(modelData.effects)
+                        else if(interaction.actionRequest || interaction.request.message===12) interaction.send(modelData.index, interaction.menuSerial)
                         else interaction.toggle(modelData.index)
                     }
                 }

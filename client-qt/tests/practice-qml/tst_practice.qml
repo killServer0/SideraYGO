@@ -1711,6 +1711,56 @@ Item {
                 session.leave()
             }
         }
+        function test_zGalaxyWizardActivation() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session, control=item("duelInteraction")
+            const wizard=98555327, dragon=93717133
+            const deck={main:[wizard,dragon].concat(Array(38).fill(89631139)),extra:[],side:[]}
+            verify(client.engine.startCustomPractice(deck,[wizard]))
+            try {
+                let summoned=false
+                for(let step=0;step<12;++step) {
+                    tryVerify(()=>!client.engine.busy && session.request.serial!==undefined,10000)
+                    const r=session.request
+                    if(r.message===11 && summoned)break
+                    const option=r.message===11 ? r.options.find(o=>o.code===wizard && o.action==="通常召唤")
+                        : r.message===16 ? r.options.find(o=>o.decline) : r.options[0]
+                    verify(!!option)
+                    if(r.message===11)summoned=true
+                    verify(session.answer(r.serial,[option.index]))
+                }
+                tryCompare(item("duelAnimations"),"presentationBusy",false)
+                const r=session.request
+                compare(r.message,11)
+                const effects=r.options.filter(o=>o.code===wizard && o.action==="发动效果")
+                compare(effects.length,2)
+                waitForRendering(ui.contentItem)
+                mouseClick(item("card-"+effects[0].instance))
+                tryCompare(control.menu,"opened",true)
+                compare(control.menuOptions.filter(o=>o.action==="发动效果").length,1)
+                mouseClick(findChild(control.menu.contentItem,"cardAction-"+effects[0].index))
+                const dialog=control.effectDialog
+                tryCompare(dialog,"opened",true)
+                compare(session.request.serial,r.serial)
+                // 银河魔导师的第二个效果是检索，简述文字随卡库版本变化。
+                const target=effects.find(o=>o.descriptionId===wizard*16+1)
+                verify(!!target)
+                const search=dialog.request.options.findIndex(o=>o.index===target.index)
+                verify(search>=0)
+                if(target.description)compare(dialog.request.options[search].label,target.description.trim())
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/galaxy-wizard-options.png")
+                mouseClick(ui.contentItem,180,520,Qt.RightButton)
+                tryCompare(control.menu,"opened",true)
+                compare(session.request.serial,r.serial)
+                mouseClick(findChild(control.menu.contentItem,"cardAction-"+effects[0].index))
+                tryCompare(dialog,"opened",true)
+                mouseClick(findChild(dialog.contentItem,"responseOption-"+search))
+                tryVerify(()=>session.request.message===15,10000)
+                verify(session.request.options.some(o=>o.code===dragon))
+            } finally {client.engine.stopPractice()}
+        }
         function test_zMonsterSetCancelBeforePlacement() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

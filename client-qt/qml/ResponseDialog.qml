@@ -24,7 +24,9 @@ AnimatedDialog {
     bottomPadding: docked ? 10 : 16
     enter.enabled: !docked
     exit.enabled: !docked
-    readonly property var incomingRequest: session.request
+    property var incomingRequest: session.request
+    // 本地效果选择复用选项弹窗，展示顺序与服务器响应序号可能不同。
+    property var submitOption: (serial, index) => session.answer(serial, [index])
     // 请求发送后仍保留本次展示，避免退出动画中途切成空请求的文字和尺寸。
     property var request: ({})
     property var selected: []
@@ -516,7 +518,7 @@ AnimatedDialog {
                 onClicked: {
                     if(pressedSerial!==dialog.requestSerial || dialog.requestSerial!==dialog.incomingRequest.serial) return
                     if(dialog.immediateChoice) {
-                        dialog.session.answer(dialog.requestSerial, [index])
+                        dialog.submitOption(dialog.requestSerial, index)
                         return
                     }
                     let values = dialog.selected.slice()
