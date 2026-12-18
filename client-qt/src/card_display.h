@@ -41,7 +41,7 @@ private:
     void finish(bool success);
     void pump();
     QString path(quint32 code) const;
-    QString directory_, language_ = "local", pictures_ = "local", status_;
+    QString directory_, language_ = "local", pictures_ = "ygopro", status_;
     bool busy_ = false, offline_ = true;
     QJsonObject names_, effects_;
     QNetworkAccessManager network_;

@@ -540,15 +540,21 @@ Item {
                     const sun = findChild(settings.contentItem,"previewName-11587414")
                     const reading = findChild(settings.contentItem,"previewRuby-11587414")
                     const effect = findChild(settings.contentItem,"previewText-31425736")
-                    verify(name("local").checked && art("local").checked)
+                    verify(name("local").checked && art("ygopro").checked)
+                    compare(art("local").text,"YGOPro 标清")
+                    compare(art("ygopro").text,"YGOPro 高清")
+                    verify(!art("local").contentItem.truncated && !art("ygopro").contentItem.truncated)
                     compare(cat.text,"奶油蛋糕杯猫☆味美喵")
                     compare(sun.text,"真正的太阳神")
                     verify(!cat.truncated && !sun.truncated && !reading.visible)
                     const localEffect = effect.text
                     mouseClick(name("jp_name"))
+                    const liveDisplay = client.cardDisplay.busy
+                    if(liveDisplay)
+                        tryVerify(()=>!!client.cardDisplay.picture(31425736) && !!client.cardDisplay.picture(11587414),30000)
                     mouseClick(art("en"))
                     verify(name("jp_name").checked && art("en").checked)
-                    if(client.cardDisplay.busy) {
+                    if(liveDisplay) {
                         tryCompare(client.cardDisplay,"busy",false,120000)
                         compare(client.cardDisplay.status,"")
                         compare(cat.text,"カプシー☆ヤミー")
@@ -585,6 +591,10 @@ Item {
                     }
                     mouseClick(name("local"))
                     mouseClick(art("local"))
+                    verify(art("local").checked)
+                    mouseClick(art("ygopro"))
+                    verify(art("ygopro").checked)
+                    if(captureDirectory)wait(200)
                 }
                 if(i===1){
                     const toggle=findChild(settings.contentItem,"autoSaveReplays")

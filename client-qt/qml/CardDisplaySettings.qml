@@ -41,7 +41,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true; spacing: 8
         Repeater {
-            model: [["local","本地 MyCard"],["jp","日文"],["en","英文"],["sc","简中官方"],["ygopro","YGOPro"]]
+            model: [["local","YGOPro 标清"],["ygopro","YGOPro 高清"],["jp","日文"],["en","英文"],["sc","简中官方"]]
             UiButton {
                 required property var modelData
                 objectName: "cardArt-" + modelData[0]

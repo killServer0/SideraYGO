@@ -90,6 +90,8 @@ private slots:
         names.close();
         ClientController first;
         first.cardDisplay()->initialize(dir.path(),true);
+        QCOMPARE(first.cardDisplay()->pictures(),QString("ygopro"));
+        QVERIFY(first.cardDisplay()->picture(89631139).isEmpty());
         QVERIFY(first.loadData(QUrl::fromLocalFile(dir.path())));
         first.inspectCode(89631139);
         first.cardDisplay()->setLanguage("jp_name");
@@ -102,6 +104,10 @@ private slots:
         second.setPictures("../");
         QCOMPARE(second.pictures(),QString("jp"));
         QCOMPARE(second.language(),QString("jp_name"));
+        second.setPictures("local");
+        CardDisplay standard;
+        standard.initialize(dir.path(),true);
+        QCOMPARE(standard.pictures(),QString("local"));
         first.cardDisplay()->setLanguage("local");
         QVERIFY(!first.detail().contains("ruby"));
         QCOMPARE(first.detail()["name"].toString(),QStringLiteral("青眼白龙"));
@@ -132,8 +138,14 @@ private slots:
         QVERIFY(display.effects()["14558127"]["jp_name"].toString().contains("①"));
         QVERIFY(display.effects()["16178681"]["en_name"].toString().contains("【怪兽效果】"));
         QVERIFY(display.effects()["31425736"]["sc_name"].toString().contains("同步怪兽"));
-        display.setPictures("jp");
+        QCOMPARE(display.pictures(),QString("ygopro"));
         QSignalSpy spy(&display,&CardDisplay::pictureReady);
+        QVERIFY(display.picture(31425736).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(spy.count(),1,30000);
+        const auto hd=display.picture(31425736);
+        QVERIFY(hd.endsWith("/ygopro/31425736.webp"));
+        spy.clear();
+        display.setPictures("jp");
         QVERIFY(display.picture(89631139).isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(spy.count(),1,30000);
         CardDisplay offline;
@@ -141,6 +153,10 @@ private slots:
         QCOMPARE(offline.picture(89631139),display.picture(89631139));
         QCOMPARE(offline.language(),QString("sc_name"));
         QCOMPARE(offline.effects()["31425736"]["sc_name"].toString(),display.effects()["31425736"]["sc_name"].toString());
+        offline.setPictures("ygopro");
+        QCOMPARE(offline.picture(31425736),hd);
+        offline.setPictures("local");
+        QVERIFY(offline.picture(31425736).isEmpty());
         offline.setLanguage("jp_name");
         QVERIFY(offline.effects()["14558127"]["jp_name"].toString().contains("①"));
     }
