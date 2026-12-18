@@ -60,7 +60,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: panel.stacked ? 10 : panel.inSidebar ? 8 : 12
         spacing: panel.stacked ? 10 : panel.inSidebar ? 6 : 8
-        // 分隔线紧跟等比卡图，切卡不改变图高。
+        // 切卡时保持图高，基本资料按内容增减行数。
         readonly property int sidebarImageWidth: panel.stacked
             ? Math.floor(Math.min(width*0.71,height*0.30*177/254)) : panel.standalone ? 156
             : Math.floor(Math.min(Math.max(81, width * 0.38), Math.max(120, height - 338) * 177 / 254, 126))
@@ -122,10 +122,15 @@ Rectangle {
                 readonly property real preferredScale: panel.stacked ? 1 : Math.max(1, Math.min(1.22,
                     panel.inSidebar ? Math.min(width / 170, artwork.height / 136) : width / 280))
                 // 先定排版宽度，再按实际行高等比适配，避免缩放和换行互相影响。
-                readonly property real factsScale: panel.inSidebar
-                    ? Math.min(width / Math.max(1, facts.width), Math.max(0, height - 1) / Math.max(1, facts.firstRowHeight))
-                    : preferredScale
-                implicitHeight: panel.stacked ? 178 : panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
+                // 对局仅限制最长资料的高度。用上限计算缩放，避免依赖自身实际高度。
+                readonly property int heightLimit: Math.floor(stack.height * 0.28)
+                readonly property real factsScale: panel.stacked
+                    ? Math.min(1, heightLimit / Math.max(1, facts.firstRowHeight))
+                    : panel.inSidebar
+                        ? Math.min(width / Math.max(1, facts.width), Math.max(0, height - 1) / Math.max(1, facts.firstRowHeight))
+                        : preferredScale
+                implicitHeight: panel.stacked ? Math.min(contentHeight, heightLimit)
+                    : panel.inSidebar ? artwork.Layout.preferredHeight : contentHeight
                 contentWidth: width; contentHeight: Math.ceil(facts.implicitHeight * factsScale)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -270,8 +275,11 @@ Rectangle {
         RowLayout {
             visible: panel.showSearch
             Layout.fillWidth: true; Layout.preferredHeight: 26
+            uniformCellSizes: panel.stacked
             IconAction {
                 objectName: panel.showSearch ? "detailLock" : ""
+                Layout.fillWidth: panel.stacked
+                font.pixelSize: panel.stacked ? 16 : 14
                 symbol: "pin"; text: panel.locked ? "解锁" : "锁定"; caption: true
                 checked: panel.locked
                 hint: panel.locked ? "解锁「" + panel.card.name + "」" : "锁定当前卡片"
@@ -281,6 +289,7 @@ Rectangle {
             }
             IconAction {
                 objectName: panel.showSearch ? "searchButton" : ""
+                font.pixelSize: panel.stacked ? 16 : 14
                 symbol: "search"; text: "卡片查询"; caption: true
                 Layout.fillWidth: true; Layout.preferredHeight: 26
                 enabled: client.cardCount > 0

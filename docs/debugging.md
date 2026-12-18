@@ -124,7 +124,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_windowSizeProfile` 检查分组倍率与小窗下限。用 `test_windowScalesChatPromptsAndPopups` 检查等比放大再缩小后的聊天气泡、输入框、底栏询问、阶段和时点、卡文、玩家面板和底栏，并点击弹窗按钮。设置 `YGO_TEST_CAPTURE_DIR` 后可对照 `scale-1280.png`、`scale-1920.png`、`scale-2560.png`。用 `test_layout` 另查最小、标准、最大化和超宽窗口。
 
-左栏显示卡片详情，右栏依次放玩家信息、操作、记录或牌堆浏览和聊天。`test_layout` 检查两侧宽度以及卡垫、手牌和选卡区的边界。`test_duelReaderSeparatesIntro` 检查前置说明、编号效果和段距，`test_duelFactsHierarchy` 比较卡名、基础资料和正文的实际字号，`test_duelDetailsKeepPositions` 检查切卡时卡图和分隔线保持原位。
+左栏显示卡片详情，右栏依次放玩家信息、操作、记录或牌堆浏览和聊天。`test_layout` 检查两侧宽度以及卡垫、手牌和选卡区的边界。`test_duelReaderSeparatesIntro` 检查前置说明、编号效果和段距，`test_duelFactsHierarchy` 比较卡名、基础资料和正文的实际字号，`test_duelDetailsKeepPositions` 检查切卡时卡图和卡名起点固定，分隔线跟随实际资料高度，短资料让出空间给正文。
 
 点击墓地或除外牌堆，在右栏记录位置浏览。用 `test_graveBrowserKeepsChatDraft` 检查长列表和聊天草稿，`test_tabKeepsPilesStacked` 检查 Tab 不展开牌堆、不移动焦点。`test_classicBoard` 验证连锁询问不关闭右栏或重置滚动位置。`PileSpread` 的独立测试通过组件属性模拟铺牌，正常对局没有桌面展开入口。
 

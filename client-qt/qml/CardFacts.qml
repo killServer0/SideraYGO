@@ -25,7 +25,7 @@ ColumnLayout {
     // 只给首排系列预留高度，额外的行不再挤小整块资料。
     readonly property real firstRowHeight: implicitHeight - (seriesButtons.count > 1
         ? seriesRow.implicitHeight - (seriesButtons.itemAt(0)?.height ?? seriesRow.implicitHeight) : 0)
-    spacing: narrow ? 1 : 3
+    spacing: duelReader ? 6 : narrow ? 1 : 3
 
     Label {
         objectName: "cardReading"
@@ -75,12 +75,23 @@ ColumnLayout {
 
     GridLayout {
         Layout.fillWidth: true; Layout.minimumWidth: 0
-        columns: !facts.inSidebar && width >= classification.implicitWidth + identity.implicitWidth + columnSpacing ? 2 : 1
-        columnSpacing: 10; rowSpacing: 2
+        // 资料与攻守沿同一条中线分栏。按标签的原始宽度判断，避免换行后反复切换列数。
+        readonly property bool paired: facts.duelReader && facts.monster && !facts.pendulum
+            && Math.max(classification.lineWidth, identity.implicitWidth) * 2 + columnSpacing <= width
+        columns: paired || (!facts.inSidebar && width >= classification.implicitWidth + identity.implicitWidth + columnSpacing) ? 2 : 1
+        uniformCellWidths: paired
+        columnSpacing: facts.duelReader ? 13 : 10
+        rowSpacing: facts.duelReader ? 4 : 2
         Flow {
             id: classification
             objectName: "detailType"
             readonly property string text: facts.category.label
+            readonly property real lineWidth: {
+                let total = level.visible ? level.implicitWidth : 0
+                for (let i = 0; i < tags.count; ++i)
+                    total += (total ? spacing : 0) + (tags.itemAt(i)?.implicitWidth ?? 0)
+                return Math.ceil(total)
+            }
             Accessible.name: text
             visible: facts.category.tags.length > 0 || (facts.monster && !facts.link)
             readonly property int lineHeight: facts.duelReader ? 30 : facts.narrow ? 19 : 22
@@ -88,6 +99,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             spacing: facts.narrow ? 3 : 4
             Label {
+                id: level
                 objectName: "detailLevel"
                 visible: facts.monster && !facts.link
                 height: classification.lineHeight
@@ -99,6 +111,7 @@ ColumnLayout {
                 font.bold: true
             }
             Repeater {
+                id: tags
                 model: facts.category.tags
                 delegate: Label {
                     id: chip
@@ -210,7 +223,7 @@ ColumnLayout {
         Text {
             text: parent.caption
             font.family: digits.name
-            font.pixelSize: facts.duelReader ? 16 : facts.narrow ? 10 : 12
+            font.pixelSize: facts.duelReader ? 17 : facts.narrow ? 10 : 12
             font.bold: true
             color: parent.ink
         }
@@ -233,7 +246,7 @@ ColumnLayout {
             caption: "ATK"; ink: "#ffb48b"
             value: facts.card.faceDown ? facts.card.printedAttack : facts.card.attack
         }
-        Rectangle { implicitWidth: 1; implicitHeight: 14; color: Theme.borderSoft }
+        Rectangle { implicitWidth: 1; implicitHeight: facts.duelReader ? 18 : 14; color: Theme.borderSoft }
         Stat {
             id: defense
             visible: !facts.link

@@ -6261,7 +6261,8 @@ Item {
             const panel=item("cardInformationPanel"), body=item("cardEffectText")
             const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
                 target:panel,property:"card",value:Object.assign({},client.cardInfo(14558127),
-                    {name:"灰流丽",type:0x1021,level:3,race:"不死",attack:0,defense:1800,series:["测试"]})
+                    {name:"灰流丽",type:0x1021,level:3,race:"不死",attack:0,defense:1800,
+                     attribute:"炎",currentAttribute:4,series:["测试"]})
             })
             try {
                 for(const [w,h] of [[1100,760],[1920,1080],[2560,1377]]) {
@@ -6272,6 +6273,14 @@ Item {
                     for(const key of ["Level","Tag-0","Race","ATK","DEF"])
                         verify(size(key)>=body.font.pixelSize,key+" 小于效果正文")
                     verify(facts.contentHeight<=facts.height)
+                    const tags=item("detailType"), badge=item("detailAttribute")
+                    const pos=badge.mapToItem(tags,0,0)
+                    if(w===1100) verify(pos.y>=tags.height,"小窗按整组换行")
+                    else {
+                        fuzzyCompare(pos.y+badge.height/2,tags.height/2,1)
+                        const last=item("detailTag-1")
+                        verify(last.x+last.width<pos.x,"卡种与属性之间留有间距")
+                    }
                 }
             } finally {fixture.when=false}
         }
@@ -6293,28 +6302,45 @@ Item {
         }
         function test_duelDetailsKeepPositions() {
             const info=item("cardInformationPanel")
+            const monster={code:89631139,name:"青眼白龙",type:0x11,level:8,race:"龙",
+                currentAttribute:16,attribute:"光",attack:3000,defense:2500,series:["青眼"]}
+            const spell={code:83764718,name:"死者苏生",type:2,text:"①：选择1只怪兽。"}
             const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
-                target:info,property:"card",value:client.cardInfo(89631139)
+                target:info,property:"card",value:monster
             })
-            const fields=["detailArtwork","detailName","detailEffectScroll","detailFactsView"]
-            const positions=()=>fields.map(name=>boundsOf(item(name),ui.contentItem))
+            const art=item("detailArtwork"), name=item("detailName")
+            const facts=item("detailFactsView"), text=item("detailEffectScroll")
+            const rect=o=>boundsOf(o,info)
             try {
-                for(const [w,h] of [[1100,760],[1920,800],[2560,1377]]) {
+                for(const [w,h] of [[1100,760],[1920,800],[1920,1080],[2560,1377]]) {
                     ui.width=w;ui.height=h
-                    fixture.value=client.cardInfo(89631139)
+                    fixture.value=monster
                     waitForRendering(ui.contentItem)
-                    const expected=positions()
-                    const art=item("detailArtwork"), text=item("detailEffectScroll")
-                    const gap=text.mapToItem(info,0,0).y-art.mapToItem(info,0,art.height).y
-                    fuzzyCompare(gap,item("detailFactsView").height+31,1,"资料区和卡文分隔线保持固定高度")
-                    for(const card of [{type:2,name:"死者苏生"},{kind:"hidden",name:"未公开卡片"},
-                        {type:4,name:"较长的卡片名称".repeat(5),text:"效果正文".repeat(60)}]) {
+                    const image=rect(art), title=rect(name).slice(0,2), base=rect(text)
+                    for(const card of [spell,{kind:"hidden",name:"未公开卡片"},
+                        {type:4,name:"较长的卡片名称".repeat(5),text:"效果正文".repeat(60)},
+                        {type:1,name:"多系列",level:4,series:Array.from({length:18},(_,n)=>"测试系列"+n)},
+                        monster]) {
                         fixture.value=card
                         waitForRendering(ui.contentItem)
-                        const actual=positions()
-                        // 长标题允许两行，但左上角及正文的位置不变。
-                        compare(actual[1].slice(0,2),expected[1].slice(0,2))
-                        for(const i of [0,2,3]) compare(actual[i],expected[i],fields[i]+" "+w)
+                        compare(rect(art),image)
+                        compare(rect(name).slice(0,2),title)
+                        fuzzyCompare(text.mapToItem(facts,0,0).y,facts.height+21,1)
+                        fuzzyCompare(rect(text)[1]+rect(text)[3],base[1]+base[3],1)
+                        if(card.series?.length===18) {
+                            verify(facts.interactive && facts.contentHeight>facts.height)
+                            facts.contentY=facts.contentHeight-facts.height
+                            verify(text.height>info.height*0.27)
+                        } else {
+                            compare(facts.contentY,0)
+                            fuzzyCompare(facts.height,facts.contentHeight,1)
+                            if(card.code===83764718 || card.kind==="hidden") {
+                                verify(text.height>base[3]+30,"短资料省出的空间都留给卡文")
+                                if(captureDirectory && w===1920 && h===1080 && card.code===83764718)
+                                    grabImage(ui.contentItem).save(captureDirectory+"/short-facts.png")
+                            }
+                            if(card.code===89631139)compare(rect(text),base)
+                        }
                     }
                 }
             } finally { fixture.when=false }
