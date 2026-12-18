@@ -86,7 +86,7 @@ AnimatedDialog {
     height: docked ? dockHeight
         : maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
             + (maskChoice ? maskGrid.implicitHeight : horizontalChoices ? 46 : Math.min(348,Math.max(50,choices.contentHeight)))
-        : turnOrderChoice ? 220 : imageChoice ? 240 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 220
+        : turnOrderChoice ? 220 : imageChoice ? 268 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 220
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -165,10 +165,11 @@ AnimatedDialog {
             }
             Text {
                 Layout.fillWidth:true
+                objectName: "centerChoiceTitle"
                 text:dialog.choiceTitle
                 maximumLineCount: dialog.docked ? 2 : 2147483647
                 elide: Text.ElideRight
-                font.pixelSize:16;font.weight:Font.DemiBold;color:"#eaf6ff"
+                font.pixelSize:20;font.weight:Font.DemiBold;color:"#eaf6ff"
                 wrapMode:Text.Wrap
             }
             Text {

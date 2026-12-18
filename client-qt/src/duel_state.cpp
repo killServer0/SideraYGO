@@ -318,6 +318,7 @@ QVariantMap DuelState::info() const {
             && !source.value("inferred").toBool() && source.value("code").toUInt()
             && (location!=2 || current.value("player").toInt()==0 || source.value("publicHand").toBool());
         link["traceInstance"]=visible ? id : 0;
+        if(visible)link["traceZone"]=current;
         QVariantList targets;
         for(int target:chainTargets_.value(number)) targets.append(target);
         link["targets"]=targets;

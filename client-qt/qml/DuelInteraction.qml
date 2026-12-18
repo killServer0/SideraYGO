@@ -11,6 +11,17 @@ Item {
     property var ownExtraCards: []
     property Item trayHost: interaction
     property Item responseHost
+    property Item browserHost
+    readonly property alias browser: sideTray
+    readonly property bool classic: !!browserHost
+    property var acceptedSerial: null
+    readonly property bool chainAsking: classic && chainRequest && !!declineOption
+        && acceptedSerial !== request.serial
+    function acceptChain(serial) {
+        if (!chainAsking || serial !== request.serial) return
+        acceptedSerial = serial
+        if (hiddenChoices) showChoices()
+    }
     property Item edgeHost
     readonly property real responseWidth: positions.visible ? positions.width
         : replyWait.visible ? Math.ceil(replyWait.width*replyWait.scale) : turnSignal.responseWidth
@@ -264,7 +275,11 @@ Item {
         else browseZone(player,location,instance)
     }
     function activateOptions(choices, anchor, pile=null) {
-        if(!choices.length) return
+        if(!choices.length || chainAsking) return
+        if (classic && chainRequest && choices.length === 1) {
+            send(choices[0].index, request.serial)
+            return
+        }
         if(actionRequest || request.message===12 || choices.length > 1) {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
@@ -293,6 +308,16 @@ Item {
     }
     function browseZone(player, location, instance = 0) {
         chainExpanded=false
+        if (classic && (location === 16 || location === 32)) {
+            if (sideTray.opened && sideTray.player === player && sideTray.location === location && !instance) {
+                sideTray.close()
+                return
+            }
+            sideTray.player = player
+            sideTray.location = location
+            sideTray.open(instance)
+            return
+        }
         if (pileTray.opened && pileTray.player === player && pileTray.location === location && !instance) {
             pileTray.close()
             return
@@ -311,7 +336,7 @@ Item {
             browseZone(relativePlayer, location)
             return
         }
-        if(!actionRequest) return
+        if(!actionRequest || chainAsking) return
         const choices=options.filter(o=>o.relativePlayer===relativePlayer && o.location===location && !o.decline)
         if(!choices.length)return
         if(location===16 || location===32 || location===1){
@@ -349,6 +374,7 @@ Item {
         if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
         if(chainRequest) {
             if(cardGallery.visible){cardGallery.close();return}
+            if(classic && declineOption && !chainAsking) { acceptedSerial=null; return }
             declineChain()
             return
         }
@@ -378,6 +404,7 @@ Item {
     function syncRequest() {
         // 新指令收到后，上一帧已按新序号打开的菜单仍然有效。
         if(pileTray.opened && pileTray.requestSerial!==request.serial)pileTray.close()
+        if(sideTray.opened) sideTray.requestSerial=request.serial
         if(menuSerial!==request.serial)cardMenu.close()
         if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
@@ -407,11 +434,13 @@ Item {
         target:interaction.session
         ignoreUnknownSignals:true
         function onReplayReset() {
+            sideTray.close()
             interaction.pickHistory=[]
             interaction.lastZone=null
         }
         function onChanged() {
             if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
+                if (!interaction.session.active) sideTray.close()
                 if(interaction.session.active && interaction.session.inDuel) {
                     pileTray.close()
                     cardGallery.close()
@@ -423,6 +452,16 @@ Item {
         }
     }
     Component.onCompleted: Qt.callLater(syncRequest)
+    DuelTray {
+        id: sideTray
+        objectName: "pileBrowser"
+        controller: interaction
+        browsing: true
+        grid: true
+        parent: interaction.browserHost || interaction
+        anchors.fill: parent
+        visible: opened && interaction.classic
+    }
     component BottomTray: DuelTray {
         parent: interaction.trayHost
         controller: interaction

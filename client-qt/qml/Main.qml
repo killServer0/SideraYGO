@@ -253,7 +253,9 @@ ApplicationWindow {
         NumberAnimation { target: window; property: "relationPulse"; to: 0; duration: 440; easing.type: Easing.InOutSine }
         PauseAnimation { duration: 120 }
     }
-    readonly property int sidePanelWidth: Math.round(Math.max(replayLayout ? 210 : 186, Math.min(264, workspace.width * 0.118)))
+    readonly property int sidePanelWidth: preparingPractice
+        ? Math.round(Math.max(186, Math.min(264, workspace.width * 0.118)))
+        : Math.round(Math.max(208, workspace.width * 0.162))
     property bool tabHeld: false
     onActiveChanged: if (!active) tabHeld = false
     onPreparingPracticeChanged: {
@@ -353,7 +355,8 @@ ApplicationWindow {
             id: duelBody
             Layout.fillWidth: true; Layout.fillHeight: true
             readonly property real inset: window.preparingPractice || window.videoRendering ? 0 : window.sidePanelWidth+10
-            // 牌桌底色铺满整个工作区，面板独立浮在桌上。收起右栏不重新计算镜头。
+            readonly property real railWidth: window.preparingPractice || window.videoRendering ? 0
+                : Math.max(246, Math.min(440, Math.round(workspace.width * 0.194))) + 10
             Rectangle {
                 anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
                 visible: !window.preparingPractice
@@ -371,7 +374,7 @@ ApplicationWindow {
                 visible: !window.preparingPractice && !window.videoRendering
                 opacity: homeTransition.panels
                 anchors.left: parent.left; anchors.leftMargin: details.width
-                anchors.right: parent.right; anchors.rightMargin: -workspaceLayout.frameInset
+                anchors.right: parent.right; anchors.rightMargin: duelBody.railWidth - 10
                 y: -workspaceLayout.frameInset
                 height: duelStage.height-y
                 Rectangle {
@@ -416,6 +419,7 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: duelBody.inset
+                anchors.rightMargin: duelBody.railWidth
                 spacing: 10
                 Item {
                     id: duelStage
@@ -442,10 +446,9 @@ ApplicationWindow {
                     function heightScaleFor(h) { return (h - 12 - topSpace(h)) / scaleHeight }
                     readonly property real heightScale: heightScaleFor(height)
                     function scaleFor(w, h) { return Math.min((w - 12) / 1000, heightScaleFor(h)) }
-                    // 卡垫、双方手牌和决斗盘共用场地中线。窄窗先给两侧浮窗留出可读宽度。
-                    readonly property real minimumPanel: window.replayLayout ? 210 : 158
-                    readonly property real sceneScale: scaleFor(window.preparingPractice || window.videoRendering ? width
-                        : width-2*(minimumPanel+32), height)
+                    // 给取对象横移和牌堆换排留出桌沿，首页与导出镜头不变。
+                    readonly property real sceneScale: window.preparingPractice || window.videoRendering
+                        ? scaleFor(width, height) : Math.min((width-12)/1160,heightScale)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
                     readonly property real playHeight:height-window.reserveHeight-10
                     readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
@@ -562,6 +565,8 @@ ApplicationWindow {
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
+                        parent: window.preparingPractice ? duelStage : activityPanel
+                        stacked: !window.preparingPractice
                         opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
                         visible: !window.videoRendering && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
@@ -570,8 +575,8 @@ ApplicationWindow {
                         account:client.mycard
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                        anchors.leftMargin: window.preparingPractice?24:10; anchors.rightMargin: 10
-                        anchors.topMargin: window.preparingPractice?74:8; z: 5
+                        anchors.leftMargin: window.preparingPractice ? 24 : 4; anchors.rightMargin: window.preparingPractice ? 10 : 4
+                        anchors.topMargin: window.preparingPractice ? 74 : 4; z: 5
                         info: intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
                         live: client.liveMode && !intermission.idle
                         ownHandCount: (window.scene.ownHand || []).length
@@ -605,7 +610,7 @@ ApplicationWindow {
                             Qt.callLater(practiceDeckPicker.updateProjection)
                         transform:Translate {
                             id: tableTranslation
-                            x: -duelBody.inset/2 * tabletopRig.blend
+                            x: (duelBody.railWidth-duelBody.inset)/2 * tabletopRig.blend
                             y: tabletopRig.blend > 0
                                 ? (tabletopRig.homeCenterY/window.uiScale - pileCounterLayer.stageOrigin.y - tabletopRig.y - tabletopRig.height/2) * tabletopRig.blend
                                 : -(window.preparingPractice ? tabletopRig.homeLift*duelStage.sceneScale*(1-practiceDeckPicker.zoom) : 0)
@@ -627,7 +632,7 @@ ApplicationWindow {
                             cards: window.scene.opponentHand || []
                             opponentHand: true
                             activation:duelAnimations.handActivation
-                            leftInset: window.videoRendering ? 0 : fieldStatus.playerWidth + 18
+                            leftInset: window.videoRendering ? 0 : 20
                             rightInset: leftInset
                             movingInstances: duelAnimations.movingInstances
                             targetHints: duelAnimations.targetHints
@@ -711,10 +716,7 @@ ApplicationWindow {
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
-                            // 回放面板比时点按钮更宽。按浮窗原位对称留白，展开牌堆时手牌不跟着移动。
-                            leftInset: window.videoRendering ? 0 : Math.max(duelStage.handControlSpace,
-                                (handTimingControls.visible ? handTimingControls.width + handTimingControls.spacing + spreadButton.width + 18 : 0) - tabletopRig.x,
-                                activityPanel.anchors.leftMargin + activityPanel.panelWidth + 8 - tabletopRig.x)
+                            leftInset: window.videoRendering ? 0 : 20
                             rightInset: leftInset
                             handCues:duelAnimations.handCues
                             activation:duelAnimations.handActivation
@@ -740,38 +742,11 @@ ApplicationWindow {
                             suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
                                 || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible || exitDialog.visible
                         }
-                        Rectangle {
-                            parent: duelStage; z: 4
-                            visible: handTimingControls.visible; opacity: handTimingControls.opacity
-                            x: handTimingControls.x + handTimingControls.width - width
-                            y: handTimingControls.y
-                            width: 3 * handTimingControls.buttonHeight + 2 * handTimingControls.spacing
-                            height: handTimingControls.buttonHeight
-                            color: Theme.button; radius: 10; border.color: Theme.border
-                        }
-                        Label {
-                            id: defaultTiming
-                            objectName: "defaultTiming"
-                            parent: duelStage
-                            visible: handTimingControls.visible && window.session.chainMode===0
-                            opacity: handTimingControls.opacity; z: 6
-                            x: handTimingControls.x+handTimingControls.width-width
-                            y: handTimingControls.y-height-6
-                            width: 3*handTimingControls.buttonHeight+2*handTimingControls.spacing
-                            text: "默认时点"
-                            color: Theme.own
-                            horizontalAlignment: Text.AlignHCenter
-                            padding: 3; font.pixelSize: 14*duelStage.buttonScale
-                            background: Rectangle { radius: 5; color: Theme.panel }
-                            HoverHandler { id: defaultHover }
-                            ToolTip.visible: defaultHover.hovered
-                            ToolTip.text: "自动跳过部分可发动的时点，需要逐次询问时选「可用」"
-                        }
                         TimingControls {
                             opacity: homeTransition.hands
                             id: handTimingControls
                             objectName: "handTimingControls"
-                            parent: duelStage
+                            parent: railControls
                             squareButtons: true; compact: true
                             showSurrender: !window.practiceLayout
                             surrenderEnabled: window.session.inDuel && window.session.joined && !window.session.reconnecting && !window.session.observer && !window.session.info.finished
@@ -779,10 +754,10 @@ ApplicationWindow {
                             shuffleOption: duelInteraction.shuffleOption
                             onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
-                            anchors.right: parent.right; anchors.rightMargin: 10
-                            anchors.bottom: parent.bottom; anchors.bottomMargin: 8
-                            spacing: 6 * duelStage.buttonScale
-                            buttonHeight: 34 * duelStage.buttonScale
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Math.min(6 * duelStage.buttonScale, parent.width / 48)
+                            buttonHeight: Math.min(42 * duelStage.buttonScale, (parent.width - buttonCount*spacing)/(buttonCount+1))
                             textSize: 16 * duelStage.buttonScale
                             z: 5
                             visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
@@ -792,14 +767,10 @@ ApplicationWindow {
                     UiButton {
                         id: spreadButton
                         objectName: "spreadToggle"
-                        parent: duelStage
+                        parent: railControls
                         z: 6
-                        // 留在最下一排的左端，展开牌堆时不跟随右侧浮窗移动。
-                        anchors.right: parent.right
-                        anchors.rightMargin: 10 + (handTimingControls.visible ? handTimingControls.width+handTimingControls.spacing
-                            : window.networkDuel && window.session.observer ? 2.5*width+handTimingControls.spacing : 0)
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 8
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
                         width: handTimingControls.buttonHeight; height: width
                         leftPadding: 0; rightPadding: 0; topPadding: 0; bottomPadding: 0
                         opacity: homeTransition.hands
@@ -834,9 +805,9 @@ ApplicationWindow {
                         anchors.centerIn: parent
                     }
                     IconAction {
-                        parent: duelStage; z: 6; opacity: homeTransition.hands
-                        anchors.right: parent.right; anchors.rightMargin: 10
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                        parent: railControls; z: 6; opacity: homeTransition.hands
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
                         visible: window.networkDuel && window.session.observer
                         symbol: "exit-practice"; text: "退出观战"; caption: true
                         onClicked: window.session.leave()
@@ -846,86 +817,19 @@ ApplicationWindow {
                 }
                 Rectangle {
                     id:reserve
-                    objectName: "bottomReserve"
+                    objectName: "centerOverlay"
+                    parent: duelStage
+                    z: 24
                     opacity: homeTransition.panels
-                    transform: Translate { y: 70 * (1 - homeTransition.panels) }
                     visible: !window.preparingPractice && !window.videoRendering
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: window.reserveHeight
-                    Layout.minimumHeight: window.reserveHeight
-                    Layout.maximumHeight: window.reserveHeight
-                    color: "transparent"
-                    // 整条决斗盘共用一层常驻底板。两端的切角留在内容边距内。
-                    Canvas {
-                        objectName: "dockSurface"
-                        anchors.fill: parent
-                        enabled: false
-                        readonly property color surface: sky.surface
-                        readonly property bool needsInput: duelInteraction.dockNeedsInput
-                            || (responseDialog.docked && responseDialog.visible && !responseDialog.covered
-                                && responseDialog.requestSerial === responseDialog.incomingRequest.serial)
-                        onNeedsInputChanged: requestPaint()
-                        onSurfaceChanged: requestPaint()
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                        onPaint: {
-                            const c=getContext("2d"), w=width, h=height
-                            c.reset()
-                            c.beginPath()
-                            c.moveTo(1,13); c.lineTo(13,1); c.lineTo(w-13,1); c.lineTo(w-1,13)
-                            c.lineTo(w-1,h-13); c.lineTo(w-13,h-1); c.lineTo(13,h-1); c.lineTo(1,h-13)
-                            c.closePath()
-                            const base=c.createLinearGradient(0,0,0,h)
-                            base.addColorStop(0,Qt.lighter(surface,1.12))
-                            base.addColorStop(0.48,Qt.darker(surface,1.13))
-                            base.addColorStop(1,Qt.darker(surface,1.38))
-                            c.fillStyle=base; c.fill()
-                            if(needsInput) {
-                                // 两端和下沿连成常亮的金色切角，正文背后保留暗底。上沿让给场地时点光条。
-                                c.save()
-                                c.clip()
-                                const glow=c.createLinearGradient(0,h,0,0)
-                                glow.addColorStop(0,"#ccffa32e")
-                                glow.addColorStop(0.10,"#56ff9d25")
-                                glow.addColorStop(0.38,"#15ff9820")
-                                glow.addColorStop(0.85,"#00ff9820")
-                                c.fillStyle=glow; c.fillRect(0,0,w,h)
-                                const reach=Math.min(w/5,240)
-                                const edge=c.createLinearGradient(0,0,reach,0)
-                                edge.addColorStop(0,"#b8ffad32")
-                                edge.addColorStop(0.16,"#53ff9f22")
-                                edge.addColorStop(1,"#00ff9820")
-                                c.fillStyle=edge
-                                c.fillRect(0,0,reach,h)
-                                c.translate(w,0); c.scale(-1,1)
-                                c.fillRect(0,0,reach,h)
-                                c.restore()
-                                c.strokeStyle="#ffcd6a"; c.lineWidth=1.5; c.stroke()
-                                c.beginPath()
-                                c.moveTo(13,3); c.lineTo(3,13); c.lineTo(3,h-13); c.lineTo(13,h-3)
-                                c.lineTo(w-13,h-3); c.lineTo(w-3,h-13); c.lineTo(w-3,13); c.lineTo(w-13,3)
-                                c.strokeStyle="#ffb638"; c.lineWidth=5; c.stroke()
-                                c.strokeStyle="#fff3bb"; c.lineWidth=2; c.stroke()
-                                return
-                            }
-                            c.lineWidth=1; c.strokeStyle="#655e86b3"; c.stroke()
-                            // 只照亮两端，不在场地分界线下方再叠一道亮边。
-                            for(let i=0;i<2;++i) {
-                                c.save()
-                                if(i) { c.translate(w,0); c.scale(-1,1) }
-                                const edge=c.createLinearGradient(0,0,Math.min(w/4,220),0)
-                                edge.addColorStop(0,"#9494d8f5")
-                                edge.addColorStop(1,"#0094d8f5")
-                                c.strokeStyle=edge; c.lineWidth=1.5
-                                c.beginPath()
-                                c.moveTo(220,1); c.lineTo(13,1); c.lineTo(1,13)
-                                c.lineTo(1,h-13); c.lineTo(13,h-1); c.lineTo(220,h-1)
-                                c.stroke()
-                                c.restore()
-                            }
-                        }
-                    }
-                    // 操作紧跟最新环，临时文字独占底栏，播报宽度不参与连锁排版。
+                    width: Math.max(0, parent.width - 32)
+                    height: Math.max(212, window.reserveHeight)
+                    x: (parent.width-width)/2
+                    y: duelInteraction.cueCenter.y-height/2
+                    color: duelInteraction.trayOpen ? sky.surface : "transparent"
+                    radius: 14
+                    border.width: duelInteraction.trayOpen ? 1 : 0
+                    border.color: Theme.border
                     Item {
                         id: responseDock
                         objectName: "responseDock"
@@ -935,42 +839,19 @@ ApplicationWindow {
                             : duelInteraction.responseWidth
                         width: duelInteraction.trayOpen ? 0 : actionWidth || duelAnimations.noticeWidth
                         height: parent.height
-                        readonly property bool paired: !duelInteraction.trayOpen && chainStrip.visible && actionWidth>0
-                        readonly property real gap: 44
-                        readonly property int capacity: Math.max(1,Math.floor((parent.width-actionWidth-gap-20+chainStrip.gap)/166))
-                        x: paired ? chainStrip.x+chainStrip.width+gap : (parent.width-width)/2
+                        anchors.horizontalCenter: parent.horizontalCenter
                     }
-                    ChainStrip {
+                    ChainMarkers {
                         id: chainStrip
-                        objectName: "chainStrip"
-                        x: responseDock.paired ? (parent.width-width-responseDock.gap-responseDock.actionWidth)/2 : 10
-                        opacity: duelAnimations.chainOpacity
-                        canExpand: duelInteraction.trayOpen && showing
-                        onExpansionToggled: duelInteraction.chainExpanded=!duelInteraction.chainExpanded
-                        onCanExpandChanged: if(!canExpand) duelInteraction.chainExpanded=false
-                        width: canExpand && !duelInteraction.chainExpanded ? 144 : responseDock.paired
-                            ? Math.min(responseDock.capacity,rows.length)*166-gap : parent.width - 20
-                        anchors.top:parent.top
-                        anchors.topMargin:10
-                        anchors.bottom:parent.bottom;anchors.bottomMargin:10
+                        objectName: "chainMarkers"
+                        parent: duelStage
+                        anchors.fill: parent
+                        visible: !window.videoRendering && !window.preparingPractice && !intermission.idle
+                        z: 15
                         links: window.chainLinks
-                        effectSurface:duelAnimations
-                        originFor:event=>{
-                            if(event.kind==="showCard"){
-                                if(event.card?.location===2){
-                                    const point=ownHand.activationPoint(event.card.instance,duelAnimations)
-                                        || opponentHand.activationPoint(event.card.instance,duelAnimations,event.handActivation ? event.card.code : 0)
-                                    if(point)return point
-                                }
-                                // 没有可公开定位的实例时，保留大图下沿起点。
-                                const center=duelAnimations.presentationCenter
-                                const height=event.handActivation ? duelAnimations.handDisplayHeight : duelAnimations.showCardHeight
-                                return Qt.point(center.x,center.y+height/2+5)
-                            }
-                            const from=event.from
-                            if(!from || !event.card?.instance || !event.card.code || event.card.faceDown || event.card.viewLocked)return null
-                            return [4,8,16,32,64].includes(from.location) ? duelAnimations.activationEdge(from,event.card) : null
-                        }
+                        field: duelField
+                        hand: ownHand
+                        otherHand: opponentHand
                         playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                         // 悬停优先。移开时重新读取当前环，不能补播已经结束的发动。
                         onHoveredNumberChanged: if (!hoveredNumber) resumeChain.restart()
@@ -985,27 +866,24 @@ ApplicationWindow {
                     }
                 }
             }
-            // 窗口只占用玩家信息和时点之间的空隙，左右各留一条可见的光带。
             Item {
                 id: activityPanel
-                parent: duelStage
-                z: 7
-                anchors.left: parent.left; anchors.right: parent.right
-                anchors.leftMargin: 28; anchors.rightMargin: 28
-                y: fieldStatus.y + fieldStatus.height + 14
-                // 固定留出阶段和可换行的时点文字，切换询问不能挤动记录。
-                height: Math.max(0, Math.min(duelStage.height-118,
-                    handTimingControls.y-14) - y)
-                readonly property real panelWidth: Math.floor(Math.min(window.replayLayout ? Math.max(240,window.sidePanelWidth) : window.sidePanelWidth,
-                    Math.max(duelStage.minimumPanel, (width-1000*duelStage.sceneScale)/2-10)))
-                readonly property real slide: 120*(1-homeTransition.panels)+(panelWidth+30)*duelField.spreadProgress
-                visible: !window.videoRendering && !window.preparingPractice && duelField.spreadProgress<1
-                    && !deckEditorDialog.visible
-                enabled: duelField.spreadProgress===0
-                opacity: homeTransition.panels*(1-duelField.spreadProgress)
+                objectName: "activityPanel"
+                anchors.right: parent.right
+                anchors.top: parent.top; anchors.bottom: parent.bottom
+                width: Math.max(1,duelBody.railWidth-10)
+                visible: !window.videoRendering && !window.preparingPractice && !deckEditorDialog.visible
+                opacity: homeTransition.panels
+                Item {
+                    id: railControls
+                    y: fieldStatus.y + fieldStatus.height + 12
+                    width: parent.width
+                    height: handTimingControls.buttonHeight
+                }
                 ColumnLayout {
-                    x: -activityPanel.slide
-                    width: activityPanel.panelWidth; height: parent.height
+                    anchors.top: railControls.bottom; anchors.topMargin: 10
+                    anchors.bottom: communication.top; anchors.bottomMargin: 10
+                    width: parent.width
                     spacing: 6
                     ColumnLayout {
                         objectName: "duelInformationPanel"
@@ -1074,7 +952,9 @@ ApplicationWindow {
                         }
                     }
                     DuelHistory {
+                        id: historyPanel
                         objectName: "duelHistory"
+                        interaction: duelInteraction
                         readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.historyGroups
@@ -1082,8 +962,11 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    x: parent.width-width+activityPanel.slide
-                    width: activityPanel.panelWidth; height: parent.height
+                    id: communication
+                    anchors.bottom: parent.bottom
+                    width: parent.width
+                    height: window.practiceLayout ? practiceControls.implicitHeight
+                        : window.replayLayout ? Math.min(parent.height*0.48, 424) : parent.height*0.28
                     ReplayPanel {
                         objectName: "replayPanel"
                         anchors.fill: parent
@@ -1092,6 +975,7 @@ ApplicationWindow {
                         session: window.session
                     }
                     PracticePanel {
+                        id: practiceControls
                         width: parent.width
                         visible: window.practiceLayout
                         blocked: duelAnimations.exitingPractice || duelAnimations.presentationBusy
@@ -1119,7 +1003,7 @@ ApplicationWindow {
         anchors.fill: parent; z: 50
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
-        noticeHost: window.preparingPractice || window.videoRendering ? null : responseDock
+        noticeHost: null
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
@@ -1175,15 +1059,12 @@ ApplicationWindow {
                 if (window.videoRendering && event.kind==="banner" && !(event.resetOverlays && window.session.info.finished))return
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
                 else {
-                    if(!window.videoRendering && (event.kind==="chainSolve" || event.style==="negate" || (event.style==="activate" && event.number)))
-                        chainStrip.pulse(event)
                     duelAnimations.play(event)
                 }
             }
             function resetPresentation() {
                 window.pinnedDetail=null
                 duelField.clearPhase()
-                chainStrip.resetPulse()
                 fieldStatus.resetLife()
                 duelAnimations.clear()
             }
@@ -1418,10 +1299,10 @@ ApplicationWindow {
     PracticeOpeningDialog {
         id: practiceOpening
         anchors.centerIn: parent
-        // 换备占满对局中栏。扣除上下边距、底栏和间距，再换算到首页的坐标。
+        // 换备占满对局中栏，在首页按同一高度换算。
         readonly property real duelScale: Theme.windowScale(window.width, window.height, Theme.duelSizes)
         readonly property real duelHeight: window.height / duelScale
-        height: Math.round((duelHeight - 24 - 10 - window.reserveHeightFor(duelHeight, Theme.duelSizes)) * duelScale / window.uiScale)
+        height: Math.floor(Math.min(window.height-26, (duelHeight-24)*duelScale) / window.uiScale)
     }
     DeckBoxPicker {
         id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage;projectionItem:homeProjection
@@ -1499,7 +1380,7 @@ ApplicationWindow {
         trayHost: reserve
         responseHost: responseDock
         edgeHost: fieldEdges
-        chainInset: chainStrip.visible ? chainStrip.width + 20 : 0
+        browserHost: historyPanel.browserHost
         targetHints: duelAnimations.targetHints
         ownExtraCards: window.scene.ownExtra || []
         handCardHeight: ownHand.heightFor(ownHand.cards.length)
@@ -1521,11 +1402,10 @@ ApplicationWindow {
     ResponseDialog {
         autoOpen: !duelInteraction.handlesRequest
         id: responseDialog
-        docked: !window.preparingPractice
-        covered: docked && duelInteraction.trayOpen
-        parent: docked ? responseDock : workspace
-        dockWidth: reserve.width - (chainStrip.showing ? 228 : 36)
-        presentationCenter: docked ? Qt.point(parent.width/2,parent.height/2) : workspace.fieldCenter
+        docked: false
+        covered: duelInteraction.trayOpen
+        parent: workspace
+        presentationCenter: workspace.fieldCenter
     }
     FolderDialog {
         id: folderDialog

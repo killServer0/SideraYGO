@@ -805,7 +805,7 @@ Item {
             readonly property bool docked: !!animationSurface.noticeHost
             parent: animationSurface.noticeHost || animationSurface
             anchors.fill: parent
-            visible: !docked || !animationSurface.centerOccupied
+            visible: !animationSurface.centerOccupied
             enabled: false
             property int instance: 0
             property int own: 0
@@ -941,7 +941,7 @@ Item {
         center: animationSurface.noticeHost ? Qt.point(parent.width/2,parent.height/2) : animationSurface.presentationCenter
         maximumWidth: animationSurface.noticeHost ? parent.parent.width-48 : animationSurface.width-24
         maximumHeight: animationSurface.noticeHost ? parent.height-12 : animationSurface.height
-        visible: opacity>0 && (!animationSurface.noticeHost || !occupied)
+        visible: opacity>0 && !occupied
         occupied: animationSurface.centerOccupied
         onPhaseStarted: (duration,tint) => animationSurface.phaseStarted(duration,tint)
     }

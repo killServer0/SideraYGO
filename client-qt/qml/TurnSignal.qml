@@ -43,7 +43,7 @@ Item {
         if(event && event!=="描述未收录")return event.replace(/^怪兽(特殊召唤|反转召唤|召唤)成功$/, "$1成功时")
         if(trigger || request.effectDescription===221)return "诱发时点"
         if(responding)return "自由时点"
-        return controller.phaseName
+        return controller.classic ? "" : controller.phaseName
     }
     readonly property string selectionHint:direct ? (request.title || "").split("\n").slice(0,-1).join(" ") : ""
     readonly property string context:request.extraSummonName || (request.message===26 ? "" : selectionHint)
@@ -158,20 +158,20 @@ Item {
             }
         }
     }
-    // 左下角固定留给时点；不放跳过按钮、候选卡或操作指令。
     Column {
         id: clock
         objectName:"timingClock"
-        transformOrigin: Item.BottomLeft
-        scale: controller.sizes.clock / 100
+        transformOrigin: Item.Center
+        scale: controller.classic ? controller.cellWidth/160 : controller.sizes.clock / 100
         visible:signalBar.timing.length>0
-        anchors.left:parent.left;anchors.leftMargin:14
-        anchors.bottom:parent.bottom;anchors.bottomMargin:13
-        width:controller.clockWidth
+        x: controller.classic ? controller.cueCenter.x+controller.cellWidth*2-width/2 : 14
+        y: controller.classic ? controller.cueCenter.y-height/2-(controller.phaseOptions.length ? controller.cellWidth*0.24 : 0)
+                              : parent.height-height-13
+        width:controller.classic ? 150 : controller.clockWidth
         spacing:2
         Text {
             objectName:"timingPhase"
-            visible:text.length>0 && text!==signalBar.timing
+            visible:!controller.classic && text.length>0 && text!==signalBar.timing
             text:controller.phaseName
             width:parent.width
             color:"#d7e5ff"
@@ -191,6 +191,7 @@ Item {
             objectName:"timingEvent"
             width:parent.width
             text:signalBar.timing
+            horizontalAlignment: controller.classic ? Text.AlignHCenter : Text.AlignLeft
             color:signalBar.responding || signalBar.effect ? Theme.gold : signalBar.ink
             font.pixelSize:Math.round(Math.max(28,Math.min(36,controller.clockWidth*0.18)))
             font.weight:Font.DemiBold
@@ -205,12 +206,71 @@ Item {
             ToolTip.text:text
         }
     }
+    Rectangle {
+        id: chainQuestion
+        objectName: "chainQuestion"
+        visible: controller.chainAsking && !controller.trayOpen
+        width: Math.min(parent.width-24, controller.cellWidth*2.84, Math.max(350, source.implicitWidth+58))
+        height: questionBody.height+44
+        x: controller.cueCenter.x-width/2
+        y: controller.cueCenter.y-height/2
+        color: Theme.surface(Window.window)
+        radius: 13; border.color: Theme.border
+        MouseArea { anchors.fill: parent }
+        Column {
+            id: questionBody
+            anchors.centerIn: parent
+            width: parent.width-40
+            spacing: 12
+            Label {
+                id: source
+                objectName: "chainQuestionSource"
+                width: parent.width
+                visible: text.length>0
+                horizontalAlignment: Text.AlignHCenter
+                text: signalBar.sourceName ? signalBar.sourceName+"的"+signalBar.effectNumber+"效果发动"
+                    : signalBar.chain && !signalBar.trigger ? signalBar.question : ""
+                color: signalBar.sourceLink?.player ? Theme.opponent : Theme.own
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: 21; font.weight: Font.DemiBold
+            }
+            Label {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                objectName: "chainQuestionText"
+                text: signalBar.emptyResponse ? "无可发动" : signalBar.chain && !signalBar.trigger ? "是否连锁？" : signalBar.question
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize: 25; font.bold: true; color: Theme.text
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 16
+                UiButton {
+                    objectName: "chainYes"
+                    visible: !signalBar.emptyResponse
+                    text: "是"; primary: true
+                    width: Math.min(146,(questionBody.width-16)/2); height: 46; font.pixelSize: 21
+                    property var serial
+                    onPressed: serial = controller.request.serial
+                    onClicked: controller.acceptChain(serial)
+                }
+                UiButton {
+                    objectName: "chainDecline"
+                    text: signalBar.emptyResponse ? "继续" : "否"
+                    width: Math.min(146,(questionBody.width-16)/2); height: 46; font.pixelSize: 21
+                    property var serial
+                    onPressed: serial = controller.request.serial
+                    onClicked: if(serial === controller.request.serial) controller.declineChain()
+                }
+            }
+        }
+    }
     // 外观按内容留白。只有操作按钮接收点击，面板边缘允许点到下方的卡。
     Item {
         id: cue
         objectName:"timingCue"
         // 场上保留可选卡和格子的高亮，文字和确认按钮与时点询问共用决斗盘。
-        readonly property bool docked: !!controller.responseHost
+        readonly property bool docked: !!controller.responseHost && !controller.classic
         parent: docked ? controller.responseHost : signalBar
         readonly property real preferredScale: controller.sizes.cue / 100
         // 极长的连锁卡名和「无可发动」可能同时出现。先按目标字号排版，超高才等比收小。
@@ -225,7 +285,8 @@ Item {
         enabled:!yielding
         Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
-        visible:signalBar.visible && !controller.trayOpen && (response || signalBar.direct)
+        visible:signalBar.visible && !controller.trayOpen && (signalBar.direct
+            || (response && (!controller.classic || signalBar.mandatory || (controller.hiddenChoices && !controller.chainAsking))))
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}
         TextMetrics {id:detailSize;font:detailLabel.font;text:signalBar.detail}

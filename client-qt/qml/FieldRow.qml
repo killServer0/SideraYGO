@@ -30,6 +30,12 @@ Item {
         const pose=Geometry.rectangle(x,y,w,h,0)
         return Geometry.pose(pose.corners.map(p => row.mapToItem(target,p.x,p.y)),pose.rotation)
     }
+    function markerCenter(sequence, target) {
+        const tile=handTiles.itemAt(sequence)
+        if (!tile) return pointFor(sequence,target).center
+        const face=tile.waveSurface
+        return mapToItem(target,face.x+face.width/2,face.y+face.height*(1-face.scale/2))
+    }
     // 只认此次发动明确公开的实例。洗手后的同名记忆不能用来定位。
     function activationPoint(instance,layer,announcedCode) {
         if(!visible || !instance || movingInstances.includes(instance))return null

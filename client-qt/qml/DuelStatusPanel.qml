@@ -21,9 +21,10 @@ Item {
     property real targetPlayerHeight: 0
     // 信息栏始终占场地区域同一比例，避免大窗口被固定像素上限压小。
     readonly property real playerWidth: 280 * hudScale
-    readonly property real hudScale: targetPlayerHeight > 0 ? targetPlayerHeight / 87
+    property bool stacked: false
+    readonly property real hudScale: stacked ? width / 280 : targetPlayerHeight > 0 ? targetPlayerHeight / 87
         : Math.min(width * 0.28, maximumPlayerWidth) / 280
-    implicitHeight: 80 * hudScale
+    implicitHeight: (stacked ? 172 : 80) * hudScale
     height: implicitHeight
     FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
     readonly property bool lifeBusy: own.counting || other.counting
@@ -119,7 +120,7 @@ Item {
         }
         objectName: "playerFrame-" + relativePlayer
         width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.playerWidth
-        height: status.homeProfile ? (status.accountLoggedIn ? 68 : 48) * unit : status.height
+        height: status.homeProfile ? (status.accountLoggedIn ? 68 : 48) * unit : 80 * unit
         AccountRating {
             id: rating
             objectName: "playerRating-" + player.relativePlayer
@@ -348,6 +349,6 @@ Item {
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
             + "，手牌 " + handCount + " 张" + (status.info.timeLimit > 0 ? "，剩余 " + timeLeft + " 秒" : "")
     }
-    PlayerPanel { id: own; relativePlayer: 0; anchors.left: parent.left }
+    PlayerPanel { id: own; relativePlayer: 0; y: status.stacked ? 92 * unit : 0; anchors.left: parent.left }
     PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; visible:!status.homeProfile }
 }

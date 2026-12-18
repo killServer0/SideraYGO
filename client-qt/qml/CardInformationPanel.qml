@@ -59,7 +59,7 @@ Rectangle {
         spacing: panel.stacked ? 10 : panel.inSidebar ? 6 : 8
         // 分隔线紧跟等比卡图，切卡不改变图高。
         readonly property int sidebarImageWidth: panel.stacked
-            ? Math.floor(Math.min(width-4,height*0.39*177/254)) : panel.standalone ? 156
+            ? Math.floor(Math.min(width*0.54,height*0.205*177/254)) : panel.standalone ? 156
             : Math.floor(Math.min(Math.max(81, width * 0.38), Math.max(120, height - 338) * 177 / 254, 126))
         GridLayout {
             Layout.fillWidth: true
@@ -177,7 +177,7 @@ Rectangle {
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 color: Theme.secondary
-                font.pixelSize: panel.inSidebar ? Math.round(18 * panel.effectPercent / 100) : 14
+                font.pixelSize: panel.inSidebar ? Math.round((panel.stacked ? 22 : 18) * panel.effectPercent / 100) : 14
                 padding: 0
                 rightPadding: panel.inSidebar ? 5 : 6
                 background: null

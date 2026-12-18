@@ -10,6 +10,7 @@ Control {
     required property var controller
     property bool browsing: false
     property int player: 0
+    property bool grid: false
     property int location: 64
     property bool opened: false
     property var requestSerial
@@ -72,9 +73,12 @@ Control {
     // 额外卡组保留原卡尺寸。先给末张留出整张宽度，其余牌只占各自露出的部分。
     readonly property bool fitExtra: entries.length > 0 && entries.length <= 15 && !counters
         && (browsing ? location === 64 : entries.every(e => e.location === 64))
-    readonly property real tileHeight: extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
+    readonly property real gridHeight: Math.max(1,(width-36)/4)*254/177
+    readonly property real tileHeight: grid ? Math.min(gridHeight,Math.max(54,(height-10)/2-8))
+        : extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
     readonly property real tileWidth: tileHeight * 177 / 254
     readonly property real stride: {
+        if (grid) return tileWidth+6
         if (counters) return 136
         const natural = tileWidth + Geometry.handGap
         if (entries.length < 2) return natural
@@ -100,6 +104,13 @@ Control {
         rail.cancelFlick()
         const last = Math.max(0, rail.contentWidth - rail.width)
         const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
+        if (grid) {
+            const focus = i < 0 ? entries.findIndex(e=>e.card?.targetSources?.length) : i
+            const row = Math.floor(focus / 4)
+            rail.contentY = Math.max(0, Math.min(rail.contentHeight-rail.height,
+                focus < 0 ? rail.contentHeight : row*(tileHeight+8)+(tileHeight-rail.height)/2))
+            return
+        }
         rail.contentX = i >= 0 ? Math.min(last, Math.max(0, i*stride + (tileWidth-rail.width)/2))
                               : browsing && !extra ? last : 0
     }
@@ -122,6 +133,7 @@ Control {
             else controller.toggle(entry.copies[entry.copies.length-1],anchor)
             return
         }
+        if (controller.chainAsking) return
         const actions = browsing ? entry.actions : entry.choices || [entry]
         if (actions.length > 1) controller.activateOptions(actions, anchor)
         else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)
@@ -131,6 +143,7 @@ Control {
     contentItem: Item {
         Column {
             id: prompt
+            visible: !tray.grid
             width: tray.browsing && tray.fitExtra ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
             x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
@@ -189,6 +202,7 @@ Control {
             }
         }
         Rectangle {
+            visible: !tray.grid
             anchors.left: prompt.right; anchors.verticalCenter: parent.verticalCenter
             width: 1; height: parent.height*0.72
             gradient: Gradient {
@@ -200,17 +214,20 @@ Control {
         Flickable {
             id: rail
             objectName: "galleryGrid"
-            anchors.left: prompt.right; anchors.right: actions.left
+            anchors.left: tray.grid ? parent.left : prompt.right
+            anchors.right: tray.grid ? parent.right : actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.fitExtra ? width : Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
-            contentHeight: height
+            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + (tray.entries.length-1)*tray.stride + (tray.counters ? tray.stride : tray.tileWidth))
+            contentHeight: tray.grid ? Math.max(height,Math.ceil(tray.entries.length/4)*(tray.tileHeight+8)) : height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             onContentXChanged: if(tray.controller.pickedTile?.inChoiceTray)tray.controller.pickedTile=null
-            flickableDirection: Flickable.HorizontalFlick
+            flickableDirection: tray.grid ? Flickable.VerticalFlick : Flickable.HorizontalFlick
+            ScrollBar.vertical: ScrollBar { policy: tray.grid ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
             ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             WheelHandler {
+                enabled: !tray.grid
                 target: null
                 orientation: Qt.Vertical
                 onWheel: event => {
@@ -230,8 +247,8 @@ Control {
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
-                    x: Math.max(10,(rail.width-tray.naturalWidth)/2) + index * tray.stride
-                    y: tray.counters ? 12 : (rail.height - height) / 2 - 2
+                    x: tray.grid ? (index%4)*rail.width/4+(rail.width/4-tray.tileWidth)/2 : Math.max(10,(rail.width-tray.naturalWidth)/2) + index * tray.stride
+                    y: tray.grid ? Math.floor(index/4)*(tray.tileHeight+8) : tray.counters ? 12 : (rail.height - height) / 2 - 2
                     width: tray.counters ? tray.stride : tray.tileWidth
                     height: tray.tileHeight
                     z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + index : index
@@ -313,6 +330,7 @@ Control {
         }
         Column {
             id: actions
+            visible: !tray.grid
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             anchors.rightMargin: tray.controller.chainInset ? tray.spare : tray.spare/2
             width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 116

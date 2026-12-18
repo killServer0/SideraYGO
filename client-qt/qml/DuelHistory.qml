@@ -7,6 +7,10 @@ Rectangle {
     id: history
     required property var messages
     property bool readOnly: false
+    property var interaction
+    readonly property alias browserHost: browserArea
+    readonly property var pile: interaction?.browser || null
+    readonly property bool browsing: !!pile?.opened
     property int messageOffset: 0
     signal expand()
     color: Theme.surface(Window.window)
@@ -20,8 +24,32 @@ Rectangle {
         RowLayout {
             spacing: 3
             Rectangle { implicitWidth: 3; implicitHeight: 15; radius: 1; color: Theme.own }
-            Label { text: "对局记录"; color: Theme.text; font.pixelSize: history.width<180 ? 15 : 17; font.bold: true }
+            UiButton {
+                objectName: "historyTab"
+                flat: true; highlighted: !history.browsing
+                text: history.interaction ? "记录" : "对局记录"
+                Layout.preferredHeight: 30
+                onClicked: history.pile?.close()
+            }
+            UiButton {
+                objectName: "graveTab"
+                visible: !!history.interaction
+                flat: true; highlighted: history.browsing
+                text: history.browsing && history.pile.location === 32 ? "除外" : "墓地"
+                Layout.preferredHeight: 30
+                onClicked: history.interaction.browseZone(history.browsing ? 1-history.pile.player : 0,
+                                                         history.browsing ? history.pile.location : 16)
+            }
+            Label {
+                visible: history.browsing
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+                text: history.browsing ? history.pile.title + "  " + history.pile.cards.length : ""
+                color: history.pile?.accent || Theme.text
+                font.pixelSize: 15
+            }
             Item {
+                visible: !history.browsing
                 Layout.fillWidth: true
                 implicitHeight: 22
                 readonly property var context: history.messages[view.readingIndex<0 ? history.messages.length-1 : view.readingIndex]
@@ -45,7 +73,7 @@ Rectangle {
                 objectName: "historyLatest"
                 symbol: "latest"; text: "回到最新记录"
                 Layout.preferredWidth: 24; Layout.preferredHeight: 28
-                visible: !history.readOnly && !view.atYEnd && view.count > 0
+                visible: !history.browsing && !history.readOnly && !view.atYEnd && view.count > 0
                 Rectangle {
                     visible: view.unread
                     anchors.right: parent.right; anchors.top: parent.top
@@ -55,14 +83,20 @@ Rectangle {
             }
             IconAction {
                 objectName: "duelLogButton"
-                visible: !history.readOnly
+                visible: !history.browsing && !history.readOnly
                 symbol: "history-expand"; text: "展开记录"
                 Layout.preferredWidth: 24; Layout.preferredHeight: 28
                 onClicked: history.expand()
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
+        Item {
+            id: browserArea
+            visible: history.browsing
+            Layout.fillWidth: true; Layout.fillHeight: true
+        }
         HistoryList {
+            visible: !history.browsing
             firstSerial: history.messageOffset || 0
             id: view
             objectName: "historyEntries"

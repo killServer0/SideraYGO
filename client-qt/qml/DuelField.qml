@@ -514,10 +514,11 @@ Item {
                     visible: field.live && text.length > 0
                     x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
                     width: 100; height: 68; topPadding: 26
-                    text: field.phaseLabel(field.phase)
-                    font.pixelSize: 29; font.weight: Font.Bold; font.letterSpacing: 1
+                    text: field.interaction?.classic ? field.interaction.phaseName : field.phaseLabel(field.phase)
+                    font.pixelSize: field.interaction?.classic ? 20 : 29; font.weight: Font.Bold
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    color: Theme.number; font.family: numberFont.name
+                    color: Theme.number; font.family: field.interaction?.classic ? Qt.application.font.family : numberFont.name
                     background: Rectangle {
                         color: Theme.badge; border.color: Theme.badgeBorder; radius: 5
                         Rectangle {
@@ -532,7 +533,7 @@ Item {
                         objectName: "currentGameTurn"
                         anchors.top: parent.top; anchors.topMargin: 7; anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
-                        text: "G"+field.gameNumber+" · T"+field.turn
+                        text: field.interaction?.classic ? "第 "+field.turn+" 回合" : "G"+field.gameNumber+" · T"+field.turn
                         font.pixelSize: 18; font.family: numberFont.name; font.weight: Font.DemiBold
                         fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
                         color: "#acd9ff"
@@ -556,7 +557,8 @@ Item {
                         opacity: field.entryProgress
                         // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
                         x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
-                        y: 296 + (128 - height) / 2; width: 100; height: 43
+                        y: 296 + (128 - height) / 2 + (field.interaction?.classic && modelData.phase===512 ? 20 : 0)
+                        width: 100; height: 43
                         text: field.phaseLabel(modelData.phase)
                         font: phaseIndicator.font
                         topPadding: 2; bottomPadding: 0
@@ -676,15 +678,36 @@ Item {
                             count: pileSlot.spreading ? pileSlot.covered : parent.collection?parent.displayedCount:parent.restingCards.length+parent.pending
                             topCard: pileSlot.spreading ? ({kind:"hidden", faceDown:true}) : parent.topCard
                             back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
-                            // 牌堆只沿顶牌画框，展开后在对应实例上画框。
-                            targetHint: field.fieldHints.find(h=>h.motion==="target" && h.sourceLocation.player===modelData.player
-                                && h.sourceLocation.location===modelData.location) || null
+                            // 弹出的目标卡自行画框，不能同时标亮另一张堆顶卡。
+                            targetHint: targetSlide.visible || pileSlot.spreading ? null : targetSlide.hint
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
                             activatable: !!field.interaction && field.interaction.zoneActivatable(modelData.player, modelData.location)
                             onActivated: (instance, anchor) => {
                                 if(parent.actionable || parent.browsable) field.interaction.activateZone(modelData.player,modelData.location)
                                 else if(instance) field.cardActivated(instance,anchor)
                             }
+                        }
+                        // 只移动本次被指定的卡片，保持实际牌堆、数量和点击区域不变。
+                        CardTile {
+                            id: targetSlide
+                            objectName: "targetSlide-"+pileSlot.modelData.player+"-"+pileSlot.modelData.location
+                            readonly property var hint: field.fieldHints.find(h=>h.motion==="target"
+                                && h.sourceLocation.player===pileSlot.modelData.player
+                                && h.sourceLocation.location===pileSlot.modelData.location && h.departed) || null
+                            readonly property var targetCard: hint ? pileSlot.cards.find(c=>c.instance===hint.instance) : null
+                            readonly property real travel: Math.min(1,Math.min(hint?.progress || 0,1-(hint?.progress || 0))*6)
+                            visible: !pileSlot.spreading && !!hint?.departed && !!targetCard
+                                && [16,32].includes(pileSlot.modelData.location)
+                            enabled: false
+                            width: zonePile.width; height: zonePile.height
+                            x: zonePile.x+zonePile.topLift.x+(zonePile.opponent ? -1 : 1)*width*0.82*travel*(2-travel)
+                            y: zonePile.y+zonePile.topLift.y
+                            rotation: zonePile.cardRotation; scale: zonePile.topLift.scale
+                            compact: true; traceable: false
+                            backIndex: zonePile.pileBackIndex
+                            cardData: targetCard?.code && !targetCard.viewLocked && !targetCard.faceDown
+                                ? targetCard : ({kind:"hidden",known:false,empty:false})
+                            targetHint: hint
                         }
                         MetricBadge {
                             id:pileCounter
@@ -703,8 +726,11 @@ Item {
                             }
                             opacity:floating?0:fade
                             animateChanges:field.collecting
-                            // 数量贴在顶牌中心，随实体厚度抬升；不跟随对手牌面倒转。
+                            // 环号占用中央时，数量移到牌堆外侧，避开相邻格和编号。
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
+                                + (numbered ? (modelData.x<500 ? -1 : 1)*(48+width/2) : 0)
+                            readonly property bool numbered: field.chainLinks.some(link => !link.solved && !link.negated
+                                && link.traceZone && pileSlot.matches(link.traceZone))
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
                             textObjectName: "pileCount-" + modelData.player + "-" + modelData.location
                             text: String(total) + (modelData.location === 64 ? " (" + faceUp + ")" : "")
