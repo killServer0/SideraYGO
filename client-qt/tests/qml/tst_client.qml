@@ -7027,15 +7027,23 @@ Item {
             const preview=findChild(dialog.contentItem,"homeSearchPreview")
             tryCompare(preview.card,"code",89631139)
             const card=dialog.matches[0]
+            const countLabel=findChild(dialog.contentItem,"searchResultCount")
+            compare(countLabel.text,"1 张")
             dialog.matches=[card,Object.assign({},card,{alias:card.code,code:card.code+1}),
-                            Object.assign({},card,{code:1234,mentioned:true})]
+                            Object.assign({},card,{code:1234,mentioned:true}),
+                            Object.assign({},card,{code:1235,alias:1234,mentioned:true})]
             tryCompare(results,"count",2)
+            compare(countLabel.text,"2 张")
+            tryVerify(()=>!!results.itemAtIndex(0))
+            compare(findChild(results.itemAtIndex(0),"searchCardStats").text,"3000 / 2500")
+            verify(!findChild(results.itemAtIndex(0),"searchCardType").text.includes("卡图"))
             results.currentIndex=0
             const nextArt=findChild(preview,"nextArtwork")
             compare(nextArt.iconSize,10)
             verify(nextArt.width>=28 && nextArt.height>=42)
             mouseClick(nextArt)
             compare(preview.card.code,card.code+1)
+            compare(countLabel.text,"2 张")
             mouseClick(findChild(preview,"previousArtwork"))
             compare(preview.card.code,card.code)
             tryVerify(()=>!!results.itemAtIndex(1)?.groupStart)

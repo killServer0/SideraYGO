@@ -7,6 +7,12 @@ import "CardTypes.js" as CardTypes
 AbstractButton {
     id: result
     required property var modelData
+    property bool showFacts: false
+    readonly property bool monster: showFacts && !!(modelData.type & 1)
+    readonly property bool link: !!(modelData.type & 0x4000000)
+    function stat(value) {
+        return value >= 0 ? String(value) : "?"
+    }
     property bool selected: false
     width: ListView.view ? ListView.view.width - 12 : implicitWidth
     property bool groupStart: false
@@ -50,11 +56,41 @@ AbstractButton {
             }
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                Layout.minimumWidth: 0
+                spacing: 6
+                AttributeBadge {
+                    visible: result.monster && attribute > 0 && !(attribute & (attribute - 1))
+                    Layout.preferredWidth: 21; Layout.preferredHeight: 21
+                    attribute: result.modelData.baseAttribute || 0
+                    label: result.modelData.attribute || ""
+                    selected: false; hovered: false
+                }
                 Label {
+                    visible: result.monster
+                    text: !result.monster ? "" : result.link ? "LINK-" + result.modelData.link
+                        : result.modelData.type & 0x800000 ? result.modelData.rank + " 阶" : "★ " + result.modelData.level
+                    color: result.link ? Theme.link : Theme.gold
+                    font.pixelSize: 13; font.bold: true
+                }
+                Label {
+                    objectName: "searchCardType"
                     Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
-                    text: CardTypes.describe(result.modelData).label + (result.modelData.prints?.length>1 ? "  ·  "+result.modelData.prints.length+" 幅卡图" : "")
+                    text: {
+                        const card = result.modelData, type = CardTypes.describe(card).label
+                        if (!result.showFacts) return type
+                        if (!result.monster) return [type, ...(card.series || [])].join(" · ")
+                        const race = card.race || ""
+                        return [race && !race.endsWith("族") ? race + "族" : race, type].filter(Boolean).join(" · ")
+                    }
+                    textFormat: Text.PlainText
                     color: Theme.muted; font.pixelSize: 13
+                }
+                Label {
+                    objectName: "searchCardStats"
+                    visible: result.monster
+                    text: result.link ? "ATK " + result.stat(result.modelData.attack)
+                        : result.stat(result.modelData.attack) + " / " + result.stat(result.modelData.defense)
+                    color: Theme.secondary; font.pixelSize: 13
                 }
             }
         }

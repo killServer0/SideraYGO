@@ -86,11 +86,12 @@ AnimatedDialog {
                 Keys.onUpPressed: event => { event.accepted = !inputMethodComposing; if (event.accepted) results.decrementCurrentIndex() }
             }
             Label {
-                visible: !dialog.searchable || dialog.matches.length > 0
+                objectName: "searchResultCount"
+                visible: !dialog.searchable || dialog.rows.length > 0
                 Layout.fillWidth: !dialog.searchable
                 Layout.preferredWidth: 92
                 horizontalAlignment: dialog.searchable ? Text.AlignHCenter : Text.AlignLeft
-                text: (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.matches.length + " 张"
+                text: (dialog.searchable && dialog.matches.length === 100 ? "显示前 " : "") + dialog.rows.length + " 张"
                 color: Theme.secondary
             }
             IconAction { symbol: "close"; text: "关闭"; onClicked: dialog.close() }
@@ -111,6 +112,7 @@ AnimatedDialog {
                 ScrollBar.vertical: ScrollBar {}
                 delegate: CardSearchResult {
                     required property int index
+                    showFacts: dialog.searchable
                     groupStart: !!modelData.mentioned && !dialog.rows[index-1]?.mentioned
                     selected: ListView.isCurrentItem
                     onClicked: results.currentIndex = index
