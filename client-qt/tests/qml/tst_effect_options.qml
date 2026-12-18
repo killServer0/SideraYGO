@@ -7,6 +7,8 @@ TestCase {
     name: "EffectOptions"
     when: windowShown
     visible: true
+    width: 400
+    height: 900
     Component {
         id: detail
         App.CardInformationPanel {inSidebar:true; width:260; height:540}
@@ -418,6 +420,143 @@ TestCase {
             + "else op=Duel.SelectOption(tp,aux.Stringid(id,8)) end\nend"
         const body="①：从以下效果选择1个发动。\n●回到手卡。\n●特殊召唤。"
         compare(locate(activation+8,script,body).text,"●特殊召唤。")
+    }
+    Component {
+        id: choiceSample
+        Item {
+            width: 360
+            height: 860
+            property var client
+            property alias panel: samplePanel
+            App.CardInformationPanel { id: samplePanel; anchors.fill: parent; inSidebar: true; stacked: true; card: ({}) }
+        }
+    }
+    function test_attributeCountChoice() {
+        const id=71599345, desc=id*16
+        const body="这个卡名的卡在1回合只能发动1张。\n①：宣言以下数量的属性才能发动。那个效果适用。"
+            +"这个回合的结束阶段，除自己是已把宣言的各属性的怪兽的效果在这个回合在场上·墓地发动的场合外，自己必须把自己场上的卡全部送去墓地。\n"
+            +"●2：以场上1只怪兽为对象才能发动。那个除外。\n●3：自己抽2张。那之后，选自己1张手卡丢弃。\n●4：场上2张表侧表示卡的效果无效。"
+        const source=registerEffect.replace("c:RegisterEffect","e:SetCountLimit(1,id+EFFECT_COUNT_CODE_OATH)\nc:RegisterEffect")
+            +target.replace(",3}",",4}").replace(",2}",",3}").replace(",1}",",2}")
+            .replace("e:SetLabel(op)","local att=Duel.AnnounceAttribute(tp,op,ATTRIBUTE_ALL)\ne:SetLabel(op,att)")
+        const context={code:id,source}
+        const sample=createTemporaryObject(choiceSample,this,{client:{effectContext:()=>context}})
+        const panel=sample.panel
+        panel.card={code:id,name:"决斗者之力",type:0x10002,text:body}
+        for (let i=1;i<=3;i++) {
+            panel.effectLink={code:id,description:desc,selectedOption:desc+i}
+            compare(panel.highlight?.text,body.split("\n")[i+1])
+            compare(findChild(panel,"effectHighlight").span.start,body.indexOf("●"+(i+1)))
+            compare(Effects.locate(body,context,desc,desc+i,{sameInstance:true})?.start,body.indexOf("①"))
+            if (i===2 && captureDirectory) {
+                waitForRendering(panel)
+                wait(80)
+                grabImage(panel).save(captureDirectory+"/choice-attribute.png")
+            }
+        }
+        panel.effectLink={code:id,description:desc,selectedOption:desc+2,solved:true}
+        compare(panel.highlight,null)
+        compare(Effects.locate(body,context,desc,0),null)
+    }
+    function test_costDoesNotOverrideTargetChoice() {
+        const cost=target.replace("s.target","s.cost").replace(/id,(\d)/g,(_,n)=>"id,"+(Number(n)+4))
+        const source=registerEffect.replace("e:SetTarget","e:SetCost(s.cost)\ne:SetTarget")+cost+"\n"+target
+        compare(Effects.locate(text,{code,source},activation,activation+6),null)
+        compare(Effects.locate(text,{code,source},activation,activation+2)?.text,"●特殊召唤。")
+        compare(Effects.locate(text,{code,source:source.replace("e:SetTarget(s.target)","")},activation,activation+6)?.text,"●特殊召唤。")
+        compare(locate(activation+1,target+"\n"+target.split("\n").slice(1).join("\n").replace("id,2","id,5")),null)
+    }
+
+    function test_bothOptions() {
+        const body="①：可以从以下效果选择1个发动。满足条件时可以选择两方。\n●回到手卡。\n●特殊召唤。"
+        const script="function s.target(e,tp)\nlocal op=Duel.SelectOption(tp,aux.Stringid(id,1),aux.Stringid(id,2),aux.Stringid(id,3))\nend"
+        compare(locate(activation+2,script,body)?.text,"●特殊召唤。")
+        compare(locate(activation+3,script,body)?.text,"●回到手卡。\n●特殊召唤。")
+        const translated="①：Select.\n●Return.\n●Summon."
+        compare(Effects.translatedSpan(locate(activation+3,script,body),body,translated)?.text,"●Return.\n●Summon.")
+        compare(locate(activation+3,script,body.replace("可以选择两方","可以抽卡")),null)
+    }
+
+    function test_unionHelper() {
+        const body="①：1回合1次，可以从以下效果选择1个发动。\n●把这张卡当作装备卡使用。\n●装备的这张卡特殊召唤。"
+        const link=(description,location,source="aux.EnableUnionAttribute(c,aux.TRUE)")=>
+            Effects.linkHighlight({effectContext:(_,desc)=>desc?{}:{code,source}},body,{code,description,location})
+        compare(link(1068,4)?.text,"●把这张卡当作装备卡使用。")
+        compare(link(1152,8)?.text,"●装备的这张卡特殊召唤。")
+        compare(link(1152,4),null)
+        compare(link(1068,4,"--aux.EnableUnionAttribute(c,aux.TRUE)"),null)
+    }
+
+    function test_filteredOptionTable() {
+        const script="function s.target(e,tp)\nlocal off=1\nlocal ops,opval={},{}\n"
+            +[5,7,8].map(n=>"if b then\nops[off]=aux.Stringid(id,"+n+")\nopval[off]=1\noff=off+1\nend\n").join("")
+            +"local op=Duel.SelectOption(tp,table.unpack(ops))+1\nend"
+        compare(locate(activation+7,script)?.text,"●特殊召唤。")
+        compare(locate(activation+7,script.replace("id,5","id,7")),null)
+        compare(locate(activation+7,script.replace("id,5","id,n")),null)
+        compare(locate(activation+7,script.replace("ops[off]","ops[2]")),null)
+        compare(locate(activation+7,script.replace("off=off+1","off=1")),null)
+        compare(locate(activation+7,script.replace("unpack(ops)","unpack(other)")),null)
+        const inline="function s.target(e,tp)\nlocal t={}\nlocal p=1\n"
+            +[1,2,3].map(i=>"if b"+i+" then t[p]=aux.Stringid(id,"+i+") p=p+1 end\n").join("")
+            +"local op=Duel.SelectOption(tp,table.unpack(t))\nend"
+        compare(locate(activation+3,inline)?.text,"●场地回到手卡。")
+        compare(locate(activation+3,inline.replace("p=p+1","p=p+2")),null)
+    }
+
+    function test_fixedChoiceLabels() {
+        const script="function s.target(e,tp)\nif b1 then\ne:SetLabel(1)\nDuel.SelectOption(tp,aux.Stringid(id,5))\n"
+            +"else\ne:SetLabel(2)\nDuel.SelectOption(tp,aux.Stringid(id,8))\nend\nend"
+        const body="①：从以下效果选择1个发动。\n●回到手卡。\n●特殊召唤。"
+        compare(locate(activation+8,script,body)?.text,"●特殊召唤。")
+        compare(locate(activation+8,script.replace("SetLabel(1)","SetLabel(2)"),body),null)
+    }
+
+    function test_registeredCostsAndEquipRanges() {
+        const effect=(slot,type,zone)=>registerEffect.replace("id,0","id,"+slot)
+            .replace("ACTIVATE",type).replace("e:SetTarget(s.target)","e:SetRange(LOCATION_"+zone+")\ne:SetCost(s.cost"+slot+")")
+        const costs=effect(0,"QUICK_O","MZONE")+effect(1,"IGNITION","MZONE")
+            +"function s.cost0(e,tp)\nc:RemoveOverlayCard(tp,3,3,REASON_COST)\nend\n"
+            +"function s.cost1(e,tp)\nc:RemoveOverlayCard(tp,7,7,REASON_COST)\nend"
+        const body="①：可以把这张卡的超量素材的以下数量取除，那个效果发动。\n●3个：特殊召唤。\n●7个：下次的对方回合跳过。\n②：结束阶段发动。"
+        compare(Effects.locate(body,{code,source:costs},activation+1,0)?.text,"●7个：下次的对方回合跳过。")
+        compare(Effects.locate(body,{code,source:costs.replace("7,7","3,7")},activation+1,0),null)
+        const equip="①：从以下效果选择1个发动。\n●把这张卡当作装备卡使用。\n●装备的这张卡特殊召唤。\n②：直接攻击。"
+        const source=effect(0,"IGNITION","MZONE")+effect(1,"IGNITION","SZONE")
+        compare(Effects.locate(equip,{code,source},activation+1,0)?.text,"●装备的这张卡特殊召唤。")
+        compare(Effects.locate(equip,{code,source:source.replace("LOCATION_SZONE","LOCATION_HAND")},activation+1,0),null)
+    }
+
+    function test_optionIdentifiesUndescribedEffect() {
+        const script=registerEffect.replace("e:SetDescription(aux.Stringid(id,0))","")
+        const source=script.replace("s.target","s.other")+script+target
+        const body="①：这张卡不受效果影响。\n"+text.replace("①","②")
+        compare(Effects.locate(body,{code,source},0,activation+2)?.text,"●特殊召唤。")
+        compare(Effects.locate(body,{code,source},0,0),null)
+        compare(Effects.locate(body+"\n"+text,{code,source},0,activation+2),null)
+        compare(locate(activation+3,target,text.slice(2))?.text,"●场地回到手卡。")
+        const legacy="另一个效果。\n"+text.slice(2)+"\n「听天投命」的每个效果1回合各能使用1次。"
+        compare(locate(activation+3,target,legacy)?.text,"●场地回到手卡。")
+    }
+
+    function test_separateChoiceRegistrations() {
+        const body="①：可以从以下选择1个，把那属性的手卡给对方观看发动。\n●炎：破坏。\n●炎·炎：特殊召唤。"
+        const effect=i=>registerEffect.replace("id,0","id,"+i).replace("s.target","s.tg"+i)
+            .replace("c:RegisterEffect","e:SetCountLimit(1,id)\nc:RegisterEffect")
+        const source=effect(1)+effect(2)
+        const hit=(script,desc,txt=body,use=null)=>Effects.locate(txt,{code,source:script},activation+desc,0,use)
+        compare(hit(source,1)?.text,"●炎：破坏。")
+        compare(hit(source,2)?.text,"●炎·炎：特殊召唤。")
+        compare(hit(source,2,body,{sameInstance:false})?.text,body)
+        const perChoice=body.replace("发动。","发动（这个卡名的以下效果1回合各能选择1次）。")
+        compare(hit(source,2,perChoice,{sameInstance:false})?.text,"●炎·炎：特殊召唤。")
+        compare(hit(effect(1),1),null)
+        compare(hit(effect(2)+effect(1),1),null)
+        compare(hit(effect(1)+effect(3),1),null)
+        compare(hit(source+effect(3),1),null)
+        compare(hit(effect(1)+effect(1).replace("s.tg1","s.other")+effect(2),1),null)
+        compare(hit(effect(1)+effect(1)+effect(2),1)?.text,"●炎：破坏。")
+        compare(hit(source,1,body.replace("选择1个","选择2个"))?.text==="●炎：破坏。",false)
     }
     function test_oncePerTurnScope() {
         const body="这个卡名的①的效果1回合只能使用1次。\n①：以1张卡为对象才能发动。那张卡回到手卡。"

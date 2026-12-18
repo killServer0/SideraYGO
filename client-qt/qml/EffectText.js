@@ -1,7 +1,11 @@
 // 只分析可静态确认的注册和处理函数。脚本来自资源包，始终作为文本读取。
+function scriptCode(source) {
+    return source.replace(/(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ")
+}
+
 function registrations(source, code, summon = false) {
     const variables = Object.create(null), operations = Object.create(null), result = []
-    const lines = source.replace(/(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ").split("\n")
+    const lines = scriptCode(source).split("\n")
     let fn = ""
     for (let raw of lines) {
         const line = raw.trim()
@@ -68,6 +72,11 @@ function segments(text) {
         }
         start = end + 1
     }
+    // 无编号旧卡也有独占一行的发动说明，保留前面的素材、召唤条件等原文。
+    if (!parts.length && text.includes("●")) {
+        const block = /^.*选择(?:其中)?1个发动.*(?:\n[ \t]*●.*){2,}/m.exec(text)
+        if (block) parts.push({start:block.index, end:block.index + block[0].length, zone:"", text:block[0]})
+    }
     return parts
 }
 
@@ -133,21 +142,61 @@ function score(e, part, hint) {
     return points
 }
 
+// 旧脚本在每个可选条件下向同一张表追加描述。只接受从 1 开始逐项递增的写法。
+function appendedOptions(source, name) {
+    const ids = []
+    const mentions = new RegExp("\\b" + name + "\\b")
+    const first = new RegExp("\\b" + name + "\\s*\\[\\s*([a-zA-Z_]\\w*)\\s*\\]").exec(source)
+    if (!first) return []
+    const counter = first[1]
+    const assignment = new RegExp("\\b" + counter + "\\s*=(?!=)")
+    const inline = new RegExp("^if\\b.+\\bthen\\s+" + name + "\\[" + counter
+        + "\\]=(@\\d+)(?:\\s+\\w+\\[" + counter + "\\]=\\d+)?\\s+" + counter + "=" + counter + "\\+1\\s+end$")
+    let table = false, offset = false, pending = false
+    for (const raw of source.split("\n")) {
+        const line = raw.replace(/\s+/g, "").replace(/;$/, "")
+        const single = inline.exec(raw)
+        if (single && table && offset && !pending) {
+            ids.push(single[1])
+            continue
+        }
+        if (line === "local"+counter+"=1" || line === counter+"=1") {
+            if (offset) return []
+            offset = true
+        } else if (line === counter+"="+counter+"+1") {
+            if (!pending) return []
+            pending = false
+        } else if (assignment.test(raw) && (offset || line !== "local"+counter+"=0")) return []
+        if (!mentions.test(raw)) continue
+        const init = /^local(\w+)(?:,\w+)*=\{\}(?:,\{\})*$/.exec(line)
+        if (init && init[1] === name && !table) {
+            table = true
+            continue
+        }
+        const row = /^(\w+)\[(\w+)\]=(@\d+)$/.exec(line)
+        if (!table || !offset || pending || !row || row[1] !== name || row[2] !== counter) return []
+        ids.push(row[3])
+        pending = true
+    }
+    return ids
+}
+
 // 从发动时的完整候选表还原原文顺序。实际提示可能只包含当时能选的几项。
-function choiceIndex(target, code, selected, count) {
+function choiceIndex(target, code, selected, count, both = false) {
     // 先折叠 Stringid 调用，再严格检查每项，跳过含动态参数的表。
     const strings = /(?:aux|Auxiliary)\.Stringid\s*\(\s*(id|\d+)\s*,\s*(\d+)\s*\)/g
     const source = target.replace(strings, (_, card, slot) =>
         (card === "id" || Number(card) === code) && Number(slot) < 16 ? "@" + slot : "?")
-    const calls = /((?:aux|Auxiliary)\.SelectFromOptions|Duel\.SelectOption)\s*\(\s*tp\s*,\s*([^()]*)\)/g
-    let call, index = -1
+    const calls = /((?:aux|Auxiliary)\.SelectFromOptions|Duel\.SelectOption)\s*\(\s*tp\s*,\s*(?:table\.unpack\(\s*(\w+)\s*\)|([^()]*))\s*\)/g
+    let call, complete = null
     while ((call = calls.exec(source))) {
         const direct = call[1] === "Duel.SelectOption"
-        const list = call[2].trim()
+        const list = (call[3] || "").trim()
         if (!direct && !(list.startsWith("{") && list.endsWith("}"))) return -1
-        const rows = direct ? list.split(",") : list.slice(1, -1).split(/\}\s*,\s*\{/)
-        if (rows.length < count) continue
-        if (rows.length !== count || index !== -1) return -1
+        const rows = call[2] ? appendedOptions(source.slice(0,call.index),call[2])
+            : direct ? list.split(",") : list.slice(1, -1).split(/\}\s*,\s*\{/)
+        if (rows.length < count && !call[2]) continue
+        if (rows.length !== count && !(both && rows.length === count + 1)) return -1
         const ids = []
         const pattern = direct ? /^@(\d+)$/ : /^[^,{}]+,\s*@(\d+)(?:\s*,\s*\d+)?$/
         for (let row of rows) {
@@ -157,28 +206,98 @@ function choiceIndex(target, code, selected, count) {
             if (ids.indexOf(id) !== -1) return -1
             ids.push(id)
         }
-        index = ids.indexOf(selected)
-        if (index < 0) return -1
+        if (complete && complete.slice(0,count).some((id,i) => id !== ids[i])) return -1
+        if (!complete || complete.length < ids.length) complete = ids
+        else if (ids.length > count && ids[count] !== complete[count]) return -1
     }
-    return index
+    if (complete) return complete.indexOf(selected)
+    // 有些脚本按时点分支，每次只发送一个选项，紧邻的标签给出原始序号。
+    const labeled = /:SetLabel\((\d+)\)\s*\nDuel\.SelectOption\(tp,@(\d+)\)/g
+    const ids = []
+    while ((call = labeled.exec(source))) {
+        const id = code * 16 + Number(call[2])
+        if (Number(call[1]) !== ids.length + 1 || ids.includes(id)) return -1
+        ids.push(id)
+    }
+    return ids.length === count && (source.match(/Duel\.SelectOption\b/g) || []).length === count
+        ? ids.indexOf(selected) : -1
 }
 
 function isChoice(part) {
-    return /选择(?:其中)?1个发动/.test(part.text.split("\n")[0]) && /\n\s*●/.test(part.text)
+    if (!part.text.includes("●")) return false
+    const header = part.text.split("\n")[0]
+    return /\n[ \t]*●/.test(part.text) && (/选择(?:其中)?1个(?:或者两方)?(?:才能(?:把这(?:个效果|张卡))?|，[^。]*)?发动/.test(header)
+        || /以下数量|取除[^。]*数量的以下效果/.test(header) && /发动/.test(header) && /\n[ \t]*●\d+[个张]?[：:]/.test(part.text))
 }
 
-function selectedBranch(part, matches, code, selected) {
-    if (!selected || Math.floor(selected / 16) !== code) return null
-    const branches = part.text.split(/\n(?=[ \t]*●)/)
-    let index = -1
-    for (let e of matches) {
-        const current = choiceIndex(e.target, code, selected, branches.length - 1)
-        if (current < 0 || (index !== -1 && index !== current)) return null
-        index = current
+function branchAt(part, branches, index, both = false) {
+    if (both && index === 2) {
+        const start = part.start + branches[0].length + 1
+        return {start, end:part.end, text:branches.slice(1).join("\n"), zone:part.zone}
     }
+    if (index < 0 || index >= branches.length - 1) return null
     const start = part.start + branches.slice(0, index + 1).join("\n").length + 1
     const text = branches[index + 1]
     return {start, end:start + text.length, text, zone:part.zone}
+}
+
+function equipChoices(rows) {
+    return rows.length === 3 && /当作装备卡/.test(rows[1]) && /装备的这张卡.*特殊召唤/.test(rows[2])
+}
+
+// 「神碑」等卡的每个选项分别注册。只有同组注册与原文一一对应，描述号也连续时才定位。
+function registeredIndex(effects, matches, code, branches, onlyPart) {
+    const first = matches[0]
+    if (!first.id || effects.some(e => e.id < 0)) return -1
+    const count = branches.length - 1
+    // 各项的发动时点可能不同，固定的素材代价仍能直接对应原文数量。
+    if (/超量素材的以下数量/.test(branches[0]) && matches.length === 1) {
+        const cost = /:RemoveOverlayCard\(\s*tp\s*,\s*(\d+)\s*,\s*\1\s*,\s*REASON_COST\s*\)/.exec(first.cost)
+        if (cost) {
+            const index = branches.findIndex(row => /^●(\d+)个?[：:]/.exec(row)?.[1] === cost[1])
+            return index - 1
+        }
+    }
+    const equip = equipChoices(branches)
+    const group = []
+    for (const e of effects) {
+        if (onlyPart && e.Type === "EFFECT_TYPE_ACTIVATE" && !e.Target && !e.Operation && !e.Cost) continue
+        if (!onlyPart && (e.Type !== first.Type || (!equip && e.Range !== first.Range))) {
+            if (e.id === first.id) return -1
+            continue
+        }
+        if (Math.floor(e.id / 16) !== code || /SelectFromOptions|SelectOption/.test(e.cost)) return -1
+        const previous = group[group.length-1]
+        // 同一处理可以按召唤、反转召唤、特殊召唤等多个时点分别注册。
+        if (previous && previous.id === e.id) {
+            if (["Target","Operation","Cost","Type","Range","CountLimit"].some(k => e[k] !== previous[k])) return -1
+            continue
+        }
+        if (previous && e.id !== previous.id + 1) return -1
+        group.push(e)
+    }
+    if (group.length !== count) return -1
+    if (equip && (group[0].Range !== "LOCATION_MZONE" || group[1].Range !== "LOCATION_SZONE")) return -1
+    return group.indexOf(first)
+}
+
+function resolveChoice(part, effects, matches, code, selected, onlyPart) {
+    const branches = part.text.split(/\n(?=[ \t]*●)/)
+    const count = branches.length - 1
+    if (count < 2) return null
+    if (!selected) {
+        const index = registeredIndex(effects,matches,code,branches,onlyPart)
+        return index < 0 ? null : {branch:branchAt(part,branches,index),matches}
+    }
+    if (Math.floor(selected / 16) !== code) return null
+    const both = count === 2 && /两方/.test(branches[0])
+    const tables = matches.filter(e => /SelectFromOptions|SelectOption/.test(e.cost))
+    if (!tables.length) return null
+    // 代价和效果都要选时，以后面的效果表为准，避免支付代价时提前标错。
+    const indices = tables.map(e => choiceIndex(/SelectFromOptions|SelectOption/.test(e.target)
+        ? e.target : e.cost,code,selected,count,both))
+    if (!indices.every(i => i >= 0 && i === indices[0])) return null
+    return {branch:branchAt(part,branches,indices[0],both),matches:tables}
 }
 
 // 只认单一发动注册与独占一行的旧卡文，材料说明和召唤条件不随之变暗。
@@ -328,11 +447,26 @@ function translatedSpan(part, source, text) {
     const i = a.findIndex(m => original.start + m.index === part.start)
     if (i < 0 || a.length !== b.length) return null
     const start = target.start + b[i].index
-    return {start, end:start+b[i][0].length, text:b[i][0]}
+    const last = i + part.text.split(/\n(?=[ \t]*●)/).length - 1
+    if (last >= b.length) return null
+    const end = target.start + b[last].index + b[last][0].length
+    return {start, end, text:text.slice(start,end)}
 }
 
 function linkHighlight(client, text, link) {
     if (!link?.code || !(link.description >= 0) || link.solved || link.negated) return null
+    // EnableUnionAttribute 使用通用提示号。核对调用、发动区域和两条卡文后再映射。
+    if (link.description === 1068 || link.description === 1152) {
+        const equip = link.description === 1068
+        if (link.location !== (equip ? 4 : 8)) return null
+        const source = client.effectContext(link.code,0).source
+        if (!source || !/^\s*(?:aux|Auxiliary)\.EnableUnionAttribute\(\s*c\s*,/m.test(scriptCode(source))) return null
+        const choices = segments(text).filter(isChoice)
+        if (choices.length !== 1) return null
+        const rows = choices[0].text.split(/\n(?=[ \t]*●)/)
+        if (!equipChoices(rows)) return null
+        return branchAt(choices[0],rows,equip ? 0 : 1)
+    }
     const context = Object.assign({location:link.location || 0}, client.effectContext(link.code,link.description))
     return locate(text, context, link.description, link.selectedOption || 0)
 }
@@ -349,14 +483,20 @@ function locate(text, context, description, selectedOption, use) {
     }
     let matches = effects.filter(e => e.id === description)
     if (!matches.length) return null
-    if (!description && parts.length > 1) {
+    // 选项 ID 能直接确定唯一的分支段落，即使发动本身没有描述号或类别。
+    const choices = parts.filter(isChoice)
+    const resolved = choices.length === 1 && resolveChoice(choices[0],effects,matches,context.code,selectedOption,parts.length === 1)
+    let part = resolved ? choices[0] : null
+    const branch = resolved ? resolved.branch : null
+    if (resolved) matches = resolved.matches
+    if (!part && !description && parts.length > 1) {
         // 无描述号时，其他候选的范围缺失或动态生成也不能排除它们。
         if (!context.location || effects.some(e => e.id < 0)
             || matches.some(e => !Object.prototype.hasOwnProperty.call(activationZones,e.Range))) return null
         matches = matches.filter(e => activationZones[e.Range] === context.location)
         if (matches.length !== 1) return null
     }
-    const part = !parts.length ? legacyPart(text, effects)
+    if (!part) part = !parts.length ? legacyPart(text, effects)
         : parts.length === 1 && isChoice(parts[0]) ? parts[0] : bestPart(parts, matches, context.hint)
     if (!part) return null
     const choice = isChoice(part)
@@ -364,14 +504,14 @@ function locate(text, context, description, selectedOption, use) {
         // 「使用」与「发动」次数的处理不同。发动被无效时只保留明确消耗的使用次数。
         if (use.activationNegated && !/1回合[^。\n]*使用1次/.test(text)) return null
         // 各选项独立计次时只标记选中的 ●，否则整个注册共用一次机会。
-        if (choice && /以下效果1回合各能选择1次/.test(part.text.split("\n")[0]))
-            return selectedBranch(part, matches, context.code, selectedOption)
+        if (choice && /以下效果1回合各能(?:选择|使用)1次/.test(part.text.split("\n")[0]))
+            return branch
         if (!matches.every(e => /^1(?:\s*,|$)/.test(e.CountLimit || "") && !/DUEL|CHAIN/.test(e.CountLimit))) return null
         if (!use.sameInstance && !matches.every(e =>
             /^1\s*,\s*(?:id\b|\d+\b)/.test(e.CountLimit) && !/SINGLE/.test(e.CountLimit))) return null
         return part
     }
-    return choice ? selectedBranch(part, matches, context.code, selectedOption) : part
+    return choice ? branch : part
 }
 
 function bestPart(parts, matches, hint) {
