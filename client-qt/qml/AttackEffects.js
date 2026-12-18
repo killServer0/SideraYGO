@@ -40,14 +40,14 @@ function declaration(c, a) {
         c.fillStyle=color
         c.fill()
     }
-    ribbon(16,0,"#432dafff")
-    ribbon(5,0,"#ce65ddff")
+    ribbon(12,0,"#334c99cc")
+    ribbon(4,0,"#ac9deafa")
     ribbon(1.9,0,"#edffff")
     for(const side of [-1,1])ribbon(1.4,side*7,"#ab8febff")
     c.translate(end*a.span,a.pathY(end))
     c.rotate(Math.atan2(4*a.bow*(2*end-1),a.span))
     c.scale(unit,unit)
-    glow(c,24,"#ffffff","#9941daff","#002688ff")
+    glow(c,19,"#ffffff","#809deafa","#002688ff")
     for(const side of [-1,1]) {
         c.beginPath()
         c.moveTo(4,0);c.lineTo(-24,side*15);c.lineTo(-6,0)

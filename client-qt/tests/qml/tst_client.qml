@@ -1870,7 +1870,10 @@ Item {
                 verify(player ? card.advance>0 : card.advance<0)
                 strike.flow=0.68
                 const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
-                const expected=table.mapToItem(a,table.width/2,player ? table.height : 0)
+                const expected=table.mapToItem(a,table.width/2,player ? table.height-26 : 6)
+                const contact=hand.mapFromItem(a,point.x,point.y)
+                const overlap=player ? contact.y : hand.height-contact.y
+                verify(overlap>=0 && overlap<hand.height*0.10,"只掠过手牌前缘，不能撞在手牌中央")
                 if(captureDirectory) {
                     wait(50)
                     grabImage(ui.contentItem).save(captureDirectory+"/direct-"+player+".png")

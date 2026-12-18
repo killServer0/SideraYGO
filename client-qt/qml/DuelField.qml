@@ -391,20 +391,37 @@ Item {
                                     x: floating ? slotCell.x : 0
                                     y: floating ? zoneRow.y : 0
                                     width: slotCell.width; height: slotCell.height
-                                    // 残影只在冲刺时出现，不复制选中框、角标和鼠标响应。
+                                    // 左上漫射光下，离桌时阴影拉开，撞击和落桌时收紧。
                                     Repeater {
                                         model: fieldCard.charging ? 3 : 0
+                                        delegate: Rectangle {
+                                            required property int index
+                                            readonly property real lift: Math.sin(Math.PI*(fieldCard.strike?.drive || 0))
+                                            anchors.centerIn: parent
+                                            anchors.horizontalCenterOffset: fieldCard.advanceX+2+lift*5
+                                            anchors.verticalCenterOffset: fieldCard.advance+3+lift*9
+                                            width: fieldCard.width+index*(2+lift*3)
+                                            height: fieldCard.height+index*(2+lift*3)
+                                            scale: fieldCard.scale
+                                            rotation: fieldCard.rotation
+                                            color: "#020712"; radius: 3+index*2
+                                            opacity: (0.30-index*0.09)*(1-0.42*lift)
+                                        }
+                                    }
+                                    // 残影只在去程出现，接触后迅速收干净。
+                                    Repeater {
+                                        model: fieldCard.charging ? 2 : 0
                                         delegate: CardTile {
                                             required property int index
                                             objectName: "strikeEcho-"+index
                                             readonly property var strike: fieldCard.strike
-                                            readonly property real lag: (3-index)*Math.min(28,(strike?.distance || 0)*0.14)
+                                            readonly property real lag: (2-index)*Math.min(21,(strike?.distance || 0)*0.12)
                                             anchors.centerIn: parent
                                             width: fieldCard.width; height: fieldCard.height
                                             rotation: fieldCard.rotation; scale: fieldCard.scale
                                             cardData: fieldCard.cardData; compact: true; enabled: false
-                                            opacity: strike ? (0.08+index*0.11)*Math.min(1,strike.drive*4)
-                                                *Math.max(0,Math.min(1,(0.66-strike.flow)/0.16)) : 0
+                                            opacity: strike ? (0.055+index*0.10)*Math.min(1,strike.drive*4)
+                                                *Math.max(0,Math.min(1,(0.54-strike.flow)/0.07)) : 0
                                             transform: Translate {
                                                 x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
                                                 y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)

@@ -1065,9 +1065,11 @@ ApplicationWindow {
             // 直击事件用受击方手牌区代表玩家，不能按手牌序号取第一张牌。
             if(motion==="attack") {
                 const table=duelField.tableSurface
-                const edge=table.mapToItem(duelAnimations,table.width/2,location.player ? 0 : table.height)
+                // 手牌占住了一小段桌沿。前缘只越过固定的交界线少许，落点不随手牌数量和悬停移动。
+                const y=location.player ? 6 : table.height-26
+                const edge=table.mapToItem(duelAnimations,table.width/2,y)
                 const pose=Geometry.rectangle(edge.x,edge.y,0,0,0)
-                pose.slot={x:table.width/2,y:location.player ? 0 : table.height}
+                pose.slot={x:table.width/2,y}
                 return pose
             }
             return (location.player===0 ? ownHand : opponentHand).pointFor(location.sequence,duelAnimations,location.count)
