@@ -19,6 +19,7 @@ Item {
     Component { id: ratingComponent; App.AccountRating {} }
     QtObject {
         id: ratedAccount
+        property bool arenaDuel: true
         property bool loggedIn: true
         property string username: "settling"
         signal matchFinished()
@@ -1118,7 +1119,7 @@ Item {
             compare(testSession.answeredChoices,[1,2])
         }
         function test_playerHudHighLifeAndLiveMetrics() {
-            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:6,opponentHandCount:12})
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true})
             verify(hud!==null)
             for(const width of [232,280,416]) for(const lp of [0,4000,8000,12500,100000,2147483647]) {
                 hud.width=width
@@ -1149,8 +1150,8 @@ Item {
                     compare(String(findChild(hud,"playerAvatar-"+player).imageSource),"")
                 }
             }
-            compare(findChild(hud,"playerHandCount-0").value,"6")
-            compare(findChild(hud,"playerHandCount-1").value,"12")
+            for(const player of [0,1])
+                verify(!findChild(hud,"playerHandCount-"+player),"记分牌不重复显示手牌数")
             compare(findChild(hud,"playerTime-0").value,"19s")
             compare(findChild(hud,"playerTime-1").value,"206s")
             compare(findChild(hud,"firstBadge-0").text,"先")
@@ -1196,8 +1197,39 @@ Item {
             hud.resetLife()
             verify(!hud.lifeBusy && !delta.visible);compare(value.text,"0");compare(bar.width,0)
         }
-        function test_ratingAndHandBesideEachOther() {
-            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,ownHandCount:20,opponentHandCount:20,
+        function test_ratingOnlyInArena() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,account: ratedAccount,
+                info:{match:true,gameNumber:2,ownWins:1,ownLP:8000,opponentLP:6200,timeLimit:300}})
+            waitForRendering(hud)
+            const height=hud.height
+            const life=findChild(hud,"playerLifeArea-0"),clock=findChild(hud,"playerTime-0")
+            const lifeY=life.y,clockY=clock.y
+            for(const player of [0,1]) {
+                findChild(hud,"playerRating-"+player).points=1500
+                verify(findChild(hud,"playerRatingLabel-"+player).visible)
+            }
+            hud.account=null
+            hud.accountLoggedIn=true
+            hud.avatarLookupEnabled=true
+            for(const player of [0,1]) {
+                verify(!findChild(hud,"playerRatingLabel-"+player).visible)
+                verify(!findChild(hud,"playerRating-"+player).lookupEnabled)
+                verify(findChild(hud,"playerAvatar-"+player).lookupEnabled)
+            }
+            hud.avatarLookupEnabled=false
+            compare(hud.height,height-21)
+            compare(life.y,lifeY-21)
+            compare(clock.y,clockY-21)
+            verify(clock.visible && findChild(hud,"playerWins-0").visible)
+            compare(findChild(hud,"playerWins-0").text,"1")
+            hud.account=ratedAccount
+            compare(hud.height,height)
+            hud.practiceMode=true
+            compare(hud.height,height-21)
+            verify(!findChild(hud,"playerRatingLabel-0").visible)
+        }
+        function test_ratingCenteredUnderName() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,account:ratedAccount,
                 info:{started:true,firstPlayer:1,ownLP:8000,opponentLP:8000,timeLimit:999,ownTime:999,opponentTime:999}})
             wait(1)
             for(const width of [232,280,416]) for(const points of [1186,12000]) {
@@ -1206,14 +1238,15 @@ Item {
                     const rating=findChild(hud,"playerRating-"+player),label=findChild(hud,"playerRatingLabel-"+player)
                     rating.points=points
                     waitForRendering(hud)
-                    const timer=findChild(hud,"playerTime-"+player),hand=findChild(hud,"playerHandCount-"+player)
+                    const name=findChild(hud,"playerName-"+player)
                     const portrait=findChild(hud,"playerPortrait-"+player),avatar=findChild(hud,"playerAvatar-"+player)
                     const score=findChild(hud,"playerScore-"+player),badge=findChild(hud,"firstBadge-"+player)
                     const p=label.mapToItem(score,0,0),b=badge.mapToItem(score,0,0)
                     verify(label.visible);compare(label.text,"D.P "+points)
                     verify(p.y>=portrait.y+avatar.height,"积分在头像下面")
-                    const h=hand.mapToItem(score,0,0)
-                    verify(p.x>=0 && p.x+label.width<h.x && h.x+hand.width<=score.width,"积分与手牌不重叠")
+                    verify(p.x>=0 && p.x+label.width<=score.width && p.y>=name.y+name.height-0.01)
+                    fuzzyCompare(p.x+label.width/2,name.x+name.width/2,0.01,"积分在昵称下方居中")
+                    compare(label.horizontalAlignment,Text.AlignHCenter)
                     verify(p.y+label.height<=findChild(hud,"playerLifeArea-"+player).y)
                     verify(b.x>=0 && b.x+badge.width<=score.width && b.y+badge.height<=findChild(hud,"playerName-"+player).y)
                     verify(b.y>portrait.y && b.y<portrait.y+portrait.height,"先攻标志贴头像下角")
@@ -1227,7 +1260,7 @@ Item {
             const scale=ui.screen.devicePixelRatio
             const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:460*scale,height:400*scale})
             const hud=createTemporaryObject(playerHudComponent,backdrop,{x:16,y:18,width:420,
-                live:true,ownHandCount:5,opponentHandCount:4,
+                live:true,account:ratedAccount,
                 info:{started:true,firstPlayer:0,turn:1,turnPlayer:0,ownLP:8000,opponentLP:6000,
                       ownName:"Player 1",opponentName:"Player 2",timeLimit:300,ownTime:210,opponentTime:30,timePlayer:0}})
             const board=findChild(hud,"matchBoard")
@@ -1250,7 +1283,7 @@ Item {
             const scale=ui.screen.devicePixelRatio
             const backdrop=createTemporaryObject(playerHudBackdrop,ui.contentItem,{width:600*scale,height:196*scale})
             const hud=createTemporaryObject(playerHudComponent,backdrop,{x:20,y:18,width:560,homeScale:2,live:!data.home,
-                homeProfile:data.home,accountLoggedIn:true,accountUsername:"测试玩家",ownHandCount:5,
+                homeProfile:data.home,accountLoggedIn:true,accountUsername:"测试玩家",
                 info:{started:true,firstPlayer:0,ownName:"测试玩家",ownLP:8000,timeLimit:300,ownTime:210,timePlayer:0}})
             const avatar=findChild(hud,"playerAvatar-0"),rating=findChild(hud,"playerRating-0")
             waitForRendering(hud)
@@ -1300,6 +1333,7 @@ Item {
                 const state=bind(hud,"info",info)
                 const playing=bind(clock,"playing",true)
                 bind(hud,"live",true)
+                bind(hud,"account",ratedAccount)
                 bind(field,"live",true)
                 bind(field,"turn",3)
                 bind(control,"phaseName","主要阶段 1")
@@ -1389,7 +1423,7 @@ Item {
             verify(!findChild(hud,"playerTimeBar-0").parent.visible)
             compare(findChild(hud,"playerRatingLabel-0").text,"")
             verify(!findChild(hud,"playerFrame-1").visible)
-            verify(!findChild(hud,"playerHandCount-0").visible)
+            verify(!findChild(hud,"playerHandCount-0"))
             verify(!findChild(hud,"playerTime-0").visible)
             hud.accountLoggedIn=true;hud.accountUsername="测试玩家"
             compare(findChild(hud,"playerFrame-0").playerName,"测试玩家")
@@ -4683,7 +4717,7 @@ Item {
                 ui.width=w;ui.height=h
                 waitForRendering(ui.contentItem)
                 fuzzyCompare(ui.uiScale,ratio,0.00001)
-                fuzzyCompare(hud.height,183*hud.hudScale,0.001)
+                fuzzyCompare(hud.height,162*hud.hudScale,0.001)
                 const buttons=item("handTimingControls")
                 verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width+0.01)
                 verify(buttons.spacing>=4)

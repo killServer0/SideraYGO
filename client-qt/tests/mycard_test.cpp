@@ -311,7 +311,7 @@ private slots:
         DuelSession session;MyCardService account(session,nullptr,QUrl(QString("http://127.0.0.1:%1/").arg(http.serverPort())));
         account.login("tester","fixture-password");QTRY_VERIFY(account.loggedIn());QVERIFY(!account.busy());QCOMPARE(account.username(),QString("tester"));
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(14558127);
-        QVERIFY(account.match(deck.data()));QTRY_COMPARE(matchCalls,1);QVERIFY(account.matching());account.cancel();QVERIFY(!account.matching());QTRY_VERIFY(held.isNull() || held->state()==QAbstractSocket::UnconnectedState);QVERIFY(!session.active());
+        QVERIFY(account.match(deck.data()));QTRY_COMPARE(matchCalls,1);QVERIFY(account.matching());QVERIFY(!account.arenaDuel());account.cancel();QVERIFY(!account.matching());QTRY_VERIFY(held.isNull() || held->state()==QAbstractSocket::UnconnectedState);QVERIFY(!session.active());
         hold=false;QSignalSpy sent(&session,&DuelSession::packetSent);
         QSignalSpy finished(&account,&MyCardService::matchFinished);
         QVERIFY(account.match(deck.data()));QTRY_VERIFY(game.hasPendingConnections());auto* peer=game.nextPendingConnection();
@@ -319,9 +319,11 @@ private slots:
         peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));
         QTRY_VERIFY(session.joined());QTRY_VERIFY(!session.submittedDeck()["main"].toList().isEmpty());
         QCOMPARE(session.submittedDeck(),deck.data());QVERIFY(!account.matching());QCOMPARE(authCalls,3);
+        QVERIFY(account.arenaDuel());
         QVERIFY(std::any_of(sent.begin(),sent.end(),[](const auto& row){return row[0].toInt()==0x22;}));
         if(!play) {
             session.leave();
+            QVERIFY(!account.arenaDuel());
             QCOMPARE(finished.count(),0);
             account.logout();QVERIFY(!account.loggedIn());
             return;
@@ -330,6 +332,7 @@ private slots:
         const auto win=wire::packet(1,QByteArray::fromHex("050001"));
         peer->write(wire::packet(0x20,wire::utf16("opponent",20)+char(1))+start+win+wire::packet(7));
         QTRY_VERIFY(session.siding());
+        QVERIFY(account.arenaDuel());
         QVERIFY(account.matchRating().isEmpty());
         QCOMPARE(ratingCalls,0);
         session.confirmResult();
@@ -347,6 +350,7 @@ private slots:
             QCOMPARE(finished.count(),1);
         }
         QTRY_COMPARE(ratingCalls,1);
+        QVERIFY(account.arenaDuel());
         QVERIFY(account.matchRating()["loading"].toBool());
         if(!early) {
             QTRY_VERIFY(account.matchRating().contains("delta"));
@@ -361,6 +365,7 @@ private slots:
         }
         QVERIFY(account.matchRating().isEmpty());
         QTRY_VERIFY(!session.active());
+        QVERIFY(!account.arenaDuel());
         QCOMPARE(finished.count(),1);
         session.leave();
         QCOMPARE(finished.count(),1);

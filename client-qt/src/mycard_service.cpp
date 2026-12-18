@@ -61,11 +61,17 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
             if(samePlayer && !session_.observer() && (session_.state().winner>=0 || session_.state().started || session_.resultPending()))
                 emit matchFinished();
         }
+        // 服务器先断开时仍保留竞技记分牌，直到玩家确认结算。
+        if(arenaDuel_ && !session_.active() && !session_.resultPending()) {
+            arenaDuel_=false;
+            emit changed();
+        }
         if(!joining_)return;
         if(!session_.active()){joining_=false;fail(QStringLiteral("竞技房间连接已断开，请重新匹配以尝试重连"));}
         else if(session_.joined() && !session_.observer()) {
             joining_=false;
             arenaPlayer_=username_;
+            arenaDuel_=true;
             arenaElapsed_.start();
             if(session_.submitDeckData(deck_)){session_.setReady(true);status_=QStringLiteral("已进入竞技房间");error_.clear();}
             else error_=session_.error();

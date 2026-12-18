@@ -1035,7 +1035,8 @@ Item {
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-"+size[0]+".png")
                 // 首页使用独立账号卡，对局玩家面板在不同窗口保持内部比例。
                 const ratio=actual.height/expected.height
-                fuzzyCompare(actual.height,item("fieldStatusPanel").width*183/280,0.01)
+                verify(!item("playerRatingLabel-0").visible && !item("playerRatingLabel-1").visible)
+                fuzzyCompare(actual.height,item("fieldStatusPanel").width*162/280,0.01)
                 // 字号是整数。直接从设计字号换算，避免把小窗的取整误差再乘进大窗。
                 compare(actual.font,Math.round(34*item("fieldStatusPanel").hudScale),"玩家面板 LP 字号按右栏宽度取整")
                 for(const key of ["width","height","avatar","score"])

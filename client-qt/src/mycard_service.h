@@ -15,6 +15,7 @@ class MyCardService : public QObject {
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool matching READ matching NOTIFY changed)
+    Q_PROPERTY(bool arenaDuel READ arenaDuel NOTIFY changed)
     Q_PROPERTY(QString username READ username NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -33,6 +34,7 @@ public:
     bool loggedIn() const{return !username_.isEmpty() && !token_.isEmpty();}
     bool busy() const{return busy_;}
     bool matching() const{return matching_;}
+    bool arenaDuel() const{return arenaDuel_;}
     QString username() const{return username_;}
     QString status() const{return status_;}
     QString error() const{return error_;}
@@ -106,6 +108,7 @@ private:
     QUrl endpoint_;
     QString token_,username_,secret_,status_,error_;
     QString arenaPlayer_;
+    bool arenaDuel_=false;
     QVariantMap deck_;
     bool busy_=false,matching_=false,joining_=false;
     int generation_=0;

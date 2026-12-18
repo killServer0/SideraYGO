@@ -14,12 +14,13 @@ Item {
     property bool accountLoggedIn: account?.loggedIn ?? false
     property string accountUsername: account?.username ?? ""
     signal accountClicked()
-    property int ownHandCount: 0
-    property int opponentHandCount: 0
     property bool avatarLookupEnabled: true
     readonly property bool match: live && !homeProfile && !practiceMode && info.match === true
     readonly property bool timed: live && !homeProfile && info.timeLimit > 0
-    readonly property real designHeight: timed ? 230 : 183
+    readonly property bool showRating: !homeProfile && !practiceMode && account?.arenaDuel === true
+    readonly property real ratingHeight: showRating ? 21 : 0
+    readonly property real lifeTop: 105 + ratingHeight
+    readonly property real designHeight: lifeTop + (timed ? 104 : 57)
     property real maximumHeight: Infinity
     readonly property real hudScale: Math.min(width / 280, maximumHeight / designHeight)
     implicitHeight: homeProfile ? (accountLoggedIn ? 68 : 48) * homeScale : designHeight * hudScale
@@ -82,13 +83,13 @@ Item {
             verticalAlignment: Text.AlignVCenter
         }
         Rectangle {
-            y: 83 * status.hudScale; height: 39 * status.hudScale
+            y: 83 * status.hudScale; height: (18 + status.ratingHeight) * status.hudScale
             anchors.horizontalCenter: parent.horizontalCenter
             width: 1; color: "#508faed2"
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 126 * status.hudScale; height: 39 * status.hudScale
+            y: status.lifeTop * status.hudScale; height: 39 * status.hudScale
             text: "LP"; color: Theme.secondary
             font.family: numberFont.name; font.weight: Font.DemiBold
             font.pixelSize: 14 * status.hudScale; verticalAlignment: Text.AlignVCenter
@@ -102,7 +103,6 @@ Item {
             : status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "Player")
             : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
         readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
-        readonly property int handCount: opponent ? status.opponentHandCount : status.ownHandCount
         readonly property int wins: (opponent ? status.info.opponentWins : status.info.ownWins) || 0
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
         readonly property bool first: status.live && (status.info.started === true || status.info.finished === true) && status.info.firstPlayer === relativePlayer
@@ -148,7 +148,7 @@ Item {
             id: rating
             objectName: "playerRating-" + player.relativePlayer
             accountName: player.accountName
-            lookupEnabled: player.avatarLookup
+            lookupEnabled: player.avatarLookup && (status.homeProfile || status.showRating)
         }
         Connections {
             target: player.opponent ? null : status.account
@@ -234,43 +234,19 @@ Item {
                 text: player.opponent ? "◀" : "▶"; color: player.accent
                 font.pixelSize: 13 * player.unit
             }
-            Row {
-                id: stats
+            Text {
+                objectName: "playerRatingLabel-" + player.relativePlayer
+                visible: status.showRating && rating.available
                 y: 103 * player.unit; height: 21 * player.unit
-                x: score.center - width/2; spacing: 8 * player.unit
-                Text {
-                    objectName: "playerRatingLabel-" + player.relativePlayer
-                    visible: rating.available
-                    height: parent.height; width: Math.min(implicitWidth, 70 * player.unit)
-                    text: rating.available ? "D.P " + Math.round(rating.points) : ""
-                    color: player.accent; font.family: numberFont.name; font.weight: Font.DemiBold
-                    font.pixelSize: 14 * player.unit; fontSizeMode: Text.Fit; minimumPixelSize: 1
-                    verticalAlignment: Text.AlignVCenter
-                }
-                Row {
-                    objectName: "playerHandCount-" + player.relativePlayer
-                    readonly property string value: String(player.handCount)
-                    height: parent.height; spacing: 2 * player.unit
-                    Item {
-                        width: 17 * player.unit; height: parent.height
-                        ControlIcon {
-                            anchors.centerIn: parent
-                            width: parent.width * 2; height: width; scale: 0.5
-                            kind: "history-hand"; ink: Theme.secondary
-                        }
-                    }
-                    Text {
-                        height: parent.height; width: Math.min(implicitWidth, 22 * player.unit)
-                        text: parent.value; color: Theme.text
-                        font.family: numberFont.name; font.pixelSize: 15 * player.unit; font.weight: Font.DemiBold
-                        fontSizeMode: Text.Fit; minimumPixelSize: 1
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+                x: nameLabel.x; width: nameLabel.width
+                text: rating.available ? "D.P " + Math.round(rating.points) : ""
+                color: player.accent; font.family: numberFont.name; font.weight: Font.DemiBold
+                font.pixelSize: 14 * player.unit; fontSizeMode: Text.Fit; minimumPixelSize: 1
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
             Item {
                 objectName: "playerLifeArea-" + player.relativePlayer
-                y: 126 * player.unit; height: 39 * player.unit
+                y: status.lifeTop * player.unit; height: 39 * player.unit
                 width: parent.width - 32 * player.unit; x: score.center-width/2
                 Text {
                     id: lifeValue
@@ -300,7 +276,7 @@ Item {
             Rectangle {
                 id: lifeTrack
                 x: player.opponent ? 4 * player.unit : 12 * player.unit
-                y: 165 * player.unit; width: parent.width - 16 * player.unit
+                y: (status.lifeTop + 39) * player.unit; width: parent.width - 16 * player.unit
                 height: 5 * player.unit; color: Qt.alpha(player.accent, 0.16); radius: height/2
                 Rectangle {
                     objectName: "playerLifeBar-" + player.relativePlayer
@@ -314,11 +290,11 @@ Item {
                 objectName: "playerTime-" + player.relativePlayer
                 info: status.info; side: player.relativePlayer
                 timed: status.timed
-                x: lifeTrack.x; width: lifeTrack.width; height: 33 * player.unit; y: 180 * player.unit
+                x: lifeTrack.x; width: lifeTrack.width; height: 33 * player.unit; y: (status.lifeTop + 54) * player.unit
             }
             Rectangle {
                 visible: status.timed
-                x: lifeTrack.x; y: 216 * player.unit
+                x: lifeTrack.x; y: (status.lifeTop + 90) * player.unit
                 width: lifeTrack.width; height: 3 * player.unit
                 color: Qt.alpha(timeMetric.ink, 0.18); radius: height/2
                 Rectangle {
@@ -374,10 +350,10 @@ Item {
         ToolTip.visible: playerHover.hovered
         ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
             + (first ? " · 先攻" : "")
-            + (current ? " · 当前回合" : "") + " · 手牌 " + handCount + " 张"
+            + (current ? " · 当前回合" : "")
             + (status.match ? " · 小局 " + wins + " 胜" : "")
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
-            + "，手牌 " + handCount + " 张" + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
+            + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
             + (status.match ? "，小局 " + wins + " 胜" : "")
     }
     PlayerPanel { id: own; relativePlayer: 0; anchors.left: parent.left }

@@ -584,8 +584,6 @@ ApplicationWindow {
                         anchors.topMargin: window.preparingPractice ? 74 : 0; z: 5
                         info: intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
                         live: client.liveMode && !intermission.idle
-                        ownHandCount: (window.scene.ownHand || []).length
-                        opponentHandCount: (window.scene.opponentHand || []).length
                         avatarLookupEnabled: window.avatarLookupEnabled
                         homeScale: window.sizes.hud / Theme.homeSizes.hud
                     }
