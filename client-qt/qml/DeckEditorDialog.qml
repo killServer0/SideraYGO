@@ -62,6 +62,7 @@ FocusScope {
     Connections {
         target: dialog.editor
         function onChanged() {
+            if (dialog.editor.dirty || dialog.editor.file !== saved.file) saved.stop()
             const key=String(dialog.editor.file)+":"+String(dialog.editor.fileTimes.modifiedAt || 0)
             if(dialog.visible && !dialog.fromReplay && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
         }
@@ -71,7 +72,7 @@ FocusScope {
         else action()
     }
     onVisibleChanged: {
-        if(!visible){libraryDialog.close();closed();return}
+        if(!visible){saved.stop();libraryDialog.close();closed();return}
         if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
         if(!fromReplay){files=client.deckFiles();syncDeckSelection()}
         filters.search()
@@ -151,6 +152,47 @@ FocusScope {
     }
     // 拖动中的卡片独立悬浮，不能成为 ColumnLayout 的新行。
     Item { id: floatingCards; anchors.fill: parent; z: 1 }
+    SequentialAnimation {
+        id: saved
+        property url file
+        function show() { file = dialog.editor.file; restart() }
+        NumberAnimation { target: savedNotice; property: "opacity"; from: 0; to: 1; duration: 100 }
+        PauseAnimation { duration: 1350 }
+        NumberAnimation { target: savedNotice; property: "opacity"; to: 0; duration: 180 }
+    }
+    Rectangle {
+        id: savedNotice
+        objectName: "deckSavedNotice"
+        visible: saved.running && !dialog.editor.siding
+        enabled: false
+        anchors.centerIn: parent
+        z: 2
+        width: 404; height: 136; radius: 20
+        border.color: Qt.alpha(Theme.own,0.64)
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#f0274764" }
+            GradientStop { position: 1; color: "#f30b1931" }
+        }
+        Row {
+            anchors.centerIn: parent
+            spacing: 24
+            Rectangle {
+                width: 62; height: width; radius: width/2
+                color: Theme.own
+                ControlIcon {
+                    anchors.centerIn: parent
+                    width: 40; height: 40
+                    kind: "confirm"; ink: Theme.primaryInk
+                }
+            }
+            Text {
+                objectName: "deckSavedText"
+                anchors.verticalCenter: parent.verticalCenter
+                text: "保存成功"; color: Theme.text
+                font.pixelSize: 38; font.weight: Font.DemiBold; font.letterSpacing: 3
+            }
+        }
+    }
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: dialog.visible && dialog.enabled && dialog.editor.canUndo
@@ -170,6 +212,7 @@ FocusScope {
             visible: !dialog.editor.siding
             Layout.fillWidth: true
             id: editorToolbar
+            readonly property bool hasCards: dialog.editor.sections.some(section => section.cards.length > 0)
             readonly property bool narrow: width < 1580
             objectName: "editorToolbar"
             spacing: width < 1300 ? 2 : 4
@@ -353,7 +396,7 @@ FocusScope {
             IconAction {
                 objectName: "copyDeckLink"
                 symbol: copied.running ? "confirm" : "link"; compactCaption: editorToolbar.narrow; caption: true; text: "复制链接"; hint: "复制卡组链接"
-                enabled: dialog.editor.sections.some(section => section.cards.length > 0)
+                enabled: editorToolbar.hasCards
                 onClicked: {
                     linkText.text = dialog.editor.deckLink()
                     linkText.selectAll()
@@ -366,14 +409,17 @@ FocusScope {
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction {
                 objectName: "saveDeckAsButton"
-                visible: !dialog.fromReplay || !!String(dialog.editor.file)
                 symbol: "save-as"; caption: true; text: "另存为"; hint: "另存为新卡组"
                 onClicked: libraryDialog.show("copy")
             }
             IconAction {
                 objectName: "saveDeckButton"
-                text: "保存"; symbol: "save"; caption: true; primary: true
-                onClicked: if (String(dialog.editor.file).length) dialog.editor.save(dialog.editor.file); else libraryDialog.show("copy")
+                text: "保存"; symbol: "save"; caption: true; primary: enabled
+                enabled: dialog.editor.dirty && (!!String(dialog.editor.file) || editorToolbar.hasCards)
+                onClicked: {
+                    if (!String(dialog.editor.file)) libraryDialog.show("save")
+                    else if (dialog.editor.save(dialog.editor.file)) saved.show()
+                }
             }
             IconAction { visible: !dialog.fromReplay; text: "关闭"; symbol: "close"; onClicked: dialog.close() }
         }
@@ -644,6 +690,7 @@ FocusScope {
                 if (!deleting) deckName.forceActiveFocus()
                 return
             }
+            if (operation === "save") saved.show()
             if (deleting) {
                 // 删除会先同步列表。跳过读不了的文件，库空时保留干净的空白页。
                 for (const entry of dialog.files) {
