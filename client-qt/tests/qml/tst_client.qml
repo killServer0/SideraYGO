@@ -1752,36 +1752,71 @@ Item {
             const center=victim.mapToItem(a,victim.width/2,victim.height/2)
             verify(Math.hypot(point.x-center.x,point.y-center.y)<1,"光点应落在实际受击卡中心")
             strike.flow=0.81
-            verify(Math.abs(item("card-"+defender).impact)>0.1)
+            compare(victim.impact,0)
+            verify(Math.abs(strike.reach)<=9)
+            findChild(strike,"strikeTimeline").resume()
+            tryCompare(a,"activeCount",0)
+            a.play({kind:"attack",collision:true,duration:360,attacker,defender,
+                from:{player:0,location:4,sequence:source,position:1},
+                to:{player:1,location:4,sequence:target,position:1}})
+            const hitMotion=a.attackMotion, card=item("card-"+attacker)
+            findChild(hitMotion,"strikeTimeline").pause()
+            hitMotion.flow=0.46
+            verify(card.charging && card.scale>1 && hitMotion.reach>60)
+            if(captureDirectory) {
+                wait(50)
+                grabImage(ui.contentItem).save(captureDirectory+"/attack-rush.png")
+            }
+            hitMotion.flow=0.55
+            verify(Math.abs(victim.impact)>0.1)
+            verifyStrikeContact(card,hitMotion)
             if(captureDirectory) {
                 wait(50)
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-landing.png")
             }
-            findChild(strike,"strikeTimeline").resume()
+            findChild(hitMotion,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
+            compare(card.advance,0);compare(card.advanceX,0);compare(card.scale,1)
             // 反向攻击的落点不在中线，不能把所有攻击都画成直击。
-            a.play({kind:"attack",duration:240,attacker:defender,defender:attacker,
-                from:{player:1,location:4,sequence:target,position:1},
+            a.play({kind:"attack",collision:true,duration:360,attacker:defender,defender:attacker,
+                from:{player:1,location:4,sequence:target,position:victim.cardData.defensePosition ? 4 : 1},
                 to:{player:0,location:4,sequence:source,position:1}})
             const reverse=a.attackMotion
             findChild(reverse,"strikeTimeline").pause()
+            reverse.flow=0.5
+            verifyStrikeContact(victim,reverse)
             reverse.flow=0.68
             const hit=reverse.mapToItem(a,reverse.head*reverse.span,reverse.pathY(reverse.head))
             const other=item("card-"+attacker)
-            const aim=other.mapToItem(a,other.width/2,other.height/2)
+            const aim=other.parent.mapToItem(a,other.parent.width/2,other.parent.height/2)
             verify(Math.abs(aim.x-center.x)>10 && Math.hypot(hit.x-aim.x,hit.y-aim.y)<1)
             verify(victim.advance>0)
             findChild(reverse,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
         }
+        function verifyStrikeContact(card,strike) {
+            const table=item("duelField").tableSurface
+            const c=card.mapToItem(table,card.width/2,card.height/2)
+            const p=strike.to.slot
+            const edge=card.cardData.defensePosition ? card.width/2 : card.height/2
+            fuzzyCompare(Math.hypot(c.x-p.x,c.y-p.y),edge*card.scale,1)
+            const local=card.mapFromItem(table,p.x,p.y)
+            verify(Math.abs(local.x-card.width/2)<1 || Math.abs(local.y-card.height/2)<1)
+        }
         function test_directAttackHitsPlayerCenter() {
             const a=item("duelAnimations"), table=item("duelField").tableSurface
             for(const player of [0,1]) {
-                a.play({kind:"attack",duration:240,defender:0,
-                    from:{player,location:4,sequence:0,position:1},
+                const monsters=player ? client.scene.opponentMonsters : client.scene.ownMonsters
+                const source=monsters.findIndex(c=>c.instance && !c.empty)
+                const attacker=monsters[source].instance, card=item("card-"+attacker)
+                a.play({kind:"attack",collision:true,duration:360,attacker,defender:0,
+                    from:{player,location:4,sequence:source,position:card.cardData.defensePosition ? 4 : 1},
                     to:{player:1-player,location:2,sequence:0,position:0}})
                 const strike=a.attackMotion
                 findChild(strike,"strikeTimeline").pause()
+                strike.flow=0.55
+                verifyStrikeContact(card,strike)
+                verify(player ? card.advance>0 : card.advance<0)
                 strike.flow=0.68
                 const point=strike.mapToItem(a,strike.head*strike.span,strike.pathY(strike.head))
                 const expected=table.mapToItem(a,table.width/2,player ? table.height : 0)

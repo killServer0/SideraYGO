@@ -283,6 +283,8 @@ Item {
                         property alias cells:zoneCells
                         required property var modelData
                         readonly property var cards: field.scene[modelData.key] || []
+                        z: field.attackMotion?.collision && field.attackMotion.attacker
+                            && cards.some(c=>c.instance===field.attackMotion.attacker) ? 1 : 0
                         y: modelData.y
                         width: plane.width; height: 128
                         Repeater {
@@ -291,6 +293,7 @@ Item {
                             model: zoneRow.cards.length
                             delegate: Rectangle {
                                 property alias tile:fieldCard
+                                z: fieldCard.charging ? 1 : 0
                                 required property int index
                                 readonly property var modelData: zoneRow.cards[index] || {empty:true}
                                 readonly property int placePlayer: zoneRow.modelData.extra
@@ -368,6 +371,26 @@ Item {
                                         onClicked: field.cardActivated(modelData.instance,this)
                                     }
                                 }
+                                // 残影只在冲刺时出现，不复制选中框、角标和鼠标响应。
+                                Repeater {
+                                    model: fieldCard.charging ? 2 : 0
+                                    delegate: CardTile {
+                                        required property int index
+                                        objectName: "strikeEcho-"+index
+                                        readonly property var strike: fieldCard.strike
+                                        readonly property real lag: (2-index)*Math.min(35,(strike?.distance || 0)*0.18)
+                                        anchors.centerIn: parent
+                                        width: fieldCard.width; height: fieldCard.height
+                                        rotation: fieldCard.rotation; scale: fieldCard.scale
+                                        cardData: fieldCard.cardData; compact: true; enabled: false
+                                        opacity: strike ? (index ? 0.26 : 0.12)*Math.min(1,strike.drive*4)
+                                            *Math.max(0,Math.min(1,(0.64-strike.flow)/0.14)) : 0
+                                        transform: Translate {
+                                            x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
+                                            y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)
+                                        }
+                                    }
+                                }
                                 FieldCard {
                                     id: fieldCard
                                     backIndex: Theme.backIndex(materialStack.opponent ? 1 : 0, zoneRow.modelData.location, cardData)
@@ -381,12 +404,17 @@ Item {
                                     readonly property var lift:field.activationCues.find(c=>c.instance===cardData.instance)
                                     readonly property var strike:field.attackMotion
                                     readonly property bool attacking:!!strike && !!cardData.instance && strike.attacker===cardData.instance
+                                    readonly property bool charging:attacking && strike.collision
                                     readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
                                     readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
-                                    readonly property real impact:strike && strike.defender===cardData.instance && strike.flow>0.68
-                                        ? Math.sin((strike.flow-0.68)*Math.PI*12.5)*2 : 0
-                                    scale:lift?1+0.045*Math.sin(Math.PI*lift.progress):1
-                                    transform:Translate {x:fieldCard.advanceX+fieldCard.impact;y:fieldCard.advance-60*(fieldCard.scale-1)}
+                                    readonly property real impact:strike && strike.defender===cardData.instance && strike.impact
+                                        ? Math.sin(strike.impact*Math.PI*4)*(1-strike.impact)*8 : 0
+                                    scale:charging ? 1+0.05*strike.drive : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
+                                    transform:Translate {
+                                        x:fieldCard.advanceX+(fieldCard.impact ? fieldCard.impact*Math.cos(fieldCard.strike.heading) : 0)
+                                        y:fieldCard.advance+(fieldCard.impact ? fieldCard.impact*Math.sin(fieldCard.strike.heading) : 0)
+                                            -(fieldCard.charging ? 0 : 60*(fieldCard.scale-1))
+                                    }
                                     height: 116; width: height * 177 / 254
                                     visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0
                                     cardData: modelData
@@ -396,6 +424,7 @@ Item {
                                     counterHovered: fieldStatus.counterHovered
                                     rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && modelData.relativePlayer === 1)) ? 180 : 0)
                                         - (zoneRow.modelData.location === 4 && modelData.defensePosition ? 90 : 0)
+                                        + (charging ? strike.turn*strike.drive : 0)
                                     compact: true
                                     chosen: !!field.interaction && field.interaction.chosen(modelData.instance)
                                     selectable: !!field.interaction && field.interaction.selectable(modelData.instance)

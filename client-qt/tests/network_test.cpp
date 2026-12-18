@@ -606,6 +606,39 @@ private slots:
         QCOMPARE(durations["move"],167);QCOMPARE(durations["position"],167);QCOMPARE(durations["attack"],240);
         QCOMPARE(durations["shuffle"],320);
     }
+    void attackCollidesOnlyAtBattleCalculation() {
+        const auto declare=QByteArray::fromHex("6e0004000101040001");
+        const auto battle=QByteArray::fromHex("6f00040001")+QByteArray(9,0);
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache({start(),move(0,1,39,0,4,0,1,89631139),
+            move(1,1,39,1,4,0,1,46986414),move(1,1,38,1,4,2,4,14558127),
+            declare,QByteArray::fromHex("70"),declare,
+            battle+QByteArray::fromHex("01040204")+QByteArray(9,0),battle+QByteArray(13,0)})));
+        s.playReplay(false);s.seekReplay(4);s.setReplaySpeed(2);
+        QSignalSpy events(&s,&DuelSession::animationRequested),sounds(&s,&DuelSession::soundRequested);
+        s.stepReplay();s.stepReplay();
+        QCOMPARE(events.size(),1);
+        const auto cue=events.takeFirst().first().toMap();
+        QCOMPARE(cue["collision"].toBool(),false);
+        QCOMPARE(cue["defender"].toInt(),s.state().instanceAt(1,4,0));
+        QVERIFY(sounds.isEmpty());
+        s.stepReplay();s.stepReplay();
+        QCOMPARE(events.size(),2);
+        const auto hit=events.last().first().toMap();
+        QVERIFY(hit["collision"].toBool());
+        QCOMPARE(hit["attacker"].toInt(),s.state().instanceAt(0,4,0));
+        QCOMPARE(hit["defender"].toInt(),s.state().instanceAt(1,4,2));
+        QCOMPARE(hit["to"].toMap()["position"].toInt(),4);
+        QCOMPARE(hit["duration"].toInt(),180);
+        QCOMPARE(sounds.size(),1);QCOMPARE(sounds.first().first().toString(),QStringLiteral("attack"));
+        s.stepReplay();
+        const auto direct=events.last().first().toMap();
+        QVERIFY(direct["collision"].toBool());
+        QCOMPARE(direct["defender"].toInt(),0);
+        QCOMPARE(direct["to"].toMap()["player"].toInt(),1);
+        QCOMPARE(direct["to"].toMap()["location"].toInt(),2);
+        QCOMPARE(sounds.last().first().toString(),QStringLiteral("directattack"));
+    }
     void drawsStaySequentialAtDoubleSpeed() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();

@@ -1074,7 +1074,9 @@ ApplicationWindow {
             if(motion==="attack") {
                 const table=duelField.tableSurface
                 const edge=table.mapToItem(duelAnimations,table.width/2,location.player ? 0 : table.height)
-                return Geometry.rectangle(edge.x,edge.y,0,0,0)
+                const pose=Geometry.rectangle(edge.x,edge.y,0,0,0)
+                pose.slot={x:table.width/2,y:location.player ? 0 : table.height}
+                return pose
             }
             return (location.player===0 ? ownHand : opponentHand).pointFor(location.sequence,duelAnimations,location.count)
         }

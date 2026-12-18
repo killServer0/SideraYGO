@@ -678,7 +678,7 @@ void DuelSession::playMessageSound(const QByteArray& message) {
     else if(msg==50) {r.u32();r.u8();const int source=r.u8();r.skip(3);const int destination=r.u8();r.skip(2);const auto reason=r.u32();
         if(source!=destination) {if(destination==32)sound="banished";else if(reason&1)sound="destroyed";}}
     else if(msg==53) {r.u32();r.skip(3);const int old=r.u8(),next=r.u8();if((old&10)&&(next&5))sound="flip";}
-    else if(msg==110) {r.skip(5);sound=r.u8()?"attack":"directattack";}
+    else if(msg==111) {r.skip(14);sound=r.u8()?"attack":"directattack";}
     if(!sound.isEmpty())emit soundRequested(sound);
 }
 QString DuelSession::name(quint32 code) const {return cardName?cardName(code):QString::number(code);}
@@ -808,9 +808,12 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             banner["previousPhase"]=before.phase;
         }
         events.append(banner);
-    } else if(msg==110) {
-        int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
-        events.append(QVariantMap{{"kind","attack"},{"duration",667},{"from",location(p,l,s,pos)},
+    } else if(msg==110 || msg==111) {
+        // 宣言后可能无效、回卷或更换对象。只按伤害计算帧中的双方位置演出碰撞。
+        const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
+        if(msg==111)r.skip(9); // 攻击力、防御力、战斗破坏标记
+        const int tp=r.u8(),tl=r.u8(),ts=r.u8(),tpos=r.u8();
+        events.append(QVariantMap{{"kind","attack"},{"collision",msg==111},{"duration",msg==111?360:240},{"from",location(p,l,s,pos)},
             {"attacker",state_.instanceAt(p,l,s,pos)},{"defender",tl?state_.instanceAt(tp,tl,ts,tpos):0},
             {"to",tl?location(tp,tl,ts,tpos):location(p^1,2,0,0)}});
     } else if(msg==35 || msg==55 || msg==36) {
@@ -1007,7 +1010,6 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         if(kind=="banner" && !event.contains("style"))event["duration"]=500;
         // 公开卡面留出读牌时间。多对象错峰亮框，不再按张累加整段时长。
         else if(kind=="showCard")event["duration"]=qMin(500,event["duration"].toInt());
-        else if(kind=="attack")event["duration"]=240;
         // 跨区取放共用一个节奏。多张抽卡的错峰和手牌内部让位独立计算。
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
         else if(kind=="target") {event["delay"]=qMin(120,event["delay"].toInt()/500*30);event["duration"]=150;}

@@ -236,8 +236,9 @@ Item {
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
+            if(attackMotion)finish(attackMotion)
             const arrow = attackComponent.createObject(animationSurface, {from:from,to:to,duration:event.duration || 200,
-                attacker:event.attacker || 0,defender:event.defender || 0})
+                attacker:event.attacker || 0,defender:event.defender || 0,collision:!!event.collision})
             if(arrow) flights = flights.concat([arrow])
             return
         }
@@ -867,16 +868,28 @@ Item {
             readonly property string motion:"attack"
             required property int attacker
             required property int defender
+            required property bool collision
             property real flow: 0
             readonly property real span: Math.hypot(to.center.x-from.center.x,to.center.y-from.center.y)
             readonly property real bow: Math.min(span*0.09,32)
-            readonly property real heading: Math.atan2(to.center.y-from.center.y,to.center.x-from.center.x)
-            readonly property real reach: 9*Math.sin(flow*Math.PI)
+            // 卡片在桌面上运动，光迹在屏幕上绘制，两者不能混用透视投影前后的角度。
+            readonly property real dx: (to.slot || to.center).x-(from.slot || from.center).x
+            readonly property real dy: (to.slot || to.center).y-(from.slot || from.center).y
+            readonly property real heading: Math.atan2(dy,dx)
+            readonly property real turn: (heading*180/Math.PI+360)%180-90
+            readonly property real halfEdge: (from.rotation%180 ? from.slot?.width : from.slot?.height)/2 || 58
+            readonly property real distance: Math.max(0,Math.hypot(dx,dy)-halfEdge*1.05)
+            // 短促蓄力后加速，前缘触及目标中心，停两帧再回弹。
+            readonly property real drive: flow<0.5 ? Math.pow(Math.max(0,(flow-0.12)/0.38),1.65)
+                : 1-animationSurface.smooth((flow-0.58)/0.42)
+            readonly property real reach: collision ? distance*drive-10*Math.sin(Math.PI*Math.min(1,flow/0.24))
+                : 9*Math.sin(flow*Math.PI)
+            readonly property real impact: collision && flow>0.5 ? (flow-0.5)*2 : 0
             readonly property real head: Math.min(1,flow/0.68)
             readonly property real tail: Math.max(0,(flow-0.27)/0.73)
             function pathY(t) { return -4*bow*t*(1-t) }
             x:from.center.x; y:from.center.y
-            rotation:heading*180/Math.PI
+            rotation:Math.atan2(to.center.y-from.center.y,to.center.x-from.center.x)*180/Math.PI
             transformOrigin:Item.TopLeft
             NumberAnimation on flow {
                 objectName:"strikeTimeline"
@@ -895,9 +908,9 @@ Item {
                     const c=getContext("2d")
                     c.reset()
                     c.translate(-x,-y)
-                    const end=arrow.head, start=arrow.tail, span=arrow.span
-                    const impact=Math.max(0,(arrow.flow-0.68)/0.32)
-                    // 短弧的两端一起移动，末端与受击卡的震动在同一帧相遇。
+                    const end=arrow.collision ? 1 : arrow.head, start=arrow.tail, span=arrow.span
+                    const impact=arrow.impact
+                    if(arrow.collision && !impact)return
                     function ribbon(thickness,offset,color) {
                         c.beginPath()
                         for(const side of [1,-1]) {
@@ -912,13 +925,15 @@ Item {
                         }
                         c.closePath();c.fillStyle=color;c.fill()
                     }
-                    c.globalAlpha=Math.min(1,arrow.flow*7)*(1-impact)
-                    ribbon(20,0,"#32ffba62")
-                    ribbon(9,0,"#94ffb357")
-                    ribbon(4,0,"#fff9e6")
-                    ribbon(1.2,-14,"#fff0c0")
+                    if(!arrow.collision) {
+                        c.globalAlpha=Math.min(1,arrow.flow*7,(1-arrow.flow)/0.32)*0.75
+                        ribbon(20,0,"#32ffba62")
+                        ribbon(9,0,"#94ffb357")
+                        ribbon(4,0,"#fff9e6")
+                        ribbon(1.2,-14,"#fff0c0")
+                    } else c.globalAlpha=1-impact
                     c.translate(end*span,arrow.pathY(end))
-                    const r=15+impact*24
+                    const r=arrow.collision ? 32+impact*15 : 10
                     const light=c.createRadialGradient(0,0,0,0,0,r)
                     light.addColorStop(0,"#fffff4")
                     light.addColorStop(0.28,"#baffd995")
@@ -928,7 +943,7 @@ Item {
                         c.rotate(0.4)
                         c.fillStyle="#fff8dd"
                         for(let k=0;k<8;++k) {
-                            const length=(k%2 ? 19 : 39)*Math.sqrt(impact)
+                            const length=(k%2 ? 25 : 48)*Math.sqrt(Math.min(1,impact*4))
                             c.beginPath();c.moveTo(0,-2);c.lineTo(length,0);c.lineTo(0,2);c.fill()
                             c.rotate(Math.PI/4)
                         }
