@@ -85,6 +85,16 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。
 
+## 换备测试
+
+执行 `pwsh -NoProfile -File tools/side-lab/build.ps1`，然后双击 `build/side-lab/SideraSideLab.exe`。保持 EXE 在生成目录，它直接加载仓库里的正式 QML。改 QML 后重开即可，改 C++ 后重新构建。工具使用临时配置和本机回环房间，优先只读使用本机运行包的资源快照，缺少快照时使用 `build/dev-data`。不登录、不更新资源、不写回玩家文件，不加入正式包。
+
+F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 张样例，也可选自己的 YDK。对方公开记录可切换常规、大量、无，或选择 YRP 后取先攻方或后攻方。录像需要当前引擎和脚本能够重建，只采用回放模型记下的公开卡片。切换场景会丢弃当前临时换备。
+
+提交后在控制窗点「退回换备」检查原草稿，或点「进入 G3 换备」检查构筑继承。「第三局」预设已交换第一张主卡和第一张副卡。牌桌里的「重置」还原 G1，控制窗的「重置场景」重新生成所选场景。
+
+构建时加 `-Check` 使用独立测试数据离屏操作并在工具目录保存截图。可选的 `build/dev-data/validation.yrp` 用于测试录像提取。加 `-Check -Snapshot` 可以用运行包的只读资源快照检查实际卡图。两种检查都只打开测试目录中的卡组和录像。
+
 ## 界面尺寸预览
 
 从仓库根目录运行 `pwsh -NoProfile -File tools/size-lab/preview.ps1 -BuildOnly`，之后可直接打开 `build/size-lab/SideraSizeLab.exe`。省略 `-BuildOnly` 会在构建后打开窗口。工具使用开发用 Qt SDK，加载本仓库的界面源码、静态对局和组卡样例，可用的卡图取自 `build/dev-data/pics`。请将 EXE 保留在生成目录。预览不登录、不连接房间、不修改正式客户端或玩家设置。
