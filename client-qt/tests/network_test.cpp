@@ -858,7 +858,10 @@ private slots:
             move(0,1,35,0,8,0,8,333),QByteArray::fromHex("360000000000080008"),
             move(0,1,34,0,32,0,8,444),move(0,1,33,0,64,0,8,555),check,draw(1,666)};
         DuelSession s;
-        QVERIFY(s.loadReplay(replayCache(frames)));s.seekReplay(s.replayLength());
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        s.seekReplay(s.replayLength()-2);
+        QVERIFY(s.recentOwnCards().isEmpty());
+        s.seekReplay(s.replayLength());
         const auto own=s.historyGroups();
         QCOMPARE(own.size(),8);
         QCOMPARE(own[1].toMap()["cards"].toList(),QVariantList{999u});
@@ -869,7 +872,7 @@ private slots:
         QCOMPARE(own[6].toMap()["cards"].toList(),QVariantList{777u});
         QCOMPARE(own.last().toMap()["count"].toInt(),1);
         QVERIFY(!own.last().toMap().contains("cards"));
-        QVERIFY(s.recentOwnCards().isEmpty());
+        QCOMPARE(s.recentOwnCards(),QList<quint32>{777u});
         s.swapReplayView();
         QCOMPARE(s.duelHistory().last().toMap()["cards"].toList(),QVariantList{666u});
         for(const auto& v:s.duelHistory()) {

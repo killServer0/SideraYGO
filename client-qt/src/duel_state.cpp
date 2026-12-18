@@ -791,14 +791,12 @@ void DuelState::parse(Reader& r) {
     }
     case 31: {
         r.u8(); r.u8(); int count=r.u8();
-        // 核心以首张卡的区域决定整包确认是否仅发给指定玩家。
-        bool privateCheck=false;
         for(int i=0;i<count;++i) {
             auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8();
-            if(!i)privateCheck=l==1;
             auto* card=l?&at(p,l,s):nullptr;
             if(card) reveal(p,*card,code);
-            if(!privateCheck)recordPublic(p,code,card);
+            // 查卡和换备收录实际收到的确认。录像记录的接收方限制由 DuelJournal 处理。
+            recordPublic(p,code,card);
         }
         break;
     }
