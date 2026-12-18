@@ -119,7 +119,14 @@ Item {
             tryCompare(item("homeTransition"),"moving",false)
             verify(!editor.visible && !item("sideWaiting").visible && ui.preparingPractice)
         }
-        function test_emptySideKeepsRail() {
+        function test_emptySideKeepsRail_data() {
+            return [
+                {tag:"empty",main:[],extra:[]},
+                {tag:"main-only",main:[89631139],extra:[]},
+                {tag:"extra-only",main:[],extra:[23995346]}
+            ]
+        }
+        function test_emptySideKeepsRail(data) {
             if(testDriver.practiceDataRoot())
                 verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
@@ -131,17 +138,22 @@ Item {
             testDriver.roomPacket(1,"040005401f0000401f000028000f0028000f00")
             tryVerify(()=>session.info.gameNumber===1 && !item("homeTransition").moving)
             const chat=item("chatPanel"), before=chat.mapToItem(ui.contentItem,0,0)
+            const shown=data.main.concat(data.extra)
+            if(shown.length)reveal(1,shown)
             testDriver.sideTransition(false)
             tryCompare(item("deckEditorDialog"),"opened",true)
             const side=item("sideOpponent")
-            verify(side.visible && !side.codes.length && !item("sideOpponentOther").visible)
+            verify(side.visible && !item("sideOpponentOther").visible)
+            compare(side.codes,shown)
             const main=item("sideOpponentMain"), extra=item("sideOpponentExtra")
+            compare(main.codes,data.main)
+            compare(extra.codes,data.extra)
             verify(main.visible && extra.visible && main.height>0 && extra.y>=main.height)
             verify(!item("duelHistory").visible && !item("fieldStatusPanel").visible)
             verify(chat.visible && item("chatInput").enabled)
             compare(chat.mapToItem(ui.contentItem,0,0),before)
             waitForRendering(ui.contentItem)
-            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-empty.png")
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/side-"+data.tag+".png")
             mouseClick(item("submitSideButton"))
             tryCompare(item("sideWaiting"),"visible",true)
             verify(side.visible && main.visible && extra.visible && chat.visible)
@@ -303,12 +315,12 @@ Item {
             tryCompare(editor,"opened",true)
             const side=item("sideOpponent")
             tryVerify(()=>side.codes.length===36)
-            verify(!item("sideOpponentMain").visible)
-            verify(!item("sideOpponentExtra").visible)
-            compare(item("sideOpponentOther").codes.length,36)
+            verify(item("sideOpponentMain").visible && item("sideOpponentExtra").visible)
+            const otherGroup=item("sideOpponentOther")
+            compare(otherGroup.codes.length,36)
             waitForRendering(ui.contentItem)
             compare(findChild(side,"publicCard-90000000").GridView.view.columns,4)
-            mouseWheel(side,40,100,0,-2400)
+            mouseWheel(otherGroup,40,80,0,-2400)
             const last=()=>findChild(side,"publicCard-90000035")
             tryVerify(()=>!!last() && !last().GridView.view.moving && last().mapToItem(side,0,last().height).y<=side.height)
             waitForRendering(ui.contentItem)

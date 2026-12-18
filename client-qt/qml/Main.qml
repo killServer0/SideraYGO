@@ -965,13 +965,13 @@ ApplicationWindow {
                         OpponentSection {
                             objectName: "sideOpponentMain"
                             title: "对方 · 主卡组"
-                            reservedRows: opponent.codes.length ? 0 : 2
+                            reservedRows: 2
                             codes: opponent.groups.main
                         }
                         OpponentSection {
                             objectName: "sideOpponentExtra"
                             title: "对方 · 额外卡组"
-                            reservedRows: opponent.codes.length ? 0 : 1
+                            reservedRows: 1
                             codes: opponent.groups.extra
                         }
                         OpponentSection {
