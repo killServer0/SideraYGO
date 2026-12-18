@@ -8,11 +8,12 @@ Item {
     required property string title
     property color accent: Theme.opponent
     property bool siding: false
-    property int sideColumns: 4
+    property int reservedRows: 0
     property int selectedCode: 0
     signal seriesRequested(string name)
-    visible: codes.length > 0
-    implicitHeight: codes.length ? cards.y + Math.ceil(codes.length / cards.columns) * cards.cellHeight : 0
+    readonly property int rows: Math.max(reservedRows,Math.ceil(codes.length/cards.columns))
+    visible: rows > 0
+    implicitHeight: rows ? cards.y + rows * cards.cellHeight : 0
 
     Label {
         id: heading
@@ -39,11 +40,12 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: panel.codes
-        readonly property int columns: panel.siding ? Math.max(2,Math.min(panel.sideColumns,Math.floor((width-8)/56))) : 8
+        readonly property int columns: panel.siding ? 4 : 8
         cellWidth: Math.max(8,Math.floor((width-(panel.siding ? 8 : 0))/columns))
         cellHeight: Math.round(Math.max(1,cellWidth-6)*254/177)+6
         ScrollBar.vertical: ScrollBar { policy: cards.contentHeight>cards.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         delegate: CardTile {
+            id: tile
             required property int modelData
             objectName: "publicCard-"+modelData
             width: cards.cellWidth-6
@@ -51,9 +53,19 @@ Item {
             compact: true
             cardData: client.cardInfo(modelData)
             previewByCode: panel.siding
-            scale: hovered ? 1.035 : 1
+            scale: hovered && !panel.siding ? 1.035 : 1
             z: hovered ? 1 : 0
             edgeColor: panel.accent
+            Rectangle {
+                objectName: "sideReadingFrame"
+                anchors.fill: parent
+                visible: panel.siding && tile.hovered
+                color: "transparent"
+                border.color: "#52b5ff"
+                border.width: 2
+                radius: 2
+                z: 2
+            }
             onClicked: {
                 panel.selectedCode=modelData
                 Window.window.showCardReference(panel,modelData)

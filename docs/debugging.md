@@ -91,7 +91,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 张样例，也可选自己的 YDK。对方公开记录可切换常规、大量、无，或选择 YRP 后取先攻方或后攻方。录像需要当前引擎和脚本能够重建，只采用回放模型记下的公开卡片。切换场景会丢弃当前临时换备。
 
-提交后在控制窗点「退回换备」检查原草稿，或点「进入 G3 换备」检查构筑继承。「第三局」预设已交换第一张主卡和第一张副卡。牌桌里的「重置」还原 G1，控制窗的「重置场景」重新生成所选场景。换备和等待期间，右栏下方沿用对局聊天，上方有对方公开卡时替换玩家和记录面板。测试房间会在本机回显发出的聊天消息和表情。
+提交后在控制窗点「退回换备」检查原草稿，或点「进入 G3 换备」检查构筑继承。「第三局」预设已交换第一张主卡和第一张副卡。牌桌里的「重置」还原 G1，控制窗的「重置场景」重新生成所选场景。换备和等待期间，右栏下方沿用对局聊天，上方固定为对方公开卡面板，没有公开卡时保留主卡组和额外卡组标题。测试房间会在本机回显发出的聊天消息和表情。
 
 构建时加 `-Check` 使用独立测试数据离屏操作并在工具目录保存截图。可选的 `build/dev-data/validation.yrp` 用于测试录像提取。加 `-Check -Snapshot` 可以用运行包的只读资源快照检查实际卡图。两种检查都只打开测试目录中的卡组和录像。
 
@@ -213,7 +213,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 首页和对局的卡片查询按完整卡名、直接记述、部分卡名、部分卡名对应的记述依次显示，完整卡号直接定位。用 `test_searchAndInspect` 检查部分输入和全名，用 `test_cardReferenceNavigation` 检查记述列表、连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。可用「宿神像 凯尔多」卡文中的「现世与冥界的逆转」和搜索词「现世与」对照两个入口。
 
-查卡窗口每方列出本局最近公开的 16 种卡，同名异画保留最新一张。返回首页后保留在内存中。换备右栏合并本场比赛各局的对方公开记录，不限 16 种。主卡和额外按原始卡种分组，衍生物和类型未知的卡归入「其他」。各组按组卡器规则排序，空组隐藏，各组可独立滚动。公开记录优先使用卡片原持有者，归属未知时沿用消息中的玩家。用 `sideCardsUseOriginalOwner`、`publicCardsFollowRevealsAndPerspective`、`publicCardsIgnorePrivateAndRepeatedRefreshes` 和 `sideCardsSpanGamesUntilNextMatch` 检查跨场特召、隐藏信息、录像跳转、先后攻互换和新比赛清空。用 `PublicCards::test_searchAndSide` 和 `PublicCards::test_scrollAllOpponentCards` 检查搜索、分组、详情和滚动，对照 `lookup-empty.png`、`lookup-recent.png` 和 `side-public-1100.png`。
+查卡窗口每方列出本局最近公开的 16 种卡，同名异画保留最新一张。返回首页后保留在内存中。换备右栏合并本场比赛各局的对方公开记录，不限 16 种。主卡和额外按原始卡种分组，衍生物和类型未知的卡归入「其他」。各组按组卡器规则排序，固定四列，可独立滚动。悬停只显示蓝色内框，卡图尺寸不变。公开记录优先使用卡片原持有者，归属未知时沿用消息中的玩家。用 `sideCardsUseOriginalOwner`、`publicCardsFollowRevealsAndPerspective`、`publicCardsIgnorePrivateAndRepeatedRefreshes` 和 `sideCardsSpanGamesUntilNextMatch` 检查跨场特召、隐藏信息、录像跳转、先后攻互换和新比赛清空。用 `PublicCards::test_emptySideKeepsRail`、`PublicCards::test_searchAndSide` 和 `PublicCards::test_scrollAllOpponentCards` 检查空面板、排序、悬停和滚动，对照 `lookup-empty.png`、`lookup-recent.png` 和 `side-public-1100.png`。
 
 用 `test_duelDetailsKeepPositions` 核对卡图、基本信息与卡文视口在切卡时的位置。用 `test_windowScalesChatPromptsAndPopups` 在窗口坐标中核对星级、卡种和攻守的等比缩放。侧栏额外可用空间由 `factsScale` 统一调节，极窄时攻守标签移到数值上方。系列换行时可在资料区单独滚动。
 

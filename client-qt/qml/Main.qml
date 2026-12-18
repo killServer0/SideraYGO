@@ -835,7 +835,7 @@ ApplicationWindow {
                 anchors.top: parent.top; anchors.bottom: parent.bottom
                 width: Math.max(1,duelBody.railWidth-10)
                 visible: !window.videoRendering && !window.preparingPractice
-                readonly property bool showSideCards: intermission.idle && window.session.matchOpponentCards.length>0
+                readonly property bool showSideCards: intermission.idle
                 opacity: homeTransition.panels
                 Item {
                     id: railControls
@@ -960,17 +960,18 @@ ApplicationWindow {
                             Layout.minimumHeight: Math.min(implicitHeight,132)
                             Layout.maximumHeight: implicitHeight
                             siding: true
-                            sideColumns: opponent.codes.length<=4 ? 2 : opponent.codes.length<=12 ? 3 : 4
                             onSeriesRequested: name => seriesDialog.lookup(name,selectedCode)
                         }
                         OpponentSection {
                             objectName: "sideOpponentMain"
                             title: "对方 · 主卡组"
+                            reservedRows: opponent.codes.length ? 0 : 2
                             codes: opponent.groups.main
                         }
                         OpponentSection {
                             objectName: "sideOpponentExtra"
                             title: "对方 · 额外卡组"
+                            reservedRows: opponent.codes.length ? 0 : 1
                             codes: opponent.groups.extra
                         }
                         OpponentSection {
