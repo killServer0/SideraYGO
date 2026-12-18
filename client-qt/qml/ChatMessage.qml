@@ -6,6 +6,7 @@ import "ChatEmotes.js" as Emotes
 Item {
     id: row
     required property var entry
+    property bool continuation: false
     readonly property var message: Emotes.format(entry.text)
     readonly property bool selfMessage: entry.self === true
     readonly property color accent: entry.side === "own" ? Theme.own
@@ -22,6 +23,7 @@ Item {
 
     Item {
         id: sender
+        visible: !row.continuation
         width: parent.width * 0.90; height: Math.max(role.implicitHeight, author.implicitHeight)
         x: row.selfMessage ? parent.width - width : 0
         Text {
@@ -46,23 +48,38 @@ Item {
     Rectangle {
         id: bubble
         objectName: "chatBubble"
-        y: sender.height + 5
+        y: row.continuation ? 0 : sender.height + 4
         width: Math.min(parent.width * 0.90, Math.ceil(naturalBody.implicitWidth) + 20)
         x: row.selfMessage ? parent.width - width : 0
-        height: body.implicitHeight + 16
+        height: body.implicitHeight + 14
         radius: 7
-        color: row.entry.side === "own" ? Theme.chatOwn
-            : row.entry.side === "opponent" ? Theme.chatOpponent : Theme.chatObserver
-        Rectangle {
-            width: 2; height: Math.min(18, parent.height - 16); radius: 1
-            x: row.selfMessage ? parent.width - 2 : 0; y: 8
-            color: row.accent
+        color: row.entry.side === "own" ? Theme.bubbleSelf
+            : row.entry.side === "opponent" ? Theme.bubblePeer : Theme.bubbleObserver
+        Canvas {
+            visible: !row.continuation
+            x: row.selfMessage ? bubble.width : -width; y: 10
+            width: 5; height: 10
+            property color fill: bubble.color
+            property bool pointsRight: row.selfMessage
+            onFillChanged: requestPaint()
+            onPointsRightChanged: requestPaint()
+            onPaint: {
+                const c = getContext("2d")
+                c.reset()
+                c.fillStyle = fill
+                c.beginPath()
+                c.moveTo(pointsRight ? 0 : width, 0)
+                c.lineTo(pointsRight ? width : 0, height / 2)
+                c.lineTo(pointsRight ? 0 : width, height)
+                c.closePath()
+                c.fill()
+            }
         }
         Text {
             id: body
             objectName: "chatMessageText"
             // 中文字形下方含字体下伸空间，向下补偿 1px，使视觉留白均衡。
-            x: 10; y: 9; width: parent.width - 20
+            x: 10; y: 8; width: parent.width - 20
             text: row.message.body
             textFormat: row.message.styled ? Text.StyledText : Text.PlainText
             wrapMode: Text.Wrap

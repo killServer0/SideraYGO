@@ -51,9 +51,14 @@ Rectangle {
     // 选项正在发动时，整条效果的已用标记也等到结算后再显示。
     readonly property var visibleUsedSpans: highlight
         ? usedSpans.filter(s => s.end <= highlight.start || s.start >= highlight.end) : usedSpans
-    color: Theme.surface(Window.window)
-    radius: 15
-    border.color: Theme.border
+    color: inSidebar ? "transparent" : Theme.surface(Window.window)
+    radius: inSidebar ? Theme.glassRadius : 15
+    border.color: inSidebar ? "transparent" : Theme.border
+    AstralGlass {
+        anchors.fill: parent
+        visible: panel.inSidebar
+        tintOpacity: Theme.glassReadOpacity
+    }
 
     ColumnLayout {
         id: stack

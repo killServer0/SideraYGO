@@ -10,11 +10,12 @@ AbstractButton {
     property bool iconAfter: false
     property bool primary: false
     property bool dangerous: false
+    property color idleInk: Theme.text
     property string hint: text
     property int iconSize: 19
     readonly property color accent: Theme.accent(Window.window)
     readonly property color ink: !enabled ? Theme.disabledText : primary ? Theme.primaryInk
-        : dangerous && hovered ? Theme.error : checked || hovered ? accent : Theme.text
+        : dangerous && hovered ? Theme.flagHover : checked || hovered ? accent : idleInk
     implicitWidth: caption ? label.implicitWidth + iconSize + (compactCaption ? 12 : 30) : 34
     implicitHeight: 34
     hoverEnabled: true
@@ -36,10 +37,14 @@ AbstractButton {
             anchors.centerIn: parent
             spacing: 7
             layoutDirection: action.iconAfter ? Qt.RightToLeft : Qt.LeftToRight
-            ControlIcon {
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: action.iconSize; height: width
-                kind: action.symbol; ink: action.ink
+                ControlIcon {
+                    anchors.centerIn: parent
+                    width: parent.width * 2; height: width; scale: 0.5
+                    kind: action.symbol; ink: action.ink
+                }
             }
             Text {
                 id: label

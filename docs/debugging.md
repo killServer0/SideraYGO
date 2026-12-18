@@ -179,6 +179,8 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_zzzReplayPanelLayout` 检查录像面板从对局记录下方延伸到底部，隐藏聊天，四档倍速可直接点选。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
 
+星海对局使用 `AstralGlass.qml` 与 `Theme.js` 的玻璃和状态色。右栏记分牌、记录与聊天共享底板，左栏使用更深的阅读底色。用 `test_handControlsAndHudKeepClearOfCards` 和 `test_matchClockAndScore` 检查手牌右侧的操作栏距牌桌下沿 12 个设计像素、投降旗位于两侧计时之间，无计时时复用 LP 字样位置。用 `test_whiteFlagOpensConfirmation` 检查悬停和二次确认。用 `test_groupChatBySeat` 和 `test_chatNoticeAndEmotes` 核对连续发言、表情及低亮度的系统消息。头像复用记分牌已解析的图片地址，不按消息请求玩家资料。
+
 右上角记分牌左边是我方，右边是对方。三局两胜在两头像之间显示局次和比分，先攻标记贴在头像外侧，当前回合用亮框和箭头标记。设置 `YGO_TEST_CAPTURE_DIR` 后，用 `test_playerAvatarFollowsFrameCorner` 对照 `avatar-home.png` 和 `avatar-duel.png`，检查首页原图四角、对局圆角和竖版头像居中。用 `test_scoreboardGlassCorners` 检查共用玻璃外框，截图为 `player-rating.png`。
 
 血条和时间条从中线向两侧延伸。双方读数保留在记分牌，阶段和选卡标题下不再放时钟。联机以房间的 `timePlayer` 判断扣时方。我方 30 秒以内亮桌沿，15 秒起以卡垫背景显示透视数字，5 秒以内转红，读秒期间隐藏场地魔法背景。操作提交后停表最多保留 380 毫秒，收到对方计时立即收起。连续操作补时直接更新数字，超过 20 秒或换回合清除读秒状态。用 `test_matchClockAndScore` 检查补时、切换扣时方、选卡与布局，对照 `countdown-15.png`、`countdown-5.png` 和 `match-tray.png`。用 `test_playerTimeBarFollowsClock`、`test_playerHudHighLifeAndLiveMetrics` 核对比例和大数值，用 `matchSideDeckingKeepsConnectionAndValidatesEntireDeck` 检查 G2 交换先后攻后的比分和时钟。

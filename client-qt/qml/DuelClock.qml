@@ -17,13 +17,12 @@ Rectangle {
     readonly property bool filled: urgent
     readonly property color foreground: filled ? "#101b2f" : ink
     radius: height * 0.22
-    color: filled ? ink : Qt.alpha(ink, running ? 0.17 : 0.055)
-    border.color: Qt.alpha(ink, running ? 0.65 : 0.19)
+    color: filled ? ink : "transparent"
     visible: timed
     Accessible.name: (side ? "对方" : "我方") + "剩余 " + seconds + " 秒"
     FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
     Item {
-        id: dial
+        id: dial; visible: clock.urgent
         anchors.left: parent.left; anchors.leftMargin: parent.height * 0.16
         anchors.verticalCenter: parent.verticalCenter
         width: height; height: parent.height * 0.62
@@ -35,13 +34,13 @@ Rectangle {
     }
     Text {
         objectName: "clockSeconds"
-        anchors.left: dial.right; anchors.leftMargin: parent.height * 0.06
-        anchors.right: parent.right; anchors.rightMargin: parent.height * 0.13
+        anchors.left: dial.visible ? dial.right : parent.left; anchors.leftMargin: dial.visible ? parent.height * 0.06 : 0
+        anchors.right: parent.right; anchors.rightMargin: dial.visible ? parent.height * 0.13 : 0
         height: parent.height
         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         text: clock.value; color: clock.foreground
-        font.family: numberFont.name; font.weight: Font.Bold
-        font.pixelSize: Math.round(height * 0.80)
+        font.family: numberFont.name; font.weight: clock.urgent ? Font.Bold : Font.Medium
+        font.pixelSize: Math.round(height * (clock.urgent ? 0.80 : 0.63))
         fontSizeMode: Text.Fit; minimumPixelSize: 1
     }
 }

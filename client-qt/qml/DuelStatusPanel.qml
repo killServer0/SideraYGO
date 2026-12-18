@@ -9,6 +9,14 @@ Item {
     property bool homeProfile: false
     property real homeScale: 1
     property bool practiceMode: false
+    property bool embedded: false
+    property bool showSurrender: false
+    property bool surrenderEnabled: false
+    signal surrenderRequested()
+    readonly property url ownAvatar: own.avatarSource
+    readonly property url opponentAvatar: other.avatarSource
+    readonly property real clockTop: lifeTop + 54
+    readonly property real clockHeight: 33
     readonly property string uiFontFamily: "Microsoft YaHei UI"
     property var account: null
     property bool accountLoggedIn: account?.loggedIn ?? false
@@ -36,33 +44,17 @@ Item {
         other.resetLife()
     }
 
-    // 共用一块玻璃底，比分、LP 和分隔线沿中轴排布。
-    Rectangle {
+    // 记分牌、记录和聊天在同一块玻璃上，底板由右栏提供。
+    Item {
         id: board
         objectName: "matchBoard"
+        AstralGlass {
+            visible: !status.embedded
+            anchors.fill: parent
+            radius: 17 * status.hudScale
+        }
         visible: !status.homeProfile
         anchors.fill: parent
-        radius: 17 * status.hudScale
-        readonly property color surface: Theme.surface(status.Window.window)
-        readonly property bool glass: status.Window.window?.appearance?.glass ?? true
-        readonly property color base: Qt.alpha(surface, glass ? 0.38 : 1)
-        border.color: "#7288a7cb"
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: Qt.tint(board.base, Qt.alpha(Theme.own, 0.18)) }
-            GradientStop { position: 0.48; color: board.base }
-            GradientStop { position: 0.52; color: board.base }
-            GradientStop { position: 1; color: Qt.tint(board.base, Qt.alpha(Theme.opponent, 0.17)) }
-        }
-        Rectangle {
-            anchors.fill: parent; anchors.margins: 1
-            radius: parent.radius
-            gradient: Gradient {
-                GradientStop {position: 0; color: "#1cdef4ff"}
-                GradientStop {position: 0.46; color: "transparent"}
-                GradientStop {position: 1; color: "#78030b1d"}
-            }
-        }
         Text {
             objectName: "gameIndex"
             anchors.horizontalCenter: parent.horizontalCenter
@@ -90,6 +82,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: status.lifeTop * status.hudScale; height: 39 * status.hudScale
+            visible: status.timed || !status.showSurrender
             text: "LP"; color: Theme.secondary
             font.family: numberFont.name; font.weight: Font.DemiBold
             font.pixelSize: 14 * status.hudScale; verticalAlignment: Text.AlignVCenter
@@ -97,6 +90,7 @@ Item {
     }
     component PlayerPanel: Item {
         id: player
+        readonly property url avatarSource: avatar.status === Image.Ready ? avatar.imageSource : ""
         property int relativePlayer: 0
         readonly property bool opponent: relativePlayer === 1
         readonly property string playerName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "点击登录 MyCard")
@@ -180,6 +174,7 @@ Item {
                 border.color: Qt.alpha(player.accent, player.current ? 1 : 0.50)
             }
             AccountAvatar {
+                id: avatar
                 objectName: "playerAvatar-" + player.relativePlayer
                 anchors.fill: parent
                 cornerRadius: portrait.imageRadius
@@ -290,7 +285,9 @@ Item {
                 objectName: "playerTime-" + player.relativePlayer
                 info: status.info; side: player.relativePlayer
                 timed: status.timed
-                x: lifeTrack.x; width: lifeTrack.width; height: 33 * player.unit; y: (status.lifeTop + 54) * player.unit
+                anchors.horizontalCenter: lifeTrack.horizontalCenter
+                width: lifeTrack.width - 32 * player.unit
+                height: status.clockHeight * player.unit; y: status.clockTop * player.unit
             }
             Rectangle {
                 visible: status.timed
@@ -347,7 +344,7 @@ Item {
             cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor
             onClicked:status.accountClicked()
         }
-        ToolTip.visible: playerHover.hovered
+        ToolTip.visible: playerHover.hovered && !flag.hovered
         ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
             + (first ? " · 先攻" : "")
             + (current ? " · 当前回合" : "")
@@ -355,6 +352,41 @@ Item {
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
             + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
             + (status.match ? "，小局 " + wins + " 胜" : "")
+    }
+    // 无限时房间复用 LP 字样的位置，保持两侧的数字、生命条与面板高度不变。
+    IconAction {
+        id: flag; z: 2
+        objectName: "surrenderButton"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.alignWhenCentered: false
+        width: 36 * status.hudScale
+        height: (status.timed ? 36 : 32) * status.hudScale
+        y: (status.timed ? status.clockTop + status.clockHeight / 2 : status.lifeTop + 19.5) * status.hudScale - height / 2
+        iconSize: Math.round(20 * status.hudScale)
+        visible: !status.homeProfile && status.showSurrender
+        enabled: status.surrenderEnabled
+        text: "投降"; symbol: "surrender"; dangerous: true
+        idleInk: Theme.quietFlag
+        onClicked: status.surrenderRequested()
+        ToolTip.visible: false
+        background: Rectangle {
+            radius: 6 * status.hudScale
+            color: Qt.alpha(Theme.flagHover, flag.down ? 0.22 : flag.hovered ? 0.10 : 0)
+        }
+        Rectangle {
+            objectName: "surrenderHint"
+            visible: flag.hovered && flag.enabled
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height + 2 * status.hudScale
+            width: hintLabel.implicitWidth + 16 * status.hudScale
+            height: hintLabel.implicitHeight + 6 * status.hudScale
+            radius: 5 * status.hudScale
+            color: "#f4311f30"; border.color: Qt.alpha(Theme.flagHover, 0.35)
+            Text {
+                id: hintLabel; anchors.centerIn: parent
+                text: flag.text; font.pixelSize: 14 * status.hudScale; color: "#ffe5e3"
+            }
+        }
     }
     PlayerPanel { id: own; relativePlayer: 0; anchors.left: parent.left }
     PlayerPanel { id: other; relativePlayer: 1; anchors.right: parent.right; visible: !status.homeProfile }

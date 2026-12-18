@@ -1348,6 +1348,13 @@ Item {
                     ui.width=size.w;ui.height=size.h
                     waitForRendering(stage)
                     verify(!clock.visible && phase.visible && clock.running && !other.running)
+                    const flag=item("surrenderButton"), center=flag.mapToItem(hud,flag.width/2,flag.height/2)
+                    verify(flag.visible)
+                    fuzzyCompare(center.x,hud.width/2,0.1)
+                    fuzzyCompare(center.y,own.mapToItem(hud,0,own.height/2).y,0.1)
+                    verify(own.mapToItem(flag,own.width,0).x<0 && other.mapToItem(flag,0,0).x>flag.width,
+                           "投降命中区不遮挡双方计时")
+                    verify(item("activityGlass").visible && hud.embedded)
                     fuzzyCompare(phase.y+phase.height/2,360,0.01,"阶段始终在格子正中")
                     compare(clock.parent,item("duelPlane"))
                     verify(clock.width>900 && clock.height>=700 && !clock.enabled)
@@ -4741,6 +4748,20 @@ Item {
             compare(body.textFormat,Text.PlainText)
             compare(body.text,"&unknown")
         }
+        function test_groupChatBySeat() {
+            const chat=item("chatPanel"),list=item("chatMessages")
+            const first={side:"opponent",role:"对方",seat:1,author:"星野",text:"你好"}
+            const rows=[first,Object.assign({},first,{text:"第二句"}),Object.assign({},first,{seat:0,self:true,side:"own",role:"我方"})]
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"entries",value:rows})
+            tryVerify(()=>list.count===3 && list.itemAtIndex(0) && list.itemAtIndex(2))
+            for (let i=0;i<3;++i) {
+                const row=list.itemAtIndex(i)
+                compare(findChild(row,"chatAvatar").visible,i!==1)
+                compare(findChild(row,"chatSenderName").visible,i!==1)
+                verify(!findChild(row,"chatAvatar").lookupEnabled)
+                verify(findChild(row,"chatBubble").visible)
+            }
+        }
         function test_chatNoticeAndEmotes() {
             const chat=item("chatPanel"), list=item("chatMessages"), input=item("chatInput")
             const notice=item("chatSystemText"), area=item("chatNoticeView"), picker=item("chatEmotePicker")
@@ -4756,6 +4777,9 @@ Item {
             compare(notice.text,"欢迎来到房间")
             compare(notice.textFormat,Text.PlainText)
             tryCompare(notice,"y",0)
+            waitForRendering(chat)
+            compare(notice.horizontalAlignment,Text.AlignHCenter)
+            verify(notice.font.pixelSize<input.font.pixelSize)
             const top=notice.mapToItem(chat,0,0).y
             mouseWheel(list,40,40,0,480)
             tryVerify(()=>!list.atYEnd && !list.moving)
@@ -5019,11 +5043,17 @@ Item {
                 verify(Math.abs(end.y-(stage.height-8))<0.01,"文字固定底边距")
                 verify(controlEnd.x<=stage.width && controlEnd.y<=stage.height)
                 verify(controlStart.x>stage.width/2 && end.x<stage.width/2)
-                fuzzyCompare(controlStart.y+controls.height/2,hand.mapToItem(stage,0,hand.height/2).y,1)
+                fuzzyCompare(stage.height-controlEnd.y,12,0.5,"玻璃操作栏固定在牌桌底部")
+                verify(findChild(controls,"handControlGlass").visible)
+                verify(controlStart.y+controls.height/2>hand.mapToItem(stage,0,hand.height/2).y)
                 verify(controlStart.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
                 verify(!findChild(ui.contentItem,"spreadToggle"))
                 const flag=item("surrenderButton")
-                verify(flag.mapToItem(stage,0,0).x>stage.width && flag.mapToItem(hud,0,0).y>=hud.height)
+                verify(flag.mapToItem(stage,0,0).x>stage.width)
+                const anchor=flag.mapToItem(hud,flag.width/2,flag.height/2)
+                fuzzyCompare(anchor.x,hud.width/2,0.1)
+                fuzzyCompare(anchor.y,(hud.lifeTop+19.5)*hud.hudScale,0.1,"不限时复用 LP 中间的位置")
+                verify(anchor.y+flag.height/2<=hud.height)
                 compare(flag.ToolTip.text,"投降")
                 const buttons=[findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
@@ -5053,6 +5083,9 @@ Item {
             verify(!flag.enabled,"离线预览不能直接投降")
             const allow=createTemporaryObject(temporaryBinding,ui.contentItem,{target:flag,property:"enabled",value:true})
             try {
+                mouseMove(flag,flag.width/2,flag.height/2)
+                tryCompare(item("surrenderHint"),"visible",true)
+                for(const side of [0,1])verify(!item("playerFrame-"+side).ToolTip.visible)
                 mouseClick(flag);tryCompare(dialog,"opened",true)
                 verifyFieldCenter(dialog.background)
                 ui.width = 1920
@@ -5062,6 +5095,16 @@ Item {
                 compare(client.session.chainMode,savedMode,"白旗不能修改时点模式")
                 mouseClick(findChild(dialog.contentItem,"cancelSurrenderButton"))
                 tryCompare(dialog,"visible",false)
+                mouseClick(flag);tryCompare(dialog,"opened",true)
+                mouseClick(dialog.contentItem,12,12,Qt.RightButton)
+                tryCompare(dialog,"visible",false)
+                ui.requestActivate()
+                tryCompare(ui,"active",true)
+                mouseClick(flag);tryCompare(dialog,"opened",true)
+                tryCompare(dialog,"activeFocus",true)
+                keyClick(Qt.Key_Escape)
+                tryCompare(dialog,"visible",false)
+                compare(client.session.chainMode,savedMode)
             } finally {
                 dialog.close()
                 allow.destroy()

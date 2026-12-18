@@ -4,13 +4,18 @@ import QtQuick.Layouts
 import "Theme.js" as Theme
 import "ChatEmotes.js" as Emotes
 
-Rectangle {
+Item {
     id: panel
+    property url ownAvatar
+    property url opponentAvatar
     required property var session
     property real contentScale: 1
     property var entries: session.chatEntries
     property string notice: session.chatNotice
-    color: Theme.surface(Window.window); radius: 15; border.color: Theme.border
+    Rectangle {
+        x: 12; y: -1; width: parent.width - 24; height: 1
+        color: Theme.glassLine
+    }
     ColumnLayout {
         // 外框留白不变，按实际可用宽度换行，输入框和气泡共用缩放。
         anchors.centerIn: parent
@@ -22,7 +27,6 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
-            Rectangle { width: 3; height: 14; radius: 1; color: Theme.own }
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
             Item { Layout.fillWidth: true }
             IconAction {
@@ -46,50 +50,70 @@ Rectangle {
                 onClicked: chatMessages.showLatest()
             }
         }
-        Rectangle {
+        Item {
             visible: panel.notice.length > 0
             Layout.fillWidth: true
-            implicitHeight: Math.ceil(noticeFont.lineSpacing * 2) + 10
-            color: Qt.alpha(Theme.link, 0.09); radius: 6
+            implicitHeight: Math.ceil(noticeFont.lineSpacing) + 6
             FontMetrics { id: noticeFont; font: noticeText.font }
             Flickable {
                 id: noticeView; objectName: "chatNoticeView"
-                anchors.fill: parent; anchors.margins: 4
+                anchors.fill: parent; anchors.margins: 2
                 clip: true; boundsBehavior: Flickable.StopAtBounds
                 contentHeight: noticeText.height
                 interactive: contentHeight > height
                 ScrollBar.vertical: ScrollBar { policy: noticeView.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
                 Text {
                     id: noticeText; objectName: "chatSystemText"
-                    x: 5; width: parent.width - 14
+                    x: 7; width: parent.width - 14
                     height: Math.max(implicitHeight, noticeView.height)
                     verticalAlignment: Text.AlignVCenter
                     text: panel.notice; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    color: Theme.secondary; font.pixelSize: 14
+                    color: Theme.chatNotice; font.pixelSize: 13
+                    horizontalAlignment: Text.AlignHCenter
                     onTextChanged: {
                         noticeView.cancelFlick()
                         noticeView.contentY = 0
-                        if (noticeText.text) arrive.restart()
-                    }
-                    ParallelAnimation {
-                        id: arrive
-                        NumberAnimation { target: noticeText; property: "opacity"; from: 0.2; to: 1; duration: 160 }
-                        NumberAnimation { target: noticeText; property: "y"; from: 6; to: 0; duration: 180; easing.type: Easing.OutCubic }
                     }
                 }
             }
         }
-        Rectangle { visible: !panel.notice; Layout.fillWidth: true; height: 1; color: Theme.borderSoft; opacity: 0.5 }
         HistoryList {
             firstSerial: panel.session.chatOffset || 0
             id: chatMessages; objectName: "chatMessages"
             Layout.fillWidth: true; Layout.fillHeight: true
-            spacing: 10
+            spacing: 5
             model: panel.entries
-            delegate: ChatMessage {
+            delegate: Item {
+                id: line
+                readonly property alias message: bubbleRow.message
+                required property int index
                 required property var modelData
+                readonly property var prior: index > 0 ? panel.entries[index - 1] : null
+                // 按座位归组，不能把同名玩家或匿名观战者的消息合并。
+                readonly property bool continuation: !!prior && modelData.side !== "observer"
+                    && modelData.seat !== undefined && modelData.seat === prior.seat
+                    && modelData.self === prior.self && modelData.author === prior.author && modelData.side === prior.side
+                readonly property real gutter: 38
                 width: ListView.view.width - 8
-                entry: modelData
+                height: bubbleRow.y + bubbleRow.height
+                AccountAvatar {
+                    objectName: "chatAvatar"
+                    visible: !line.continuation
+                    width: 30; height: width; cornerRadius: 5
+                    y: bubbleRow.y
+                    x: bubbleRow.selfMessage ? line.width - width : 0
+                    lookupEnabled: false
+                    sharedSource: line.modelData.side === "own" ? panel.ownAvatar
+                        : line.modelData.side === "opponent" ? panel.opponentAvatar : ""
+                }
+                ChatMessage {
+                    id: bubbleRow
+                    width: line.width - line.gutter
+                    x: selfMessage ? 0 : line.gutter
+                    y: !line.continuation && line.index > 0 ? 6 : 0
+                    entry: line.modelData
+                    continuation: line.continuation
+                }
             }
         }
         RowLayout {
@@ -104,7 +128,7 @@ Rectangle {
                 enabled: panel.session.active && panel.session.joined && !panel.session.reconnecting
                 onEnabledChanged: if (!enabled) picker.close()
                 background: Rectangle {
-                    radius: 6; color: Theme.input
+                    radius: 6; color: "#59071523"
                     border.color: chatInput.activeFocus ? Theme.own : Theme.borderSoft
                 }
                 function sendMessage() { if(panel.session.sendChat(text)) clear() }

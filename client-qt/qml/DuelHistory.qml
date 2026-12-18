@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 
-Rectangle {
+Item {
     id: history
     required property var messages
     property bool readOnly: false
@@ -13,9 +13,10 @@ Rectangle {
     readonly property bool browsing: !!pile?.opened
     property int messageOffset: 0
     signal expand()
-    color: Theme.surface(Window.window)
-    radius: 15
-    border.color: Theme.border
+    Rectangle {
+        x: 12; y: -1; width: parent.width - 24; height: 1
+        color: Theme.glassLine
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -47,9 +48,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
             spacing: 3
-            Rectangle { implicitWidth: 3; implicitHeight: 15; radius: 1; color: Theme.own }
             Label {
-                Layout.leftMargin: 5
                 text: "对局记录"
                 color: Theme.text
                 font.pixelSize: 16; font.bold: true
@@ -94,7 +93,6 @@ Rectangle {
                 onClicked: history.expand()
             }
         }
-        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
         Item {
             id: browserArea
             visible: history.browsing

@@ -571,6 +571,11 @@ ApplicationWindow {
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
+                        embedded: true
+                        showSurrender: handTimingControls.visible && !window.practiceLayout
+                        surrenderEnabled: window.session.inDuel && window.session.joined && !window.session.reconnecting
+                            && !window.session.observer && !window.session.info.finished
+                        onSurrenderRequested: surrenderDialog.open()
                         parent: window.preparingPractice ? duelStage : activityPanel
                         maximumHeight: activityPanel.height * 0.35
                         opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
@@ -755,7 +760,8 @@ ApplicationWindow {
                             width: buttonCount * buttonHeight + (buttonCount-1) * spacing
                             anchors.right: parent.right
                             anchors.rightMargin: (duelStage.handControlSpace - width) / 2
-                            y: duelStage.handCenterY - height / 2
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: Theme.handDockInset
                             spacing: Math.max(5, 8 * duelStage.buttonScale)
                             buttonHeight: Math.min(42 * duelStage.buttonScale, (duelStage.handControlSpace - 16 - (buttonCount-1)*spacing)/buttonCount)
                             textSize: 16 * duelStage.buttonScale
@@ -848,24 +854,18 @@ ApplicationWindow {
                 visible: !window.videoRendering && !window.preparingPractice
                 readonly property bool showSideCards: intermission.idle
                 opacity: homeTransition.panels
+                AstralGlass {
+                    objectName: "activityGlass"
+                    anchors.fill: parent
+                    visible: !activityPanel.showSideCards
+                    z: -1
+                }
                 Item {
                     id: railControls
-                    visible: !activityPanel.showSideCards
-                    y: fieldStatus.y + fieldStatus.height + 12
+                    visible: !activityPanel.showSideCards && window.networkDuel && window.session.observer
+                    y: fieldStatus.y + fieldStatus.height
                     width: parent.width
-                    height: surrenderButton.visible || (window.networkDuel && window.session.observer) ? handTimingControls.buttonHeight : 0
-                    IconAction {
-                        id: surrenderButton
-                        objectName: "surrenderButton"
-                        anchors.right: parent.right
-                        height: parent.height; width: height
-                        iconSize: height * 0.62
-                        symbol: "surrender"; text: "投降"; dangerous: true
-                        visible: handTimingControls.visible && !window.practiceLayout
-                        enabled: window.session.inDuel && window.session.joined && !window.session.reconnecting
-                            && !window.session.observer && !window.session.info.finished
-                        onClicked: surrenderDialog.open()
-                    }
+                    height: visible ? handTimingControls.buttonHeight : 0
                 }
                 ColumnLayout {
                     visible: !activityPanel.showSideCards
@@ -1028,6 +1028,8 @@ ApplicationWindow {
                     }
                     ChatPanel {
                         objectName: "chatPanel"
+                        ownAvatar: fieldStatus.ownAvatar
+                        opponentAvatar: fieldStatus.opponentAvatar
                         anchors.fill: parent
                         visible: !window.replayLayout && !window.practiceLayout
                         contentScale: window.sizes.chat / 100
@@ -1398,13 +1400,21 @@ ApplicationWindow {
     }
     AnimatedDialog {
         id: surrenderDialog; objectName: "surrenderDialog"; presentationCenter: workspace.dialogCenter; width: 320; title: "确认投降？"
-        modal: true; closePolicy: Popup.NoAutoClose; rightClickEnabled: true; onRightClicked: close()
+        modal: true; focus: true; closePolicy: Popup.CloseOnEscape; rightClickEnabled: true; onRightClicked: close()
+        inlineHeading: true
+        background: AstralGlass { tintOpacity: 0.91 }
         ColumnLayout {
-            width: parent.width
-            Label { text: "投降将结束本局对战。"; color: Theme.text }
+            width: parent.width; spacing: 10
+            Label { Layout.alignment: Qt.AlignHCenter; text: surrenderDialog.title; font.pixelSize: 20; font.bold: true; color: Theme.text }
+            Label { Layout.alignment: Qt.AlignHCenter; text: "投降将结束本局对战。"; color: Theme.secondary }
             RowLayout {
-                UiButton { objectName: "cancelSurrenderButton"; text: "继续对战"; onClicked: surrenderDialog.close() }
-                UiButton { text: "投降"; onClicked: { window.session.surrender(); surrenderDialog.close() } }
+                Layout.topMargin: 10; Layout.fillWidth: true; spacing: 10
+                UiButton { Layout.fillWidth: true; objectName: "cancelSurrenderButton"; text: "取消"; onClicked: surrenderDialog.close() }
+                UiButton {
+                    Layout.fillWidth: true; text: "投降"; dangerous: true
+                    enabled: fieldStatus.surrenderEnabled
+                    onClicked: { window.session.surrender(); surrenderDialog.close() }
+                }
             }
         }
     }

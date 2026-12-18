@@ -6,6 +6,8 @@ Item {
     property bool lookupEnabled: true
     property string endpoint: "https://api.moecube.com/accounts/users/"
     property url imageSource: ""
+    // 聊天直接复用记分牌已载入的头像，不再逐条查询账号。
+    property url sharedSource: ""
     property real cornerRadius: 0
     property int generation: 0
     property var pendingRequest: null
@@ -62,10 +64,12 @@ Item {
             avatar.retryLater()
         }
     }
-    onAccountNameChanged: Qt.callLater(refresh)
-    onLookupEnabledChanged: Qt.callLater(refresh)
-    onEndpointChanged: Qt.callLater(refresh)
-    Component.onCompleted: Qt.callLater(refresh)
+    // 聊天列表快速回收委托时，由组件一并销毁待执行的刷新。
+    Timer { id: refreshTimer; interval: 0; onTriggered: avatar.refresh() }
+    onAccountNameChanged: refreshTimer.restart()
+    onLookupEnabledChanged: refreshTimer.restart()
+    onEndpointChanged: refreshTimer.restart()
+    Component.onCompleted: if (lookupEnabled) refreshTimer.restart()
     Component.onDestruction: {
         ++generation
         timeout.stop()
@@ -81,7 +85,7 @@ Item {
         visible: picture.status !== Image.Ready
     }
     Image {
-        id: picture; anchors.fill: parent; source: avatar.imageSource
+        id: picture; anchors.fill: parent; source: String(avatar.sharedSource) ? avatar.sharedSource : avatar.imageSource
         asynchronous: true; cache: avatar.cornerRadius > 0
         fillMode: Image.PreserveAspectFit
         visible: status === Image.Ready && avatar.cornerRadius <= 0

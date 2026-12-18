@@ -160,7 +160,7 @@ Canvas {
         } else if(kind==="surrender") {
             ctx.beginPath();ctx.moveTo(6,21);ctx.lineTo(6,3);ctx.stroke()
             ctx.beginPath();ctx.moveTo(6,4);ctx.bezierCurveTo(11,1,14,7,20,4)
-            ctx.lineTo(20,14);ctx.bezierCurveTo(14,17,11,11,6,14);ctx.closePath();ctx.fill()
+            ctx.lineTo(20,14);ctx.bezierCurveTo(14,17,11,11,6,14);ctx.closePath();ctx.stroke()
         } else if(kind==="spread") {
             // 三张横向铺开的卡，保留每张被压住的外轮廓。
             stroke(6,5,2,5,2,19,6,19)
