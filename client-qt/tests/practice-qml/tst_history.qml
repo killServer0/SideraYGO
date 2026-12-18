@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../../qml" as App
 
@@ -134,6 +135,68 @@ Item {
             for(const code of hand)verify(findChild(moved,"historyCard-"+code).visible)
             for(const code of drawn)verify(findChild(all.itemAtIndex(all.count-1),"historyCard-"+code).visible)
             capture(all,"history-return-full")
+        }
+        function test_chainFollowsOnFirstFrame() {
+            const panel=createTemporaryObject(samplePanel,ui.contentItem)
+            const view=findChild(panel,"historyEntries")
+            const rows=Array.from({length:24},(_,i)=>({serial:i+1,kind:"summon",label:"通常召唤",cards:[14558127]}))
+            const chain={serial:25,kind:"chain",number:1,source:14558127,label:"发动"}
+            panel.messages=rows.concat([chain])
+            tryVerify(()=>view.atYEnd && !!view.itemAtIndex(24))
+            waitForRendering(panel)
+            // 只检查最终位置会漏掉分支已经长高、列表下一帧才贴底的闪动。
+            let worst=0,frames=0
+            function checkFrame() {
+                const last=view.itemAtIndex(24)
+                worst=last ? Math.max(worst,Math.abs(last.y+last.height-view.contentY-view.height)) : Infinity
+                ++frames
+            }
+            ui.frameSwapped.connect(checkFrame)
+            try {
+                const branches=[]
+                for(const label of ["对象","送墓","加手"]) {
+                    branches.push({label:label,cards:[53129443]})
+                    const before=frames
+                    panel.messages=rows.concat([Object.assign({},chain,{branches:branches.slice()})])
+                    tryVerify(()=>frames>before)
+                }
+            } finally {
+                ui.frameSwapped.disconnect(checkFrame)
+            }
+            fuzzyCompare(worst,0,0.5)
+            verify(view.atYEnd && !view.unread)
+        }
+        function test_scrollBarReadingDuringAppend() {
+            tryCompare(item("duelLogDialog"),"visible",false)
+            const panel=createTemporaryObject(samplePanel,ui.contentItem)
+            const view=findChild(panel,"historyEntries")
+            const bar=view.ScrollBar.vertical
+            panel.messages=Array.from({length:48},(_,i)=>({serial:i+1,kind:"summon",label:"通常召唤",cards:[14558127]}))
+            tryVerify(()=>view.atYEnd && bar.size<0.5)
+            waitForRendering(panel)
+            mousePress(bar,bar.width/2,bar.height-14)
+            mouseMove(bar,bar.width/2,bar.height/2,30)
+            tryVerify(()=>bar.pressed && !view.atYEnd)
+            const index=view.indexAt(1,view.contentY+1)
+            const row=view.itemAtIndex(index)
+            const top=row.y-view.contentY
+            function checkPosition() {
+                compare(view.itemAtIndex(index),row)
+                fuzzyCompare(row.y-view.contentY,top,0.5)
+            }
+            panel.messages=panel.messages.concat([{serial:49,kind:"draw",label:"抽卡 × 1"}])
+            waitForRendering(panel)
+            checkPosition()
+            mouseRelease(bar,bar.width/2,bar.height/2)
+            tryCompare(view,"count",49)
+            checkPosition()
+            verify(view.unread)
+            panel.messages=panel.messages.concat([{serial:50,kind:"draw",label:"抽卡 × 1"}])
+            waitForRendering(panel)
+            checkPosition()
+            verify(view.unread)
+            view.showLatest()
+            tryVerify(()=>view.atYEnd && !view.unread)
         }
         function test_readingDuringAppend() {
             if(testDriver.practiceDataRoot())

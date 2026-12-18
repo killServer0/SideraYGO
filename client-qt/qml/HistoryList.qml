@@ -3,9 +3,19 @@ import QtQuick.Controls
 
 // 按首行和行内位置回看，贴底时才追随新消息。
 ListView {
+    id: list
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {}
+    ScrollBar.vertical: ScrollBar {
+        id: bar
+        // 拖动滚动条直接改变 contentY，不触发 ListView 的 movementEnded。
+        onPressedChanged: {
+            if (pressed || !list.bySerial) return
+            list.savePosition()
+            if (list.journalPending) list.syncJournal()
+        }
+    }
+    readonly property bool scrolling: moving || (bySerial !== null && bar.pressed)
     property int readingIndex: -1
     property real readingOffset: 0
     property string readingKey: ""
@@ -16,11 +26,16 @@ ListView {
     property string lastRow: ""
     // 对局记录按公开事件的序号增删。保留重叠区的行，避免整表替换时卡图重新加载。
     property var journal: []
+    property bool journalPending: false
     property var bySerial: null
     property int latestSerial: 0
     ListModel { id: keys }
     model: bySerial ? keys : journal
-    onJournalChanged: {
+    onJournalChanged: syncJournal()
+    function syncJournal() {
+        // 拖动中改变总高度会让滚动条在松手时按新比例跳位。只保留最新快照。
+        journalPending = bar.pressed && !!bySerial && !!journal[0]?.serial
+        if (journalPending) return
         if (!journal[0]?.serial) {
             bySerial = null
             latestSerial = 0
@@ -51,7 +66,9 @@ ListView {
             readingIndex = anchor
             readingKey = rowKey(readingIndex)
             if (tail > previous) unread = true
-        } else if (!moving) {
+        } else if (moving) {
+            if (!atYEnd && tail > previous) unread = true
+        } else {
             showLatest()
         }
     }
@@ -85,7 +102,7 @@ ListView {
             savedSerial = firstSerial
     }
     function restore() {
-        if (moving) return
+        if (scrolling) return
         if (readingIndex < 0 || readingIndex >= count) { showLatest(); return }
         // 达到条数上限后旧行从头部退出，原来的首行只会前移。
         if (firstSerial < savedSerial) { showLatest(); return }
@@ -108,5 +125,12 @@ ListView {
     }
     onAtYEndChanged: if (atYEnd) unread = false
     onHeightChanged: Qt.callLater(restore)
-    onContentHeightChanged: if (readingIndex < 0) Qt.callLater(restore)
+    onContentHeightChanged: {
+        if (readingIndex >= 0 || scrolling) return
+        // 连锁分支在布局时才确定高度，按末行实际下沿在同一帧贴底。
+        // 长列表的 contentHeight 含估算值，末行尚未创建时仍等布局完成。
+        const last = bySerial && count ? itemAtIndex(count-1) : null
+        if (last) contentY = Math.max(originY, last.y + last.height - height)
+        Qt.callLater(restore)
+    }
 }
