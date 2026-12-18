@@ -1665,6 +1665,41 @@ Item {
                 fuzzyCompare(point.y,expected.y,1,"直接攻击应越过怪兽区到达牌桌边缘")
             }
         }
+        function test_sixDeckReveals_data() {
+            return [{tag:"own",player:0},{tag:"opponent",player:1}]
+        }
+        function test_sixDeckReveals(data) {
+            const view=createTemporaryObject(openingFixture,ui.contentItem), a=view.animation
+            const codes=[89631139,10045474,53129443,14558127,46986414,83764718]
+            const deck=codes.map((code,i)=>({instance:90+i,code:0,known:false,location:1,faceDown:true})).reverse()
+            view.field.scene=data.player ? {opponentDeck:deck} : {ownDeck:deck}
+            view.field.movingInstances=Qt.binding(()=>a.movingInstances)
+            const pile=findChild(view.field,"cardPile-"+data.player+"-1")
+            const center=a.locate({player:data.player,location:1}).center
+            view.field.x=view.width/2-center.x
+            view.field.y=view.height/2-center.y
+            for(let i=0;i<codes.length;i++) {
+                const zone={player:data.player,location:1,sequence:deck.length-1-i}
+                a.play({kind:"reveal",duration:367,delay:i*367,from:zone,to:zone,
+                    fromCard:deck[zone.sequence],
+                    card:{code:codes[i],known:true,location:1,faceDown:false,instance:90+i}})
+                findChild(a.flights[i],"cardFlightTravel").pause()
+            }
+            for(let i=0;i<codes.length;i++) {
+                const active=a.flights[0]
+                if(i)active.departed=true
+                active.progress=0.5
+                if(!i && captureDirectory){wait(80);grabImage(view).save(captureDirectory+"/deck-reveal-"+data.tag+".png")}
+                compare(a.flights.filter(f=>f.visible).length,1)
+                verify(active.visible && !active.presentedCard.concealed)
+                compare(active.presentedCard.cardData.code,codes[i])
+                compare(pile.count,deck.length-1)
+                active.progress=1
+                verify(active.presentedCard.concealed)
+                a.finish(active)
+            }
+            compare(pile.count,deck.length)
+        }
         function test_revealFlipsAtEdgeAndReturnsToKnownHand() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,{locate:l=>Geometry.rectangle(200,80,90,130,0)})
             animation.play({kind:"reveal",duration:917,from:{player:1,location:2},to:{player:1,location:2},

@@ -68,7 +68,8 @@ Item {
     readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || banner.blocking
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
     readonly property var movingInstances: heldInstances.concat(flights
-        .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue")
+        .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue"
+            && !(f.motion==="reveal" && f.waitingInPile))
         .map(f => f.instance).filter(id => id > 0))
     // 关系数据可能先于分批提示到达，等待中的对象也要收到进度，避免先露出完整边框。
     readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
@@ -465,6 +466,8 @@ Item {
             property var sourceLocation
             property var destinationLocation
             property bool departed:false
+            // 同一批翻开的牌共用堆顶，轮到之前留在原堆，避免后续卡背盖住当前正面。
+            readonly property bool waitingInPile: !departed && [1,64].includes(sourceLocation?.location)
             property int instance: 0
             readonly property alias presentedCard: flyingCard
             property var initialCard
@@ -577,7 +580,7 @@ Item {
             }
             width: 177; height: 254
             // 延迟抽出的卡留在实体牌堆中，不用飞行副本盖住数量标签。
-            visible:departed || !sourceLocation || [1,64].indexOf(sourceLocation.location)<0 || motion!=="move"
+            visible: !waitingInPile || (motion!=="move" && motion!=="reveal")
             z: activationReveal ? 2 : finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
             transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
