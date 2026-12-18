@@ -73,7 +73,9 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 `DuelJournal` 按当前视角生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
 
-回卡组、回额外、加手和里侧除外等移动按离开原区域前的实例记账。保留我方已知手牌和仍能确定的公开身份。对方未公开的卡、洗手后的推测和禁止查看的墓地不补图。回到卡组后不按原位置认牌。录像为两个视角分别维护记录，不从移动帧的私有卡号补图。
+回卡组、回额外、加手和里侧除外等移动先看落点是否能确认身份，再按离开原区域前的实例补图。我方已知的检索结果、盖卡、里侧除外和额外卡组也可显示。对方未公开的卡、洗手后的推测和禁止查看的墓地不补图。回到卡组后不按原位置认牌。录像为两个视角分别维护记录，首张位于主卡组的 `MSG_CONFIRM_CARDS` 只在指定玩家的记录里显示「确认」。
+
+我方抽卡按 `MSG_DRAW` 中的顺序保留卡图和实际张数，同名卡不合并。侧栏保留我方已知的常规抽卡。对方和观战的抽卡行只保留张数，常规单抽仍只进展开记录。起手沿用开局前不记账的规则。用 `journalPrivateCardsFollowTheViewingPlayer` 检查视角隔离，用 `DuelJournal::test_cardFlow`、`test_returnHandBeforeRedraw` 和 `test_delayedDrawShowsEffectCard` 检查常规抽卡、同环多抽和延迟补上来源后的卡图。
 
 用 `journalLiveAndPracticeHandReturns` 和 `journalReturnsHandsBeforeRedraw` 核对联机批量移动、练习重建、录像单步、跳转和切换视角。用 `journalUsesOnlyTraceableIdentities` 和 `journalKeepsKnownSetsAndCostsWithoutGuessing` 检查隐藏区域、费用和观战，用 `journalGroupsDrawAndFusionUsingKnownMaterials` 核对融合素材和抽卡。用 `DuelJournal::test_returnHandBeforeRedraw` 对照 `history-return.png` 和 `history-return-full.png`，检查「上膛」洗回手牌的卡图、悬停详情和重新抽卡的张数。
 
@@ -83,7 +85,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 练习和录像用 `practiceEffectResolutionAndUndoAll` 检查引擎读到的实际抽卡来源、撤销、保存、拖动和切换视角。更换核心版本时要核对产生 `MSG_DRAW` 的那次 `process()` 返回后，队首是否仍为第 1 步的 `PROCESSOR_DRAW`。详见[抽卡来源](engine-compatibility.md#抽卡来源)。
 
-用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。只有同一环的公开消息匹配盖放实例时才补卡图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
+用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。我方已知的盖卡直接显示，未知盖卡只在同一环的公开消息匹配盖放实例时补图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
 
 用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。
 

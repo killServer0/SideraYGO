@@ -364,7 +364,7 @@ QVariantMap DuelState::card(int id) const {
 quint32 DuelState::historyCode(const DuelCard& c,int p,int l,int view) const {
     if(!c.id || c.handGuess || (l==16 && cannotCheckGrave_[view]))return 0;
     if(l==1)return 0; // 不从卡组顺序或录像里的卡号推断。
-    if((l&128) || l==16 || (c.position&5) || (l==2 && !spectator_ && p==view && c.code))
+    if((l&128) || l==16 || (c.position&5) || (!spectator_ && p==view && c.code))
         return c.code;
     return c.historyCodes[view];
 }
@@ -791,11 +791,14 @@ void DuelState::parse(Reader& r) {
     }
     case 31: {
         r.u8(); r.u8(); int count=r.u8();
+        // 核心以首张卡的区域决定整包确认是否仅发给指定玩家。
+        bool privateCheck=false;
         for(int i=0;i<count;++i) {
             auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8();
+            if(!i)privateCheck=l==1;
             auto* card=l?&at(p,l,s):nullptr;
             if(card) reveal(p,*card,code);
-            recordPublic(p,code,card);
+            if(!privateCheck)recordPublic(p,code,card);
         }
         break;
     }

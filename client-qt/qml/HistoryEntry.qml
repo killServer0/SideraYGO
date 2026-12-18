@@ -21,9 +21,10 @@ Item {
     readonly property bool effectDraw: kind==="draw" && !!event.source
     readonly property bool source: chain || kind==="attack" || kind==="miss" || kind==="negate" || effectDraw
     readonly property bool leadCard: !expanded && !source && !!event.cards?.length
+        && (kind!=="draw" || event.cards.length===1)
     readonly property bool grouped: !expanded && (chain || leadCard || kind==="miss" || effectDraw)
     readonly property var cards: grouped ? [] : event.cards || []
-    readonly property var branches: !grouped ? [] : event.branches ||
+    readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length ? [{cards:event.cards}] : event.branches ||
         (leadCard && event.cards.length>1 ? [{label:"其余",cards:event.cards.slice(1)}] : [])
     readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon") && !!zoneName(event.from)
     readonly property bool life: event.lp!==undefined
@@ -183,7 +184,7 @@ Item {
             width: Math.max(1,row.rightEdge-x)
             spacing: row.tight ? 3 : 5
             readonly property int slots: Math.max(1,Math.floor((width+spacing)/(row.size+spacing)))
-            readonly property bool overflow: !row.expanded && row.cards.length>slots
+            readonly property bool overflow: !row.expanded && row.kind!=="draw" && row.cards.length>slots
             readonly property int limit: overflow ? Math.max(1,slots-1) : row.cards.length
             Repeater {
                 model: actions.limit

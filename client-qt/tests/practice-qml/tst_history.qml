@@ -58,6 +58,7 @@ Item {
             const card=findChild(row,"historyCard-23434538")
             verify(!!card && card.visible && card.nameWidth>0)
             compare(row.verb,"抽卡 × 1")
+            verify(findChild(row,"historyCard-89631139").visible)
             wait(200)
             if(captureDirectory) {
                 let saved=false
@@ -74,6 +75,7 @@ Item {
             tryVerify(()=>all.atYEnd && !!all.itemAtIndex(all.count-1))
             const bird=findChild(all.itemAtIndex(all.count-1),"historyCard-42141493")
             verify(!!bird && bird.visible && bird.nameWidth>0)
+            verify(findChild(all.itemAtIndex(all.count-1),"historyCard-14558127").visible)
             if(captureDirectory) {
                 let saved=false
                 verify(all.grabToImage(image=>{saved=image.saveToFile(captureDirectory+"/history-draw-full.png")}))
@@ -101,7 +103,8 @@ Item {
             send("4701");send("4801")
             for(const slot of ["25","26","27"])
                 send("32000000000002000a0001"+slot+"0840000000")
-            send("2000");send("5a0003"+[23434538,53129443,42141493].map(u32).join(""))
+            const drawn=[10045474,53129443,83764718]
+            send("2000");send("5a0003"+drawn.map(u32).join(""))
             send("4901");send("4a")
             const panel=item("duelHistory"),view=item("historyEntries")
             tryVerify(()=>panel.messages.some(r=>r.kind==="chain" && r.done),10000)
@@ -109,6 +112,8 @@ Item {
             const row=view.itemAtIndex(view.count-1)
             compare(row.branches[0].cards.join(","),hand.join(","))
             compare(row.branches[1].label,"抽卡 × 3")
+            compare(row.branches[1].cards.join(","),drawn.join(","))
+            for(const code of drawn)verify(findChild(row,"historyCard-"+code).visible)
             for(const code of hand)verify(findChild(row,"historyCard-"+code).visible)
             mouseMove(findChild(row,"historyCard-"+hand[1]),8,8)
             tryVerify(()=>client.detail.code===hand[1])
@@ -127,6 +132,7 @@ Item {
             const moved=all.itemAtIndex(all.count-2)
             compare(moved.verb,"回卡组")
             for(const code of hand)verify(findChild(moved,"historyCard-"+code).visible)
+            for(const code of drawn)verify(findChild(all.itemAtIndex(all.count-1),"historyCard-"+code).visible)
             capture(all,"history-return-full")
         }
         function test_readingDuringAppend() {
@@ -256,7 +262,9 @@ Item {
             compare(links[2].branches[0].label,"对象")
             compare(links[2].branches[1].label,"除外")
             verify(!panel.messages.some(r=>r.kind==="move" && r.linkSerial))
-            verify(!panel.messages.some(r=>r.kind==="draw" && r.side===0))
+            const draws=panel.messages.filter(r=>r.kind==="draw" && r.side===0)
+            compare(draws.length,1)
+            compare(draws[0].cards.join(","),"71039903")
             compare(panel.messages[panel.messages.length-1].amount,-3000)
             waitForRendering(ui.contentItem)
             wait(240)

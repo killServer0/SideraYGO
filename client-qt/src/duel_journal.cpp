@@ -81,7 +81,7 @@ QVariantList DuelJournal::groups() const {
         if(kind=="phase")phase=row.value("label").toString();
         const int link=row.value("linkSerial").toInt();
         const bool cost=row.value("why")==QStringLiteral("费用");
-        if(row.value("detail").toBool() && !cost)continue;
+        if(row.value("detail").toBool() && !cost && !(kind=="draw" && row.contains("cards")))continue;
         if(kind=="chain") {
             // 只合并同一张盖卡紧接着的翻开发动。
             if(!result.isEmpty()) {
@@ -380,9 +380,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             summons_.clear();
         }
         if(!l || !nl || l==nl || label.isEmpty()) {move_=0;break;}
-        // 公开去向优先用落点确认的卡号。隐藏去向只保留移动前已知的身份。
+        // 优先使用当前视角可确认的落点身份。回卡组时不读取牌堆内部的卡号。
         quint32 code=0;
-        if(nl==16 || (nl&128) || ((nl==32 || nl==64) && (pos&5)))
+        if(nl!=1)
             code=state.historyCode(np,nl,ns,pos);
         if(nl==16 && code!=raw)code=0;
         const bool cost=(reason&0x80)!=0,material=(reason&8)!=0;
@@ -443,6 +443,8 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int player=r.u8();
         if(msg==31)r.u8();
         const int count=r.u8();
+        const bool privateCheck=msg==31 && count && message.size()>=11 && message[9]==1;
+        if(privateCheck && !state.seesPrivateCards(player))break;
         QMap<int,QVariantList> shown;
         for(int i=0;i<count;++i) {
             const auto code=r.u32()&0x7fffffffu;
@@ -467,7 +469,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             shown[msg==31?p:player].append(code);
         }
         for(auto it=shown.cbegin();it!=shown.cend();++it) {
-            QVariantMap row{{"kind","reveal"},{"label",QStringLiteral("公开")},{"cards",it.value()}};
+            QVariantMap row{{"kind","reveal"},{"label",privateCheck?QStringLiteral("确认"):QStringLiteral("公开")},{"cards",it.value()}};
             if(it.key()<2)row["side"]=side(it.key());
             append(row);
         }
@@ -592,8 +594,20 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             }
         }
         drawHint_=flipped_[0]=flipped_[1]=0;
-        const int serial=append({{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
-            {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}});
+        QVariantMap drawRow{{"kind","draw"},{"side",side(p)},{"count",count},{"label",QStringLiteral("抽卡 × %1").arg(count)},
+            {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}};
+        if(state.seesPrivateCards(p)) {
+            // 只读本次抽卡消息，后续整理手牌、洗回或回放跳转都不改变抽卡顺序。
+            QVariantList cards;
+            bool known=false;
+            for(int i=0;i<count;++i) {
+                const auto code=r.u32()&0x7fffffffu;
+                cards.append(code);
+                known|=code!=0;
+            }
+            if(known)drawRow["cards"]=cards;
+        }
+        const int serial=append(drawRow);
         if(localSource) {
             auto* draw=find(serial);
             // 支付费用时触发的独立抽卡不属于正在发动的那一环。
