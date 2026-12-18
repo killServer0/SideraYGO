@@ -87,7 +87,7 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 用 `journalGroupsEffectSetWithMatchingConfirmation` 检查效果盖放。以「王之仆人-黑魔术师」为例，手牌公开、特召、盖放应在同一环下。我方已知的盖卡直接显示，未知盖卡只在同一环的公开消息匹配盖放实例时补图。用 `replayEffectSetKeepsCoverUntilFieldReveal` 和 `test_effectSetRevealsInPlace` 核对从卡组飞出时保持卡背朝上，公开时原格翻开再盖回，切换倍速后时长同步变化。
 
-用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。测试资源缺图时会显示短卡名，图片不会写回资源目录。
+用 `journalTracksChainPublicCardsAndReplayView` 和 `journalHidesPrivateMovesAndCombinesBattleDamage` 核对连锁、隐藏卡、切换视角和伤害。在 `tst_history.qml` 中运行 `DuelJournal::test_cardFlow`，对照 `history-flow-1100.png`、`history-flow-2560.png` 与 `history-full.png`。用 `test_cardNamesFollowRowCount` 和 `history-names-228.png` 核对卡名。测试资源缺图时使用卡片占位图标，图片不会写回资源目录。
 
 ## 换备测试
 

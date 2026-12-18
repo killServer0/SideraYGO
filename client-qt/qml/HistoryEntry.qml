@@ -20,12 +20,10 @@ Item {
     readonly property string who: event.side===0 ? "我方" : event.side===1 ? "对方" : ""
     readonly property bool effectDraw: kind==="draw" && !!event.source
     readonly property bool source: chain || kind==="attack" || kind==="miss" || kind==="negate" || effectDraw
-    readonly property bool leadCard: !expanded && !source && !!event.cards?.length
-        && (kind!=="draw" || event.cards.length===1)
-    readonly property bool grouped: !expanded && (chain || leadCard || kind==="miss" || effectDraw)
+    readonly property bool leadCard: !expanded && !source && event.cards?.length===1
+    readonly property bool grouped: !expanded && (chain || leadCard || effectDraw || (source && !event.cards?.length))
     readonly property var cards: grouped ? [] : event.cards || []
-    readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length ? [{cards:event.cards}] : event.branches ||
-        (leadCard && event.cards.length>1 ? [{label:"其余",cards:event.cards.slice(1)}] : [])
+    readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length ? [{cards:event.cards}] : event.branches || []
     readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon" || kind==="set") && !!zoneName(event.from)
     readonly property bool life: event.lp!==undefined
     readonly property int prefix: expanded ? 76 : 19
@@ -54,11 +52,15 @@ Item {
     }
     width: Math.max(0,ListView.view.width-6)
     readonly property bool damageBelow: life && kind==="attack" && !expanded
-        && result.x < verbText.x+verbText.implicitWidth+verbText.after+gap
-    readonly property real rightEdge: damageBelow ? width : result.x
+        && result.x < origin.x+size+gap+verbText.implicitWidth+(grouped ? 76 : verbText.after+gap)
+    readonly property real rightEdge: damageBelow ? width : result.x-(life && grouped ? gap : 0)
+    // 窄栏把动作移到卡名下方，避免长名称只剩一两个字的列宽。
+    readonly property real nameSpace: rightEdge-origin.x-size-7
+    readonly property bool verbBelow: grouped && nameSpace-verbText.implicitWidth-5<60
+    readonly property real verbHeight: verbBelow ? verbText.implicitHeight+2 : 0
     readonly property bool chainStart: !expanded && !!event.chainStart
     readonly property int heading: chainStart ? 24 : 0
-    readonly property real bodyHeight: Math.max(size+(branches.length ? 9 : 14),actions.height+10,verbText.implicitHeight+8)
+    readonly property real bodyHeight: Math.max(origin.height+verbHeight+(branches.length ? 9 : 14),actions.height+10,verbText.implicitHeight+8)
     height: turn ? 37 : phase ? 31 : heading+bodyHeight+(damageBelow ? result.height : 0)
             +(branches.length ? tree.height+6 : 0)
     Rectangle {
@@ -142,9 +144,9 @@ Item {
             visible: row.source || row.leadCard
             code: row.leadCard ? row.event.cards?.[0] || 0 : row.event.source || 0
             size: row.size
-            compact: row.grouped
-            nameWidth: row.expanded ? (row.effectDraw ? 176 : 136)
-                : row.grouped ? Math.max(0,row.rightEdge-verbText.implicitWidth-x-size-12) : 0
+            anchors.verticalCenterOffset: -row.verbHeight/2
+            nameWidth: row.grouped ? Math.max(0,row.nameSpace-(row.verbBelow ? 0 : verbText.implicitWidth+5))
+                : row.expanded && row.source && !row.cards.length ? 176 : 0
             opacity: row.event.invalid ? 0.68 : 1
         }
         Text {
@@ -165,10 +167,11 @@ Item {
             id: verbText
             readonly property real start: row.hasFrom ? fromZone.x+fromZone.width+arrow.width+10
                 : row.source ? origin.x+origin.width+row.gap : origin.x
-            x: row.grouped ? row.rightEdge-implicitWidth : start
+            x: row.verbBelow ? origin.x+origin.size+7 : row.grouped ? row.rightEdge-implicitWidth : start
+            anchors.verticalCenterOffset: row.verbBelow ? (origin.height+2)/2 : 0
             anchors.verticalCenter: parent.verticalCenter
             readonly property int after: row.cards.length ? row.size+row.gap+(row.source && arrow.visible ? arrow.width+4 : 0) : 0
-            width: row.grouped ? implicitWidth : Math.max(0,Math.min(implicitWidth, row.rightEdge-start-after))
+            width: row.verbBelow ? Math.max(1,row.nameSpace) : row.grouped ? implicitWidth : Math.max(0,Math.min(implicitWidth, row.rightEdge-start-after))
             text: row.turn || row.phase ? "" : row.verb
             textFormat: Text.PlainText
             color: row.event.resolving ? Theme.gold : row.kind==="negate" || (row.grouped && row.event.invalid) ? Theme.opponent
@@ -182,22 +185,14 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(1,row.rightEdge-x)
             spacing: row.tight ? 3 : 5
-            readonly property int slots: Math.max(1,Math.floor((width+spacing)/(row.size+spacing)))
-            readonly property bool overflow: !row.expanded && row.kind!=="draw" && row.cards.length>slots
-            readonly property int limit: overflow ? Math.max(1,slots-1) : row.cards.length
             Repeater {
-                model: actions.limit
+                model: row.cards.length
                 delegate: HistoryCard {
                     required property int index
                     code: row.cards[index] || 0
                     size: row.size
-                    nameWidth: row.expanded && actions.width>row.size+80 ? Math.min(133,actions.width-row.size-7) : 0
+                    nameWidth: !row.source && row.cards.length===1 && code ? Math.max(0,actions.width-row.size-7) : 0
                 }
-            }
-            Rectangle {
-                visible: actions.overflow
-                width: Math.min(28,actions.width); height: actions.slots===1 ? 16 : row.size; radius: 4; color: Theme.button
-                Text {anchors.centerIn: parent; text: "+"+(row.cards.length-actions.limit); color: Theme.secondary; font.pixelSize: 12}
             }
         }
         Row {

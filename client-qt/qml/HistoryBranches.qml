@@ -22,8 +22,10 @@ Column {
                 && (entry.why==="费用" || (hiddenCards && cards.length===1 && (entry.to!==2 || !!entry.why)))
             readonly property string action: entry.kind==="selection" ? (entry.label || "").replace(/^已选择：/,"")
                 : entry.why || (route ? "结果" : entry.label || "")
+            readonly property bool stacked: cards.length===1 && !!cards[0] && !!action
+                && width-verb.x-verb.width-tree.size-14<52
             width: tree.width
-            height: Math.max(tree.size+4,arts.height+4,verb.implicitHeight+4)
+            height: (stacked ? verb.height+arts.height+2 : Math.max(tree.size,arts.height,verb.height))+4
             Rectangle {
                 width: 1; y: -3
                 height: (line.index===tree.branches.length-1 ? Math.round(line.height/2) : line.height)+3
@@ -36,31 +38,29 @@ Column {
             Text {
                 id: verb
                 x: tree.tight ? 10 : 16
-                anchors.verticalCenter: parent.verticalCenter
+                y: line.stacked ? 2 : (line.height-height)/2
                 width: line.cards.length ? Math.min(implicitWidth,48) : parent.width-x
                 text: line.action; textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere
                 color: Theme.secondary; font.pixelSize: 12
             }
             Flow {
                 id: arts
-                x: verb.x+verb.width+(tree.tight ? 4 : 9)
+                x: line.stacked || !line.action ? verb.x : verb.x+verb.width+(tree.tight ? 4 : 9)
                 width: Math.max(1,line.width-x)
-                anchors.verticalCenter: parent.verticalCenter
+                y: line.stacked ? verb.y+verb.height+2 : (line.height-height)/2
                 spacing: 4
                 Repeater {
-                    model: line.hiddenCards ? 1 : line.cards.length
+                    model: line.cards.length
                     delegate: HistoryCard {
                         required property int index
                         size: tree.size
                         code: line.cards[index] || 0
-                        compact: true
-                        nameWidth: code && line.cards.length===1 && !line.route ? Math.max(0,arts.width-size-7) : 0
+                        nameWidth: code && line.cards.length===1 ? Math.max(0,arts.width-size-7) : 0
                     }
                 }
                 Text {
                     visible: !!text
-                    text: line.hiddenCards && line.cards.length>1 ? "× "+line.cards.length
-                        : line.route ? tree.zone(line.entry.from)+" → "+tree.zone(line.entry.to) : ""
+                    text: line.route ? tree.zone(line.entry.from)+" → "+tree.zone(line.entry.to) : ""
                     height: tree.size; verticalAlignment: Text.AlignVCenter
                     color: Theme.secondary; font.pixelSize: 12
                 }

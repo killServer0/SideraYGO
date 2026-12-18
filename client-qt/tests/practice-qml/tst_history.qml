@@ -22,6 +22,57 @@ Item {
             item("duelLogDialog").close()
             client.session.leave()
         }
+        function test_cardNamesFollowRowCount() {
+            if(testDriver.practiceDataRoot())
+                verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            const panel=createTemporaryObject(samplePanel,ui.contentItem,{width:320})
+            const view=findChild(panel,"historyEntries")
+            const stars=[31425736,31603289]
+            const rows=[
+                {serial:1,kind:"chain",number:1,source:29369059,label:"发动",done:true,
+                 branches:[{label:"手卡特召",cards:[stars[0]]},{label:"墓地特召",cards:[stars[1]]}]},
+                {serial:2,kind:"chain",number:1,source:92731385,label:"发动",done:true,
+                 branches:[{label:"卡组加手",cards:[74078255]},{label:"素材",cards:stars}]},
+                {serial:3,kind:"move",label:"送墓",cards:stars},
+                {serial:4,kind:"summon",label:"通常召唤",cards:[1225009]},
+                {serial:5,kind:"attack",label:"直接攻击",source:68810435,amount:-1000,lp:7000}
+            ]
+            panel.messages=rows
+            function checkName(i,code,single) {
+                const card=findChild(view.itemAtIndex(i),"historyCard-"+code)
+                verify(!!card && card.visible)
+                const label=findChild(card,"historyCardName")
+                compare(label.visible,single)
+                compare(label.text,single ? client.cardInfo(code).name : "")
+                verify(!label.truncated && label.implicitHeight<=card.height)
+                if(single)verify(label.paintedWidth<=label.width+1)
+                verify(card.height<=view.itemAtIndex(i).height)
+            }
+            for(const w of [320,228,166]) {
+                panel.width=w
+                tryVerify(()=>!!view.itemAtIndex(4))
+                waitForRendering(panel)
+                if(captureDirectory) {
+                    panel.height=Math.ceil(view.contentHeight+76)
+                    wait(160)
+                }
+                checkName(0,29369059,true)
+                checkName(1,92731385,true)
+                checkName(1,74078255,true)
+                checkName(3,1225009,true)
+                checkName(4,68810435,true)
+                for(const code of stars) {
+                    checkName(0,code,true)
+                    checkName(1,code,false)
+                    checkName(2,code,false)
+                }
+                if(captureDirectory) {
+                    let saved=false
+                    verify(panel.grabToImage(image=>{saved=image.saveToFile(captureDirectory+"/history-names-"+w+".png")}))
+                    tryVerify(()=>saved)
+                }
+            }
+        }
         function test_delayedDrawShowsEffectCard() {
             if(testDriver.practiceDataRoot())
                 verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -75,8 +126,12 @@ Item {
             const all=findChild(dialog.contentItem,"duelLogList")
             tryVerify(()=>all.atYEnd && !!all.itemAtIndex(all.count-1))
             const bird=findChild(all.itemAtIndex(all.count-1),"historyCard-42141493")
-            verify(!!bird && bird.visible && bird.nameWidth>0)
-            verify(findChild(all.itemAtIndex(all.count-1),"historyCard-14558127").visible)
+            // 展开记录把来源和抽到的卡放在同一行，两张都只显示卡图。
+            verify(!!bird && bird.visible)
+            compare(bird.nameWidth,0)
+            const drawn=findChild(all.itemAtIndex(all.count-1),"historyCard-14558127")
+            verify(drawn.visible)
+            compare(drawn.nameWidth,0)
             if(captureDirectory) {
                 let saved=false
                 verify(all.grabToImage(image=>{saved=image.saveToFile(captureDirectory+"/history-draw-full.png")}))
