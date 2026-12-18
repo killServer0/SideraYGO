@@ -3,15 +3,6 @@
 
 namespace sidera {
 namespace {
-// 只有表侧、可查看的实体卡可作为攻击或取对象的历史快照。
-quint32 visibleCode(const DuelState& state,int p,int l,int s,int sub=0) {
-    if(l!=4 && l!=8 && l!=16 && l!=32 && l!=64 && !(l&128))return 0;
-    const int id=state.instanceAt(p,l,s,sub);
-    if(!id)return 0;
-    const auto card=state.card(id);
-    if(card.value("inferred").toBool() || card.value("faceDown").toBool() || card.value("viewLocked").toBool())return 0;
-    return card.value("code").toUInt();
-}
 void addCard(QVariantMap& row,const QString& field,quint32 code) {
     auto cards=row.value(field).toList();
     cards.append(code);
@@ -242,14 +233,6 @@ void DuelJournal::applyTrial(const DrawTrial& trial) {
         (*row)["detail"]=false;
     }
 }
-void DuelJournal::swapView() {
-    changed_=true;
-    for(auto& item:rows_) {
-        auto& row=get<QVariantMap>(item);
-        if(row.contains("side"))row["side"]=row.value("side").toInt()^1;
-        if(row.contains("recipient"))row["recipient"]=row.value("recipient").toInt()^1;
-    }
-}
 void DuelJournal::record(const QByteArray& message,const DuelState& state,int game,const CardInfo* scripts,quint32 localSource) {
     wire::Reader r(message);
     const int msg=r.u8();
@@ -328,7 +311,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int count=r.u8();
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
-            const auto code=visibleCode(state,p,l,s,sub);
+            const auto code=state.historyCode(p,l,s,sub);
             addCard(*row,"cards",code);
             if(code)addCard(*row,"targets",state.instanceAt(p,l,s,sub));
         }
@@ -397,13 +380,13 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             summons_.clear();
         }
         if(!l || !nl || l==nl || label.isEmpty()) {move_=0;break;}
-        // 回卡组、里侧除外等不使用录像中可见的私有卡号。检索等到公开消息再补图。
+        // 公开去向优先用落点确认的卡号。隐藏去向只保留移动前已知的身份。
         quint32 code=0;
         if(nl==16 || (nl&128) || ((nl==32 || nl==64) && (pos&5)))
-            code=visibleCode(state,np,nl,ns,pos);
+            code=state.historyCode(np,nl,ns,pos);
         if(nl==16 && code!=raw)code=0;
         const bool cost=(reason&0x80)!=0,material=(reason&8)!=0;
-        if(material && !code && (nl==1 || nl==64 || nl==32))code=state.lastPublicMaterial;
+        if(!code && (nl==1 || nl==2 || nl==64 || nl==32))code=state.lastMoveCode();
         const int n=declaring_?declaring_:resolving_;
         bool attached=false,paidBySource=false;
         if(cost && declaring_ && code) {
@@ -491,11 +474,11 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         break;
     }
     case 55: {
-        // 只读交换之后实际表侧的两张卡。交换盖卡时不借助原始卡号认牌。
+        // 交换盖卡时不借助原始卡号认牌。
         QVariantList cards;
         for(int i=0;i<2;++i) {
             r.u32();const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
-            cards.append(visibleCode(state,p,l,s));
+            cards.append(state.historyCode(p,l,s));
         }
         append({{"kind","swap"},{"label",QStringLiteral("交换")},{"cards",cards}});
         break;
@@ -505,7 +488,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const int next=msg==53?r.u8():pos;
         const bool hidden=msg==54 || (next&10);
-        const auto code=hidden?0u:raw;
+        const auto code=hidden?state.historyCode(p,l,s):raw;
         QString label;
         if(msg==53)label=hidden?QStringLiteral("盖回"):(pos&10)?QStringLiteral("翻开"):(next&4)?QStringLiteral("转守"):QStringLiteral("转攻");
         else if(msg==54)label=QStringLiteral("盖放");
@@ -657,9 +640,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     case 110: {
         const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
         const int tp=r.u8(),tl=r.u8(),ts=r.u8();r.u8();
-        QVariantMap row{{"kind","attack"},{"side",side(p)},{"source",visibleCode(state,p,l,s)},
+        QVariantMap row{{"kind","attack"},{"side",side(p)},{"source",state.historyCode(p,l,s)},
             {"label",tl?QStringLiteral("攻击"):QStringLiteral("直接攻击")}};
-        if(tl)addCard(row,"cards",visibleCode(state,tp,tl,ts));
+        if(tl)addCard(row,"cards",state.historyCode(tp,tl,ts));
         attack_=append(row);
         break;
     }

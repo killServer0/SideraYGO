@@ -253,13 +253,22 @@ void DuelSession::seekReplayTurn(int turn) {
     restoreReplayPosition(position-1);
     stepReplay();
 }
+void DuelSession::recordReplayEvent(const QByteArray& message,quint32 source) {
+    // 两边能看到的手牌、墓地可能不同。同步生成两份有上限的记录，切换时不用重放整局。
+    journal_.record(message,state_,gameNumber_,nullptr,source);
+    auto other=state_;
+    other.perspectivePlayer^=1;
+    otherReplayJournal_.record(message,other,gameNumber_,nullptr,source);
+}
 void DuelSession::swapReplayView() {
     if(!replayMode_)return;
     // 视角只影响显示，清掉旧坐标的动画，保留当前步及下一步的播放计时。
     pendingOverlayMoves_.clear();eventText_.clear();emit replayReset();
     replayPerspective_^=1;
-    journal_.swapView();
+    std::swap(journal_,otherReplayJournal_);
     state_.perspectivePlayer=replayPerspective_;
+    journal_.takeChange();
+    emit duelHistoryChanged();
     emit stateChanged();emit changed();
 }
 }

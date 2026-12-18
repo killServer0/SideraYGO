@@ -71,9 +71,11 @@ Qt Quick 测试读取 `YGO_TEST_CAPTURE_DIR`，使用 `grabImage(...).save(...)`
 
 ## 图文对局记录
 
-`DuelJournal` 按公开事件生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
+`DuelJournal` 按当前视角生成记录。展开窗口按原始顺序展示 `duelHistory`，侧栏用 `groups()` 按发动序号归入费用、对象和结果，紧邻召唤的素材归入召唤行。`HistoryEntry.qml` 负责主行，`HistoryBranches.qml` 显示分支。检查同一回合多次连锁、逆序处理和多张检索时，核对每一环的归属、未读提示及回看位置。
 
-联机、练习重建、录像单步与跳转都要检查，连续移动合并播放时仍逐条记账。用 `journalGroupsDrawAndFusionUsingOnlyPublicMaterials` 核对抽卡选择与实际抽卡合并、融合素材并排、展开记录保留去向。回卡组和里侧额外的素材按移动前的公开身份显示，同一环内明确展示的手牌按实例匹配，洗手后失效。排查时不要把录像帧中的私有卡号当作公开信息。
+回卡组、回额外、加手和里侧除外等移动按离开原区域前的实例记账。保留我方已知手牌和仍能确定的公开身份。对方未公开的卡、洗手后的推测和禁止查看的墓地不补图。回到卡组后不按原位置认牌。录像为两个视角分别维护记录，不从移动帧的私有卡号补图。
+
+用 `journalLiveAndPracticeHandReturns` 和 `journalReturnsHandsBeforeRedraw` 核对联机批量移动、练习重建、录像单步、跳转和切换视角。用 `journalUsesOnlyTraceableIdentities` 和 `journalKeepsKnownSetsAndCostsWithoutGuessing` 检查隐藏区域、费用和观战，用 `journalGroupsDrawAndFusionUsingKnownMaterials` 核对融合素材和抽卡。用 `DuelJournal::test_returnHandBeforeRedraw` 对照 `history-return.png` 和 `history-return-full.png`，检查「上膛」洗回手牌的卡图、悬停详情和重新抽卡的张数。
 
 网络 `MSG_DRAW` 不含效果来源。用 `publicDrawProbeUsesResolvedScripts` 检查「合乘」的匿名加手、抽卡数量不符、分批多抽和零网络回应。用 `DuelJournal::test_delayedDrawShowsEffectCard` 检查增殖的 G 与山雀同时适用时侧栏和展开记录的异步补图，对照 `history-draw.png` 和 `history-draw-full.png`。换回合或重连后不复用上次的效果。旧缓存和未配置试算资源的会话保留 G 和欢聚友伴的召唤判断，见 `journalAttributesSummonDraws`。
 

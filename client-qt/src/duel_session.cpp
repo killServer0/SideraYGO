@@ -236,6 +236,7 @@ void DuelSession::confirmResult() {
     }
 }
 void DuelSession::leave() {
+    otherReplayJournal_={};
     stopShadow();
     cancelReconnect();
     error_.clear();
@@ -346,7 +347,8 @@ bool DuelSession::presentMoveBatch() {
         // 弃牌后手牌序号不断前移，用实例找回最初的起点和最终落点。
         if(message[0]==50)moved.append(state_.instanceAt(quint8(message[5]),quint8(message[6]),quint8(message[7])));
         state_.apply(message);
-        journal_.record(message,state_,gameNumber_,!replayMode_ && !practiceMode_ && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr);
+        if(replayMode_)recordReplayEvent(message);
+        else journal_.record(message,state_,gameNumber_,!practiceMode_ && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr);
     }
     if(replayMode_)replayPosition_+=steps;
     else {
@@ -1031,6 +1033,7 @@ void DuelSession::logSelection(int player,const QString& label) {
     const auto text=selectionMessage(label);
     log(text);
     journal_.recordSelection(player^state_.perspectivePlayer,text);
+    if(replayMode_)otherReplayJournal_.recordSelection(player^state_.perspectivePlayer^1,text);
 }
 void DuelSession::stopShadow() {
     shadowSync_.stop();
@@ -1115,7 +1118,8 @@ void DuelSession::updateEvent(const QByteArray& message,const DuelState* before)
     const bool local=practiceMode_ || replayMode_;
     const auto source=local && msg==90?drawSources_.value(drawIndex_++):0u;
     const auto* scripts=!local && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr;
-    journal_.record(message,state_,gameNumber_,scripts,source);
+    if(replayMode_)recordReplayEvent(message,source);
+    else journal_.record(message,state_,gameNumber_,scripts,source);
     if(scripts && before && state_.started && state_.winner<0 && active_ && joined_) {
         auto input=shadowFeed_.checkpoint(message,state_,journal_);
         if(!input.isEmpty())enqueueShadow(std::move(input));

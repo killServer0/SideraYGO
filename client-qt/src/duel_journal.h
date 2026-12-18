@@ -5,7 +5,7 @@
 #include <utility>
 
 namespace sidera {
-// 记录当时公开的卡号，不保存手牌推测，也不按当前位置回查历史。
+// 只记录该视角当时已知的卡号，不保存手牌推测，也不按当前位置回查历史。
 class DuelJournal {
 public:
     using CardInfo=std::function<QVariantMap(quint32)>;
@@ -13,7 +13,6 @@ public:
     void recordSelection(int side,const QString& text) {
         append({{"kind","selection"},{"side",side},{"label",text}});
     }
-    void swapView();
     struct DrawTrial {
         QJsonObject input;
         QList<int> serials;

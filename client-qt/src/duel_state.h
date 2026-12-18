@@ -12,6 +12,9 @@ namespace sidera {
 struct DuelCard {
     int id = 0;
     quint32 code = 0;
+    // 仅供对局记录。按玩家保留能确定属于这个实例的身份，不参与场面显示或试算。
+    quint32 historyCodes[2] = {};
+    void forgetHistory() { historyCodes[0]=historyCodes[1]=0; }
     // 洗手后只记卡名和份数。空值表示不参与推测，0 表示仍可放置记忆的未知位置。
     std::optional<quint32> handGuess;
     int position = 8;
@@ -49,7 +52,8 @@ public:
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。
     void setHandInference(bool enabled);
     QList<quint32> publicCodes[2]; // 按引擎玩家编号保存，随录像跳转、练习撤销重建。
-    quint32 lastPublicMaterial = 0; // 本次移动前公开的素材，仅供记录，不能用于认出卡组里的卡。
+    quint32 lastMoveCode() const { return lastMoveCodes_[perspectivePlayer]; }
+    quint32 historyCode(int player,int location,int sequence,int sub=0) const;
     int perspectivePlayer = 0;
     bool started = false;
     int turn = 0, turnPlayer = 0, phase = 0, rule = 5;
@@ -61,7 +65,9 @@ public:
     quint32 disabledField = 0;
 private:
     bool cannotCheckGrave_[2] = {};
-    QMap<int,quint32> revealedHandMaterials_;
+    bool spectator_=false;
+    quint32 lastMoveCodes_[2]={};
+    quint32 historyCode(const DuelCard& card,int player,int location,int view) const;
     void parse(wire::Reader& r);
     Zone& zone(int player, int location);
     const Zone& zone(int player, int location) const;
@@ -73,7 +79,7 @@ private:
     bool tracksHand(int player) const { return rememberOpponentHand && player != perspectivePlayer; }
     bool inferHand_ = false;
     void reveal(int player, DuelCard& card, quint32 code);
-    void recordPublic(int player, quint32 code, const DuelCard* card);
+    void recordPublic(int player, quint32 code, DuelCard* card);
     void forgetHand(int player);
     int setPriority(quint32 code, int location, int sequence) const;
     void inferSet(int player, DuelCard& card, int location, int sequence);

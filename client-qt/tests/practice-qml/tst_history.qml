@@ -80,6 +80,55 @@ Item {
                 tryVerify(()=>saved)
             }
         }
+        function test_returnHandBeforeRedraw() {
+            if(testDriver.practiceDataRoot())
+                verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const s=client.session
+            testDriver.startSideLobby()
+            tryCompare(s,"inLobby",true)
+            testDriver.sideTransition(true)
+            const send=hex=>testDriver.roomPacket(1,hex)
+            const u32=n=>[0,8,16,24].map(b=>((n>>b)&255).toString(16).padStart(2,"0")).join("")
+            send("040005401f0000401f000028000f0028000f00")
+            tryCompare(s,"inDuel",true)
+            tryVerify(()=>!item("homeTransition").moving)
+            const hand=[14558127,89631139,46986414]
+            send("5a0003"+hand.map(u32).join(""))
+            send("2800")
+            send("32"+u32(22589918)+"000000000008000100000000")
+            send("46"+u32(22589918)+"000800000008000000000001")
+            send("4701");send("4801")
+            for(const slot of ["25","26","27"])
+                send("32000000000002000a0001"+slot+"0840000000")
+            send("2000");send("5a0003"+[23434538,53129443,42141493].map(u32).join(""))
+            send("4901");send("4a")
+            const panel=item("duelHistory"),view=item("historyEntries")
+            tryVerify(()=>panel.messages.some(r=>r.kind==="chain" && r.done),10000)
+            tryVerify(()=>view.atYEnd && !!view.itemAtIndex(view.count-1))
+            const row=view.itemAtIndex(view.count-1)
+            compare(row.branches[0].cards.join(","),hand.join(","))
+            compare(row.branches[1].label,"抽卡 × 3")
+            for(const code of hand)verify(findChild(row,"historyCard-"+code).visible)
+            mouseMove(findChild(row,"historyCard-"+hand[1]),8,8)
+            tryVerify(()=>client.detail.code===hand[1])
+            function capture(target,name) {
+                if(!captureDirectory)return
+                let saved=false
+                verify(target.grabToImage(image=>{saved=image.saveToFile(captureDirectory+"/"+name+".png")}))
+                tryVerify(()=>saved)
+            }
+            capture(panel,"history-return")
+            mouseClick(item("duelLogButton"))
+            const dialog=item("duelLogDialog")
+            tryCompare(dialog,"opened",true)
+            const all=findChild(dialog.contentItem,"duelLogList")
+            tryVerify(()=>all.atYEnd && !!all.itemAtIndex(all.count-2))
+            const moved=all.itemAtIndex(all.count-2)
+            compare(moved.verb,"回卡组")
+            for(const code of hand)verify(findChild(moved,"historyCard-"+code).visible)
+            capture(all,"history-return-full")
+        }
         function test_readingDuringAppend() {
             if(testDriver.practiceDataRoot())
                 verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

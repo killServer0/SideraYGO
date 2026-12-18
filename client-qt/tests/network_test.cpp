@@ -810,7 +810,107 @@ private slots:
         QCOMPARE(first.size(),1);
         QCOMPARE(first.first().toMap()["why"].toString(),QStringLiteral("破坏"));
         QCOMPARE(second.size(),1);
-        QCOMPARE(second.first().toMap()["cards"].toList(),QVariantList{0u});
+        QCOMPARE(second.first().toMap()["cards"].toList(),QVariantList{53129443u});
+    }
+    void journalReturnsHandsBeforeRedraw() {
+        const QList<QByteArray> frames{start(),draw(0,111),draw(0,222),draw(0,111),draw(1,333),draw(1,444),
+            QByteArray::fromHex("2800"),confirmHand(1,1,444),
+            QByteArray::fromHex("46")+wire::integer(53129443)+QByteArray::fromHex("000800000008000000000001"),
+            QByteArray::fromHex("4701"),QByteArray::fromHex("4801"),
+            move(0,2,1,0,1,37,8,0),move(0,2,0,0,1,38,8,111),move(0,2,0,0,1,39,8,0),
+            move(1,2,0,1,1,38,8,333),move(1,2,0,1,1,39,8,0),
+            QByteArray::fromHex("2000"),QByteArray::fromHex("2001"),draw(0,555),draw(1,666),
+            QByteArray::fromHex("4901"),QByteArray::fromHex("4a")};
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache(frames)));
+        auto check=[&](bool reversed) {
+            const auto branches=s.historyGroups().last().toMap()["branches"].toList();
+            QCOMPARE(branches.size(),4);
+            const QVariantList first=reversed?QVariantList{0u,0u,0u}:QVariantList{222u,111u,111u};
+            const QVariantList second{reversed?333u:0u,444u};
+            QCOMPARE(branches[0].toMap()["cards"].toList(),first);
+            QCOMPARE(branches[1].toMap()["cards"].toList(),second);
+            QCOMPARE(branches[2].toMap()["count"].toInt(),1);
+            QCOMPARE(branches[3].toMap()["count"].toInt(),1);
+            const auto rows=s.duelHistory();
+            QCOMPARE(rows.at(rows.size()-4).toMap()["cards"].toList(),first);
+            QCOMPARE(rows.at(rows.size()-3).toMap()["cards"].toList(),second);
+        };
+        s.seekReplay(s.replayLength());
+        check(false);
+        s.swapReplayView();check(true);
+        s.seekReplay(1);
+        while(s.replayPosition()<s.replayLength())s.stepReplay();
+        check(true);
+        s.swapReplayView();check(false);
+    }
+    void journalLiveAndPracticeHandReturns() {
+        const QList<QByteArray> frames{start(),draw(0,111),draw(0,222),draw(0,333),draw(1,0),draw(1,0),
+            QByteArray::fromHex("2800"),confirmHand(1,1,444),
+            move(0,2,0,0,1,37,8,0),move(0,2,0,0,1,38,8,0),move(0,2,0,0,1,39,8,0),
+            move(1,2,0,1,1,38,8,0),move(1,2,0,1,1,39,8,0),
+            QByteArray::fromHex("2000"),QByteArray::fromHex("2001"),draw(0,555)};
+        QByteArray practice="YQPR1\n",packets=room(0)+wire::packet(0x15);
+        for(const auto& f:frames) {
+            wire::u32(practice,f.size());practice+=f;packets+=wire::packet(1,f);
+        }
+        DuelSession local,live;
+        QVERIFY(local.loadPractice(practice,true));
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(live.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+        live.setPresentationEnabled(true);
+        server.nextPendingConnection()->write(packets);
+        QTRY_COMPARE(live.duelHistory().size(),5);
+        QCOMPARE(live.duelHistory().last().toMap()["kind"].toString(),QStringLiteral("draw"));
+        for(const auto* session:{&local,&live}) {
+            const auto rows=session->duelHistory();
+            QCOMPARE(rows.size(),5);
+            QCOMPARE(rows[2].toMap()["cards"].toList(),QVariantList({111u,222u,333u}));
+            QCOMPARE(rows[3].toMap()["cards"].toList(),QVariantList({0u,444u}));
+        }
+    }
+    void journalUsesOnlyTraceableIdentities() {
+        DuelState state;
+        DuelJournal journal;
+        auto send=[&](QByteArray frame){state.apply(frame);journal.record(frame,state,1);};
+        auto last=[&]{return journal.entries().last().toMap()["cards"].toList().last().toUInt();};
+        send(start(1));send(QByteArray::fromHex("2801"));
+        send(draw(1,111));send(move(1,2,0,1,32,0,8,0));QCOMPARE(last(),111u);
+        send(move(0,0,0,0,4,0,1,222));send(move(0,4,0,0,2,0,8,0));QCOMPARE(last(),222u);
+        send(move(0,2,0,0,1,40,8,0));QCOMPARE(last(),222u);
+        send(move(0,1,40,0,32,0,8,222));QCOMPARE(last(),0u);
+        send(draw(0,333));send(confirmHand(0,0,333));send(draw(0,444));
+        send(shuffleHand(0,2).replace(3,4,wire::integer(333)));
+        send(move(0,2,0,0,1,38,8,333));QCOMPARE(last(),0u);
+        send(move(0,0,0,0,16,0,1,555));
+        send(QByteArray::fromHex("a50106")+wire::integer(38723936));
+        send(move(0,16,0,0,1,39,8,555));QCOMPARE(last(),0u);
+        send(start(0x10));send(draw(0,111));send(QByteArray::fromHex("2800"));
+        send(move(0,2,0,0,1,39,8,111));QCOMPARE(last(),0u);
+    }
+    void journalKeepsKnownSetsAndCostsWithoutGuessing() {
+        DuelState state;
+        DuelJournal journal;
+        auto send=[&](QByteArray frame){state.apply(frame);journal.record(frame,state,1);};
+        auto last=[&]{return journal.entries().last().toMap()["cards"].toList();};
+        send(start());state.rememberOpponentHand=true;state.setHandInference(true);
+        send(draw(0,111));send(draw(1,0));send(draw(1,0));send(QByteArray::fromHex("2800"));
+        send(move(0,2,0,0,8,0,8,111));
+        send(QByteArray::fromHex("36")+wire::integer(111)+QByteArray::fromHex("00080008"));
+        QCOMPARE(last(),QVariantList{111u});
+        send(confirmHand(1,0,222));send(shuffleHand(1,2));
+        send(move(1,2,0,1,1,38,8,0));QCOMPARE(last(),QVariantList{0u});
+        send(move(1,0,0,1,4,0,1,333));
+        send(QByteArray::fromHex("35")+wire::integer(333)+QByteArray::fromHex("0104000108"));
+        QCOMPARE(last(),QVariantList{333u});
+        send(move(1,4,0,1,32,0,8,0));QCOMPARE(last(),QVariantList{333u});
+        send(move(0,0,0,0,4,1,1,444));
+        send(QByteArray::fromHex("46")+wire::integer(444)+QByteArray::fromHex("000401000004010000000001"));
+        auto cost=move(0,8,0,0,1,39,8,0);
+        cost.replace(13,4,wire::integer(0x80));send(cost);
+        QCOMPARE(last(),QVariantList{111u});
+        QCOMPARE(journal.groups().last().toMap()["costs"].toList(),QVariantList{111u});
+        QVERIFY(!state.publicCodes[0].contains(111u));
     }
     void journalAttributesSummonDraws() {
         constexpr quint32 maxx=23434538, fuwalos=42141493, purulia=84192580, nyalus=87126721;
@@ -886,7 +986,7 @@ private slots:
             QList<QByteArray>{QByteArray::fromHex("4901"),QByteArray::fromHex("5a00020000000000000000"),end});
         QCOMPARE(source(),purulia);
     }
-    void journalGroupsDrawAndFusionUsingOnlyPublicMaterials() {
+    void journalGroupsDrawAndFusionUsingKnownMaterials() {
         DuelJournal journal;
         DuelState state;
         state.cardType=[](quint32){return 0x41u;};
@@ -932,7 +1032,7 @@ private slots:
         QCOMPARE(draws.first().toMap()["label"].toString(),QStringLiteral("抽卡 × 1"));
         const auto fusion=rows.last().toMap()["branches"].toList();
         QCOMPARE(fusion.size(),3);
-        QCOMPARE(fusion.at(1).toMap()["cards"].toList(),QVariantList({94977269u,3717252u,0u,0u,14558127u}));
+        QCOMPARE(fusion.at(1).toMap()["cards"].toList(),QVariantList({94977269u,3717252u,0u,654321u,14558127u}));
         QCOMPARE(fusion.last().toMap()["label"].toString(),QStringLiteral("融合"));
         QCOMPARE(journal.entries().size(),12);
         QCOMPARE(journal.entries().at(5).toMap()["to"].toInt(),64);

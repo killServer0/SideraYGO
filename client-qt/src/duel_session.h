@@ -206,6 +206,8 @@ private:
     int videoDelay_=-1;
     void scheduleReplayStep(int ms);
     bool replayMode_=false,replayPlaying_=false;
+    DuelJournal otherReplayJournal_;
+    void recordReplayEvent(const QByteArray& message,quint32 source=0);
     bool animationBusy_=false;
     int replayPosition_=0,replayPerspective_=0;
     double replaySpeed_=1;

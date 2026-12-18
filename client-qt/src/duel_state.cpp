@@ -58,11 +58,12 @@ void DuelState::inferSet(int p,DuelCard& card,int l,int s) {
     else if(!priority) card.handGuess=0; // 没有合法位置时不把不匹配的卡种画到场上。
 }
 // 只接受明确公开的卡号。选择候选、普通区域刷新和洗牌后的推测不能算作公开。
-void DuelState::recordPublic(int player,quint32 code,const DuelCard* card) {
+void DuelState::recordPublic(int player,quint32 code,DuelCard* card) {
     // 跨场特召或转移控制权不改变牌表归属。无法定位实例时才沿用消息中的玩家。
     if(card && card->owner>=0)player=card->owner;
     code &= 0x7fffffff;
     if(!code || player<0 || player>1) return;
+    if(card)card->historyCodes[0]=card->historyCodes[1]=code;
     auto& codes=publicCodes[player];
     if(!codes.isEmpty() && codes.first()==code) return;
     codes.removeOne(code);
@@ -73,6 +74,7 @@ void DuelState::reveal(int p,DuelCard& card,quint32 code) {
     if(!code) return;
     const auto previous=card.handGuess;
     card.handGuess.reset();
+    for(auto& known:card.historyCodes)if(known!=code)known=0;
     if(card.code!=code) card.values.remove("currentNameCode");
     card.code=code;
     if(!previous || *previous==code) return;
@@ -359,6 +361,18 @@ QVariantMap DuelState::card(int id) const {
     }
     return {};
 }
+quint32 DuelState::historyCode(const DuelCard& c,int p,int l,int view) const {
+    if(!c.id || c.handGuess || (l==16 && cannotCheckGrave_[view]))return 0;
+    if(l==1)return 0; // 不从卡组顺序或录像里的卡号推断。
+    if((l&128) || l==16 || (c.position&5) || (l==2 && !spectator_ && p==view && c.code))
+        return c.code;
+    return c.historyCodes[view];
+}
+quint32 DuelState::historyCode(int p,int l,int s,int sub) const {
+    if(!instanceAt(p,l,s,sub))return 0;
+    const auto& c=zone(p,l&0x7f).at(s);
+    return historyCode(l&128?c.overlays.at(sub):c,p,l,perspectivePlayer);
+}
 int DuelState::instanceAt(int p,int l,int s,int sub) const {
     if(p<0 || p>1 || !l) return 0;
     const auto& z=zone(p,l & 0x7f);
@@ -529,9 +543,6 @@ void DuelState::apply(const QByteArray& b) {
 }
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
-    // 同一环内明确展示过的手牌可作为公开素材。洗手、换环和重载后不再追踪。
-    if(msg==33 || msg==40 || msg==70 || msg==72 || msg==73 || msg==74 || msg==162)
-        revealedHandMaterials_.clear();
     // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
     const auto leaveGrave = [this](int id, int player=-1, int sequence=-1) {
         for(auto& link : chainLinks_) {
@@ -549,6 +560,7 @@ void DuelState::parse(Reader& r) {
         *this = DuelState{};
         cardType=types;
         const int player = r.u8(); perspectivePlayer = player & 1; rule = r.u8();
+        spectator_=player&0x10;
         started = true; lp[0] = r.i32(); lp[1] = r.i32();
         for(int p = 0; p < 2; ++p) for(int l : {1,64}) {
             int count = r.u16(); if(count > 255) throw Error("初始卡组数量无效");
@@ -577,12 +589,10 @@ void DuelState::parse(Reader& r) {
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
         auto c = l ? remove(p,l,s,pos) : create();
-        // 先取离场前的公开身份。移动消息本身可能含有录像私有卡号。
-        const auto shown=l==2?revealedHandMaterials_.take(c.id):0u;
-        lastPublicMaterial=(reason&8)?shown:0u;
-        if((reason&8) && !c.handGuess && !(l==16 && cannotCheckGrave_[perspectivePlayer])
-           && ((l&128) || ((l==4 || l==8 || l==16 || l==32 || l==64) && (c.position&5))))
-            lastPublicMaterial=c.code;
+        // 先按离开前的视角记账。录像移动帧可能带私有卡号，随后区域刷新也可能清空身份。
+        for(int view:{0,1})lastMoveCodes_[view]=historyCode(c,p,l,view);
+        if(nl==1 || (nl==64 && !(npos&5)))c.forgetHistory();
+        else for(int view:{0,1})c.historyCodes[view]=lastMoveCodes_[view];
         if(l==16 && (nl!=16 || p!=np || s!=ns)) leaveGrave(c.id,p,s);
         if(c.id==summonAttempt_.instance || !summonAttempt_.announced) summonAttempt_={};
         // 对手和录像没有本地选择。可能是灵摆召唤时，仅接受明确选中的手卡特召指令。
@@ -610,16 +620,17 @@ void DuelState::parse(Reader& r) {
         c.position = npos;
         if(l!=nl || set) c.values.remove("currentNameCode");
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
-        if(nl) insert(np,nl,ns,npos,c);
         // 素材的 npos 表示叠放序号，不能按表里侧判定。
         if((nl&0x80) || (nl==16 && !cannotCheckGrave_[perspectivePlayer])
            || ((nl==4 || nl==8 || nl==32 || nl==64) && (npos&5)))
             recordPublic(np,code,&c);
+        if(nl) insert(np,nl,ns,npos,c);
         break;
     }
     case 53: {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
         auto& c=at(p,l,s);
+        for(int view:{0,1})c.historyCodes[view]=historyCode(c,p,l,view);
         reveal(p,c,code);
         if(pos&0xA) c.values.remove("currentNameCode");
         if(pos&5) recordPublic(p,code,&c);
@@ -676,6 +687,7 @@ void DuelState::parse(Reader& r) {
         for(int i=0;i<count;++i) {
             const auto raw=r.u32();
             auto c=remove(p,1,int(zone(p,1).size())-1,0);
+            c.forgetHistory();
             c.previousZone=1;c.previousPlayer=p;c.previousSlot=int(zone(p,1).size());c.previousPosition=c.position;
             c.reason=0x2000000;c.reasonCard=0;
             if((raw & 0x7fffffff) || !tracksHand(p)) c.code=raw & 0x7fffffff;
@@ -696,13 +708,14 @@ void DuelState::parse(Reader& r) {
     case 41: phase=r.u16(); break;
     case 5: winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
-        int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); c.reversed=false; } break;
+        int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); c.reversed=false; c.forgetHistory(); } break;
     }
     case 35: {
         const int p=r.u8();auto& deck=zone(p,1);auto& grave=zone(p,16);auto& extra=zone(p,64);
         for(const auto& c:std::as_const(grave)) leaveGrave(c.id);
         deck.swap(grave);
         for(auto it=deck.begin();it!=deck.end();) {
+            it->forgetHistory();
             const auto type=it->values.contains("type")?it->values.value("type").toUInt():cardType?cardType(it->code):0;
             if(type & (0x40|0x2000|0x800000|0x4000000)) {
                 auto c=*it;c.position=8;c.reversed=false;
@@ -720,7 +733,7 @@ void DuelState::parse(Reader& r) {
             const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
             if(l!=location) throw Error("盖卡洗切来源区域无效");
             auto& c=at(p,l,s);if(seen.contains(c.id)) throw Error("盖卡洗切来源重复");
-            seen.insert(c.id);ids.append(c.id);c.code=0;c.handGuess.reset();c.values.clear();
+            seen.insert(c.id);ids.append(c.id);c.code=0;c.handGuess.reset();c.values.clear();c.forgetHistory();
         }
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
@@ -752,7 +765,7 @@ void DuelState::parse(Reader& r) {
             if(code && oldCounts.value(code)==1 && newCounts.value(code)==1) {
                 c=*std::find_if(previous.cbegin(),previous.cend(),[&](const DuelCard& old){return old.code==code && (msg==33 || !(old.position&5));});
             } else c=create();
-            c.code=code;c.values.clear();c.handGuess.reset();
+            c.code=code;c.values.clear();c.handGuess.reset();c.forgetHistory();
             if(msg==33) c.position=0xa; // 洗手后由后续位置查询重新确认公开状态。
         }
         if(read!=count) throw Error("洗额外卡组数量与里侧卡片不一致");
@@ -782,7 +795,6 @@ void DuelState::parse(Reader& r) {
             auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8();
             auto* card=l?&at(p,l,s):nullptr;
             if(card) reveal(p,*card,code);
-            if(l==2 && chainCount && code)revealedHandMaterials_[instanceAt(p,l,s)]=code&0x7fffffffu;
             recordPublic(p,code,card);
         }
         break;
