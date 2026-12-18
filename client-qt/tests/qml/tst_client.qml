@@ -211,13 +211,17 @@ Item {
                 compare(item("cardPile-1-16").targetHint,null,"弹出时不重复标亮原来的堆顶")
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/classic-target.png")
                 tryCompare(slide,"visible",false)
-                mouseClick(item("graveTab"))
-                compare([browser.player,browser.location],[0,16])
-                control.browseZone(1,32)
-                mouseClick(item("graveTab"))
-                compare([browser.player,browser.location],[0,32])
+                verify(!findChild(item("duelHistory"),"graveTab"))
+                for(const [player,location,title] of [[0,16,"我方墓地"],[1,32,"对方除外"],
+                                                       [0,32,"我方除外"],[1,16,"对方墓地"]]) {
+                    mouseClick(item("pile-"+player+"-"+location))
+                    compare([browser.player,browser.location],[player,location])
+                    compare(item("pileTitle").text,title+"  "+browser.cards.length)
+                    verify(browser.visible && !item("duelLogButton").visible)
+                }
                 mouseClick(item("historyTab"))
                 verify(!browser.opened)
+                verify(item("duelLogButton").visible && !item("historyTab").visible)
             } finally {
                 browser.close()
                 testSession.request=({})
@@ -8227,6 +8231,18 @@ Item {
             mouseMove(extraCard,extraCard.width/2,extraCard.height/2)
             tryVerify(()=>client.detail.code===89631139)
             mouseClick(ownExtra,20,20,Qt.RightButton);tryCompare(ownExtra,"visible",false)
+            mouseClick(item("pile-1-64"))
+            tryCompare(control.browser,"visible",true)
+            compare(control.browser.parent,item("duelHistory").browserHost)
+            compare(control.browser.cards,[client.scene.opponentExtra[0]])
+            compare(item("pileTitle").text,"对方表侧额外  1")
+            verify(!ownExtra.opened)
+            if(captureDirectory) {
+                waitForRendering(control.browser)
+                grabImage(ui.contentItem).save(captureDirectory+"/opponent-extra-sidebar.png")
+            }
+            mouseClick(item("historyTab"))
+            verify(!control.browser.opened)
             testDriver.sendFixtureMessage("0f0000010101a3a9570500400000")
             tryVerify(()=>client.session.request.message===15)
             wait(100)

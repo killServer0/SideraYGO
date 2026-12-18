@@ -540,9 +540,9 @@ Item {
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)
                         readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : pending || collection && displayedCount>0?({kind:"hidden",faceDown:true,empty:false}):({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
-                        readonly property bool browsable: !!field.interaction && modelData.location !== 1
-                            && field.interaction.pileCards(modelData.player, modelData.location).length > 0
-                            && !field.collecting
+                        readonly property bool browsable: !!field.interaction && !field.homeMode && !field.collecting
+                            && (field.interaction.usesSidebar(modelData.player, modelData.location)
+                                || field.interaction.pileCards(modelData.player, modelData.location).length > 0)
                         readonly property bool spreadable: modelData.location!==1 && modelData.key!=="ownExtra"
                         readonly property var exposed: !spreadable ? [] : modelData.location === 64
                             ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)

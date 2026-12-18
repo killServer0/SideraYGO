@@ -303,9 +303,12 @@ Item {
         const cards = playField?.scene?.[key] || []
         return location === 64 ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
+    function usesSidebar(player, location) {
+        return classic && (location === 16 || location === 32 || (player === 1 && location === 64))
+    }
     function browseZone(player, location, instance = 0) {
         chainExpanded=false
-        if (classic && (location === 16 || location === 32)) {
+        if (usesSidebar(player, location)) {
             if (sideTray.opened && sideTray.player === player && sideTray.location === location && !instance)
                 return
             sideTray.player = player
@@ -327,7 +330,7 @@ Item {
         const unmatched = actionRequest && options.some(o => o.relativePlayer === relativePlayer
             && o.location === location && !o.decline && !cards.some((c,i) =>
                 o.instance > 0 ? c.instance === o.instance : (c.sequence ?? i) === o.sequence))
-        if ([16,32,64].includes(location) && cards.length && !unmatched) {
+        if (!unmatched && (cards.length || usesSidebar(relativePlayer, location))) {
             browseZone(relativePlayer, location)
             return
         }
