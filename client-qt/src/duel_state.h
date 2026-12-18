@@ -73,7 +73,7 @@ private:
     bool tracksHand(int player) const { return rememberOpponentHand && player != perspectivePlayer; }
     bool inferHand_ = false;
     void reveal(int player, DuelCard& card, quint32 code);
-    void recordPublic(int player, quint32 code);
+    void recordPublic(int player, quint32 code, const DuelCard* card);
     void forgetHand(int player);
     int setPriority(quint32 code, int location, int sequence) const;
     void inferSet(int player, DuelCard& card, int location, int sequence);

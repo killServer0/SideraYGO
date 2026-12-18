@@ -48,7 +48,16 @@ SideRoom::SideRoom(ClientController& client,const QString& root,const QString& e
     connect(&server_,&QTcpServer::newConnection,this,[this]{
         peer_=server_.nextPendingConnection();
         server_.close();
-        connect(peer_,&QTcpSocket::readyRead,peer_,[socket=peer_]{socket->readAll();});
+        // 本机房间只回显自己发送的聊天，走与联机相同的收发协议。
+        connect(peer_,&QTcpSocket::readyRead,peer_,[socket=peer_]{
+            while(socket->bytesAvailable()>=2) {
+                const auto size=qFromLittleEndian<quint16>(socket->peek(2).constData());
+                if(socket->bytesAvailable()<size+2)return;
+                const auto packet=socket->read(size+2);
+                if(size && packet[2]==0x16)
+                    socket->write(wire::packet(0x19,QByteArray(2,0)+packet.mid(3)));
+            }
+        });
         QByteArray match(20,0);
         match[5]=1;
         peer_->write(wire::packet(0x12,match)+wire::packet(0x13,QByteArray(1,0))

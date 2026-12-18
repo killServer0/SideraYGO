@@ -22,9 +22,6 @@ FocusScope {
     property alias contentItem: editorContent
     signal closed()
     signal seriesRequested(string name, int code)
-    readonly property var opponentCards: visible && editor.siding ? session.matchOpponentCards : []
-    readonly property int opponentWidth: opponentCards.length ? Math.round(Math.min(322, width*0.24, height*0.36)) : 0
-    readonly property int opponentSpace: opponentWidth ? opponentWidth + 14 : 0
     visible:false;z:30
     width: parent.width; height: parent.height
     property bool fromProjection:false
@@ -204,7 +201,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 12
         // 超宽牌桌上让数量、卡片和操作栏仍靠在一起。
-        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16 - dialog.opponentSpace) / 2)) : 12
+        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16) / 2)) : 12
         anchors.rightMargin: anchors.leftMargin
         spacing: 10
 
@@ -464,57 +461,13 @@ FocusScope {
                 id: deckAreas
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing
                 height: parent.height
-                width: dialog.editor.siding ? parent.width - dialog.opponentSpace
+                width: dialog.editor.siding ? parent.width
                     : Math.max(360, Math.min(Math.floor(maximumSpan),
                     parent.width - x - editorBody.searchWidth - editorBody.spacing))
                 editor: dialog.editor
                 dragLayer: floatingCards
                 enabled: !dialog.session.sideSubmitted
                 onInspect: card => dialog.preview = card
-            }
-            ColumnLayout {
-                id: opponent
-                objectName: "sideOpponent"
-                anchors.right: parent.right
-                width: dialog.opponentWidth
-                height: Math.min(parent.height,implicitHeight)
-                visible: codes.length>0
-                spacing: 10
-                readonly property var codes: dialog.opponentCards
-                readonly property var groups: {
-                    const result={main:[],extra:[],other:[]}
-                    for(const code of codes) {
-                        const card=client.cardInfo(code)
-                        // 按原始卡种归组。衍生物和未收录卡不能据出现区域推断牌组归属。
-                        if(!card.type || (card.type&0x4000)) result.other.push(code)
-                        else if(Theme.extraDeckType(card)) result.extra.push(code)
-                        else result.main.push(code)
-                    }
-                    return result
-                }
-                component OpponentSection: PublicCardGrid {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.minimumHeight: Math.min(implicitHeight,160)
-                    Layout.maximumHeight: implicitHeight
-                    siding: true
-                    onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
-                }
-                OpponentSection {
-                    objectName: "sideOpponentMain"
-                    title: "对方 · 主卡组"
-                    codes: opponent.groups.main
-                }
-                OpponentSection {
-                    objectName: "sideOpponentExtra"
-                    title: "对方 · 额外卡组"
-                    codes: opponent.groups.extra
-                }
-                OpponentSection {
-                    objectName: "sideOpponentOther"
-                    title: "对方 · 其他"
-                    codes: opponent.groups.other
-                }
             }
             Rectangle {
                 id: searchPane

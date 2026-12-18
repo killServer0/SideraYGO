@@ -58,7 +58,9 @@ void DuelState::inferSet(int p,DuelCard& card,int l,int s) {
     else if(!priority) card.handGuess=0; // 没有合法位置时不把不匹配的卡种画到场上。
 }
 // 只接受明确公开的卡号。选择候选、普通区域刷新和洗牌后的推测不能算作公开。
-void DuelState::recordPublic(int player,quint32 code) {
+void DuelState::recordPublic(int player,quint32 code,const DuelCard* card) {
+    // 跨场特召或转移控制权不改变牌表归属。无法定位实例时才沿用消息中的玩家。
+    if(card && card->owner>=0)player=card->owner;
     code &= 0x7fffffff;
     if(!code || player<0 || player>1) return;
     auto& codes=publicCodes[player];
@@ -425,7 +427,7 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
     }
     if(hiddenCode || (c.position&0xA)) c.values.remove("currentNameCode");
     if(l==2 && (flags&2) && (c.position&5) && !hiddenCode && !c.handGuess && c.code!=priorPublicHand)
-        recordPublic(p,c.code);
+        recordPublic(p,c.code,&c);
     if(flags==1 && hiddenCode) {
         const auto padding=r.take(r.left());
         if(padding!=QByteArray(padding.size(),'\0')) throw Error("隐藏卡片填充字段无效");
@@ -612,7 +614,7 @@ void DuelState::parse(Reader& r) {
         // 素材的 npos 表示叠放序号，不能按表里侧判定。
         if((nl&0x80) || (nl==16 && !cannotCheckGrave_[perspectivePlayer])
            || ((nl==4 || nl==8 || nl==32 || nl==64) && (npos&5)))
-            recordPublic(np,code);
+            recordPublic(np,code,&c);
         break;
     }
     case 53: {
@@ -620,7 +622,7 @@ void DuelState::parse(Reader& r) {
         auto& c=at(p,l,s);
         reveal(p,c,code);
         if(pos&0xA) c.values.remove("currentNameCode");
-        if(pos&5) recordPublic(p,code);
+        if(pos&5) recordPublic(p,code,&c);
         c.position=pos;break;
     }
     case 54: {
@@ -636,7 +638,7 @@ void DuelState::parse(Reader& r) {
         }
         auto& c=at(p,l,s); reveal(p,c,code); c.position=pos;
         if(msg==60 || msg==62 || msg==64) {c.summonedBy=p;c.summonKind=msg;c.summonTurn=turn;}
-        if(pos&5) recordPublic(p,code);
+        if(pos&5) recordPublic(p,code,&c);
         if(msg==62) {
             // 特召消息没有召唤方式。仅使用本次公开的卡号和移动来源，避免把苏生播成额外召唤。
             specialSound="specialsummon";
@@ -678,7 +680,7 @@ void DuelState::parse(Reader& r) {
             c.reason=0x2000000;c.reasonCard=0;
             if((raw & 0x7fffffff) || !tracksHand(p)) c.code=raw & 0x7fffffff;
             c.position=(raw & 0x80000000) ? 0x5 : 0xa;
-            if(raw & 0x80000000) recordPublic(p,raw);
+            if(raw & 0x80000000) recordPublic(p,raw,&c);
             zone(p,2).append(c);
         }
         break;
@@ -768,8 +770,9 @@ void DuelState::parse(Reader& r) {
         for(int i=0;i<count;++i) {
             auto code=r.u32(); r.skip(3);
             if(index<0) throw Error("确认牌顶数量无效");
-            z[index--].code=code & 0x7fffffff;
-            recordPublic(p,code);
+            auto& card=z[index--];
+            card.code=code & 0x7fffffff;
+            recordPublic(p,code,&card);
         }
         break;
     }
@@ -777,16 +780,17 @@ void DuelState::parse(Reader& r) {
         r.u8(); r.u8(); int count=r.u8();
         for(int i=0;i<count;++i) {
             auto code=r.u32(); int p=r.u8(),l=r.u8(),s=r.u8();
-            if(l) reveal(p,at(p,l,s),code);
+            auto* card=l?&at(p,l,s):nullptr;
+            if(card) reveal(p,*card,code);
             if(l==2 && chainCount && code)revealedHandMaterials_[instanceAt(p,l,s)]=code&0x7fffffffu;
-            recordPublic(p,code);
+            recordPublic(p,code,card);
         }
         break;
     }
     case 38: {
         int p=r.u8(), offset=r.u8(); auto code=r.u32(); auto& c=at(p,1,int(zone(p,1).size())-1-offset);
         c.code=code & 0x7fffffff;c.reversed=bool(code & 0x80000000);
-        if(deckReversed!=c.reversed) recordPublic(p,code);
+        if(deckReversed!=c.reversed) recordPublic(p,code,&c);
         break;
     }
     case 70: {
@@ -796,8 +800,9 @@ void DuelState::parse(Reader& r) {
         const int cp=r.u8(),cl=r.u8(),cs=r.u8();const auto desc=r.u32();const int link=r.u8();
         if(!link) throw Error("连锁编号无效");
         activeEffect_=instanceAt(p,l,s,sub);resolvingEffect_=false;
-        if(activeEffect_ && code) reveal(p,at(p,l,s,sub),code);
-        recordPublic(cp,code);
+        auto* source=activeEffect_?&at(p,l,s,sub):nullptr;
+        if(source && code) reveal(p,*source,code);
+        recordPublic(cp,code,source);
         chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);
         chainLinks_[link]={{"number",link},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
             {"player",cp},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};

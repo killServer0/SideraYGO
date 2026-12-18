@@ -8,6 +8,7 @@ Item {
     required property string title
     property color accent: Theme.opponent
     property bool siding: false
+    property int sideColumns: 4
     property int selectedCode: 0
     signal seriesRequested(string name)
     visible: codes.length > 0
@@ -38,7 +39,7 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: panel.codes
-        readonly property int columns: panel.siding ? Math.max(2,Math.min(4,Math.floor((width-8)/56))) : 8
+        readonly property int columns: panel.siding ? Math.max(2,Math.min(panel.sideColumns,Math.floor((width-8)/56))) : 8
         cellWidth: Math.max(8,Math.floor((width-(panel.siding ? 8 : 0))/columns))
         cellHeight: Math.round(Math.max(1,cellWidth-6)*254/177)+6
         ScrollBar.vertical: ScrollBar { policy: cards.contentHeight>cards.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }

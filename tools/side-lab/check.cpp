@@ -34,6 +34,12 @@ bool checkSideLab(QQuickWindow *window,SideRoom& room,ClientController& client,c
     CHECK_STEP(panel && dialog && editor && waiting && ready() && fits())
     CHECK_STEP(size("main")==40 && size("extra")==15 && size("side")==15)
     CHECK_STEP(session.matchOpponentCards().size()==10)
+    auto *input=window->findChild<QQuickItem *>("chatInput");
+    CHECK_STEP(input && input->isVisible() && input->isEnabled())
+    input->setProperty("text",QStringLiteral("换备中"));
+    CHECK_STEP(click("sendChatButton"))
+    CHECK_STEP(QTest::qWaitFor([&]{return session.chatEntries().size()==1;}))
+    CHECK_STEP(session.chatEntries().first().toMap().value("text")==QStringLiteral("换备中"))
     CHECK_STEP(capture(panel,"controls.png") && capture(window,"side.png"))
     const auto initial=editor->data();
     CHECK_STEP(editor->move(2,0,0) && !editor->sideValid() && !click("submitSideButton"))

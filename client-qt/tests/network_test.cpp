@@ -67,6 +67,22 @@ private slots:
         s.seekReplay(s.replayLength());
         QCOMPARE(s.recentOpponentCards(),QList<quint32>({300,200,100}));
     }
+    void sideCardsUseOriginalOwner() {
+        DuelSession s;
+        const auto summon=QByteArray::fromHex("3e7b00000001040001");
+        const auto turn=QByteArray::fromHex("357b0000000104000104");
+        const auto chain=QByteArray::fromHex("467b000000010400000104000000000001");
+        QVERIFY(s.loadReplay(replayCache({start(),draw(0,123),move(0,2,0,1,4,0,1,123),
+            summon,turn,chain,move(1,1,39,0,4,0,1,456)})));
+        s.seekReplay(3);
+        QVERIFY(s.matchOpponentCards().isEmpty());
+        QCOMPARE(s.recentOwnCards(),QList<quint32>{123});
+        s.seekReplay(s.replayLength());
+        QCOMPARE(s.matchOpponentCards(),QList<quint32>{456});
+        QCOMPARE(s.recentOwnCards(),QList<quint32>{123});
+        s.swapReplayView();
+        QCOMPARE(s.matchOpponentCards(),QList<quint32>{123});
+    }
     void sideCardsSpanGamesUntilNextMatch() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
         DuelSession s;
@@ -75,8 +91,9 @@ private slots:
         auto peer=server.nextPendingConnection();
         QByteArray batch=room(0)+wire::packet(0x15)+wire::packet(1,start(1));
         for(int i=0;i<18;++i)batch+=wire::packet(1,move(0,1,39-i,0,16,i,1,100+i));
-        peer->write(batch+wire::packet(7));
+        peer->write(batch+wire::packet(1,draw(1,501))+wire::packet(1,move(1,2,0,0,4,0,1,501))+wire::packet(7));
         QTRY_VERIFY(s.siding());
+        QCOMPARE(s.recentOwnCards(),QList<quint32>{501});
         QCOMPARE(s.recentOpponentCards().size(),16);
         QCOMPARE(s.recentOpponentCards().first(),117u);
         QCOMPARE(s.matchOpponentCards().size(),18);

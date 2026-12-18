@@ -561,7 +561,7 @@ ApplicationWindow {
                         parent: window.preparingPractice ? duelStage : activityPanel
                         stacked: !window.preparingPractice
                         opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
-                        visible: !window.videoRendering && opacity>0
+                        visible: !window.videoRendering && !activityPanel.showSideCards && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
                         practiceMode:window.practiceLayout
@@ -834,15 +834,18 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.top: parent.top; anchors.bottom: parent.bottom
                 width: Math.max(1,duelBody.railWidth-10)
-                visible: !window.videoRendering && !window.preparingPractice && !deckEditorDialog.visible
+                visible: !window.videoRendering && !window.preparingPractice
+                readonly property bool showSideCards: intermission.idle && window.session.matchOpponentCards.length>0
                 opacity: homeTransition.panels
                 Item {
                     id: railControls
+                    visible: !activityPanel.showSideCards
                     y: fieldStatus.y + fieldStatus.height + 12
                     width: parent.width
                     height: handTimingControls.visible ? handTimingControls.buttonHeight : window.networkDuel && window.session.observer ? 42 : 0
                 }
                 ColumnLayout {
+                    visible: !activityPanel.showSideCards
                     anchors.top: railControls.bottom; anchors.topMargin: 10
                     anchors.bottom: communication.top; anchors.bottomMargin: 10
                     width: parent.width
@@ -921,6 +924,60 @@ ApplicationWindow {
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.historyGroups
                         onExpand: duelLogDialog.open()
+                    }
+                }
+                Rectangle {
+                    visible: activityPanel.showSideCards
+                    width: parent.width
+                    anchors.top: parent.top
+                    anchors.bottom: communication.top; anchors.bottomMargin: 10
+                    color: Theme.surface(window)
+                    radius: 15
+                    border.color: Theme.border
+                    ColumnLayout {
+                        id: opponent
+                        objectName: "sideOpponent"
+                        x: 10; y: 10
+                        width: parent.width - 20
+                        height: Math.min(parent.height - 20,implicitHeight)
+                        spacing: 10
+                        readonly property var codes: visible ? window.session.matchOpponentCards : []
+                        readonly property var groups: {
+                            const result={main:[],extra:[],other:[]}
+                            if(!codes.length)return result
+                            for(const code of client.deckEditor.sortedCodes(codes)) {
+                                const card=client.cardInfo(code)
+                                // 按原始卡种归组。衍生物和未收录卡不能据出现区域推断牌组归属。
+                                if(!card.type || (card.type&0x4000)) result.other.push(code)
+                                else if(Theme.extraDeckType(card)) result.extra.push(code)
+                                else result.main.push(code)
+                            }
+                            return result
+                        }
+                        component OpponentSection: PublicCardGrid {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: Math.min(implicitHeight,132)
+                            Layout.maximumHeight: implicitHeight
+                            siding: true
+                            sideColumns: opponent.codes.length<=4 ? 2 : opponent.codes.length<=12 ? 3 : 4
+                            onSeriesRequested: name => seriesDialog.lookup(name,selectedCode)
+                        }
+                        OpponentSection {
+                            objectName: "sideOpponentMain"
+                            title: "对方 · 主卡组"
+                            codes: opponent.groups.main
+                        }
+                        OpponentSection {
+                            objectName: "sideOpponentExtra"
+                            title: "对方 · 额外卡组"
+                            codes: opponent.groups.extra
+                        }
+                        OpponentSection {
+                            objectName: "sideOpponentOther"
+                            title: "对方 · 其他"
+                            codes: opponent.groups.other
+                        }
                     }
                 }
                 Item {
