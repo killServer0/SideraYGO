@@ -306,10 +306,8 @@ Item {
     function browseZone(player, location, instance = 0) {
         chainExpanded=false
         if (classic && (location === 16 || location === 32)) {
-            if (sideTray.opened && sideTray.player === player && sideTray.location === location && !instance) {
-                sideTray.close()
+            if (sideTray.opened && sideTray.player === player && sideTray.location === location && !instance)
                 return
-            }
             sideTray.player = player
             sideTray.location = location
             sideTray.open(instance)
