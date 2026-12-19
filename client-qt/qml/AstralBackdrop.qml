@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtCore
 import "Theme.js" as Theme
@@ -10,6 +11,12 @@ Item {
     required property bool editing
     property int variant: 0
     property bool stars: true
+    property string backgroundFile: ""
+    readonly property bool customBackground: wallpaper.status === Image.Ready
+    function chooseBackground(file) {
+        backgroundFile = file.toString()
+        stars = true
+    }
     property bool glass: true
     property bool light: true
     readonly property var styles: [
@@ -41,6 +48,7 @@ Item {
             category: "appearance"
             property int theme: 0
             property bool stars: true
+            property string backgroundFile: ""
             property bool glass: true
             property bool light: true
             property string ownMain: "stardust"
@@ -50,19 +58,32 @@ Item {
         }
         onLoaded: {
             sky.variant=item.theme;sky.stars=item.stars;sky.glass=item.glass;sky.light=item.light
+            sky.backgroundFile=item.backgroundFile
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
     Rectangle {anchors.fill:parent;color:sky.current.tint}
     Image {
+        id: wallpaper
+        objectName: "customWallpaper"
+        anchors.fill: parent
+        source: sky.backgroundFile.startsWith("file:") ? sky.backgroundFile : ""
+        asynchronous: true
+        autoTransform: true
+        fillMode: Image.PreserveAspectCrop
+        opacity: field.opacity
+    }
+    Image {
         id: field
+        objectName: "defaultStarfield"
+        visible: !sky.customBackground
         anchors.fill:parent;source:"art/astral.jpg";fillMode:Image.PreserveAspectCrop
         opacity: !sky.stars ? 0 : sky.editing ? 0.31 : (sky.home ? 0.94 : 0.44)*(sky.variant===0?1:0.64)
         Behavior on opacity {NumberAnimation {duration:220}}
         // 坐标取自原图的亮星，随居中裁切一起缩放。
         readonly property real unit: Math.max(width / 1600, height / 960)
         Repeater {
-            model: sky.home && sky.stars && !sky.editing ? [
+            model: sky.home && sky.stars && !sky.customBackground && !sky.editing ? [
                 [298,257], [1486,354], [46,684], [890,209], [1333,601], [57,402],
                 [1149,144], [364,618], [1524,552], [454,152], [1088,324], [243,354]
             ] : []
@@ -102,6 +123,12 @@ Item {
             }
         }
     }
+    FileDialog {
+        id: backgroundDialog
+        title: "选择背景图片"
+        nameFilters: ["图片 (*.jpg *.jpeg *.png *.webp)"]
+        onAccepted: sky.chooseBackground(selectedFile)
+    }
     AnimatedDialog {
         id: settings
         objectName:"appearanceDialog"
@@ -116,6 +143,7 @@ Item {
         function save() {
             if(!storage.item)return
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
+            storage.item.backgroundFile=sky.backgroundFile
             storage.item.glass=sky.glass;storage.item.light=sky.light
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
@@ -175,7 +203,10 @@ Item {
                                     border.color:choice.hovered || choice.checked?choice.modelData.accent:Theme.border
                                     Image {
                                         anchors.fill:parent;anchors.margins:5
-                                        source:"art/astral.jpg";fillMode:Image.PreserveAspectCrop
+                                        source: sky.customBackground ? wallpaper.source : field.source
+                                        autoTransform: sky.customBackground
+                                        asynchronous: true
+                                        fillMode: Image.PreserveAspectCrop
                                         opacity:!sky.stars?0:choice.index===0?0.94:0.6
                                     }
                                     Rectangle {
@@ -198,11 +229,36 @@ Item {
                             }
                         }
                     }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Label { text: "背景图片"; font.pixelSize: 15; font.bold: true }
+                        Label {
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            color: Theme.secondary; font.pixelSize: 13
+                            textFormat: Text.PlainText; elide: Text.ElideMiddle
+                            text: !sky.backgroundFile ? "默认星空"
+                                : wallpaper.status === Image.Loading ? "正在加载…"
+                                : sky.customBackground ? decodeURIComponent(sky.backgroundFile.split("/").pop())
+                                : "图片不可用，已使用默认星空"
+                        }
+                        IconAction {
+                            objectName: "restoreStarfield"
+                            visible: !!sky.backgroundFile
+                            symbol: "reset"; caption: true; text: "恢复星空"
+                            onClicked: sky.chooseBackground("")
+                        }
+                        IconAction {
+                            objectName: "chooseBackground"
+                            symbol: "import"; caption: true; text: "自定义背景"
+                            onClicked: backgroundDialog.open()
+                        }
+                    }
                     CardBackPicker { id: backs; Layout.fillWidth: true }
                     Label {text:"显示";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
-                        OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
+                        OptionSwitch {objectName:"showBackground";text:"显示背景";checked:sky.stars;onToggled:sky.stars=checked}
                         OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
                         OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
                     }
@@ -352,8 +408,8 @@ Item {
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
                     text:"恢复默认"
-                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
-                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}
+                    enabled: sky.variant!==0 || !!sky.backgroundFile || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
+                    onClicked:{sky.variant=0;sky.chooseBackground("");sky.glass=true;sky.light=true;backs.choices=backs.defaults}
                 }
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
