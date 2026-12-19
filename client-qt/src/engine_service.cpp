@@ -1,6 +1,10 @@
 #include "engine_service.h"
 #include "practice_probe.h"
 #include "replay_setup.h"
+#include "resource_update.h"
+#include <QCryptographicHash>
+#include <QFileSystemWatcher>
+#include <QRegularExpression>
 #include <QCoreApplication>
 #include <QFile>
 #include "player_files.h"
@@ -16,6 +20,68 @@
 #include <qt_windows.h>
 #endif
 namespace sidera {
+namespace {
+QByteArray releaseFile(const QString& path,int limit) {
+    validateResourceLocation(path);
+    QFile file(path);
+    if(!file.open(QIODevice::ReadOnly) || file.size()>limit)return {};
+    return file.read(limit);
+}
+// An atomic current.txt switch is also used for full client upgrades and rollbacks.
+// Only the signed updater records an engine-only transition from this exact build.
+QString readyEngine(const QString& program) {
+    const QDir running(program);
+    const auto previous=running.dirName();
+    QDir install=running;
+    static const QRegularExpression version("^[0-9a-f]{32}$");
+    if(!version.match(previous).hasMatch() || !install.cdUp() || install.dirName()!="versions" || !install.cdUp())return {};
+    try {
+        const auto next=QString::fromLatin1(releaseFile(install.filePath("current.txt"),64).trimmed());
+        if(next==previous || !version.match(next).hasMatch())return {};
+        const QDir target(install.filePath("versions/"+next));
+        const auto state=[](const QDir& directory) {
+            return QJsonDocument::fromJson(releaseFile(directory.filePath("release.json"),16384)).object();
+        };
+        const auto old=state(running),updated=state(target);
+        const auto change=updated["engineUpdate"].toObject();
+        if(change["from"].toString()!=previous || old["build"].toInt()<1 || updated["build"].toInt()<=old["build"].toInt()
+           || old["publicKey"].toString().isEmpty() || updated["publicKey"]!=old["publicKey"])return {};
+        QFile engine(target.filePath("SideraEngine.exe"));
+        validateResourceLocation(engine.fileName());
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if(!engine.open(QIODevice::ReadOnly) || !engine.size() || !hash.addData(&engine)
+           || hash.result().toHex()!=change["sha256"].toString().toLatin1().toLower())return {};
+        return engine.fileName();
+    } catch(const std::exception&) { return {}; }
+}
+}
+void EngineService::watchEngineUpdates(const QString& programDirectory) {
+    QDir install(programDirectory);
+    if(!programDirectory_.isEmpty() || !QFileInfo(install.filePath("release.json")).isFile()
+       || !install.cdUp() || install.dirName()!="versions" || !install.cdUp())return;
+    programDirectory_=programDirectory;
+    auto* watcher=new QFileSystemWatcher(this);
+    // Watch the directory because replacing the pointer invalidates a file watch.
+    auto refresh=[this] {
+        auto candidate=readyEngine(programDirectory_);
+        if(candidate==session_.engineProgram())candidate.clear();
+        if(pendingEngine_==candidate)return;
+        pendingEngine_=candidate;
+        emit engineUpdateChanged();
+    };
+    connect(watcher,&QFileSystemWatcher::directoryChanged,this,refresh);
+    watcher->addPath(install.absolutePath());
+    refresh();
+}
+bool EngineService::applyEngineUpdate() {
+    if(!engineUpdateReady() || session_.active() || busy_ || hosting_ || process_.state()!=QProcess::NotRunning)return false;
+    const auto candidate=readyEngine(programDirectory_);
+    const bool valid=candidate==pendingEngine_;
+    if(valid)session_.engineOverride_=candidate;
+    pendingEngine_.clear();
+    emit engineUpdateChanged();
+    return valid;
+}
 EngineService::EngineService(DuelSession& session,QObject* parent):QObject(parent),session_(session),work_(QDir::tempPath()+"/SideraEngine-XXXXXX") {
     connect(&session_,&DuelSession::stateChanged,this,[this]{
         // 只在发起手时记录第一次实际抽到的卡。之后加手、洗手和撤销都不改写。
@@ -125,7 +191,7 @@ void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArr
 EngineService::~EngineService(){delete probe_;QObject::disconnect(&process_,nullptr,this,nullptr);process_.closeWriteChannel();if(!process_.waitForFinished(500)){process_.kill();process_.waitForFinished(500);}}
 void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
-    process_.setProgram(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"));
+    process_.setProgram(session_.engineProgram());
     process_.setArguments(QStringList{"--data",root_,"--super-pre",superPre_}+arguments);
     process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_ || !takeoverInfo_.isEmpty()?60000:15000);emit changed();
 }

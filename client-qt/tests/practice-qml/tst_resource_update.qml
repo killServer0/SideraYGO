@@ -9,6 +9,36 @@ Item {
     TestCase {
         name: "ResourcePrompt"
         when: windowShown
+        function test_engineSwitchAfterReplay() {
+            client.enableHome()
+            verify(testDriver.startFastReplayFixture())
+            const initial=testDriver.enginePath()
+            const updated=testDriver.stageEngineUpdate()
+            verify(updated && updated!==initial)
+            tryCompare(client.engine,"engineUpdateReady",true)
+            const dialog=findChild(ui,"resourceNotice")
+            verify(!dialog.visible)
+            verify(!client.engine.applyEngineUpdate())
+            compare(testDriver.enginePath(),initial)
+            client.session.leave()
+            tryCompare(dialog,"opened",true)
+            const install=findChild(dialog.contentItem,"installResourceUpdate")
+            compare(install.text,"立即生效")
+            if(captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/engine-ready.png")
+            ui.resourceItems=["正式版卡库  1.036.2"]
+            ui.resourcePhase="available"
+            tryCompare(install,"text","下载并安装")
+            wait(120)
+            if(captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/engine-and-resources.png")
+            ui.resourcePhase=""
+            tryCompare(install,"text","立即生效")
+            compare(testDriver.enginePath(),initial)
+            mouseClick(install)
+            tryCompare(client.engine,"engineUpdateReady",false)
+            tryCompare(dialog,"visible",false)
+            compare(testDriver.enginePath(),updated)
+            compare(installs.count,0)
+        }
         function test_waitForEditorAndReplay() {
             client.enableHome()
             const editor = findChild(ui,"deckEditorDialog")

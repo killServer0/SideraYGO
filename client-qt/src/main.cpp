@@ -204,7 +204,11 @@ int main(int argc, char* argv[]) {
                 });
                 update->start(QThread::LowPriority);
             }
-            if (!parser.isSet("resource-home")) sidera::checkClientRelease();
+            if (!parser.isSet("resource-home")) {
+                auto* service=qobject_cast<sidera::EngineService*>(controller.engine());
+                service->watchEngineUpdates(QCoreApplication::applicationDirPath());
+                sidera::checkClientRelease();
+            }
         });
     }
     if(parser.isSet("window-size")) {

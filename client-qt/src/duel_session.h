@@ -63,6 +63,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(double replaySpeed READ replaySpeed WRITE setReplaySpeed NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
+    QString engineProgram() const;
     bool takeoverMode() const {return takeoverMode_;}
     bool practiceMode() const {return practiceMode_;}
     bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false,
@@ -183,6 +184,8 @@ signals:
     void replaySaved(const QUrl& file);
     void deckSubmitted(const QUrl& file);
 private:
+    friend class EngineService;
+    QString engineOverride_;
     bool practiceMode_=false,takeoverMode_=false;
     int selectingPlayer_=0;
     QList<QByteArray> practiceSums_;

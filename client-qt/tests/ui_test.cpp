@@ -14,6 +14,9 @@
 #include <QImage>
 #include <QInputMethodEvent>
 #include <QBuffer>
+#include <QCryptographicHash>
+#include <QJsonDocument>
+#include <QSaveFile>
 #include <QDir>
 #include <QTcpServer>
 #include <QQuickItem>
@@ -42,6 +45,29 @@ public slots:
         return QUrl::fromLocalFile(file.fileName());
     }
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
+    QString enginePath() {return controller_.duelSession().engineProgram();}
+    QString stageEngineUpdate() {
+        const QString from(32,'a'),to(32,'b');
+        const auto home=directory_.filePath("engine-install");
+        const auto current=home+"/versions/"+from,next=home+"/versions/"+to;
+        if(!QDir().mkpath(current) || !QDir().mkpath(next))return {};
+        auto save=[](const QString& path,const QByteArray& data) {
+            QSaveFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(data)==data.size() && file.commit();
+        };
+        QJsonObject state{{"build",1},{"publicKey","test"}};
+        if(!save(current+"/release.json",QJsonDocument(state).toJson()) || !save(home+"/current.txt",from.toLatin1()))return {};
+        auto* service=qobject_cast<sidera::EngineService*>(controller_.engine());
+        service->watchEngineUpdates(current);
+        const auto target=next+"/SideraEngine.exe";
+        QFile source(enginePath());
+        if(!source.copy(target) || !source.open(QIODevice::ReadOnly))return {};
+        const auto digest=QCryptographicHash::hash(source.readAll(),QCryptographicHash::Sha256).toHex();
+        state["build"]=2;
+        state["engineUpdate"]=QJsonObject{{"from",from},{"sha256",QString::fromLatin1(digest)}};
+        if(!save(next+"/release.json",QJsonDocument(state).toJson()) || !save(home+"/current.txt",to.toLatin1()))return {};
+        return target;
+    }
     bool queueResourceFixture() {
         auto next=std::make_unique<sidera::LoadedResources>();
         next->root=controller_.dataRoot();

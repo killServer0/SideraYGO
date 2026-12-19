@@ -254,13 +254,14 @@ Item {
                             Layout.fillWidth:true;Layout.minimumWidth:0;horizontalAlignment:Text.AlignRight
                             elide:Text.ElideRight
                             text:sky.updateState==="installing" ? (sky.updateStatus + (sky.updateProgress<0?"":"  "+Math.round(sky.updateProgress*100)+"%"))
-                                : sky.updateState==="pending" ? "回到首页生效" : client.cardCount + " 张卡片"
+                                : sky.updateState==="pending" ? "回到首页生效"
+                                : sky.updateState==="engine" ? "决斗引擎已就绪" : client.cardCount + " 张卡片"
                             color:sky.accent
                         }
                         UiButton {
                             objectName:"settingsInstallResource"
-                            visible:sky.updateState==="failed" || sky.updateState==="available"
-                            text:sky.updateState==="failed"?"重试更新":"下载并安装"
+                            visible:sky.updateState==="failed" || sky.updateState==="available" || sky.updateState==="engine"
+                            text:sky.updateState==="engine"?"立即生效":sky.updateState==="failed"?"重试更新":"下载并安装"
                             onClicked:sky.updateRequested()
                         }
                     }

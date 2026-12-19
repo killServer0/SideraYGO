@@ -9,6 +9,7 @@ AnimatedDialog {
     required property var host
     readonly property bool running: host.resourcePhase === "installing"
     readonly property bool failed: host.resourcePhase === "failed"
+    readonly property bool engineOnly: host.offerEngine && !host.resourcePhase
     readonly property color accent: failed ? Theme.error : Theme.accent(host)
     modal: true
     focus: true
@@ -51,18 +52,20 @@ AnimatedDialog {
             ColumnLayout {
                 spacing: 3
                 Text {
-                    text: notice.failed ? "更新未完成"
+                    text: notice.engineOnly ? "决斗引擎已就绪" : notice.failed ? "更新未完成"
                         : notice.running ? "正在更新资源" : "发现资源更新"
                     color: Theme.text; font.pixelSize: 20; font.bold: true
                 }
                 Text {
-                    text: notice.failed ? "当前资源仍可使用，请稍后重试。"
+                    text: notice.engineOnly ? "无需重启，下次对局和回放将使用新版引擎。"
+                        : notice.failed ? "当前资源仍可使用，请稍后重试。"
                         : notice.running ? "下载期间可以继续游戏。" : "安装后自动生效，进行中的对局不受影响。"
                     color: "#b4c8e5"; font.pixelSize: 14
                 }
             }
         }
         Rectangle {
+            visible: !notice.engineOnly
             Layout.fillWidth: true
             implicitHeight: details.implicitHeight + 26
             color: "transparent"
@@ -71,7 +74,8 @@ AnimatedDialog {
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 15 }
                 spacing: 10
                 Repeater {
-                    model: notice.running ? [] : notice.host.resourceItems
+                    model: notice.running || notice.engineOnly ? [] : notice.host.offerEngine
+                        ? Array.from(notice.host.resourceItems).concat(["决斗引擎  已就绪"]) : notice.host.resourceItems
                     RowLayout {
                         required property string modelData
                         spacing: 10
@@ -103,6 +107,8 @@ AnimatedDialog {
                 primary: notice.running
                 implicitHeight: 36; font.pixelSize: 14
                 onClicked: {
+                    if (notice.host.offerEngine) notice.host.engineDeferred=true
+                    if (!notice.host.resourcePhase) return
                     notice.host.deferredResourcePhase=notice.host.resourcePhase
                     notice.host.resourcePhase=""
                 }
@@ -110,7 +116,7 @@ AnimatedDialog {
             UiButton {
                 objectName: "installResourceUpdate"
                 visible: !notice.running
-                text: notice.failed ? "重试" : "下载并安装"
+                text: notice.engineOnly ? "立即生效" : notice.failed ? "重试" : "下载并安装"
                 primary: true; implicitHeight: 36; font.pixelSize: 14
                 onClicked: notice.host.beginResourceInstall()
             }

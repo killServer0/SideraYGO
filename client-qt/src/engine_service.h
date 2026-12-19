@@ -10,6 +10,7 @@ class EngineService : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool canTakeOverReplay READ canTakeOverReplay NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool engineUpdateReady READ engineUpdateReady NOTIFY engineUpdateChanged)
     Q_PROPERTY(bool hosting READ hosting NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
@@ -22,6 +23,9 @@ class EngineService : public QObject {
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
+    void watchEngineUpdates(const QString& programDirectory);
+    bool engineUpdateReady() const { return !pendingEngine_.isEmpty(); }
+    Q_INVOKABLE bool applyEngineUpdate();
     void setPlayerRoot(const QString& root){playerRoot_=root;}
     QString replayCachePath() const {return work_.filePath("playback.bin");}
     QString replayFileName() const {return replaySource_.fileName();}
@@ -55,11 +59,13 @@ public:
     Q_INVOKABLE bool hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings);
     Q_INVOKABLE void cancel();
 signals:
+    void engineUpdateChanged();
     void changed();
     void openingCodesChanged();
     void replayAvailable(const QUrl& file);
     void replayFailed(const QString& detail);
 private:
+    QString programDirectory_,pendingEngine_;
     PracticeProbe* probe_=nullptr;
     void presentPractice(const QByteArray& cache,const QList<QByteArray>& sums={});
     bool runPractice(bool reset,bool animateOpening=false);

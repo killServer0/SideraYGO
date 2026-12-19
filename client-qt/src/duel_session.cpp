@@ -44,6 +44,9 @@ int locationString(int location,int sequence) {
     return 0;
 }
 }
+QString DuelSession::engineProgram() const {
+    return engineOverride_.isEmpty() ? QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe") : engineOverride_;
+}
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
     shadowSync_.setSingleShot(true);
     shadowTimeout_.setSingleShot(true);
@@ -1126,7 +1129,7 @@ void DuelSession::pumpShadow() {
             if(state_.winner>=0 && shadowRequests_.isEmpty())stopShadow();
             else pumpShadow();
         });
-        job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
+        job->start(engineProgram(),
             {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--shadow-duel"});
         if(!shadow_)return;
     }

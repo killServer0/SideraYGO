@@ -112,13 +112,24 @@ ApplicationWindow {
     property string resourcePhase: ""
     property string deferredResourcePhase: ""
     onResourcePhaseChanged: if(resourcePhase) deferredResourcePhase=""
+    property bool engineUpdateReady: client.engine.engineUpdateReady
+    property bool engineDeferred: false
+    property bool engineInstallRequested: false
+    readonly property bool offerEngine: engineUpdateReady && !engineDeferred && !engineInstallRequested
     readonly property string updateState:resourcePhase || deferredResourcePhase
+        || (engineUpdateReady ? (engineInstallRequested ? "pending" : "engine") : "")
     property string resourceStatus: ""
     property real resourceProgress: -1
     property var resourceItems: []
     signal installResources()
     function beginResourceInstall(){
+        if(updateState==="engine") {
+            engineInstallRequested=true
+            return
+        }
         if(updateState!=="available" && updateState!=="failed")return
+        // 同一次启动已确认安装时，晚到的引擎更新不再重复询问。
+        engineInstallRequested=true
         resourceStatus="正在准备下载…"
         resourceProgress=-1
         resourcePhase="installing"
@@ -296,7 +307,12 @@ ApplicationWindow {
         && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
     LegacyImportDialog {
         id: legacyDialog
-        canSuggest: workspace.resourceHomeIdle && !window.resourcePhase
+        canSuggest: workspace.resourceHomeIdle && !window.resourcePhase && !window.offerEngine
+    }
+    readonly property bool canApplyEngine: resourceHomeIdle && window.engineUpdateReady && window.engineInstallRequested
+    onCanApplyEngineChanged: if (canApplyEngine) Qt.callLater(applyEngine)
+    function applyEngine() {
+        if (canApplyEngine) client.engine.applyEngineUpdate()
     }
     readonly property bool canApplyResources: resourceHomeIdle && window.resourcePhase === "pending"
     onCanApplyResourcesChanged: if (canApplyResources) Qt.callLater(applyResources)
@@ -306,7 +322,8 @@ ApplicationWindow {
     }
     ResourceNotice {
         host: window
-        visible: workspace.resourceHomeIdle && window.resourcePhase !== "" && window.resourcePhase !== "pending"
+        visible: workspace.resourceHomeIdle && window.resourcePhase !== "pending"
+            && (window.resourcePhase !== "" || window.offerEngine)
     }
 
     // Qt 将弹窗、菜单和悬浮提示移到独立的 Overlay，窗口变化时还会重设它的尺寸。

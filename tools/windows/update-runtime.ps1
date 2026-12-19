@@ -95,6 +95,8 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
             if ([IO.File]::Exists($source) -and (Get-FileHash -LiteralPath $source).Hash -eq $file.sha256) {
                 [IO.File]::Copy($source,$target)
             } else {
+                # 只报告实际替换的文件，供安装完成后判断当前窗口能否切换引擎。
+                $file
                 if (-not $archive) {
                     $bytes = Read-ReleaseAsset "win-$Build/$($Component.name).zip" $Component.size
                     $hash = [Security.Cryptography.SHA256]::Create()
@@ -176,7 +178,13 @@ function Install-ClientRelease([string]$Program) {
         if (Test-Path -LiteralPath $stage) { throw '暂存目录已被占用' }
         [IO.Directory]::CreateDirectory($stage) | Out-Null
         try {
-            foreach ($component in $release.components) { Copy-ReleaseComponent $component $Program $stage $build }
+            $changed = @(foreach ($component in $release.components) { Copy-ReleaseComponent $component $Program $stage $build })
+            $state.PSObject.Properties.Remove('engineUpdate')
+            if ($changed.Count -eq 1 -and $changed[0].path -ceq 'SideraEngine.exe') {
+                $state | Add-Member -NotePropertyName engineUpdate -NotePropertyValue @{
+                    from=$version; sha256=$changed[0].sha256
+                }
+            }
             $state.build = $build
             [IO.File]::WriteAllText("$stage\release.json",($state | ConvertTo-Json -Compress))
             Test-ReleaseStartup $stage

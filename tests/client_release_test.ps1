@@ -93,6 +93,9 @@ $fault = ''
 $requests.Clear()
 Install-ClientRelease $program
 $new = Get-TestVersion
+if (([IO.File]::ReadAllText("$install\versions\$new\release.json") | ConvertFrom-Json).engineUpdate) {
+    throw '主程序更新不能标记为单独引擎更新'
+}
 if ($new -eq $old -or [IO.File]::ReadAllText("$install\.previous-$new").Trim() -ne $old -or
     [IO.File]::ReadAllText("$program\SideraYGO.exe") -ne 'old fixture' -or
     (Get-FileHash -LiteralPath "$install\versions\$new\SideraYGO.exe").Hash -ne $expected -or
@@ -115,6 +118,8 @@ $requests.Clear()
 Install-ClientRelease $program
 $engineVersion = Get-TestVersion
 $updated = "$install\versions\$engineVersion"
+$activation = ([IO.File]::ReadAllText("$updated\release.json") | ConvertFrom-Json).engineUpdate
+if ($activation.from -cne $new -or $activation.sha256 -ne $engineHash) { throw '引擎切换缺少来源版本或校验信息' }
 if ($engineVersion -eq $new -or [IO.File]::ReadAllText("$install\.previous-$engineVersion").Trim() -ne $new -or
     [IO.File]::ReadAllText("$program\SideraEngine.exe") -ne 'old engine' -or
     (Get-FileHash -LiteralPath "$updated\SideraEngine.exe").Hash -ne $engineHash -or
@@ -125,12 +130,13 @@ Write-Output 'PASS: only engine.zip downloaded, client unchanged, old engine ret
 # 用同一份发行材料里的另一份安装，验证只有维护脚本变更时无需下载运行库。
 $install = "$fixture\portable\build\sideraygo-portable"
 $program = "$install\versions\$(Get-TestVersion)"
-[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
 [IO.File]::AppendAllText("$program\update-runtime.ps1", "`n# previous build")
+$state | Add-Member -NotePropertyName engineUpdate -NotePropertyValue @{ from=$new; sha256=$engineHash }
+[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
 $requests.Clear()
 Install-ClientRelease $program
 $updated = "$install\versions\$(Get-TestVersion)"
 $installed = [IO.File]::ReadAllText("$updated\release.json") | ConvertFrom-Json
-if ($installed.build -ne 2 -or $installed.publicKey -cne $state.publicKey -or
+if ($installed.engineUpdate -or $installed.build -ne 2 -or $installed.publicKey -cne $state.publicKey -or
     ($requests -join ',') -cne 'sidera-win-x64.json,win-2/updater.zip') { throw '维护脚本变更未按组件更新或发布公钥发生变化' }
 Write-Output 'PASS: only updater.zip downloaded, signing key preserved'

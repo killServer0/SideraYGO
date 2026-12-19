@@ -1,7 +1,5 @@
 #include "duel_session.h"
 #include <QSet>
-#include <QCoreApplication>
-#include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #ifdef Q_OS_WIN
@@ -85,7 +83,7 @@ bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tu
         if(error==QProcess::FailedToStart)finish(false);
     });
     QTimer::singleShot(800,job,[finish]{finish(false);});
-    job->start(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"),
+    job->start(engineProgram(),
         {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--synchro-probe"});
     job->write(QJsonDocument(scene).toJson(QJsonDocument::Compact)+'\n');
     job->closeWriteChannel();
