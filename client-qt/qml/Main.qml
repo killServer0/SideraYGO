@@ -546,7 +546,7 @@ ApplicationWindow {
                         session: window.session
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom; anchors.bottomMargin: 26
-                        width: Math.min(1000, parent.width - 32); z: 6
+                        width: Math.min(1060, parent.width - 32); z: 6
                         visible: window.session.inLobby && opacity > 0
                         enabled: window.homeInput
                         opacity: window.homeOpacity
