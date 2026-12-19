@@ -93,6 +93,7 @@ Item {
         readonly property url avatarSource: avatar.status === Image.Ready ? avatar.imageSource : ""
         property int relativePlayer: 0
         readonly property bool opponent: relativePlayer === 1
+        readonly property bool loginEntry: status.homeProfile && !status.accountLoggedIn && !opponent
         readonly property string playerName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "点击登录 MyCard")
             : status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "Player")
             : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
@@ -179,6 +180,7 @@ Item {
                 anchors.fill: parent
                 cornerRadius: portrait.imageRadius
                 accountName: player.accountName
+                sharedSource: player.loginEntry ? "art/mycard-icon.png" : ""
                 lookupEnabled: player.avatarLookup
             }
             Rectangle {

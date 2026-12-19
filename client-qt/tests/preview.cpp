@@ -106,24 +106,30 @@ int main(int argc, char **argv) {
         auto *movie = window->findChild<QQuickItem *>("startupLogo");
         QDir out("build/preview");
         if (!movie || !out.mkpath(".")) return 3;
-        // 按实际解码进度抓帧，避免高分屏首次绘制的开销改变取样位置。
+        // 播放时只取帧，结束后再压缩高分屏 PNG，避免编码阻塞下一帧解码。
+        QList<QImage> frames;
         QTimer sample;
-        QObject::connect(&sample, &QTimer::timeout, movie, [&, stage = 0]() mutable {
+        QObject::connect(&sample, &QTimer::timeout, movie, [&] {
+            const auto stage = frames.size();
             const int count = movie->property("frameCount").toInt();
             const int index = movie->property("currentFrame").toInt();
             if (count < 2 || (stage == 1 && index < count * 3 / 5) || (stage == 2 && index < count - 1)) return;
             const auto frame = window->grabWindow();
             if (frame.size() != window->size() * ratio || window->isVisible()
-                || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11
-                || !frame.save(out.filePath(QStringLiteral("startup-%1.png").arg(stage)))) {
+                || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11) {
                 app.exit(4);
                 return;
             }
-            if (++stage == 3) app.exit(0);
+            frames.append(frame);
+            if (frames.size() == 3) app.exit(0);
         });
         sample.start(16);
         QTimer::singleShot(6000, &app, [&] { app.exit(4); });
-        return app.exec();
+        const int result = app.exec();
+        if (result || frames.size() != 3) return 4;
+        for (int i = 0; i < frames.size(); ++i)
+            if (!frames[i].save(out.filePath(QStringLiteral("startup-%1.png").arg(i)))) return 4;
+        return 0;
     }
     QTimer::singleShot(1200, &app, [&] {
         const auto frame = window->grabWindow();

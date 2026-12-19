@@ -6,7 +6,7 @@ Item {
     property bool lookupEnabled: true
     property string endpoint: "https://api.moecube.com/accounts/users/"
     property url imageSource: ""
-    // 聊天直接复用记分牌已载入的头像，不再逐条查询账号。
+    // 入口标志或聊天复用的记分牌头像，优先于账号查询结果。
     property url sharedSource: ""
     property real cornerRadius: 0
     property int generation: 0

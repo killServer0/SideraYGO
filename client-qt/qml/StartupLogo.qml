@@ -5,11 +5,27 @@ Rectangle {
     color: "#070d25"
     signal finished()
 
+    Image {
+        anchors.fill: parent
+        source: "art/astral.jpg"
+        fillMode: Image.PreserveAspectCrop
+        opacity: 0.65
+    }
+    // 压低字标后方的星云亮度，两侧仍能看到与首页对齐的星座。
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "#12070d25" }
+            GradientStop { position: 0.5; color: "#95070d25" }
+            GradientStop { position: 1; color: "#12070d25" }
+        }
+    }
     AnimatedImage {
         id: movie
         objectName: "startupLogo"
         anchors.centerIn: parent
-        width: Math.min(parent.width, parent.height * 16 / 9)
+        width: Math.min(parent.width * 0.40, parent.height * 0.72)
         height: width * 456 / 1728
         source: "art/sidera-startup.webp"
         // 只播一次，无需缓存整段高清帧。

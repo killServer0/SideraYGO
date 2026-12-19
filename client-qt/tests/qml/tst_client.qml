@@ -1546,6 +1546,10 @@ Item {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{width:1000,homeProfile:true})
             verify(!findChild(hud,"playerLife-0").visible)
             compare(findChild(hud,"playerFrame-0").playerName,"点击登录 MyCard")
+            const avatar=findChild(hud,"playerAvatar-0")
+            compare(String(avatar.sharedSource),"art/mycard-icon.png")
+            tryCompare(avatar,"status",Image.Ready)
+            verify(!findChild(avatar,"avatarFallback").visible)
             verify(!findChild(hud,"matchBoard").visible)
             verify(!findChild(hud,"playerTimeBar-0").parent.visible)
             compare(findChild(hud,"playerRatingLabel-0").text,"")
@@ -1553,6 +1557,7 @@ Item {
             verify(!findChild(hud,"playerHandCount-0"))
             verify(!findChild(hud,"playerTime-0").visible)
             hud.accountLoggedIn=true;hud.accountUsername="测试玩家"
+            compare(String(avatar.sharedSource),"")
             compare(findChild(hud,"playerFrame-0").playerName,"测试玩家")
             const rating=findChild(hud,"playerRating-0")
             wait(10)
@@ -1564,6 +1569,9 @@ Item {
             compare(findChild(hud,"homeAccountMetric-2"),null)
             compare(findChild(hud,"homePoints").text,"D.P 1186")
             verify(findChild(hud,"homePoints").visible)
+            hud.accountLoggedIn=false
+            compare(String(avatar.sharedSource),"art/mycard-icon.png")
+            tryCompare(avatar,"status",Image.Ready)
         }
         function test_playerHudKeepsProportionAcrossWindowSizes() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{ownLP:8000,opponentLP:8000}})
@@ -1594,6 +1602,7 @@ Item {
             try {
                 ui.startupAnimation = true
                 const movie = item("startupLogo")
+                verify(movie.width <= ui.width * 0.4 && movie.height < ui.height * 0.2)
                 verify(!workspace.enabled)
                 tryCompare(movie, "status", Image.Ready)
                 verify(movie.frameCount > 1)
