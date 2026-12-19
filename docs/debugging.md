@@ -47,6 +47,8 @@ Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行�
 
 ## 程序自身截图
 
+结算用 `DuelResult` 检查小局到整场的切换、含平局的比分和确认操作。界面按 `DuelSession.finalResultPending` 区分整场与小局，整场才显示徽记。实战和练习沿用结算框，胜负横幅只清除残留演出，不占用消息队列。录像回放和导出保留按倍速播放的横幅。用 `PracticeHome::test_confirmResultWhileRoomStillConnected` 检查服务器结束通知和 D.P 返回，用 `PublicCards::test_sideCollection` 核对局间收牌和换备等待的渐隐背景。
+
 客户端在 `client-qt/src/main.cpp` 提供：
 
 - `--smoke-test`：检查卡库载入和本地选择交互，然后退出。

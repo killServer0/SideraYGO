@@ -20,6 +20,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool inLobby READ inLobby NOTIFY changed)
     Q_PROPERTY(bool inDuel READ inDuel NOTIFY changed)
     Q_PROPERTY(bool resultPending READ resultPending NOTIFY changed)
+    Q_PROPERTY(bool finalResultPending READ finalResultPending NOTIFY changed)
     Q_PROPERTY(bool observer READ observer NOTIFY changed)
     Q_PROPERTY(bool host READ host NOTIFY changed)
     Q_PROPERTY(bool ready READ ready NOTIFY changed)

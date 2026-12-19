@@ -878,7 +878,14 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         const int winner=state_.info().value("winner").toInt();
         auto text=msg==4?QStringLiteral("决斗开始"):winner==2?QStringLiteral("平局"):winner==0?QStringLiteral("胜利"):QStringLiteral("败北");
         if(msg==5 && victoryReason) {const auto reason=victoryReason(state_.winReason);if(!reason.isEmpty())text+="\n"+reason;}
-        events.append(QVariantMap{{"kind","banner"},{"duration",msg==4?667:1500},{"text",text},{"resetOverlays",true}});
+        QVariantMap banner{{"kind","banner"},{"duration",msg==4?667:1500},{"text",text},{"resetOverlays",true}};
+        if(msg==5) {
+            banner["style"]="result";
+            banner["winner"]=winner;
+            // 实战和练习由结算框接管，只清除场上演出，不让隐藏横幅阻塞换备和整场结束包。
+            if(!replayMode_)banner["duration"]=0;
+        }
+        events.append(banner);
     } else if(msg==60 || msg==62 || msg==64 || msg==70) {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         const auto card=cardAt(state_,p,l,s,pos);

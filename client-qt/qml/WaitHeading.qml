@@ -15,6 +15,14 @@ Item {
     implicitHeight: content.implicitHeight+(cards || syncing ? 15 : 0)
     Accessible.role: Accessible.StaticText
     Accessible.name: text
+    DuelPromptGlass {
+        objectName: "waitHeadingBackground"
+        visible: heading.cards
+        anchors.centerIn: parent
+        width: parent.width + 48
+        height: parent.height + 28
+        z: -1
+    }
     Row {
         id: content
         spacing: 13

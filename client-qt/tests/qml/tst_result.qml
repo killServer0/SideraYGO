@@ -1,0 +1,101 @@
+import QtQuick
+import QtTest
+import "../../qml" as App
+
+Item {
+    width: 1100; height: 760
+    QtObject {
+        id: mockSession
+        property var info: ({match:false,finished:false})
+        property bool resultPending: false
+        property bool finalResultPending: false
+        property bool practiceMode: false
+        property bool observer: false
+        property int confirmations: 0
+        function confirmResult() { ++confirmations; resultPending=false }
+    }
+    App.DuelResultDialog { id: result; session: mockSession; matchRating: ({}); parent: host }
+    Item { id: host; width: 1100; height: 760 }
+    App.WaitHeading { id: waiting; title: "等待对手更换备牌"; cards: true }
+    App.DuelRibbon { id: ribbon; anchors.centerIn: parent }
+    TestCase {
+        name: "DuelResult"
+        when: windowShown
+        function init() {
+            mockSession.resultPending=false
+            mockSession.finalResultPending=false
+            mockSession.practiceMode=false
+            mockSession.observer=false
+            mockSession.confirmations=0
+            mockSession.info={finished:true,winner:0,match:true,gameNumber:3,ownWins:2,opponentWins:1,
+                ownName:"玩家一",opponentName:"玩家二",winReason:1}
+            result.matchRating={}
+        }
+        function cleanup() { result.close(); mockSession.resultPending=false }
+        function test_serverConfirmsFinalWhileOpen() {
+            compare(typeof client.session.finalResultPending,"boolean")
+            mockSession.resultPending=true
+            tryCompare(result,"opened",true)
+            verify(result.roundOnly,"两胜仍不能提前当作整场结束")
+            compare(result.title,"本局胜利")
+            result.matchRating={delta:12.5}
+            verify(!result.rated,"未确认整场结束不显示积分")
+            const roundHeight=result.height
+            mockSession.finalResultPending=true
+            tryCompare(result,"roundOnly",false)
+            compare(result.title,"比赛胜利")
+            verify(result.rated)
+            tryVerify(()=>result.height>roundHeight)
+            verify(result.width<=host.width && result.height<=host.height)
+            mouseClick(findChild(result.footer,"confirmDuelResult"))
+            compare(mockSession.confirmations,1)
+            tryCompare(result,"visible",false)
+        }
+        function test_finalUsesMatchScore() {
+            mockSession.info=Object.assign({},mockSession.info,{winner:2,ownWins:0,opponentWins:1,draws:2})
+            mockSession.resultPending=true
+            mockSession.finalResultPending=true
+            tryCompare(result,"opened",true)
+            compare(result.title,"比赛失利")
+            compare(result.outcome,1)
+            mockSession.observer=true
+            compare(result.title,"玩家二 获胜")
+            mockSession.info=Object.assign({},mockSession.info,{winner:0,ownWins:1,draws:1})
+            compare(result.title,"比赛平局")
+            // 第二局特殊胜利可在 1:1 时直接结束比赛。
+            mockSession.info=Object.assign({},mockSession.info,{gameNumber:2,draws:0})
+            compare(result.title,"玩家一 获胜")
+            mockSession.info=Object.assign({},mockSession.info,{finished:false})
+            compare(result.title,"对局结束")
+        }
+        function test_singleAndPractice() {
+            mockSession.info=Object.assign({},mockSession.info,{match:false,winner:2})
+            mockSession.resultPending=true
+            tryCompare(result,"opened",true)
+            verify(!result.roundOnly && !result.showScore)
+            compare(result.title,"平局")
+            mockSession.practiceMode=true
+            mockSession.resultPending=false
+            verify(result.pending)
+            verify(!result.modal)
+        }
+        function test_replayBannerAndLiveDismissal() {
+            ribbon.play({style:"result",winner:1,text:"败北",duration:750,playbackRate:2})
+            tryVerify(()=>ribbon.visible && ribbon.blocking)
+            compare(ribbon.duration,750)
+            compare(ribbon.text,"败北")
+            ribbon.play({style:"result",winner:0,text:"胜利",duration:0})
+            verify(!ribbon.visible && !ribbon.blocking)
+            compare(ribbon.chainOpacity,1)
+        }
+        function test_waitingUsesSingleLineBackground() {
+            const bg=findChild(waiting,"waitHeadingBackground")
+            verify(bg.visible)
+            verify(!bg.framed)
+            verify(bg.width>waiting.width && bg.height>waiting.height)
+            waiting.cards=false
+            verify(!bg.visible,"已有网络等待面板不再叠加背景")
+            waiting.cards=true
+        }
+    }
+}

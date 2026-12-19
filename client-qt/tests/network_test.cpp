@@ -1505,6 +1505,7 @@ private slots:
         peer->disconnectFromHost();
         QTRY_VERIFY_WITH_TIMEOUT(!s.active(),5000);
         QVERIFY(s.resultPending());QVERIFY(!client.homeMode());QVERIFY(s.error().isEmpty());
+        QVERIFY(s.finalResultPending());QCOMPARE(s.property("finalResultPending").toBool(),true);
         QCOMPARE(s.info()["finished"].toBool(),hasWinner);
         if(hasWinner){QCOMPARE(s.info()["winner"].toInt(),0);QCOMPARE(s.info()["ownWins"].toInt(),1);}
         QCOMPARE(client.scene()["ownHand"].toList().size(),1);
@@ -1523,6 +1524,7 @@ private slots:
         QTRY_COMPARE(s.info()["opponentTime"].toInt(),9);
         peer->write(wire::packet(1,draw(0,10))+wire::packet(1,QByteArray::fromHex("050001")));QTRY_COMPARE(s.info()["ownWins"].toInt(),1);
         const auto completed=s.state().scene();
+        QVERIFY(!s.finalResultPending());QCOMPARE(s.property("finalResultPending").toBool(),false);
         QVERIFY(s.resultPending());s.confirmResult();QVERIFY(!s.resultPending());QVERIFY(s.active());
         peer->write(wire::packet(7));QTRY_VERIFY(s.siding());QCOMPARE(side.size(),1);QVERIFY(s.active());QVERIFY(!s.inDuel());QCOMPARE(s.state().scene(),completed);
         auto invalid=deck;invalid.zones[0][0]=99;QVERIFY(!s.submitDeckData(invalid.data()));QCOMPARE(sent.size(),0);

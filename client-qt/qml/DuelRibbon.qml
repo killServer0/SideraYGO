@@ -10,6 +10,7 @@ Item {
     property string subtitle: ""
     property color accent: Theme.own
     property bool phase: false
+    property bool result: false
     property bool light: false
     property int duration: 500
     property real rate: 1
@@ -42,6 +43,8 @@ Item {
         stopText()
         rate=event.playbackRate || 1
         phase=event.style==="phase"
+        result=event.style==="result"
+        if (result && event.duration===0) return clear()
         light=false
         text=event.text
         subtitle=""
@@ -63,7 +66,8 @@ Item {
             if (occupied) return clear()
         } else {
             duration=event.duration ?? 500
-            if (event.resetOverlays) accent=Theme.gold
+            if (result) accent=event.winner===2 ? Theme.own : event.winner===1 ? Theme.opponent : Theme.gold
+            else if (event.resetOverlays) accent=Theme.gold
         }
         timeline.start()
     }
@@ -87,7 +91,7 @@ Item {
         opacity: notice.light ? 0.65 : 1
     }
     DuelPromptFrame {
-        visible: !notice.phase && !notice.docked
+        visible: !notice.phase && !notice.docked && !notice.result
         anchors.fill: parent
         accent: notice.accent
         ribbon: true
@@ -96,6 +100,11 @@ Item {
             origin.x: notice.width/2
             xScale: 1-notice.slide*0.72
         }
+    }
+    ResultFrame {
+        visible: notice.result && !notice.docked
+        anchors.fill: parent
+        accent: notice.accent
     }
     Column {
         id: words

@@ -214,7 +214,7 @@ Item {
         function test_confirmResultWhileRoomStillConnected_data(){
             return [
                 {tag:"draw",match:false,message:"050201",title:"平局"},
-                {tag:"match",match:true,message:"050101",title:"对方胜利"},
+                {tag:"match",match:true,message:"050101",title:"比赛失利"},
                 {tag:"end",match:false,message:"",title:"对局结束"}
             ]
         }
@@ -237,7 +237,10 @@ Item {
                 compare(result.title,data.title)
                 const score=findChild(result.contentItem,"duelResultScore")
                 compare(score.visible,data.match)
-                if(data.match)compare(score.text,"0  :  1")
+                if(data.match) {
+                    compare(score.text,"0  :  1")
+                    verify(session.finalResultPending && !result.roundOnly)
+                }
                 const reason=findChild(result.contentItem,"duelResultReason")
                 if(data.match && testDriver.practiceDataRoot()) {
                     verify(reason.visible)
@@ -268,6 +271,7 @@ Item {
                     compare(delta.text,"—")
                 }
                 verify(!item("duelBanner").visible,"确认结算时，底栏不再重复宣告结果")
+                if(data.message)verify(!item("duelBanner").blocking,"隐藏的胜负横幅不能延迟换备或整场结算")
                 mouseClick(findChild(result.footer,"confirmDuelResult"))
                 tryVerify(()=>!session.active && !session.resultPending && transition.returning)
                 tryCompare(result,"visible",false)
