@@ -827,7 +827,11 @@ Item {
             Item {
                 objectName: "gestureResult"
                 width: 380;height: result.docked ? 148 : 252
-                DuelPromptFrame { visible: !result.docked; anchors.fill: parent; accent: Theme.gold }
+                DuelPromptGlass {
+                    objectName: "gestureResultBackground"
+                    visible: !result.docked
+                    anchors.fill: parent
+                }
                 DockAccent {
                     visible: result.docked
                     anchors.centerIn: parent

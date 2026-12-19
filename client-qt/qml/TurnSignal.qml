@@ -355,8 +355,6 @@ Item {
             width:parent.width+(cue.response ? 2*fadeWidth-cue.side : 24)
             height:parent.height
             accent:cue.response ? Theme.gold : Theme.own
-            ribbon:true
-            compact:true
             // 只展开底色。重复悬停、切换菜单和倒计时刷新不重播，也不移动点击范围。
             readonly property int responseSerial:cue.response ? signalBar.request.serial ?? -1 : -1
             onResponseSerialChanged: {

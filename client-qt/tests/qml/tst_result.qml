@@ -111,6 +111,32 @@ Item {
             verify(!ribbon.visible && !ribbon.blocking)
             compare(ribbon.chainOpacity,1)
         }
+        function test_transientBanners() {
+            const background=findChild(ribbon,"duelBannerBackground")
+            const title=findChild(ribbon,"duelBannerTitle")
+            try {
+                for(const event of [{text:"决斗开始",resetOverlays:true},{text:"投掷硬币：正面 · 反面"},
+                                    {text:"投掷骰子：3 · 6 · 1"},{text:"已选择：特殊召唤"}]) {
+                    ribbon.play(event)
+                    tryCompare(ribbon,"opacity",1)
+                    verify(background.visible && !background.framed && background.openSides)
+                    verify(!title.truncated && title.contentWidth<=background.width)
+                    verify(background.width+2*background.reach<=ribbon.width)
+                    compare(title.text,event.text)
+                }
+                ribbon.maximumWidth=340
+                ribbon.play({text:"已选择：从卡组把一张同名卡加入手卡，然后洗切卡组"})
+                tryCompare(ribbon,"opacity",1)
+                verify(title.lineCount>1 && !title.truncated)
+                verify(background.framed && !background.openSides)
+                ribbon.play({style:"phase",phase:4,text:"主要阶段 1"})
+                tryCompare(ribbon,"opacity",1)
+                verify(!background.visible)
+            } finally {
+                ribbon.maximumWidth=Qt.binding(()=>ribbon.parent.width-24)
+                ribbon.clear()
+            }
+        }
         function test_waitBeamFollowsTitleWidth() {
             const beam=findChild(waiting,"waitHeadingBeam")
             waiting.visible=false

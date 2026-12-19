@@ -11,6 +11,7 @@ Item {
     property color accent: Theme.own
     property bool phase: false
     property bool result: false
+    property bool opening: false
     property bool light: false
     property int duration: 500
     property real rate: 1
@@ -44,6 +45,7 @@ Item {
         rate=event.playbackRate || 1
         phase=event.style==="phase"
         result=event.style==="result"
+        opening=!phase && !result && !!event.resetOverlays
         if (result && event.duration===0) return clear()
         light=false
         text=event.text
@@ -94,15 +96,18 @@ Item {
         progress: 1-notice.slide*0.88
         opacity: notice.light ? 0.65 : 1
     }
-    DuelPromptFrame {
+    DuelPromptGlass {
+        id: bannerGlass
+        objectName: "duelBannerBackground"
         visible: !notice.phase && !notice.docked && !notice.result
-        anchors.fill: parent
-        accent: notice.accent
-        ribbon: true
-        compact: parent.light
+        // 保留播报的避让宽度，渐隐只占文字外侧的留白。
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 120)
+        openSides: height < 120
+        height: parent.height
         transform: Scale {
-            origin.x: notice.width/2
-            xScale: 1-notice.slide*0.72
+            origin.x: bannerGlass.width/2
+            xScale: 1-Math.max(0, notice.slide)*0.14
         }
     }
     ResultFrame {
@@ -133,11 +138,11 @@ Item {
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: notice.docked ? (notice.light ? 34 : notice.subtitle ? 44 : 32)
-                : notice.light ? 24 : notice.subtitle ? 32 : 23
+                : notice.opening ? 26 : 23
             fontSizeMode: notice.docked && !notice.subtitle ? Text.Fit : Text.FixedSize
             minimumPixelSize: 22
             font.weight: Font.ExtraBold
-            font.letterSpacing: notice.subtitle ? (notice.docked ? 4 : 2) : 1
+            font.letterSpacing: notice.opening ? 3 : 1
             color: "#f8fcff"
             style: Text.Raised
             styleColor: "#050b19"
