@@ -75,7 +75,8 @@ Item {
             const deck={main:hand.concat(rest),extra:[23995346],side:[89631139]}
             verify(client.engine.startCustomPractice(deck,hand))
             try {
-                tryVerify(()=>!client.engine.busy && client.session.info.phase===4,15000)
+                // 阶段播报结束后才收到自由行动请求，换题会自动收起临时浏览。
+                tryVerify(()=>!client.engine.busy && client.session.request.message===11,15000)
                 const tray=item("pileTray"), pile=item("pile-0-1")
                 const serial=client.session.request.serial
                 tryVerify(()=>!item("homeTransition").moving)
