@@ -674,19 +674,20 @@ Item {
                                 model:2
                                 Canvas {
                                     required property int index
-                                    width:46;height:46
-                                    x:(index ? 0 : parent.width)-width/2
-                                    y:(index ? parent.height : 0)-height/2
-                                    opacity:0.65+(index ? -0.35 : 0.35)*Math.cos(flight.progress*9)
+                                    width:24;height:width
+                                    x:(index ? 1.5 : parent.width-1.5)-width/2
+                                    y:(index ? parent.height-1.5 : 1.5)-height/2
+                                    opacity:0.4+(index ? -0.15 : 0.15)*Math.cos(flight.progress*9)
                                     onPaint:{
                                         const c=getContext("2d")
-                                        c.reset();c.translate(23,23)
-                                        const halo=c.createRadialGradient(0,0,0,0,0,23)
-                                        halo.addColorStop(0,"#fff9df");halo.addColorStop(0.28,"#aaffcb77")
+                                        const r=width/2
+                                        c.reset();c.translate(r,r)
+                                        const halo=c.createRadialGradient(0,0,0,0,0,r)
+                                        halo.addColorStop(0,"#fff9df");halo.addColorStop(0.28,"#66ffcb77")
                                         halo.addColorStop(1,"transparent")
-                                        c.fillStyle=halo;c.fillRect(-23,-23,46,46)
-                                        c.beginPath();c.moveTo(0,-10)
-                                        for(let i=0;i<4;i++){c.quadraticCurveTo(1,-1,10,0);c.rotate(Math.PI/2)}
+                                        c.fillStyle=halo;c.fillRect(-r,-r,width,height)
+                                        c.beginPath();c.moveTo(0,-5)
+                                        for(let i=0;i<4;i++){c.quadraticCurveTo(0.5,-0.5,5,0);c.rotate(Math.PI/2)}
                                         c.fillStyle="#fffcec";c.fill()
                                     }
                                 }
