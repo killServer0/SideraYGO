@@ -41,7 +41,7 @@ Button {
             width: 102; height: 58
             x: Math.max(0,Math.min(parent.width-width,action.cursorX-width/2))
             anchors.bottom: strip.bottom
-            opacity: action.lit ? 0.15 : action.phase === 512 ? 0.045 : 0.07
+            opacity: action.lit ? 0.15 : action.phase === 512 ? 0.055 : 0.085
             Behavior on opacity { NumberAnimation { duration: 170 } }
             readonly property color tint: action.rim
             onTintChanged: requestPaint()
@@ -62,7 +62,7 @@ Button {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 96; height: 2.2
             width: action.down ? 70 : action.lit ? 116 : 96
-            opacity: action.lit ? 0.65 : action.phase === 512 ? 0.36 : 0.46
+            opacity: action.lit ? 0.65 : action.phase === 512 ? 0.45 : 0.55
             Behavior on width { NumberAnimation { duration: action.down ? 55 : 200; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 150 } }
             gradient: Gradient {
