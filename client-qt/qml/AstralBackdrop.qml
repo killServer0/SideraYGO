@@ -232,7 +232,14 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
-                        Label { text: "背景图片"; font.pixelSize: 15; font.bold: true }
+                        OptionSwitch {
+                            objectName: "showBackground"
+                            Layout.fillWidth: false; Layout.preferredWidth: 136
+                            leftPadding: 0
+                            text: "显示背景"
+                            checked: sky.stars
+                            onToggled: sky.stars = checked
+                        }
                         Label {
                             Layout.fillWidth: true; Layout.minimumWidth: 0
                             color: Theme.secondary; font.pixelSize: 13
@@ -258,7 +265,6 @@ Item {
                     Label {text:"显示";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
-                        OptionSwitch {objectName:"showBackground";text:"显示背景";checked:sky.stars;onToggled:sky.stars=checked}
                         OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
                         OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
                     }
