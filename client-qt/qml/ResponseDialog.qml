@@ -6,12 +6,80 @@ import QtQuick.Layouts
 AnimatedDialog {
     id: dialog
     duelPanel:true
-    background: Item {
-        DuelPromptFrame {
-            anchors.fill: parent
-            visible: !dialog.docked
-            accent: dialog.effectQuestion ? Theme.gold : Theme.own
+    background: DuelPromptGlass { visible: !dialog.docked }
+    // 查看场地只暂停显示。保留同一份请求、选择和列表位置，收到新请求立即退出。
+    property bool blockOutside: false
+    property bool peeking: false
+    property bool holdingSpace: false
+    property Item previousFocus
+    readonly property bool canPeek: !docked && (effectQuestion || optionChoice || maskChoice || counterChoice)
+    function peek(held) {
+        if(!opened || !canPeek || requestSerial!==incomingRequest.serial)return
+        previousFocus=held ? parent.Window.window.activeFocusItem : null
+        holdingSpace=held
+        peeking=true
+        close()
+        if(held)peekLayer.forceActiveFocus()
+    }
+    function resume() {
+        if(!peeking)return
+        holdingSpace=false
+        peekLayer.focus=false
+        syncVisibility()
+        peeking=false
+        if(previousFocus?.visible && previousFocus.enabled)previousFocus.forceActiveFocus()
+        previousFocus=null
+    }
+    Shortcut {
+        sequence: "Space"
+        autoRepeat: false
+        enabled: dialog.opened && dialog.canPeek && !dialog.parent?.Window.window?.activeFocusItem?.activeFocusOnPress
+        onActivated: dialog.peek(true)
+    }
+    Item {
+        id: peekLayer
+        objectName: "fieldPeekLayer"
+        parent: dialog.parent
+        anchors.fill: parent
+        z: 150
+        visible: dialog.peeking || (dialog.blockOutside && dialog.visible)
+        Keys.onReleased: event => {
+            if(event.key===Qt.Key_Space && !event.isAutoRepeat && dialog.holdingSpace) {
+                dialog.resume()
+                event.accepted=true
+            }
         }
+        onActiveFocusChanged: if(!activeFocus && dialog.holdingSpace)dialog.resume()
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: event => {
+                if(event.button!==Qt.RightButton)return
+                if(dialog.peeking)dialog.resume()
+                else if(dialog.rightClickEnabled)dialog.rightClicked()
+            }
+        }
+        DuelPromptGlass {
+            objectName: "fieldReturnHint"
+            visible: dialog.peeking && !dialog.holdingSpace
+            width: 126; height: 36; radius: 10
+            x: dialog.presentationCenter.x - width/2
+            y: 16
+            DuelActionLabel {
+                anchors.centerIn: parent
+                text: "右键返回"
+                color: Theme.text; mouseColor: Theme.own
+            }
+        }
+    }
+    component ViewFieldButton: UiButton {
+        objectName: visible ? "viewFieldButton" : ""
+        text: "查看场地"
+        font.pixelSize: 14
+        flat: true; focusPolicy: Qt.NoFocus
+        leftPadding: 7; rightPadding: 7
+        implicitHeight: 40
+        onClicked: dialog.peek(false)
     }
     objectName: "responseDialog"
     property var session: client.session
@@ -20,10 +88,12 @@ AnimatedDialog {
     property bool covered: false
     property real dockWidth: 0
     readonly property real dockHeight: docked ? parent.height-12 : 0
-    topPadding: docked ? 0 : 12
-    bottomPadding: docked ? 10 : 16
-    enter.enabled: !docked
-    exit.enabled: !docked
+    leftPadding: docked ? 0 : imageChoice ? 14 : 20
+    rightPadding: leftPadding
+    topPadding: docked ? 0 : standardEffect ? 0 : 2
+    bottomPadding: standardEffect ? 10 : 18
+    enter.enabled: !docked && !peeking
+    exit.enabled: !docked && !peeking
     property var incomingRequest: session.request
     // 本地效果选择复用选项弹窗，展示顺序与服务器响应序号可能不同。
     property var submitOption: (serial, index) => session.answer(serial, [index])
@@ -32,18 +102,19 @@ AnimatedDialog {
     property var selected: []
     property int requestSerial: -1
     readonly property bool effectQuestion: request.message === 12 || request.message === 13
-    inlineHeading: docked || effectQuestion || maskChoice || optionChoice
+    inlineHeading: docked || effectQuestion || maskChoice || optionChoice || counterChoice
     readonly property bool standardEffect: request.message===12
         && (request.effectDescription===0 || request.effectDescription===221) && !!request.effectName
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
-    readonly property bool showArt: effectQuestion && !!request.effectCode
+    readonly property bool activation: request.activation===true
     readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
     readonly property bool turnOrderChoice: request.mode === "turnOrder"
     readonly property bool maskChoice: request.mode === "mask"
     readonly property bool counterChoice: request.mode === "counters"
     readonly property bool declarationChoice: request.mode === "declareCard"
     property var declarationMatches: []
-    property var counterAmounts: []
+    property var counterPicks: []
+    readonly property var counterAmounts: counterChoice ? (request.options || []).map((_,i)=>counterPicks.filter(n=>n===i).length) : []
     readonly property int counterTotal: counterAmounts.reduce((sum, value) => sum + value, 0)
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
@@ -55,44 +126,56 @@ AnimatedDialog {
     readonly property bool sideTitle: docked && !effectQuestion && !declarationChoice && !counterChoice
     readonly property int headingSpace: sideTitle ? (dockWidth<760 ? 142 : 192) : 0
     readonly property int columns: Math.max(1,Math.min(optionCount,attributes ? 7
-        : docked ? Math.min(9,Math.floor((dockWidth-headingSpace-35)/76)) : 4))
+        : docked ? Math.min(9,Math.floor((dockWidth-headingSpace-35)/76)) : 5))
     readonly property int maskHeight:attributes ? (docked ? 54 : 48) : docked ? Math.min(38,Math.floor((dockHeight-20-3*maskGap)/4)) : 40
     readonly property int maskGap:attributes ? 12 : docked ? 5 : 7
     FontMetrics {id:optionFont;font.pixelSize:dialog.docked ? 22 : 16;font.weight:dialog.docked ? Font.Bold : Font.DemiBold}
     readonly property real widest:optionChoice ? Math.ceil(Math.max(0,...(request.options || []).map(o=>optionFont.advanceWidth(o.label)))) : 0
     readonly property real optionWidth:Math.max(docked ? 140 : 106,widest+38)
     readonly property real rowWidth:optionWidth*optionCount+10*(optionCount-1)
-    readonly property bool horizontalChoices:optionChoice && optionCount>0 && optionCount<=4 && rowWidth<=Math.min(docked ? 760 : 510,availableSpace-headingSpace-32)
+    readonly property bool horizontalChoices:optionChoice && !activation && optionCount>0 && optionCount<=4 && rowWidth<=Math.min(docked ? 760 : 510,availableSpace-headingSpace-32)
         && !request.options.some(o=>o.description || /[\r\n]/.test(o.label))
     readonly property real availableSpace:docked ? dockWidth : (parent?.width || 800)-32
     readonly property real panelWidth:maskChoice ? columns*(attributes ? maskHeight : 108)+(columns-1)*maskGap+40
-        : horizontalChoices ? rowWidth+32 : Math.min(510,Math.max(312,widest+80))
+        : horizontalChoices ? rowWidth+32 : activation ? Math.min(650,Math.max(460,widest+112)) : Math.min(650,Math.max(312,widest+90))
     readonly property string choiceTitle:request.title==="选择效果或选项" ? "选择一项" : request.title || "请选择"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
-    onOpened: client.playUiSound(request.localOnly ? "info" : "question")
+    onAboutToShow: if(!peeking)client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
     rightClickEnabled: requestSerial >= 0 && requestSerial === incomingRequest.serial
-        && (effectQuestion || selected.length>0 || request.cancelable === true)
+        && (effectQuestion || counterPicks.length>0 || selected.length>0 || request.cancelable === true)
     onRightClicked: {
         if(requestSerial !== request.serial)return
         if(effectQuestion)session.answer(requestSerial,[1])
+        else if(counterPicks.length)counterPicks=counterPicks.slice(0,-1)
         else if(selected.length)selected=selected.slice(0,-1)
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
     width: docked ? Math.min(dockWidth, headingSpace + (maskChoice ? panelWidth
-        : effectQuestion ? (showArt ? 694 : 604) : turnOrderChoice ? 352 : imageChoice ? optionCount*146+28
+        : effectQuestion ? 604 : turnOrderChoice ? 352 : imageChoice ? optionCount*146+28
         : horizontalChoices ? panelWidth : declarationChoice ? 860 : 670))
         : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
-        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : effectQuestion ? 456 : 590
+        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : standardEffect ? Math.min(availableSpace,Math.max(520,Math.min(690,questionText.implicitWidth+374)))
+        : counterChoice ? Math.min(availableSpace,458) : Math.min(availableSpace,580)
     height: docked ? dockHeight
-        : maskChoice || optionChoice ? 38+choiceHeading.implicitHeight+14
-            + (maskChoice ? maskGrid.implicitHeight : horizontalChoices ? 46 : Math.min(348,Math.max(50,choices.contentHeight)))
-        : turnOrderChoice ? 220 : imageChoice ? 268 : request.revealedCards && request.revealedCards.length ? 420 : effectQuestion ? 220
+        : standardEffect ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
+        : maskChoice || optionChoice || counterChoice || effectQuestion ? 40 + choiceHeading.implicitHeight
+            + (choiceSubtitle.visible ? choiceSubtitle.implicitHeight+10 : 0)
+            + (maskChoice ? maskGrid.implicitHeight
+                : counterChoice ? selectionProgress.implicitHeight+10+Math.min(370,optionCount*74)
+                : effectQuestion ? Math.min(246,Math.max(60,questionBody.implicitHeight))+58
+                : horizontalChoices ? 46 : Math.min(360,Math.max(50,choices.contentHeight)))
+        : turnOrderChoice ? 220 : imageChoice ? 268 : request.revealedCards && request.revealedCards.length ? 420
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
-        counterAmounts = (incomingRequest.options || []).map(() => 0)
+        peeking=false
+        holdingSpace=false
+        previousFocus=null
+        peekLayer.focus=false
+        counterPicks=[]
+        counterList.positionViewAtBeginning()
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
         if(requestSerial >= 0 && autoOpen) request = incomingRequest
         syncVisibility()
@@ -109,7 +192,7 @@ AnimatedDialog {
             open()
         else close()
     }
-    onCoveredChanged: Qt.callLater(syncVisibility)
+    onCoveredChanged: if(!peeking)Qt.callLater(syncVisibility)
     onIncomingRequestChanged: Qt.callLater(syncRequest)
     onAutoOpenChanged: Qt.callLater(syncRequest)
     RowLayout {
@@ -159,16 +242,13 @@ AnimatedDialog {
         spacing: dialog.docked ? 6 : 10
         RowLayout {
             id:choiceHeading
-            visible: !dialog.docked && (dialog.maskChoice || dialog.optionChoice)
-            Layout.fillWidth:true;Layout.bottomMargin:4;spacing:10
-            Rectangle {
-                width:7;height:7;radius:1;rotation:45;color:"#a5edf7"
-                Layout.leftMargin:4;Layout.rightMargin:1
-            }
+            visible: dialog.canPeek && !dialog.standardEffect
+            Layout.fillWidth:true;spacing:10
             Text {
                 Layout.fillWidth:true
                 objectName: "centerChoiceTitle"
-                text:dialog.choiceTitle
+                text:dialog.effectQuestion ? "效果确认" : dialog.choiceTitle
+                textFormat:Text.PlainText
                 maximumLineCount: dialog.docked ? 2 : 2147483647
                 elide: Text.ElideRight
                 font.pixelSize:20;font.weight:Font.DemiBold;color:"#eaf6ff"
@@ -181,6 +261,16 @@ AnimatedDialog {
                 color:"#a2e5f1";font.pixelSize:15;font.weight:Font.DemiBold
                 Layout.rightMargin:3
             }
+            ViewFieldButton { visible: choiceHeading.visible }
+        }
+        Text {
+            id: choiceSubtitle
+            objectName: "effectChoiceSource"
+            visible: dialog.activation && !!dialog.request.effectName
+            Layout.fillWidth: true
+            text: dialog.request.effectName || ""
+            color: "#c3def4"; font.pixelSize: 16; wrapMode: Text.Wrap
+            textFormat: Text.PlainText
         }
         RowLayout {
             visible: dialog.turnOrderChoice; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
@@ -276,116 +366,80 @@ AnimatedDialog {
                 previewByCode: true
             }
         }
-        RowLayout {
-            visible:dialog.effectQuestion
-            Layout.fillWidth:true
-            Layout.fillHeight:true
-            spacing:18
-            CardTile {
-                id: effectArt
-                objectName:"effectSourceCard"
-                visible:dialog.showArt
-                readonly property real artHeight: dialog.docked ? dialog.dockHeight-20 : 158
-                Layout.preferredHeight:artHeight
-                Layout.preferredWidth:Math.round(artHeight*177/254)
-                compact:true
-                cardData:dialog.showArt ? client.cardInfo(dialog.request.effectCode) : ({empty:true})
-                previewByCode: true
-            }
-            GridLayout {
-                columns: dialog.docked ? 2 : 1
-                Layout.fillWidth:true
-                Layout.fillHeight:true
-                columnSpacing: 24; rowSpacing: 6
-                // 正文独立滚动，底栏右侧的回答按钮不随长卡名移动。
-                Flickable {
-                    id: questionScroll
-                    Layout.fillWidth:true; Layout.fillHeight:true
-                    Layout.minimumWidth: 0
-                    clip:true; contentWidth:width; contentHeight:questionBody.implicitHeight
-                    boundsBehavior:Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    Connections {
-                        target:dialog
-                        function onRequestSerialChanged(){questionScroll.contentY=0}
-                    }
-                    ColumnLayout {
-                        id:questionBody
-                        y: dialog.docked ? Math.max(0,(questionScroll.height-height)/2) : 0
-                        width:questionScroll.width-8; spacing:dialog.docked ? 3 : 6
-                        RowLayout {
-                            spacing:8
-                            Rectangle {width:dialog.docked ? 3 : 7;height:dialog.docked ? 14 : 7;rotation:dialog.docked ? 0 : 45;radius:1;color:Theme.gold}
-                            Label {
-                                Layout.fillWidth:true;color:Theme.gold;wrapMode:Text.Wrap
-                                font.pixelSize:dialog.docked ? 18 : 13;font.weight:Font.DemiBold
-                                text:dialog.standardEffect ? [dialog.request.effectZone,
-                                    dialog.triggerEffect ? "诱发效果" : "卡片效果"].filter(t=>t && t!=="描述未收录").join("  ·  ")
-                                    : dialog.request.message===12 ? "卡片效果" : "请确认"
-                            }
-                        }
-                        Label {
-                            objectName:"effectQuestionText"
-                            Layout.fillWidth:true
-                            text:dialog.standardEffect ? dialog.request.effectName : dialog.request.title || ""
-                            wrapMode:Text.Wrap; color:Theme.text
-                            font.weight:dialog.docked ? Font.Bold : Font.DemiBold
-                            font.pixelSize:dialog.docked ? (dialog.standardEffect ? 28 : 25) : dialog.standardEffect ? 19 : 16
-                            textFormat:Text.PlainText
-                        }
-                        Label {
-                            visible:dialog.standardEffect
-                            Layout.fillWidth:true
-                            text:dialog.triggerEffect ? "是否发动诱发效果？" : "是否发动这张卡的效果？"
-                            font.pixelSize:dialog.docked ? 22 : 15;color:dialog.docked ? Theme.text : Theme.secondary
-                            wrapMode:Text.Wrap
-                        }
-                        Label {
-                            visible:dialog.triggerEffect
-                            Layout.fillWidth:true
-                            text:"稍后仍会询问其他可发动的效果。"
-                            font.pixelSize:12;color:Theme.muted;wrapMode:Text.Wrap
-                        }
-                    }
+        GridLayout {
+            visible: dialog.effectQuestion
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            columns: dialog.standardEffect ? 3 : 1
+            columnSpacing: 14; rowSpacing: 12
+            Flickable {
+                id: questionScroll
+                objectName: "effectQuestionScroll"
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                clip: true
+                contentWidth: width; contentHeight: questionBody.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                Connections {
+                    target: dialog
+                    function onRequestSerialChanged(){questionScroll.contentY=0}
                 }
-                GridLayout {
-                    columns: dialog.docked ? 1 : 2
-                    rowSpacing: 6; columnSpacing: 10
-                    Layout.fillWidth:true
-                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                    Layout.minimumWidth: dialog.docked ? 146 : 0
-                    Layout.maximumWidth: dialog.docked ? 146 : dialog.availableWidth - effectArt.Layout.preferredWidth - 18
-                    Repeater {
-                        model:!dialog.effectQuestion ? [] : dialog.standardEffect
-                            ? (dialog.request.options || []).slice(0,1) : dialog.request.options || []
-                        delegate:UiButton {
-                            required property var modelData
-                            required property int index
-                            objectName:"effectAnswer-"+index
-                            Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
-                            primary:index===0
-                            background: DockFace { primary: parent.primary; ink: Theme.gold }
-                            text:dialog.standardEffect ? "发动效果" : modelData.label
-                            font.pixelSize:dialog.docked ? 21 : 15;font.weight:dialog.docked ? Font.Bold : Font.DemiBold
-                            property int pressedSerial:-1
-                            onPressed:pressedSerial=dialog.requestSerial
-                            onClicked:if(pressedSerial===dialog.incomingRequest.serial)
-                                dialog.session.answer(pressedSerial,[modelData.index ?? index])
-                        }
+                Column {
+                    id: questionBody
+                    width: questionScroll.width-6
+                    y: Math.max(0,(questionScroll.height-height)/2)
+                    spacing: 3
+                    Text {
+                        visible: dialog.standardEffect
+                        text: [dialog.request.effectZone, dialog.triggerEffect ? "诱发效果" : "卡片效果"]
+                            .filter(t=>t && t!=="描述未收录").join(" · ")
+                        width: parent.width
+                        color: Theme.gold; font.pixelSize: 15
+                        wrapMode: Text.Wrap
                     }
-                    DuelActionLabel {
-                        objectName:"effectDeclineHint"
-                        visible:dialog.standardEffect
-                        enabled:false
-                        Layout.fillWidth:true;Layout.preferredWidth:1;Layout.preferredHeight:38
-                        text:"不发动"
-                        font.pixelSize:dialog.docked ? 18 : 15
-                        Accessible.name:"右键"+text
+                    Text {
+                        id: questionText
+                        objectName: "effectQuestionText"
+                        text: dialog.standardEffect ? (dialog.request.effectName || "") : dialog.request.title || ""
+                        width: parent.width
+                        wrapMode: Text.Wrap; color: Theme.text
+                        font.weight: dialog.standardEffect ? Font.DemiBold : Font.Normal
+                        font.pixelSize: dialog.standardEffect ? 20 : 18
+                        lineHeight: dialog.standardEffect ? 1.06 : 1.22
+                        textFormat: Text.PlainText
                     }
                 }
             }
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 10
+                Repeater {
+                    model: dialog.effectQuestion ? dialog.request.options || [] : []
+                    delegate: DuelPromptButton {
+                        required property var modelData
+                        required property int index
+                        objectName: "effectAnswer-"+index
+                        Layout.preferredWidth: dialog.standardEffect ? 100 : Math.min(216,(dialog.availableWidth-10)/2)
+                        Layout.preferredHeight: 46
+                        primary: index===0
+                        text: dialog.standardEffect ? (index===0 ? "发动效果" : "不发动") : modelData.label
+                        property int pressedSerial: -1
+                        onPressed: pressedSerial=dialog.requestSerial
+                        onClicked: if(pressedSerial===dialog.incomingRequest.serial)
+                            dialog.session.answer(pressedSerial,[modelData.index ?? index])
+                    }
+                }
+            }
+            ViewFieldButton { visible: dialog.standardEffect && dialog.canPeek }
         }
-        Label { visible: !dialog.maskChoice && !dialog.effectQuestion && !dialog.immediateChoice && !dialog.declarationChoice; text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length) + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1)); color: Theme.own }
+        Label {
+            id: selectionProgress
+            visible: !dialog.maskChoice && !dialog.effectQuestion && (!dialog.immediateChoice || dialog.counterChoice) && !dialog.declarationChoice
+            text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length)
+                + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1))
+            color: Theme.own
+        }
         Flickable {
             visible: dialog.maskChoice
             Layout.fillWidth:true; Layout.fillHeight:true
@@ -406,7 +460,7 @@ AnimatedDialog {
                 rowSpacing:dialog.maskGap;columnSpacing:dialog.maskGap
                 Repeater {
                     model: dialog.maskChoice ? dialog.request.options : []
-                    delegate: UiButton {
+                    delegate: DuelPromptButton {
                         id:flag
                         required property var modelData
                         required property int index
@@ -419,10 +473,7 @@ AnimatedDialog {
                         readonly property color ink:"#98e7f6"
                         readonly property bool lit:hovered || activeFocus || highlighted
                         Accessible.name:text
-                        background: DockFace {
-                            visible: !dialog.attributes
-                            ink: flag.ink; selected: flag.highlighted
-                        }
+                        showFace: !dialog.attributes
                         contentItem:Text {
                             visible:!dialog.attributes
                             text:flag.text;color:flag.lit ? "#ffffff" : flag.ink
@@ -461,21 +512,48 @@ AnimatedDialog {
                 }
             }
         }
-        GridView {
-            visible: dialog.counterChoice; Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-            cellWidth: 135; cellHeight: 225; model: dialog.counterChoice ? dialog.request.options : []
+        ListView {
+            id: counterList
+            objectName: "counterList"
+            visible: dialog.counterChoice
+            Layout.fillWidth: true; Layout.fillHeight: true
+            clip: true
+            model: dialog.counterChoice ? dialog.request.options : []
             ScrollBar.vertical: ScrollBar {}
-            delegate: Column {
+            delegate: RowLayout {
                 required property var modelData
                 required property int index
-                width: 125; spacing: 4
-                CardTile { width: 100; height: width * 254 / 177; anchors.horizontalCenter: parent.horizontalCenter; compact: true; cardData: client.cardInfo(modelData.code) }
-                Text { width: parent.width; text: modelData.label; color: Theme.text; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter }
-                Row {
-                    spacing: 4
-                    UiButton { width: 36; height: 32; text: "−"; enabled: (dialog.counterAmounts[index] || 0) > 0; onClicked: dialog.adjustCounter(index, -1) }
-                    Text { width: 43; height: 32; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter; color: Theme.selected; text: (dialog.counterAmounts[index] || 0) + "/" + modelData.available }
-                    UiButton { objectName: "counterPlus-"+index; width: 36; height: 32; text: "+"; enabled: (dialog.counterAmounts[index] || 0) < modelData.available; onClicked: dialog.adjustCounter(index, 1) }
+                readonly property int amount: dialog.counterAmounts[index] || 0
+                id: counter
+                width: counterList.width-8; height: 74; spacing: 12
+                CardTile {
+                    Layout.preferredWidth: 39; Layout.preferredHeight: 56
+                    compact: true; cardData: client.cardInfo(counter.modelData.code)
+                    previewByCode: true
+                }
+                Text {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    text: counter.modelData.label || ""
+                    wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+                    font.pixelSize: 16; color: Theme.text
+                    textFormat: Text.PlainText
+                }
+                DuelPromptButton {
+                    objectName: "counterMinus-"+counter.index
+                    Layout.preferredWidth: 39; Layout.preferredHeight: 39
+                    text: "−"; enabled: counter.amount>0
+                    onClicked: dialog.adjustCounter(counter.index,-1)
+                }
+                Text {
+                    Layout.preferredWidth: 34
+                    horizontalAlignment: Text.AlignHCenter
+                    text: counter.amount; color: Theme.own; font.pixelSize: 20
+                }
+                DuelPromptButton {
+                    objectName: "counterPlus-"+counter.index
+                    Layout.preferredWidth: 39; Layout.preferredHeight: 39
+                    text: "+"; enabled: counter.amount<counter.modelData.available
+                    onClicked: dialog.adjustCounter(counter.index,1)
                 }
             }
         }
@@ -498,11 +576,21 @@ AnimatedDialog {
                 objectName: "responseOption-" + index
                 width:dialog.horizontalChoices ? (choices.width-choices.spacing*(dialog.optionCount-1))/Math.max(1,dialog.optionCount) : choices.width
                 height:dialog.horizontalChoices ? (dialog.docked ? 52 : 46) : Math.max(dialog.optionChoice ? 48 : 58, label.implicitHeight + 20)
-                leftPadding:dialog.horizontalChoices ? 4 : 14;rightPadding:leftPadding
+                leftPadding:dialog.horizontalChoices ? 4 : dialog.optionChoice ? 48 : 14;rightPadding:dialog.horizontalChoices ? 4 : 14
                 highlighted: dialog.selected.indexOf(index) >= 0
                 hoverEnabled:true
                 readonly property bool lit:hovered || activeFocus || highlighted
-                background: DockFace { selected: choice.highlighted }
+                background: Rectangle {
+                    radius: 8
+                    color: choice.down ? "#734d819b" : choice.lit ? "#97365778" : "#75071c32"
+                    border.color: choice.lit ? "#8aaee3ff" : "#39afdfff"
+                    Text {
+                        visible: dialog.optionChoice && !dialog.horizontalChoices
+                        text: String(choice.index+1).padStart(2,"0")
+                        x: 14; y: 11
+                        color: Theme.own; font.pixelSize: 15; font.weight: Font.DemiBold
+                    }
+                }
                 contentItem: Text {
                     id: label
                     text: (choice.highlighted ? (dialog.request.mode === "sort" ? (dialog.selected.indexOf(choice.index) + 1) + ".  " : "✓  ") : "") + choice.modelData.label + (choice.modelData.description ? "\n" + choice.modelData.description : "")
@@ -510,7 +598,8 @@ AnimatedDialog {
                     horizontalAlignment:dialog.horizontalChoices ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment:Text.AlignVCenter
                     wrapMode:Text.Wrap
-                    font.pixelSize:dialog.horizontalChoices ? optionFont.font.pixelSize : dialog.docked ? 19 : 15
+                    font.pixelSize:dialog.horizontalChoices ? optionFont.font.pixelSize : dialog.docked ? 19 : 17
+                    textFormat: Text.PlainText; lineHeight: 1.17
                     font.weight:dialog.horizontalChoices ? optionFont.font.weight : Font.Normal
                 }
                 property int pressedSerial:-1
@@ -598,9 +687,11 @@ AnimatedDialog {
     }
     function adjustCounter(index, delta) {
         if(requestSerial !== incomingRequest.serial) return
-        let amounts = counterAmounts.slice()
-        amounts[index] = Math.max(0, Math.min(request.options[index].available, amounts[index] + delta))
-        counterAmounts = amounts
-        if(counterTotal === request.counterRequired) session.answerCounters(requestSerial, amounts)
+        const picks=counterPicks.slice()
+        if(delta>0 && counterAmounts[index]<request.options[index].available)picks.push(index)
+        else if(delta<0 && picks.includes(index))picks.splice(picks.lastIndexOf(index),1)
+        else return
+        counterPicks=picks
+        if(counterTotal === request.counterRequired) session.answerCounters(requestSerial, counterAmounts)
     }
 }

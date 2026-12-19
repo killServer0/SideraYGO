@@ -67,7 +67,7 @@ Item {
     readonly property bool positionRequest: request.mode==="position" && options.length>0
     readonly property var positionPreview: positions.visible && lastZone && positions.hoveredOption?.hovered
         ? positions.hoveredOption : null
-    readonly property bool handlesRequest: counterRequest || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
+    readonly property bool handlesRequest: (counterRequest && !classic) || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
@@ -367,6 +367,7 @@ Item {
         return ""
     }
     function cancelOrFinish() {
+        if(effectPicker.peeking) {effectPicker.resume();return}
         if(effectPicker.visible) {effectPicker.reject();return}
         if(cardMenu.visible) {cardMenu.close();return}
         if(chainExpanded) { chainExpanded=false; return }
@@ -421,7 +422,7 @@ Item {
             return
         }
         if(chainRequest)client.playUiSound("question")
-        if (counterRequest || revealRequest)
+        if ((counterRequest && !classic) || revealRequest)
             openGallery(counterRequest ? options : request.revealedCards, request.title)
         else if(needsGallery) showChoices()
     }
@@ -616,58 +617,50 @@ Item {
         id: positions
         objectName: "positionChoices"
         parent: interaction.responseHost || interaction
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.centerIn: parent
         visible: interaction.positionRequest && !interaction.trayOpen
         z: 25
-        spacing: 14
+        spacing: 7
+        padding: 7
         property Item hoveredOption: null
+        DuelPromptGlass {
+            // 背板不参加 Row 布局。
+            parent: positions.parent
+            visible: positions.visible
+            anchors.centerIn: positions
+            width: positions.width; height: positions.height
+            z: positions.z - 1
+        }
         Repeater {
             model: interaction.positionRequest ? interaction.options.slice().sort((a,b)=>a.position-b.position) : []
-            delegate: AbstractButton {
+            delegate: DuelPromptButton {
                 id: positionOption
                 required property var modelData
                 objectName: "positionChoice-"+modelData.position
                 readonly property bool defense: !!(modelData.position & 12)
                 readonly property bool faceDown: !!(modelData.position & 10)
-                readonly property color accent: defense ? Theme.own : Theme.gold
                 readonly property var previewCard: interaction.positionCard(modelData)
                 property int pressedSerial: -1
-                width: Math.min(160, (Math.max(1,interaction.stage?.width || interaction.width)-64)/Math.max(1,interaction.options.length))
-                height: Math.min(196, positions.parent.height-4)
+                width: Math.min(182, (Math.max(1,interaction.stage?.width || interaction.width)-48)/Math.max(1,interaction.options.length)-7)
+                height: 72
                 padding: 0
-                hoverEnabled: true
-                focusPolicy: Qt.NoFocus
                 text: faceDown ? modelData.label : defense ? "守备表示" : "攻击表示"
                 Accessible.name: modelData.label
-                background: Rectangle {
-                    radius: 12
-                    color: positionOption.down ? Theme.canvas : positionOption.hovered ? "#fa253b56" : "#f7102037"
-                    border.width: positionOption.hovered ? 2 : 1
-                    border.color: Qt.alpha(positionOption.accent,positionOption.hovered ? 1 : 0.62)
-                    Rectangle {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 6 }
-                        color: Qt.alpha(positionOption.accent,positionOption.hovered ? 0.24 : 0.12)
-                        height: 34; radius: 7
-                    }
-                }
                 contentItem: Item {
                     CardTile {
                         objectName: "positionArt-"+positionOption.modelData.position
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: (parent.height-44-height)/2
-                        height: Math.min(parent.height-64,parent.width-20); width: height*177/254
+                        x: 39-width/2; y: (parent.height-height)/2
+                        height: 56; width: height*177/254
                         compact: true; enabled: false
                         rotation: positionOption.defense ? -90 : 0
                         cardData: positionOption.previewCard
                     }
                     Text {
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 6
-                        width: parent.width; height: 34
+                        x: 74; width: parent.width-x-8; height: parent.height
                         text: positionOption.text
-                        color: positionOption.accent
-                        font.pixelSize: 18; font.bold: true
+                        color: Theme.text
+                        font.pixelSize: 17; font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -684,9 +677,7 @@ Item {
         parent: interaction
         presentationCenter: interaction.presentationCenter
         session: interaction.session
-        modal: true
-        dim: false
-        closePolicy: Popup.CloseOnPressOutside
+        blockOutside: true
         property var pending: null
         incomingRequest: pending && pending.serial===interaction.request.serial && interaction.menuSourcePresent
             ? pending : ({})
@@ -699,7 +690,9 @@ Item {
                     : labels.indexOf(text)!==labels.lastIndexOf(text) ? number+" · "+text : text
                 return {index:o.index,label}
             })
-            pending={serial:interaction.menuSerial,message:14,min:1,max:1,title:"选择发动效果",options}
+            const code=effects[0]?.code || interaction.menuAnchor?.cardData?.code
+            pending={serial:interaction.menuSerial,message:14,min:1,max:1,title:"选择发动效果",
+                     effectName:code ? client.cardInfo(code).name : "", activation:true,options}
         }
         submitOption: (serial,index)=>{
             if(!pending || serial!==interaction.request.serial || !interaction.menuSourcePresent)return
@@ -713,26 +706,19 @@ Item {
             if(interaction.menuSerial===interaction.request.serial && interaction.menuSourcePresent)
                 cardMenu.open()
         }
-        onAboutToHide: pending=null
+        onAboutToHide: if(!peeking)pending=null
     }
     Popup {
         id: cardMenu
         objectName: "cardActionMenu"
         parent: interaction
-        padding:4
-        FontMetrics {id:actionFont;font.pixelSize:15;font.weight:Font.DemiBold}
+        padding:5
+        FontMetrics {id:actionFont;font.pixelSize:16;font.weight:Font.DemiBold}
         FontMetrics {id:detailFont;font.pixelSize:13}
-        width:Math.min(interaction.width-16,268,Math.max(112,...interaction.menuOptions.map(o=>
+        width:Math.min(interaction.width-16,268,Math.max(interaction.menuOptions.length>1 ? 174 : 136,...interaction.menuOptions.map(o=>
             Math.ceil(Math.max(actionFont.advanceWidth(o.action || o.label || ""),
                                detailFont.advanceWidth(o.description || "")))+56)))
-        background:Rectangle {
-            radius:12
-            gradient:Gradient {
-                GradientStop {position:0;color:"#f31c3652"}
-                GradientStop {position:1;color:"#f509192e"}
-            }
-            border.color:"#8098d9ef"
-        }
+        background: DuelPromptGlass { radius: 11 }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
         y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight-10))
         closePolicy: Popup.CloseOnPressOutside
@@ -752,29 +738,29 @@ Item {
                     required property var modelData
                     objectName: "cardAction-" + modelData.index
                     width: cardMenu.availableWidth
-                    height: Math.max(36, menuLabel.implicitHeight + 14)
-                    leftPadding:34;rightPadding:10;topPadding:(height-menuLabel.implicitHeight)/2;bottomPadding:topPadding
+                    height: Math.max(43, menuLabel.implicitHeight + 14)
+                    leftPadding:43;rightPadding:10;topPadding:(height-menuLabel.implicitHeight)/2;bottomPadding:topPadding
                     hoverEnabled:true
                     readonly property string actionText:modelData.action || modelData.label || ""
                     readonly property bool lit:hovered || activeFocus
+                    readonly property bool activation: !!modelData.effects || actionText==="适用效果"
                     Accessible.name:actionText
                     Accessible.description:modelData.description || ""
                     background:Rectangle {
                         radius:8
                         color:menuOption.down ? "#704588a5" : menuOption.lit ? "#403e87ad" : "transparent"
                         Canvas {
-                            x:8;anchors.verticalCenter:parent.verticalCenter
+                            x:13;anchors.verticalCenter:parent.verticalCenter
                             width:18;height:18
                             onPaint:{
                                 const c=getContext("2d")
                                 c.reset();c.translate(9,9)
-                                c.strokeStyle="#a8e6fa";c.fillStyle="#a8e6fa"
+                                c.strokeStyle=menuOption.activation ? "#ffda95" : "#a8e6fa"
                                 c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
                                 c.beginPath()
-                                if(menuOption.actionText==="发动效果" || menuOption.actionText==="适用效果"){
-                                    c.moveTo(0,-8)
-                                    for(let i=0;i<4;++i){c.quadraticCurveTo(1,-1,8,0);c.rotate(Math.PI/2)}
-                                    c.fill()
+                                if(menuOption.activation){
+                                    c.moveTo(2,-8);c.lineTo(-6,1);c.lineTo(0,1);c.lineTo(-2,8)
+                                    c.lineTo(6,-1);c.lineTo(0,-1);c.closePath();c.stroke()
                                 }else if(menuOption.actionText.endsWith("召唤")){
                                     c.moveTo(-6,1);c.lineTo(0,-5);c.lineTo(6,1)
                                     if(menuOption.actionText==="特殊召唤"){c.moveTo(-6,6);c.lineTo(0,0);c.lineTo(6,6)}
@@ -796,7 +782,7 @@ Item {
                         Text {
                             width:parent.width
                             text:menuOption.actionText
-                            font:actionFont.font;color:Theme.text
+                            font:actionFont.font;color:menuOption.activation ? "#ffda95" : Theme.text
                             wrapMode:Text.Wrap
                         }
                         Text {

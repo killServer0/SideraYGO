@@ -205,58 +205,81 @@ Item {
             ToolTip.text:text
         }
     }
-    Rectangle {
+    DuelPromptGlass {
         id: chainQuestion
         objectName: "chainQuestion"
         visible: controller.chainAsking && !controller.trayOpen
-        width: Math.min(parent.width-24, controller.cellWidth*2.84, Math.max(350, source.implicitWidth+58))
-        height: questionBody.height+44
-        x: controller.cueCenter.x-width/2
-        y: controller.cueCenter.y-height/2
-        color: Theme.surface(Window.window)
-        radius: 13; border.color: Theme.border
+        readonly property real limit: Math.max(1, parent.width - 24)
+        readonly property bool hasSource: source.text.length > 0
+        readonly property real sourceWidth: hasSource ? Math.min(364, sourceMeasure.advanceWidth + 4) : 0
+        readonly property real controlsWidth: questionMeasure.advanceWidth + 18 + chainButtons.width
+        readonly property bool stacked: hasSource && limit < controlsWidth + 210
+        width: Math.min(limit, 40 + (stacked ? Math.max(sourceWidth, controlsWidth)
+            : controlsWidth + (hasSource ? sourceWidth + 34 : 0)))
+        height: Math.max(78, (stacked ? source.height + 10 + controls.height
+            : Math.max(source.height, controls.height)) + 22)
+        x: controller.cueCenter.x - width/2
+        y: controller.cueCenter.y - height/2
         MouseArea { anchors.fill: parent }
-        Column {
-            id: questionBody
-            anchors.centerIn: parent
-            width: parent.width-40
-            spacing: 12
-            Label {
-                id: source
-                objectName: "chainQuestionSource"
-                width: parent.width
-                visible: text.length>0
-                horizontalAlignment: Text.AlignHCenter
-                text: signalBar.sourceName ? signalBar.sourceName+"的"+signalBar.effectNumber+"效果发动"
-                    : signalBar.chain && !signalBar.trigger ? signalBar.question : ""
-                color: signalBar.sourceLink?.player ? Theme.opponent : Theme.own
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: 21; font.weight: Font.DemiBold
-            }
-            Label {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
+        TextMetrics { id: sourceMeasure; font: source.font; text: source.plain }
+        TextMetrics { id: questionMeasure; font: question.font; text: question.text }
+        Text {
+            id: source
+            objectName: "chainQuestionSource"
+            visible: chainQuestion.hasSource
+            x: 20
+            y: chainQuestion.stacked ? 11 : (parent.height-height)/2
+            width: Math.max(1, parent.width-40-(chainQuestion.stacked ? 0 : chainQuestion.controlsWidth+34))
+            readonly property string plain: signalBar.sourceName ? signalBar.sourceName+"的效果发动"
+                : signalBar.chain && !signalBar.trigger ? signalBar.question : ""
+            textFormat: Text.StyledText
+            text: signalBar.sourceName
+                ? signalBar.sourceName.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'<font color="#e0ebf5">的效果发动</font>'
+                : plain.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+            color: signalBar.sourceLink?.player ? Theme.opponent : Theme.own
+            wrapMode: Text.Wrap
+            font.pixelSize: 19; font.weight: Font.DemiBold
+            lineHeight: 1.1
+        }
+        Rectangle {
+            visible: chainQuestion.hasSource && !chainQuestion.stacked
+            x: controls.x-17; y: (parent.height-height)/2
+            width: 1; height: 42; color: "#45b6dafa"
+        }
+        Item {
+            id: controls
+            width: Math.min(parent.width-40, chainQuestion.controlsWidth)
+            height: Math.max(question.implicitHeight,chainButtons.height)
+            x: parent.width-20-width
+            y: chainQuestion.stacked ? source.y+source.height+10 : (parent.height-height)/2
+            Text {
+                id: question
                 objectName: "chainQuestionText"
+                width: Math.max(1,parent.width-chainButtons.width-12)
+                anchors.verticalCenter: parent.verticalCenter
                 text: signalBar.emptyResponse ? "无可发动" : signalBar.chain && !signalBar.trigger ? "是否连锁？" : signalBar.question
-                wrapMode: Text.WrapAnywhere
-                font.pixelSize: 25; font.bold: true; color: Theme.text
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.text
             }
             Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 16
-                UiButton {
+                id: chainButtons
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 10
+                DuelPromptButton {
                     objectName: "chainYes"
                     visible: !signalBar.emptyResponse
                     text: "是"; primary: true
-                    width: Math.min(146,(questionBody.width-16)/2); height: 46; font.pixelSize: 21
+                    width: 76; height: 46
                     property var serial
                     onPressed: serial = controller.request.serial
                     onClicked: controller.acceptChain(serial)
                 }
-                UiButton {
+                DuelPromptButton {
                     objectName: "chainDecline"
                     text: signalBar.emptyResponse ? "继续" : "否"
-                    width: Math.min(146,(questionBody.width-16)/2); height: 46; font.pixelSize: 21
+                    width: 76; height: 46
                     property var serial
                     onPressed: serial = controller.request.serial
                     onClicked: if(serial === controller.request.serial) controller.declineChain()
