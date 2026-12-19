@@ -88,6 +88,7 @@ Item {
     readonly property bool reselectable:!!request.extraSummonName && request.cancelable===true && !request.finishable
     function cancelSelection() {
         if(!request.cancelable)return
+        pendingAttacker=0
         session.cancelRequest(request.serial)
     }
     function pickMaterial(instance) {
@@ -187,6 +188,15 @@ Item {
             || (request.requiredCards || []).some(o => o.instance === instance && instance > 0))
     }
     function attackable(instance) {return commandRequest && optionsFor(instance).some(o=>o.action==="攻击")}
+    // 提交到宣言之间还可能询问直攻或选择对象。仅延续光丝，不延续操作权限。
+    property int pendingAttacker: 0
+    onSessionChanged: pendingAttacker=0
+    Connections {
+        target: interaction.playField
+        function onAttackMotionChanged() {
+            if(interaction.playField.attackMotion)interaction.pendingAttacker=0
+        }
+    }
     function pendulumActivatable(card,sequence) {
         return commandRequest && (Number(card.type)&0x1000000)!==0 && !card.equipped
             && sequence===(client.session.info.rule>=4?0:6) && optionsFor(card.instance).some(o=>o.action==="特殊召唤")
@@ -199,7 +209,15 @@ Item {
     function placeChosen(relativePlayer, location, sequence) {
         return selected.indexOf(placeOption(relativePlayer, location, sequence)) >= 0
     }
-    function send(index, serial) { return session.answer(serial, [index]) }
+    function send(index, serial) {
+        const attack=request.message===10 && serial===request.serial
+            && options.find(o=>o.index===index && o.action==="攻击")
+        // answer 可能同步更新 request，先记下出手卡，避免原来的光丝被销毁。
+        if(attack)pendingAttacker=attack.instance
+        const sent=session.answer(serial,[index])
+        if(attack && !sent)pendingAttacker=0
+        return sent
+    }
     function positionCard(option) {
         return (option.position & 10) ? {kind:"hidden",known:false,faceDown:true,relativePlayer:lastZone?.player ?? 0}
             : client.cardInfo(option.code || 0)
@@ -426,6 +444,7 @@ Item {
         else if(needsGallery) showChoices()
     }
     onRequestChanged: {
+        if(request.message && ![13,15].includes(request.message))pendingAttacker=0
         if(request.restoredZone)lastZone=request.restoredZone
         else if(request.serial!==undefined && request.mode!=="position")lastZone=null
         if(request.restoredPicks)pickHistory=request.restoredPicks
@@ -435,12 +454,14 @@ Item {
         target:interaction.session
         ignoreUnknownSignals:true
         function onReplayReset() {
+            interaction.pendingAttacker=0
             sideTray.close()
             interaction.pickHistory=[]
             interaction.lastZone=null
         }
         function onChanged() {
             if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
+                interaction.pendingAttacker=0
                 if (!interaction.session.active) sideTray.close()
                 if(interaction.session.active && interaction.session.inDuel) {
                     pileTray.close()

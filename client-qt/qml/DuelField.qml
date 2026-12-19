@@ -487,17 +487,32 @@ Item {
                                             || zoneRow.modelData.location===8 && field.interaction.pendulumActivatable(slotCell.modelData,slotCell.index))
                                     }
                                     Loader {
+                                        id: attackLight
                                         objectName: "attackAvailable-" + (slotCell.modelData.instance || 0)
                                         anchors.fill: fieldCard
                                         anchors.leftMargin: -4
                                         anchors.rightMargin: -4
                                         rotation: fieldCard.rotation
                                         readonly property bool declaring: fieldCard.attacking && !fieldCard.charging
-                                        active: fieldCard.visible && (declaring || (!field.attackMotion && !!field.interaction
-                                            && field.interaction.attackable(slotCell.modelData.instance)))
-                                        opacity: declaring ? Math.max(0,1-1.6*fieldCard.strike.flow) : 1
+                                        readonly property bool ready: !field.attackMotion && !!field.interaction
+                                            && (!!slotCell.modelData.instance && field.interaction.pendingAttacker===slotCell.modelData.instance
+                                                || field.interaction.attackable(slotCell.modelData.instance))
+                                        property real idle: ready ? 1 : 0
+                                        Behavior on idle { NumberAnimation { duration: 110; easing.type: Easing.InOutSine } }
+                                        property bool fromIdle: false
+                                        onLoaded: fromIdle=!declaring
+                                        active: fieldCard.visible && (ready || declaring || idle>0)
+                                        // 本地出手延续已有光丝，对方出手和录像从暗处起光。
+                                        opacity: {
+                                            if(!declaring)return idle
+                                            const t=fieldCard.strike.flow
+                                            const fade=Math.min(1,Math.max(0,(t-.34)/.29))
+                                            return (fromIdle ? 1 : Math.min(1,t/.24))*(1-fade*fade*(3-2*fade))
+                                        }
                                         transform: Translate { x: fieldCard.advanceX; y: fieldCard.advance }
-                                        sourceComponent: AttackGlow {}
+                                        sourceComponent: AttackGlow {
+                                            launch: attackLight.declaring ? fieldCard.strike : null
+                                        }
                                     }
                                 }
                                 MouseArea {

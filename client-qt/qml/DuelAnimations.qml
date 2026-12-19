@@ -889,7 +889,21 @@ Item {
         readonly property real pull: Math.max(0,-(rush?.reach || 0))
         readonly property var arc: visible ? AttackEffects.spatial(sourcePose,targetPose,unit,rotation,direct,pull) : null
         visible: span>0 && unit>0 && (!rush || rush.flow<0.5) && !animationSurface.collecting
-        opacity: rush ? 1-animationSurface.smooth((rush.flow-.14)/.35) : motion ? Math.min(1,motion.flow*4) : 1
+        readonly property real opening: motion && !rush ? motion.flow : 1
+        readonly property int mergeIndex: span>0 ? Math.min(34,Math.round(96*48*unit/span)) : 0
+        readonly property real front: {
+            const join=mergeIndex/96
+            // 合流前后共用切线速度，避免亮点到达卡片前缘时先停再起。
+            const speed=Math.min(1.3,2*join/.20)
+            const elapsed=opening-AttackEffects.mergeTime
+            if(elapsed<0) {
+                const t=Math.max(0,1+elapsed/.20)
+                return join*animationSurface.smooth(t)-speed*.20*t*t*(1-t)
+            }
+            const t=Math.min(1,elapsed/.52)
+            return join+(1-join)*animationSurface.smooth(t)+speed*.52*t*(1-t)*(1-t)
+        }
+        opacity: rush ? 1-animationSurface.smooth((rush.flow-.14)/.35) : animationSurface.smooth(opening/.24)
         x: sourcePose?.center.x || 0
         y: (sourcePose?.center.y || 0)-height/2
         width: span
@@ -904,6 +918,7 @@ Item {
             loops: Animation.Infinite
         }
         onPassChanged: if(visible)stream.requestPaint()
+        onOpeningChanged: if(visible)stream.requestPaint()
         onArcChanged: if(arc)stream.requestPaint()
         Canvas {
             id: stream
@@ -918,10 +933,7 @@ Item {
                 c.translate(margin,height/2)
                 c.scale(direction.unit,direction.unit)
                 AttackEffects.declaration(c,direction.span/direction.unit,direction.direct,
-                                          direction.rotation,direction.pass,direction.arc)
-                if(direction.motion && !direction.rush)
-                    AttackEffects.gather(c,direction.sourcePose,direction.arc,direction.unit,
-                                         direction.rotation,direction.motion.flow,direction.span)
+                                          direction.rotation,direction.pass,direction.arc,direction.front)
             }
         }
     }
@@ -934,6 +946,10 @@ Item {
             property var to
             property int instance: 0
             readonly property string motion:"attack"
+            function mergePoint(item) {
+                const p=direction.arc?.[direction.mergeIndex]
+                return p ? direction.mapToItem(item,p.x*direction.unit,direction.height/2+p.y*direction.unit) : null
+            }
             required property int attacker
             required property int defender
             required property bool collision

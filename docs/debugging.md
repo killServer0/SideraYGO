@@ -255,7 +255,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 连锁卡的 `choiceText` 与卡文定位用的 `selectedOption` 分开。发动手续期间记录发动方的选择，逆序处理期间记录正在处理的那一环的选择，环间提示不关联。用 `chainChoicesFollowDeclarationAndResolution` 检查多个选择、宣言卡名、录像回退和切换视角。用 `test_chainChoiceHover` 对照 `chain-choice-hover.png` 检查单行省略、悬停全文和原对象离场时的排版。
 
-用 `test_negatedMonsterAndAttackGlow` 核对可攻击光丝与卡面无效效果。宣言时，只有攻击卡的光丝向前缘汇合。流星持续指向受击卡中心或桌沿中点，前探结束后仍可响应。用 `test_attackArcStaysOverTargetLine` 核对双方五个主怪兽区出发的路径，俯视时主光束沿两端连线前进，最高点在路程中点。
+用 `test_negatedMonsterAndAttackGlow` 核对可攻击光丝与卡面无效效果。用 `test_attackGlowSurvivesTargetSelection` 核对从提交攻击、询问直攻到选目标期间，出手卡的光点保持流动，取消后收起。宣言时沿用当前光点的位置，在卡片前缘汇入主光束。流星持续指向受击卡中心或桌沿中点，前探结束后仍可响应。用 `test_attackArcStaysOverTargetLine` 核对双方五个主怪兽区出发的路径，俯视时主光束沿两端连线前进，最高点在路程中点。
 
 用 `test_strikeFollowsCurveToTarget` 检查宣言、取消和伤害计算。命中后光屑独立淡出，不延长动作等待。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_directAttackHitsPlayerCenter` 核对双方直击及手牌遮挡。对照 `attack-arc.png`、`attack-rush.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 

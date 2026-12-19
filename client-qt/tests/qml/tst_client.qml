@@ -1862,6 +1862,47 @@ Item {
                 verify(path.every((p,k)=>Math.abs(p.y)<0.001 && (!k || p.x>path[k-1].x)))
             }
         }
+        function test_attackGlowSurvivesTargetSelection() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const control=board.control
+            const cards=[901,902].map(instance=>({instance,code:89631139,location:4,type:1,known:true}))
+            board.field.scene={ownMonsters:cards}
+            const options=cards.map((c,index)=>({instance:c.instance,index,location:4,action:"攻击"}))
+            const glow=findChild(board.field,"attackAvailable-901")
+            const other=findChild(board.field,"attackAvailable-902")
+            const target={serial:22,message:15,min:1,max:1,cancelable:true,
+                options:[{index:0,instance:903,location:4,relativePlayer:1}]}
+            testSession.request={serial:20,message:10,options}
+            tryCompare(glow,"opacity",1)
+            const original=glow.item
+            verify(control.send(0,20))
+            compare(glow.item,original)
+            verify(!control.attackable(901),"延续光丝不能延续攻击权限")
+            testSession.request={serial:21,message:13,options:[]}
+            tryCompare(other,"item",null)
+            compare(glow.item,original)
+            testSession.request=target
+            compare(glow.item,original)
+            control.cancelOrFinish()
+            tryCompare(glow,"item",null)
+            testSession.request={serial:23,message:10,options}
+            tryCompare(glow,"opacity",1)
+            const ready=glow.item
+            verify(control.send(0,23))
+            testSession.request=target
+            control.toggle(0)
+            compare(glow.item,ready)
+            const phase=ready.progress
+            board.field.attackMotion={attacker:901,defender:903,collision:false,flow:.1,heading:-Math.PI/2,
+                reach:2,turn:0,impact:0,mergePoint:()=>Qt.point(44,0)}
+            compare(control.pendingAttacker,0)
+            compare(glow.item,ready)
+            compare(glow.opacity,1)
+            wait(40)
+            compare(ready.progress,phase,"从原来的光点位置出发")
+            board.field.attackMotion=null
+            tryCompare(glow,"item",null)
+        }
         function test_strikeFollowsCurveToTarget() {
             const a=item("duelAnimations")
             const source=client.scene.ownMonsters.findIndex(c=>c.instance && !c.empty)
@@ -1879,7 +1920,12 @@ Item {
             const strike=a.attackMotion
             findChild(strike,"strikeTimeline").pause()
             compare(strike.duration,240)
+            strike.flow=0.18
+            compare(direction.front,0)
+            strike.flow=AttackEffects.mergeTime
+            fuzzyCompare(direction.front,direction.mergeIndex/96,.001)
             strike.flow=0.45
+            verify(direction.front>0 && direction.front<0.4)
             verify(item("card-"+attacker).advance<0)
             verify(!item("card-"+attacker).charging && strike.impact===0)
             verify(item("card-"+attacker).advanceX*(strike.to.center.x-strike.from.center.x)>0)
@@ -1894,6 +1940,7 @@ Item {
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-arc.png")
             }
             strike.flow=0.68
+            verify(direction.front>0.5 && direction.front<1)
             const point=direction.mapToItem(a,direction.span,direction.height/2)
             verify(Math.hypot(point.x-strike.to.center.x,point.y-strike.to.center.y)<0.01)
             const victim=item("card-"+defender)
@@ -1904,6 +1951,7 @@ Item {
             verify(Math.abs(strike.reach)<=9)
             findChild(strike,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
+            compare(direction.front,1)
             verify(direction.visible && direction.opacity===1 && !a.transitionBusy,"前探结束后保持指向，不阻塞操作")
             const stream=findChild(direction,"declarationStream")
             const phase=direction.pass

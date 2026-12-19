@@ -21,48 +21,70 @@ function line(c,x,y,X,Y,w,color) {
     c.lineWidth=w;c.strokeStyle=color;c.stroke()
 }
 
-// 从攻击卡的两条长边起笔，顺着当前投影切入同一条流星轨迹。
-function gather(c,source,arc,unit,rotation,flow,span) {
-    if(!arc || flow<=0 || flow>=1)return
-    const rad=rotation*Math.PI/180,cs=Math.cos(rad),sn=Math.sin(rad)
-    const join=arc[Math.min(48,Math.round(96*86*unit/span))]
-    const corners=source.corners
-    const t=flow*flow*(3-2*flow)
-    const tail=Math.max(0,t-.42*(1-t*t))
+// 待机和宣言共用同一颗流星，亮核、外晕和细长的尾光随尺寸一起变化。
+function meteor(c,x,y,angle,r,alpha) {
     c.save()
-    for(const side of [0,1]) {
-        const p=corners[side],q=corners[3-side]
-        const dx=((p.x+q.x)/2-source.center.x)*1.15/unit
-        const dy=((p.y+q.y)/2-source.center.y)*1.15/unit
-        const x=dx*cs+dy*sn,y=dy*cs-dx*sn
-        // 先沿卡边上升，再从前缘收拢；对方和横置怪兽用朝向目标的那一端。
-        const forward=((p.x-q.x)*cs+(p.y-q.y)*sn)>=0 ? 1 : -1
-        const tx=(p.x-q.x)*forward*.62/unit,ty=(p.y-q.y)*forward*.62/unit
-        const cx=x+tx*cs+ty*sn,cy=y+ty*cs-tx*sn
-        function at(v) {
-            const r=1-v
-            return {x:x*r*r+2*cx*r*v+join.x*v*v,
-                    y:y*r*r+2*cy*r*v+join.y*v*v}
-        }
-        const head=at(t),start=at(tail)
-        for(const width of [7,2]) {
-            c.beginPath()
-            c.moveTo(start.x,start.y)
-            for(let k=1;k<=12;k++){
-                const next=at(tail+(t-tail)*k/12)
-                c.lineTo(next.x,next.y)
-            }
-            c.globalAlpha=Math.sin(Math.PI*flow)*(width===2?1:.29)
-            c.strokeStyle=width===2?"#fff5ce":"#ffb036"
-            c.lineWidth=width
-            c.stroke()
-        }
-        c.save()
-        c.translate(head.x,head.y)
-        flare(c,14,10,"#ffffff","#ddffc54f","#00ff9b1e")
-        c.restore()
-    }
+    c.translate(x,y)
+    c.rotate(angle)
+    c.scale(r,r)
+    c.globalAlpha=alpha
+    flare(c,33,15,"#fffced","#e8ffb844","#00ff9911")
+    flare(c,12,5.7,"#ffffff","#fffff6c7","#00ffcf77")
     c.restore()
+}
+
+// 两侧亮核在前探进度的 44% 汇入流星，余下时间留给飞向目标的主光束。
+const mergeTime=.44
+
+// 沿卡片长边缓慢上行。收到宣言后从当前相位出发，拖尾按相同路径稍晚离开卡边。
+function ready(c,halfWidth,phase,flow,join) {
+    const t=Math.min(1,flow/mergeTime)
+    for(const side of [-1,1]) {
+        const x=side*(halfWidth+2)
+        c.save()
+        c.translate(x,0)
+        c.globalAlpha=.68*(1-t*t)
+        flare(c,11,61,"#ffdb79","#aaffb842","#00ff9612")
+        flare(c,1.2,58,"#fff8d8","#ffffcb70","#00ffae32")
+        c.restore()
+        for(let i=0;i<2;i++) {
+            const p=(phase+i*.5+(side>0 ? .08 : 0))%1
+            const light=Math.sin(Math.PI*p)
+            const alpha=light*(.65+.35*light)
+            function edge(u) {
+                return {x:x+side*(2+5*Math.sin(Math.PI*u)),y:53-110*u}
+            }
+            const start=edge(p)
+            function at(lag) {
+                const v=Math.min(1,Math.max(0,flow/mergeTime-lag*.64))
+                if(!v)return edge(Math.max(0,p-Math.max(0,lag-t/.64)*.42))
+                // 切线先沿长边，再朝光路收束。两侧在同一个投影点合流。
+                const a=1-v
+                return {x:start.x*a*a+2*(start.x+side*2)*v*a+join.x*v*v,
+                        y:start.y*a*a+2*Math.min(start.y-15,-52)*v*a+join.y*v*v}
+            }
+            const head=at(0),behind=at(.04),tail=at(1)
+            if(alpha<.02)continue
+            c.beginPath()
+            c.moveTo(head.x,head.y)
+            for(let k=1;k<=14;k++) {
+                const q=at(k/14)
+                c.lineTo(q.x,q.y)
+            }
+            for(const w of [6,2.2,1]) {
+                const g=c.createLinearGradient(tail.x,tail.y,head.x,head.y)
+                g.addColorStop(0,"#00ffad26")
+                g.addColorStop(.65,w===1?"#ffe89f":"#ffae28")
+                g.addColorStop(1,w===1?"#ffffff":"#ffdf84")
+                c.lineWidth=w
+                c.strokeStyle=g
+                c.globalAlpha=alpha*(w===6 ? .22 : w===1 ? 1 : .72)
+                c.stroke()
+            }
+            meteor(c,head.x,head.y,Math.atan2(head.y-behind.y,head.x-behind.x),.47+.16*t,
+                   alpha*Math.min(1,Math.max(0,(.51-flow)/.1)))
+        }
+    }
 }
 
 // 曲线采样点同时保留离桌位置和桌面垂足，沿用实体牌堆的相机。
@@ -109,8 +131,8 @@ function spatial(from,to,unit,rotation,direct,pull=0) {
     return out
 }
 
-function declaration(c,span,direct,rotation,pass,arc) {
-    if(!arc)return
+function declaration(c,span,direct,rotation,pass,arc,front) {
+    if(!arc || front<=0)return
     const s=Math.min(1,(span-18)/128)
     function point(u) {
         const f=Math.min(1,Math.max(0,u))*96,i=Math.min(95,Math.floor(f)),k=f-i
@@ -139,20 +161,20 @@ function declaration(c,span,direct,rotation,pass,arc) {
     }
     function spark(t,offset,size,alpha) {
         const p=point(t)
-        c.save()
-        c.translate(p.x,p.y);c.rotate(p.angle)
-        c.translate(0,s*p.scale*offset*Math.sin(Math.PI*t))
-        const r=size*s*p.scale*(1+.30*p.lift)
-        c.scale(r,r);c.globalAlpha=alpha
-        flare(c,33,15,"#fffced","#e8ffb844","#00ff9911")
-        flare(c,12,5.7,"#ffffff","#fffff6c7","#00ffcf77")
-        c.restore()
+        const d=s*p.scale*offset*Math.sin(Math.PI*t)
+        meteor(c,p.x-d*Math.sin(p.angle),p.y+d*Math.cos(p.angle),p.angle,
+               size*s*p.scale*(1+.30*p.lift),alpha)
+    }
+    function litAt(u) {
+        if(front>=1)return 1
+        return Math.max(0,Math.min(1,(front-u)/Math.min(.16,1-front)))
     }
     const streaks=[]
     for(const [shift,life,size,lane] of [[0,.42,1.12,0],[.34,.35,.74,0],[.58,.51,.94,0]]){
         const q=((pass+1-shift)%1)/life
         if(q>=1)continue
-        const u=.54*q+.46*q*q, a=Math.min(1,6*q,10*(1-q))
+        const u=.54*q+.46*q*q, a=Math.min(litAt(u),6*q,10*(1-q))
+        if(!a)continue
         const p=point(u)
         streaks.push({u,a,size,lane,q})
         c.save()
@@ -162,11 +184,14 @@ function declaration(c,span,direct,rotation,pass,arc) {
         flare(c,64*r,33*r,"#b9ffd586","#89ffa835","#00ff9323")
         c.restore()
     }
-    thread(0,1,7,0,"#060a17",.63,true)
-    for(let j=1;j<=5;j++)thread(0,1,2+3*j,0,"#ffac38",.083,true)
-    thread(0,1,3.1,0,"#ffbc4d",.95,true)
-    thread(0,1,1.25,0,"#fff4cb",1,true)
-    thread(.12,1,1.05,1.7,"#ffe8a9",.68,true)
+    // 首次从卡面向外拉出光路，沿途的流星和落点都不提前亮起。
+    const light=Math.min(1,front*5)
+    thread(0,front,7,0,"#060a17",.63*light,true)
+    for(let j=1;j<=5;j++)thread(0,front,2+3*j,0,"#ffac38",.083*light,true)
+    thread(0,front,3.1,0,"#ffbc4d",.95*light,true)
+    thread(0,front,1.25,0,"#fff4cb",light,true)
+    thread(.12,front,1.05,1.7,"#ffe8a9",.68*light,true)
+    if(front<1)spark(front,0,.95,Math.min(light,6*(1-front)))
     for(const {u,a,size,lane,q} of streaks) {
         const t=Math.max(0,u-(.17+.26*q)*size)
         for(const w of [11,6,3])thread(t,u,w*size,lane,w===3?"#fff9dc":"#ffce64",a*(w===3 ? 0.91:.33))
@@ -176,14 +201,16 @@ function declaration(c,span,direct,rotation,pass,arc) {
     for(let i=0;i<31;i++){
         const r=Math.sin(i*44.71+4)**2,f=Math.sin(i*75.24+9)**2
         const q=(pass*(i%3+2)+r*.93+f*.33)%1
-        const u=q*(.48+.52*q),a=Math.min(1,q*5,(1-q)*7)
+        const u=q*(.48+.52*q),a=Math.min(litAt(u),q*5,(1-q)*7)
+        if(!a)continue
         const offset=(i%2?-1:1)*(4+f*13)
         thread(Math.max(0,u-(.026+r*.12)),u,.45+.72*f,offset,i%3?"#ffdb83":"#fffef6",a*.95)
         if(i%4===0)spark(u,offset,.21+.12*f,.72*a)
     }
+    if(front<.84)return
     c.save()
     c.translate(arc[96].x,arc[96].y);c.rotate(arc[96].angle);c.scale(s,s)
-    c.globalAlpha=.88+.1*Math.sin(pass*6*Math.PI)
+    c.globalAlpha=(.88+.1*Math.sin(pass*6*Math.PI))*(front-.84)/.16
     flare(c,31,26,"#fff9de","#eaffb336","#00ffb32a")
     flare(c,9,8,"#ffffff","#ffffffff","#00fffac5")
     if(direct){
