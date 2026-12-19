@@ -1340,6 +1340,59 @@ Item {
                 verify(!engine.canUndo)
             } finally {engine.stopPractice();session.chainMode=mode}
         }
+        function test_exitPracticeClosesOverlays_data() {
+            return [{tag:"grave",code:46130346,message:11,pile:16},
+                    {tag:"question",code:49238328,message:14},
+                    {tag:"coveredQuestion",code:49238328,message:14,pile:64},
+                    {tag:"selection",code:81439173,message:15},
+                    {tag:"effects",code:98555327,message:11}]
+        }
+        function test_exitPracticeClosesOverlays(data) {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session, control=item("duelInteraction"), motion=item("duelAnimations")
+            const response=item("responseDialog"),exit=item("homeRestart")
+            const deck={main:[data.code,93717133].concat(Array(38).fill(89631139)),extra:Array(6).fill(23995346),side:[]}
+            verify(client.engine.startCustomPractice(deck,[data.code]))
+            try {
+                tryVerify(()=>!client.engine.busy && session.request.message===11,10000)
+                const action=data.tag==="effects" ? "通常召唤" : "发动效果"
+                const command=session.request.options.find(o=>o.code===data.code && o.action===action)
+                verify(!!command)
+                verify(session.answer(session.request.serial,[command.index]))
+                tryVerify(()=>session.request.message===18)
+                verify(session.answer(session.request.serial,[session.request.options[0].index]))
+                tryVerify(()=>!client.engine.busy && session.request.message===data.message && exit.enabled,10000)
+                if(data.message===14)tryCompare(response,"opened",true)
+                if(data.message===15)tryCompare(control.gallery,"visible",true)
+                if(data.tag==="effects"){
+                    const effect=session.request.options.find(o=>o.code===data.code && o.action==="发动效果")
+                    mouseClick(item("card-"+effect.instance))
+                    tryCompare(control.menu,"opened",true)
+                    mouseClick(findChild(control.menu.contentItem,"cardAction-"+effect.index))
+                    tryCompare(control.effectDialog,"opened",true)
+                }
+                if(data.pile){
+                    if(data.pile===16)compare(ui.scene.ownGrave[0].code,data.code)
+                    mouseClick(item("pile-0-"+data.pile))
+                    tryCompare(control.pileView,"visible",true)
+                    tryCompare(response,"visible",false)
+                }
+                const serial=session.request.serial
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/exit-"+data.tag+".png")
+                mouseClick(exit)
+                tryCompare(motion,"exitingPractice",true)
+                for(const delay of [0,160]){
+                    if(delay)wait(delay)
+                    verify(!control.promptOpen && !control.trayOpen && !response.visible)
+                    verify(!item("turnSignal").visible && !item("duelBanner").visible)
+                    compare(session.request.serial,serial,"退出不替玩家回答询问")
+                }
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/collect-"+data.tag+".png")
+                tryVerify(()=>!session.active && ui.preparingPractice && !item("homeTransition").moving)
+            } finally {client.engine.stopPractice()}
+        }
         function test_undoRestoresPositionInChosenZone() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

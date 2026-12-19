@@ -177,6 +177,26 @@ ApplicationWindow {
         }
     }
     readonly property bool practiceLayout: session.practiceMode || (homeTransition.departing && homeTransition.collected)
+    // 收牌仍需要本局场面。先关闭交互，等浮窗真正退场后再启动收牌，不向引擎提交选择。
+    property bool closingPractice: false
+    readonly property bool readyToCollect: closingPractice && !duelInteraction.promptOpen
+        && !responseDialog.visible && !duelResult.visible
+    onReadyToCollectChanged: if (readyToCollect) duelAnimations.collectPractice(scene, client.deckEditor.data)
+    function exitPractice() {
+        if (session.takeoverMode) {
+            client.engine.returnToReplay()
+            return
+        }
+        if (closingPractice || !session.practiceMode || duelAnimations.presentationBusy) return
+        duelInteraction.closeActions()
+        duelInteraction.gallery.close()
+        duelInteraction.pileView.close()
+        responseDialog.close()
+        duelResult.close()
+        openingDuel.reset()
+        duelAnimations.clear()
+        closingPractice = true
+    }
     function editHomeDeck() {
         client.engine.stopPractice()
         deckEditorDialog.open()
@@ -196,7 +216,7 @@ ApplicationWindow {
         const base = 184 + Math.round(Math.min(24, Math.max(0, (h - 760) * 0.04)))
         return Math.round(base * profile.bottom / 100)
     }
-    readonly property var chainLinks: session.active && !intermission.idle && !duelAnimations.collectingSide ? session.info.chainLinks || [] : []
+    readonly property var chainLinks: session.active && !intermission.idle && !closingPractice && !duelAnimations.collectingSide ? session.info.chainLinks || [] : []
     property Item readingCard: null
     property var pinnedDetail: null
     function toggleDetailPin() {
@@ -1065,10 +1085,10 @@ ApplicationWindow {
                         id: practiceControls
                         width: parent.width
                         visible: window.practiceLayout
-                        blocked: duelAnimations.exitingPractice || duelAnimations.presentationBusy
+                        blocked: window.closingPractice || duelAnimations.presentationBusy
                         onSaveRequested: replayDialog.show(true)
                         onEditRequested: practiceOpening.open()
-                        onExitRequested: { if(window.session.takeoverMode)client.engine.returnToReplay();else duelAnimations.collectPractice(window.scene,client.deckEditor.data) }
+                        onExitRequested: window.exitPractice()
                     }
                     ChatPanel {
                         objectName: "chatPanel"
@@ -1149,6 +1169,7 @@ ApplicationWindow {
         Connections {
             target: window.session
             function onAnimationRequested(event) {
+                if (window.closingPractice) return
                 if(event.kind==="openingRps") {
                     openingDuel.reveal(event)
                     return
@@ -1166,7 +1187,12 @@ ApplicationWindow {
                 duelAnimations.clear()
                 if (openingDuel.effectPending) openingDuel.reset()
             }
-            function onChanged() { if(!window.session.active) resetPresentation() }
+            function onChanged() {
+                if (!window.session.active) {
+                    window.closingPractice = false
+                    resetPresentation()
+                }
+            }
             function onTakeoverViewChanged() { client.hoveredInstance=0; resetPresentation() }
             function onReplayReset() {
                 if (homeTransition.entering) homeTransition.finishEntry()
@@ -1475,7 +1501,10 @@ ApplicationWindow {
         phaseName: intermission.idle ? "" : window.session.info.phaseName || ""
         clockWidth: duelStage.handControlSpace - 16
         handCenterY: duelStage.handCenterY
-        showSignal:!window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
+        suspended: window.closingPractice
+        // 多效果选择仍拦截场上操作，只有练习退出键可直接点击。
+        effectDialog.outsideAction: window.session.practiceMode && !window.session.takeoverMode ? practiceControls.exitButton : null
+        showSignal:!suspended && !window.preparingPractice && !window.replayLayout && (window.session.practiceMode || (!window.session.observer && window.session.inDuel)) && !window.session.info.finished
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter
         trayHost: reserve
@@ -1489,7 +1518,7 @@ ApplicationWindow {
     }
     MouseArea {
         anchors.fill:parent;z:2000
-        visible:duelAnimations.collecting || homeTransition.departing
+        visible:window.closingPractice || duelAnimations.collecting || homeTransition.departing
         acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true
     }
     MouseArea {
@@ -1506,12 +1535,13 @@ ApplicationWindow {
         objectName: "openingDuel"
         session: window.session
         effectResult: duelAnimations.gestureResult
-        opacity: (effectResult || effectPending) && duelAnimations.centerOccupied && !handlesRequest ? 0 : 1
+        opacity: window.closingPractice || (effectResult || effectPending) && duelAnimations.centerOccupied && !handlesRequest ? 0 : 1
         x: workspace.fieldCenter.x-width/2
         y: workspace.fieldCenter.y-height/2
         z: 102
     }
     ResponseDialog {
+        incomingRequest: duelInteraction.request
         autoOpen: !duelInteraction.handlesRequest && !openingDuel.handlesRequest
         id: responseDialog
         docked: false

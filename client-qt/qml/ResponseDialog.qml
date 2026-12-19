@@ -12,12 +12,18 @@ AnimatedDialog {
         dense: !dialog.effectQuestion && !dialog.horizontalChoices
     }
     property bool blockOutside: false
+    property Item outsideAction
     MouseArea {
         parent: dialog.parent
         anchors.fill: parent
         z: 150
         visible: dialog.blockOutside && dialog.visible
         acceptedButtons: Qt.AllButtons
+        onPressed: event => {
+            const action = dialog.outsideAction
+            if (event.button === Qt.LeftButton && action?.visible && action.enabled
+                    && action.contains(mapToItem(action, event.x, event.y))) event.accepted = false
+        }
         onClicked: event => {
             if(event.button===Qt.RightButton && dialog.rightClickEnabled)dialog.rightClicked()
         }

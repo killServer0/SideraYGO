@@ -34,7 +34,8 @@ Item {
             || (pileTray.visible && pileTray.requestSerial === request.serial && chainRequest && pileTray.choices.length > 0))
     readonly property bool revealRequest: request.localOnly === true && !!request.revealedCards?.length
     required property real handCardHeight
-    readonly property var request: session.request
+    property bool suspended: false
+    readonly property var request: suspended ? ({}) : session.request
     readonly property var options: request.options || []
     readonly property bool commandRequest: request.message === 10 || request.message === 11
     readonly property bool chainRequest: request.message === 16

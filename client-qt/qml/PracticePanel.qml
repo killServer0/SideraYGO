@@ -7,6 +7,7 @@ Item {
     id: panel
     objectName: "practiceControls"
     required property bool blocked
+    readonly property alias exitButton: exitButton
     signal saveRequested()
     signal editRequested()
     signal exitRequested()
@@ -139,7 +140,9 @@ Item {
             }
             Rectangle { implicitWidth: 1; implicitHeight: 18; color: Theme.border }
             Tool {
+                id: exitButton
                 objectName: "homeRestart"; text: panel.takeover ? "退出接管" : "退出练习"; symbol: "exit-practice"; dangerous: true
+                hint: panel.blocked ? "" : text
                 onClicked: panel.exitRequested()
             }
         }
