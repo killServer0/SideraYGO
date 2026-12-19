@@ -2019,6 +2019,47 @@ Item {
             const local=card.mapFromItem(table,p.x,p.y)
             verify(Math.abs(local.x-card.width/2)<1 || Math.abs(local.y-card.height/2)<1)
         }
+        function test_attackBehindResponsePrompt() {
+            const ctl=item("duelInteraction"), a=item("duelAnimations")
+            const cue=item("chainQuestion"), direction=item("attackDirection")
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"session",value:testSession})
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"showSignal",value:true})
+            const declaration=createTemporaryObject(temporaryBinding,ui.contentItem,
+                {target:a,property:"attackDeclaration",value:null})
+            testSession.request={serial:978,message:16,eventContext:"「曲奇饼猫☆味美喵」直接攻击",
+                options:[{index:0,instance:901,location:4},{index:1,decline:true}]}
+            tryCompare(cue,"visible",true)
+            for(const [w,h,sequence] of [[1100,760,2],[1920,1080,0],[1920,1080,4]]) {
+                ui.width=w;ui.height=h
+                waitForRendering(cue)
+                verifyCenterCue(cue)
+                const before=grabImage(ui.contentItem)
+                declaration.value={from:{player:0,location:4,sequence,position:1},
+                    to:{player:1,location:2,sequence:0,position:0}}
+                tryVerify(()=>direction.visible && direction.direct && direction.arc)
+                wait(50)
+                const after=grabImage(ui.contentItem)
+                if(captureDirectory)after.save(captureDirectory+"/attack-prompt-"+sequence+".png")
+                const ratio=after.width/ui.contentItem.width
+                let inside=0,outside=0
+                // 沿实际弧线取样。玻璃允许少量透光，面板外应仍能看清光束。
+                for(const p of direction.arc) {
+                    const u=direction.mapToItem(cue,p.x*direction.unit,direction.height/2+p.y*direction.unit)
+                    const v=cue.mapToItem(ui.contentItem,u.x,u.y)
+                    const x=Math.round(v.x*ratio),y=Math.round(v.y*ratio)
+                    const delta=after.red(x,y)-before.red(x,y)
+                    if(u.x>4 && u.x<cue.width-4 && u.y>4 && u.y<cue.height-4) {
+                        ++inside
+                        verify(delta<32,"宣言光束遮住询问，红色通道增加 "+delta)
+                    } else if(delta>80)++outside
+                }
+                verify(inside>=3 && outside>=3,"光束应从询问背后穿过，面板外仍可见")
+                declaration.value=null
+                waitForRendering(cue)
+            }
+            mouseClick(item("chainDecline"))
+            compare(testSession.answeredChoices,[1])
+        }
         function test_directAttackHitsPlayerCenter() {
             const a=item("duelAnimations"), table=item("duelField").tableSurface
             for(const player of [0,1]) {

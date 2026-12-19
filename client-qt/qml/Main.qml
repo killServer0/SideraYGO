@@ -800,7 +800,7 @@ ApplicationWindow {
                 Rectangle {
                     id:reserve
                     objectName: "centerOverlay"
-                    parent: duelStage
+                    parent: promptStage
                     z: 24
                     opacity: homeTransition.panels
                     visible: !window.preparingPractice && !window.videoRendering
@@ -1424,12 +1424,23 @@ ApplicationWindow {
             }
         }
     }
+    // 询问、选卡和操作条与牌桌同坐标，但必须整体盖在飞牌和攻击演出上。
+    Item {
+        id: promptStage
+        z: duelAnimations.z + 1
+        x: pileCounterLayer.stageOrigin.x
+        y: pileCounterLayer.stageOrigin.y
+        width: duelStage.width; height: duelStage.height
+        clip: duelStage.clip
+        visible: duelStage.visible
+        enabled: duelStage.enabled
+    }
     DuelInteraction {
         opacity: homeTransition.hands
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
         sizes: window.sizes
         playField:duelField
-        stage:duelStage
+        stage:promptStage
         cueCenter:duelField.presentationCenterFor(duelStage)
         cellWidth:128*duelField.fitScale*duelField.depthScale(360)
         extraOccupied:(window.scene.extraMonsters || []).some(c=>!!c.instance)
