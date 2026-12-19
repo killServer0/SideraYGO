@@ -355,9 +355,10 @@ AbstractButton {
                         GradientStop {position:1;color:"#293851"}
                     }
                     border.color:"#697b8b"
-                    Text {
-                        id:imprint;anchors.centerIn:parent;text:"SIDERA"
-                        color:"#d3bf93";font.pixelSize:18;font.letterSpacing:4;font.weight:Font.DemiBold
+                    Image {
+                        id:imprint;anchors.centerIn:parent
+                        source:"art/sidera-wordmark.png"
+                        width:114;height:32;mipmap:true;fillMode:Image.PreserveAspectFit
                         transform:Scale {origin.y:imprint.height/2;yScale:-4}
                     }
                 }

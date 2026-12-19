@@ -1588,13 +1588,43 @@ Item {
             mouseClick(findChild(dialog.contentItem,"turnOrderChoice-1"))
             compare(testSession.answeredSerial,931);compare(testSession.answeredChoices,[1])
         }
+        function test_startupLogo() {
+            verify(!ui.startupAnimation)
+            const workspace = item("workspace")
+            try {
+                ui.startupAnimation = true
+                const movie = item("startupLogo")
+                verify(!workspace.enabled)
+                tryCompare(movie, "status", Image.Ready)
+                verify(movie.frameCount > 1)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/startup-icon.png")
+                tryVerify(() => movie.currentFrame > movie.frameCount / 2)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/startup-expand.png")
+                tryCompare(movie, "currentFrame", movie.frameCount - 1)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/startup-wordmark.png")
+                tryCompare(ui, "startupAnimation", false, 1200)
+                verify(workspace.enabled)
+                ui.startupAnimation = true
+                mouseClick(item("startupLogo"))
+                tryCompare(ui, "startupAnimation", false)
+                ui.startupAnimation = true
+                waitForRendering(ui.contentItem)
+                testDriver.pressEscape(ui.contentItem)
+                tryCompare(ui, "startupAnimation", false, 500)
+                verify(workspace.enabled)
+            } finally {
+                ui.startupAnimation = false
+            }
+        }
         function test_loadedAvatarReplacesFallback() {
             const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{started:false,finished:false}})
             const remote=findChild(hud,"playerAvatar-0")
             const fallback=findChild(remote,"avatarFallback")
             waitForRendering(hud)
             tryCompare(fallback,"status",Image.Ready)
-            compare(fallback.source,item("homeLogo").source)
+            compare(String(fallback.source), "art/sidera.ico")
+            verify(fallback.sourceSize.width >= 128, "高分屏默认头像须使用大尺寸图标")
+            compare(String(item("homeLogo").source), "art/sidera-wordmark.png")
             verify(fallback.visible)
             // 带透明区域的头像也不能透出底下的默认头像。
             remote.imageSource=Qt.resolvedUrl("../../qml/art/rps-paper.svg")

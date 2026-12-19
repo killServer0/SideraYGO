@@ -50,6 +50,7 @@ qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
     QML_FILES qml/CardImage.qml qml/CardDisplaySettings.qml qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
+    qml/StartupLogo.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/MyCardMonth.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/DeckTitle.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/AttackEffects.js qml/FieldPrompt.qml qml/ControlIcon.qml
     qml/Theme.js qml/AstralGlass.qml qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
@@ -66,6 +67,7 @@ qt_add_qml_module(SideraYGO
     qml/art/emotes/angry.png qml/art/emotes/rage.png qml/art/emotes/sneaky.png qml/art/emotes/obedient.png
     qml/art/emotes/good.png qml/art/emotes/cool.png qml/art/emotes/despise.png qml/art/emotes/shy.png
     qml/art/sidera.ico qml/art/stardust.png
+    qml/art/sidera-wordmark.png qml/art/sidera-startup.webp
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
 set_target_properties(SideraYGO PROPERTIES WIN32_EXECUTABLE TRUE)
 if(WIN32)

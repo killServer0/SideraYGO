@@ -52,7 +52,8 @@ int main(int argc, char **argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, profile.path());
     QQuickStyle::setStyle("Basic");
 
-    const bool home = args[2] == "home";
+    const bool startup = args[2] == "startup";
+    const bool home = startup || args[2] == "home";
     const bool phase = args[2] == "phase";
     const auto code = args[3].toUInt();
     sidera::ClientController client;
@@ -67,7 +68,7 @@ int main(int argc, char **argv) {
     // 从本地加载实际客户端组件，构造时就覆盖 visible，不显示后再隐藏。
     component.setData("import QtQuick\nMain { visible: false; avatarLookupEnabled: false }",
                       QUrl::fromLocalFile(QDir("client-qt/qml").absoluteFilePath("Preview.qml")));
-    std::unique_ptr<QObject> scene(component.create());
+    std::unique_ptr<QObject> scene(component.createWithInitialProperties({{"startupAnimation", startup}}));
     auto *window = qobject_cast<QQuickWindow *>(scene.get());
     if (!window || window->isVisible()) {
         qWarning() << component.errors();
@@ -101,6 +102,29 @@ int main(int argc, char **argv) {
     const auto ratio = window->devicePixelRatio();
     window->contentItem()->setTransformOrigin(QQuickItem::TopLeft);
     window->contentItem()->setScale(ratio);
+    if (startup) {
+        auto *movie = window->findChild<QQuickItem *>("startupLogo");
+        QDir out("build/preview");
+        if (!movie || !out.mkpath(".")) return 3;
+        // 按实际解码进度抓帧，避免高分屏首次绘制的开销改变取样位置。
+        QTimer sample;
+        QObject::connect(&sample, &QTimer::timeout, movie, [&, stage = 0]() mutable {
+            const int count = movie->property("frameCount").toInt();
+            const int index = movie->property("currentFrame").toInt();
+            if (count < 2 || (stage == 1 && index < count * 3 / 5) || (stage == 2 && index < count - 1)) return;
+            const auto frame = window->grabWindow();
+            if (frame.size() != window->size() * ratio || window->isVisible()
+                || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11
+                || !frame.save(out.filePath(QStringLiteral("startup-%1.png").arg(stage)))) {
+                app.exit(4);
+                return;
+            }
+            if (++stage == 3) app.exit(0);
+        });
+        sample.start(16);
+        QTimer::singleShot(6000, &app, [&] { app.exit(4); });
+        return app.exec();
+    }
     QTimer::singleShot(1200, &app, [&] {
         const auto frame = window->grabWindow();
         if (frame.isNull() || frame.size() != window->size() * ratio || window->isVisible()

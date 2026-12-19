@@ -296,10 +296,11 @@ Item {
                     objectName: "settingsAbout"
                     spacing: 14
                     topPadding: Math.max(0,(height-212)/2)
-                    Image { anchors.horizontalCenter: parent.horizontalCenter; source: "art/sidera.ico"; width: 80; height: 80; mipmap: true }
-                    Label {
+                    Image {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Sidera YGO"; font.pixelSize: 25; font.bold: true
+                        source: "art/sidera-wordmark.png"
+                        width: 280; height: 80; mipmap: true
+                        fillMode: Image.PreserveAspectFit
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter

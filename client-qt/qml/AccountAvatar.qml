@@ -80,6 +80,8 @@ Item {
         objectName: "avatarFallback"
         anchors.fill: parent
         source: "art/sidera.ico"
+        // ICO 按尺寸从小到大排列，用高清帧生成缩略图。
+        currentFrame: Math.max(0, frameCount - 1)
         fillMode: Image.PreserveAspectFit
         mipmap: true
         visible: picture.status !== Image.Ready

@@ -13,6 +13,16 @@ ApplicationWindow {
     minimumHeight: 760
     visible: true
     title: "Sidera YGO"
+    property alias startupAnimation: intro.active
+    Loader {
+        id: intro
+        anchors.fill: parent
+        z: 1
+        active: false
+        sourceComponent: StartupLogo {
+            onFinished: intro.active = false
+        }
+    }
     color: Theme.canvas
     readonly property alias appearance: sky
     readonly property alias dialogBackdrop: workspace
@@ -270,12 +280,13 @@ ApplicationWindow {
     Item {
     id: workspace
     objectName: "workspace"
+    enabled: !intro.active
     transformOrigin: Item.TopLeft
     scale: window.uiScale
     width: window.width / scale
     height: window.height / scale
 
-    readonly property bool resourceHomeIdle: client.homeMode && !session.active && !homeTransition.moving
+    readonly property bool resourceHomeIdle: !intro.active && client.homeMode && !session.active && !homeTransition.moving
         && !client.engine.busy && !client.engine.hosting && !client.mycard.busy && !client.mycard.matching
         && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
         && !replayLibrary.visible && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible

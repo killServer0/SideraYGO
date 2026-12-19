@@ -11,29 +11,14 @@ Item {
     signal replayRequested()
     signal settingsRequested()
 
-    FontLoader { id: brandFont; source: "art/Oxanium.ttf" }
     Image {
-        id: logo
         objectName: "homeLogo"
-        source: "art/sidera.ico"
-        width: 36; height: 36; mipmap: true
+        source: "art/sidera-wordmark.png"
+        width: 184; height: 52
+        anchors.left: parent.left; anchors.leftMargin: -8
         anchors.verticalCenter: parent.verticalCenter
-    }
-    Row {
-        anchors.left: logo.right; anchors.leftMargin: 11
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 6
-        Text {
-            text: "SIDERA"; color: Theme.text
-            font.family: brandFont.name; font.pixelSize: 24; font.letterSpacing: 3; font.bold: true
-            anchors.baseline: game.baseline
-        }
-        Text {
-            id: game
-            text: "YGO"; color: Theme.accent(header.Window.window)
-            font.family: brandFont.name; font.pixelSize: 17; font.letterSpacing: 2; font.bold: true
-            anchors.verticalCenter: parent.verticalCenter
-        }
+        fillMode: Image.PreserveAspectFit
+        mipmap: true
     }
     component ShortcutButton: UiButton {
         id: button

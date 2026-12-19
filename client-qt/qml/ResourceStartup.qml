@@ -50,7 +50,11 @@ ApplicationWindow {
         x: 28 * scale; y: 24 * scale
         width: startup.width / scale - 56; height: startup.height / scale - 48
         spacing: 12
-        Text { text: "SIDERA  YGO"; color: "#9de9ff"; font.pixelSize: 14; font.bold: true; font.letterSpacing: 3 }
+        Image {
+            source: "art/sidera-wordmark.png"
+            Layout.preferredWidth: 108; Layout.preferredHeight: 31
+            fillMode: Image.PreserveAspectFit; mipmap: true
+        }
         Text {
             text: startup.failed ? "资源下载未完成" : "正在准备游戏资源"
             color: "#edf3ff"; font.pixelSize: 23; font.bold: true
