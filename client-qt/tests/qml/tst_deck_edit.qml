@@ -262,6 +262,29 @@ Item {
             keyClick(Qt.Key_Z, Qt.ControlModifier)
             tryCompare(editor, "data", {main:[46986414], extra:[], side:[]})
         }
+        function test_dragReordersDeck_data() {
+            const rows = []
+            for (let zone=0; zone<3; ++zone) {
+                rows.push({tag:"zone"+zone+"-backward", zone:zone, from:2, to:0, order:[2,0,1]})
+                rows.push({tag:"zone"+zone+"-forward", zone:zone, from:0, to:2, order:[1,0,2]})
+            }
+            return rows
+        }
+        function test_dragReordersDeck(data) {
+            const editor = client.deckEditor
+            editor.clear()
+            const codes = data.zone === 1 ? [44508094,23995346,44508094] : [46986414,89631139,14558127]
+            for (const code of codes) verify(editor.add(code, data.zone))
+            const original = editor.data
+            waitForRendering(ui.contentItem)
+            testDriver.dragCard(item("editorCardMouse-"+data.zone+"-"+data.from),
+                                item("editorCardMouse-"+data.zone+"-"+data.to))
+            const expected = {main:[],extra:[],side:[]}
+            expected[["main","extra","side"][data.zone]] = data.order.map(i => codes[i])
+            tryCompare(editor, "data", expected)
+            mouseClick(item("undoDeckEdit"))
+            compare(editor.data, original)
+        }
         function test_dragKeepsSectionsInPlace_data() {
             return [{tag:"fromDeck",search:false}, {tag:"fromSearch",search:true}]
         }

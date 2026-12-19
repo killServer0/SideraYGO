@@ -247,7 +247,7 @@ Item {
                     Qt.callLater(()=>{
                         if (!grid.enabled || !grid.visible) return
                         if (from<0) grid.addCard(code,to)
-                        else grid.moveCard(from,at,to,grid.exchanging ? target : -1)
+                        else grid.moveCard(from,at,to,target)
                     })
                     event.acceptProposedAction()
                 }
@@ -323,7 +323,7 @@ Item {
             Hint { keyText: "中键"; action: "在原卡旁复制一张（最多三张）" }
             Hint { keyText: "右键"; action: "移除一张" }
             Hint { keyText: "Shift + 左键"; action: "主卡组或额外卡组 ↔ 副卡组" }
-            Hint { keyText: "拖动"; action: "移动到目标区域" }
+            Hint { keyText: "拖动"; action: "调整顺序或移动到目标区域" }
             Hint { keyText: "Ctrl + Z"; action: "撤销上一步" }
             Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
             Label { text: "检索结果"; color: Theme.gold; font.pixelSize: 13; font.bold: true }
