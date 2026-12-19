@@ -24,6 +24,7 @@ Item {
         width: Math.min(parent.width * 0.40, parent.height * 0.72)
         height: width * 456 / 1728
         source: "art/sidera-startup.webp"
+        speed: 1.45
         // 只播一次，无需缓存整段高清帧。
         cache: false
         onStatusChanged: if (status === Image.Error) Qt.callLater(intro.finished)
@@ -56,10 +57,10 @@ Item {
     }
     SequentialAnimation {
         id: outro
-        PauseAnimation { duration: 140 }
+        PauseAnimation { duration: 80 }
         NumberAnimation {
             target: intro; property: "travel"
-            to: 1; duration: 620; easing.type: Easing.InOutSine
+            to: 1; duration: 500; easing.type: Easing.InOutSine
         }
         onFinished: intro.finished()
     }
