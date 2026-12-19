@@ -123,6 +123,11 @@ Rectangle {
                 onClicked: client.engine.undoPractice()
             }
             Tool {
+                objectName: "takeoverSwap"; visible: panel.takeover
+                text: "切换视角"; symbol: "swap"
+                onClicked: client.engine.swapTakeoverView()
+            }
+            Tool {
                 visible: !panel.takeover
                 objectName: "practiceRestart"; text: "重新开始"; symbol: "reset"
                 hint: client.engine.fixedOpening ? "重新开始，保留自选起手并洗牌" : "重新开始，随机换手"

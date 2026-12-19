@@ -443,7 +443,19 @@ Item {
             openGallery(counterRequest ? options : request.revealedCards, request.title)
         else if(needsGallery) showChoices()
     }
+    property bool changingTakeoverView: false
+    property var takeoverViewSerial: null
     onRequestChanged: {
+        if(changingTakeoverView) {
+            changingTakeoverView=false
+            if(request.serial===takeoverViewSerial) {
+                Qt.callLater(()=>{
+                    if(cardGallery.opened)galleryOptions=revealRequest ? request.revealedCards
+                        : chainRequest ? groupActions(chainOptions) : options
+                })
+                return
+            }
+        }
         if(request.message && ![13,15].includes(request.message))pendingAttacker=0
         if(request.restoredZone)lastZone=request.restoredZone
         else if(request.serial!==undefined && request.mode!=="position")lastZone=null
@@ -453,6 +465,14 @@ Item {
     Connections {
         target:interaction.session
         ignoreUnknownSignals:true
+        function onTakeoverViewChanged() {
+            interaction.changingTakeoverView=true
+            interaction.takeoverViewSerial=interaction.request.serial
+            interaction.closeActions()
+            sideTray.close();pileTray.close()
+            if(interaction.lastZone)interaction.lastZone=Object.assign({},interaction.lastZone,{player:interaction.lastZone.player^1})
+            interaction.pickedTile=null
+        }
         function onReplayReset() {
             interaction.pendingAttacker=0
             sideTray.close()

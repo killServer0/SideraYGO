@@ -99,7 +99,8 @@ public:
     double replaySpeed() const {return replaySpeed_;}
     QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     void setReplaySpeed(double speed);
-    bool loadReplay(const QByteArray& cache);
+    bool loadReplay(const QByteArray& cache,int position=0,int perspective=0);
+    void swapTakeoverView();
     int replayPerspective() const {return replayPerspective_;}
     bool prepareVideoRange(int first,int last,int perspective);
     int advanceVideoStep();
@@ -176,6 +177,7 @@ signals:
     void soundRequested(const QString& sound);
     void sideStarted();
     void replayReset();
+    void takeoverViewChanged();
     void replayReceived(quint64 id);
     void replaySaved(const QUrl& file);
     void deckSubmitted(const QUrl& file);

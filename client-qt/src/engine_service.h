@@ -49,6 +49,8 @@ public:
     Q_INVOKABLE void stopPractice();
     bool canTakeOverReplay() const;
     Q_INVOKABLE bool takeOverReplay();
+    Q_INVOKABLE bool swapTakeoverView();
+    Q_INVOKABLE bool returnToReplay();
     Q_INVOKABLE bool openReplay(const QUrl& file);
     Q_INVOKABLE bool hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings);
     Q_INVOKABLE void cancel();
@@ -73,6 +75,8 @@ private:
     QStringList replayArguments_;
     int takeoverResponse() const;
     bool retryTakeover();
+    int takeoverReturnPosition_=0,takeoverReturnView_=0;
+    double takeoverReturnSpeed_=1;
     QVariantList openingCodes_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;

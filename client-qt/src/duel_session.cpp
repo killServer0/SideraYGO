@@ -1043,7 +1043,7 @@ void DuelSession::logSelection(int player,const QString& label) {
     const auto text=selectionMessage(label);
     log(text);
     journal_.recordSelection(player^state_.perspectivePlayer,text);
-    if(replayMode_)otherReplayJournal_.recordSelection(player^state_.perspectivePlayer^1,text);
+    if(replayMode_ || takeoverMode_)otherReplayJournal_.recordSelection(player^state_.perspectivePlayer^1,text);
 }
 void DuelSession::stopShadow() {
     shadowSync_.stop();
@@ -1372,7 +1372,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
         int count=r.u8();auto allowed=~r.u32();
         // 只回答同一实例的强制单格问题。区域受限、换题、重试均交回原生选格。
         if(msg==18 && count==1 && placement.zone>=0 && selectionHint_==placement.code
-            && selectingPlayer==state_.perspectivePlayer && (allowed & (1u<<((placement.location==8?8:0)+placement.zone)))
+            && (allowed & (1u<<((placement.location==8?8:0)+placement.zone)))
             && state_.instanceAt(selectingPlayer,2,placement.hand)==placement.instance
             && state_.card(placement.instance).value("code").toUInt()==placement.code) {
             r.end();
@@ -1432,7 +1432,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
         publishRequest(QStringLiteral("选择卡片，合计%1 %2").arg(sumMode?QStringLiteral("至少"):QStringLiteral("等于")).arg(target),
             options,sumMode?0:min,sumMode?limit:qMin(max,limit),false,"sum",
             {{"sumTarget",target},{"sumMode",sumMode},{"requiredCards",required}});
-        if(!previous.instances.isEmpty() && selectingPlayer==state_.perspectivePlayer && finishSynchro(previous)) return true;
+        if(!previous.instances.isEmpty() && (takeoverMode_ || selectingPlayer==state_.perspectivePlayer) && finishSynchro(previous)) return true;
         emit requestChanged();
     } else if(msg==25) {
         int n=r.u8();
@@ -1614,7 +1614,7 @@ bool DuelSession::previewHandPlacement(const QVariantMap& action,const QByteArra
     // 原指令发出后可能已消耗召唤或发动次数，只在本地预选时允许取消。
     const int location=action.value("placeLocation").toInt();
     const auto code=action.value("code").toUInt();
-    const int id=action.value("instance").toInt(),p=state_.perspectivePlayer;
+    const int id=action.value("instance").toInt(),p=action.value("player").toInt();
     if(!location || !id || !code)return false;
     bool pendulum=false;
     if(location==4) {
@@ -1648,8 +1648,9 @@ bool DuelSession::previewHandPlacement(const QVariantMap& action,const QByteArra
     for(int zone:zones) {
         QByteArray place;
         wire::u8(place,p);wire::u8(place,location);wire::u8(place,zone);
-        const auto label=location==4?QStringLiteral("我方 · 怪兽区 %1"):QStringLiteral("我方 · 魔陷区 %1");
-        options.append(located(option(label.arg(zone+1),place),p,location,zone));
+        const auto label=QStringLiteral("%1 · %2 %3").arg(p==state_.perspectivePlayer?QStringLiteral("我方"):QStringLiteral("对方"),
+            location==4?QStringLiteral("怪兽区"):QStringLiteral("魔陷区")).arg(zone+1);
+        options.append(located(option(label,place),p,location,zone));
     }
     selectionHint_=code;
     publishRequest(QStringLiteral("选择场地区域"),options,1,1,true,"places");

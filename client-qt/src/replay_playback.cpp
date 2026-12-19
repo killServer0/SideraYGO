@@ -116,8 +116,8 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
 // 录像状态不经过网络输入请求，所有交互响应已由后台规则引擎重放。
-bool DuelSession::loadReplay(const QByteArray& cache) {
-    if(active_)return false;
+bool DuelSession::loadReplay(const QByteArray& cache,int position,int perspective) {
+    if(active_ && !(takeoverMode_ && position>0))return false;
     try {
         if(cache.size()>64*1024*1024)throw wire::Error("录像缓存过大");
         wire::Reader r(cache);if(r.take(6)!="YGEC1\n")throw wire::Error("录像缓存格式错误");
@@ -136,6 +136,8 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
             steps.last().append(bytes);
         }
         if(steps.isEmpty() || quint8(steps[0][0][0])!=4)throw wire::Error("录像缺少初始场面");
+        if(position<0 || position>steps.size() || perspective<0 || perspective>1)throw wire::Error("录像位置无效");
+        practiceMode_=takeoverMode_=false;
         videoDelay_=-1;
         drawSources_=std::move(sources);drawIndex_=0;
         replaySteps_=std::move(steps);replayTurnStarts_=std::move(turnStarts);
@@ -145,7 +147,11 @@ bool DuelSession::loadReplay(const QByteArray& cache) {
         replayMode_=true;replayPlaying_=replayLength()>1;replayPerspective_=0;replayPosition_=0;state_={};state_.cardType=cardType;
         pendingOverlayMoves_.clear();presentationTimer_.stop();pendingPresentation_.clear();clearRequest();
         error_.clear();messageOffset_=chatOffset_=0;messages_.clear();chatMessages_.clear();chatEntries_.clear();chatNotice_.clear();waiting_=false;status_=QStringLiteral("录像回放");eventText_.clear();
-        emit replayReset();stepReplay();return true;
+        if(position>0) {
+            replayPlaying_=false;replayPerspective_=perspective;restoreReplayPosition(position);
+            emit stateChanged();emit changed();
+        } else {emit replayReset();stepReplay();}
+        return true;
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
 void DuelSession::setReplaySpeed(double speed) {
@@ -264,6 +270,33 @@ void DuelSession::recordReplayEvent(const QByteArray& message,quint32 source) {
     journal_.record(message,view,gameNumber_,nullptr,source);
     view.perspectivePlayer^=1;
     otherReplayJournal_.record(message,view,gameNumber_,nullptr,source);
+}
+void DuelSession::swapTakeoverView() {
+    if(!takeoverMode_)return;
+    state_.perspectivePlayer^=1;seat_=state_.perspectivePlayer;
+    std::swap(journal_,otherReplayJournal_);journal_.takeChange();
+    // 协议中的 player 和响应字节保持原样，只翻转界面相对归属。
+    const auto flip=[](const auto& self,QVariant value)->QVariant {
+        if(value.metaType().id()==QMetaType::QVariantList) {
+            auto list=value.toList();for(auto& item:list)item=self(self,item);return list;
+        }
+        if(value.metaType().id()!=QMetaType::QVariantMap)return value;
+        auto map=value.toMap();
+        for(auto it=map.begin();it!=map.end();++it) {
+            if(it.key()=="relativePlayer" || it.key()=="actingPlayer")it.value()=it.value().toInt()^1;
+            else it.value()=self(self,it.value());
+        }
+        auto label=map.value("label").toString();
+        if(label.startsWith(QStringLiteral("我方 · ")))map["label"]=QStringLiteral("对方 · ")+label.mid(5);
+        else if(label.startsWith(QStringLiteral("对方 · ")))map["label"]=QStringLiteral("我方 · ")+label.mid(5);
+        return map;
+    };
+    request_=flip(flip,request_).toMap();
+    for(const auto& key:{"restoredZone","responseLink"})if(request_.contains(key)) {
+        auto value=request_[key].toMap();value["player"]=value["player"].toInt()^1;request_[key]=value;
+    }
+    pendingOverlayMoves_.clear();
+    emit takeoverViewChanged();emit stateChanged();emit requestChanged();emit duelHistoryChanged();emit changed();
 }
 void DuelSession::swapReplayView() {
     if(!replayMode_)return;

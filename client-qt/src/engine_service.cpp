@@ -244,11 +244,37 @@ bool EngineService::takeOverReplay() {
         const auto origin=readReplaySetup(work_.filePath("source.yrp"));
         const int count=takeoverResponse();wire::Reader r(origin.actions);QList<QByteArray> prefix;
         for(int i=0;i<count;++i) {const int n=r.u8();if(!n)throw wire::Error("录像响应缺失");prefix.append(r.take(n));}
+        takeoverReturnPosition_=session_.replayPosition();takeoverReturnView_=session_.replayPerspective();
+        takeoverReturnSpeed_=session_.replaySpeed();
         takeoverInfo_={{"perspective",session_.replayPerspective()},{"first",origin.first},{"second",origin.second}};
         takeoverPrefix_=prefix;practiceResponses_=prefix;practiceCheckpoints_.clear();practiceReplay_.clear();practiceDeck_.clear();
         openingCodes_.clear();emit openingCodesChanged();session_.playReplay(false);
         return runPractice(true);
     } catch(const std::exception&) {error_=QStringLiteral("无法从此处接管，请重新载入录像后重试。");emit changed();return false;}
+}
+bool EngineService::swapTakeoverView() {
+    if(busy_ || !session_.takeoverMode())return false;
+    session_.swapTakeoverView();
+    takeoverInfo_["perspective"]=session_.state().perspectivePlayer;
+    emit changed();return true;
+}
+bool EngineService::returnToReplay() {
+    if(busy_ || !session_.takeoverMode() || takeoverReturnPosition_<1)return false;
+    QFile file(replayCachePath());
+    if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024) {
+        error_=QStringLiteral("无法返回原录像，请重新载入录像。");emit changed();return false;
+    }
+    const auto cache=file.readAll();
+    // 缓存校验成功前保留当前牌桌；退出接管不经过离房或首页。
+    if(!session_.loadReplay(cache,takeoverReturnPosition_,takeoverReturnView_)) {
+        error_=QStringLiteral("无法返回原录像，请重新载入录像。");emit changed();return false;
+    }
+    cancelled_=true;deadline_.stop();delete probe_;probe_=nullptr;
+    process_.kill();process_.waitForFinished(1000);
+    session_.setReplaySpeed(takeoverReturnSpeed_);
+    practiceJob_=busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
+    takeoverInfo_.clear();takeoverPrefix_.clear();openingCodes_.clear();
+    error_.clear();status_=QStringLiteral("录像回放");emit openingCodesChanged();emit changed();return true;
 }
 bool EngineService::retryTakeover() {
     if(busy_ || !session_.takeoverMode())return false;

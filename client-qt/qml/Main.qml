@@ -1028,7 +1028,7 @@ ApplicationWindow {
                         blocked: duelAnimations.exitingPractice || duelAnimations.presentationBusy
                         onSaveRequested: replayDialog.show(true)
                         onEditRequested: practiceOpening.open()
-                        onExitRequested: { if(window.session.takeoverMode)client.engine.stopPractice();else duelAnimations.collectPractice(window.scene,client.deckEditor.data) }
+                        onExitRequested: { if(window.session.takeoverMode)client.engine.returnToReplay();else duelAnimations.collectPractice(window.scene,client.deckEditor.data) }
                     }
                     ChatPanel {
                         objectName: "chatPanel"
@@ -1122,6 +1122,7 @@ ApplicationWindow {
                 duelAnimations.clear()
             }
             function onChanged() { if(!window.session.active) resetPresentation() }
+            function onTakeoverViewChanged() { client.hoveredInstance=0; resetPresentation() }
             function onReplayReset() {
                 if (homeTransition.entering) homeTransition.finishEntry()
                 // 跳转或离开对局会重建卡片，旧委托销毁时未必收到鼠标移出。

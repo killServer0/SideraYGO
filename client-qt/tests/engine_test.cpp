@@ -34,9 +34,52 @@ private slots:
             QCOMPARE(sent.size(),0);QCOMPARE(session.request()["message"].toInt(),16);
             QCOMPARE(session.request()["actingPlayer"].toInt(),player^perspective);
             QCOMPARE(session.state().perspectivePlayer,perspective);
+            const auto before=session.request();
+            session.swapTakeoverView();
+            QCOMPARE(sent.size(),0);QCOMPARE(session.request()["serial"],before["serial"]);
+            QCOMPARE(session.request()["actingPlayer"].toInt(),player^perspective^1);
+            QCOMPARE(session.state().perspectivePlayer,perspective^1);
+            const auto option=session.request()["options"].toList().first().toMap();
+            QCOMPARE(option["player"].toInt(),player);
+            QCOMPARE(option["relativePlayer"].toInt(),player^perspective^1);
             QVERIFY(session.answer(session.request()["serial"].toInt(),{1}));QCOMPARE(sent.size(),1);
             QCOMPARE(sent[0][0].toByteArray(),wire::integer(-1));
         }
+    }
+    void takeoverViewKeepsSynchroDraft() {
+        DuelSession session;
+        session.materialInfo=[](quint32 code)->QVariantMap {
+            if(code==100)return {{"type",0x2001},{"level",8},{"script","aux.AddSynchroProcedure(c,nil,aux.NonTuner(nil),1)"}};
+            return {{"type",code==1?0x1011:0x11},{"level",code==1?2:6}};
+        };
+        const auto cache=[](const QList<QByteArray>& frames,bool delta) {
+            QByteArray result=delta?"YQPD1\n":"YQPR1\n";
+            for(const auto& frame:frames){wire::u32(result,frame.size());result+=frame;}return result;
+        };
+        QList<QByteArray> frames{QByteArray::fromHex("040005401f0000401f00002800000028000000")};
+        for(int slot:{0,3,4}) {
+            QByteArray move(1,50);wire::u32(move,slot==0?1:4);wire::u32(move,0);
+            wire::u8(move,0);wire::u8(move,4);wire::u8(move,slot);wire::u8(move,1);wire::u32(move,0);frames.append(move);
+        }
+        frames.append(QByteArray::fromHex("0b0000016400000000400000000000000000"));
+        const QVariantMap takeover{{"perspective",0},{"first","first"},{"second","second"}};
+        QVERIFY(session.loadPractice(cache(frames,false),true,false,{}, {},takeover));
+        QVERIFY(session.answer(session.request()["serial"].toInt(),{0}));
+        const auto hint=QByteArray::fromHex("02030000020000");
+        QVERIFY(session.loadPractice(cache({hint,QByteArray::fromHex("0f00010101010100000000040000")},true),false));
+        QTRY_COMPARE(session.request()["message"].toInt(),15);
+        const auto group=session.request()["synchroPlans"].toList().first().toList();
+        QSignalSpy sent(&session,&DuelSession::practiceResponse);
+        const int serial=session.request()["serial"].toInt();
+        session.swapTakeoverView();
+        QCOMPARE(session.request()["synchroPlans"].toList().first().toList(),group);
+        QVERIFY(session.answerSynchro(serial,group));QCOMPARE(sent.size(),1);
+        QByteArray sum=QByteArray::fromHex("17000008000000010101010000000004000200000002");
+        for(int slot:{4,3}) {wire::u32(sum,4);sum+=QByteArray::fromHex("0004");wire::u8(sum,slot);wire::u32(sum,6);}
+        QVERIFY(session.loadPractice(cache({hint,sum},true),false));
+        QTRY_COMPARE(sent.size(),2);
+        QCOMPARE(sent.last()[0].toByteArray(),QByteArray::fromHex("020001"));
+        QCOMPARE(session.state().perspectivePlayer,1);
     }
     void replayTakeover_data() {
         QTest::addColumn<bool>("modern");QTest::addColumn<int>("perspective");
@@ -65,6 +108,10 @@ private slots:
         QVERIFY(service->openReplay(original));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(1);
         if(perspective)session.swapReplayView();
+        session.setReplaySpeed(2);
+        const auto originalScene=session.state().scene();
+        bool leftTable=false;
+        connect(&session,&DuelSession::changed,&session,[&]{if(!session.active())leftTable=true;});
         QVERIFY(service->canTakeOverReplay());QVERIFY(service->takeOverReplay());
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QVERIFY(session.takeoverMode());QVERIFY(!session.replayMode());
@@ -89,9 +136,12 @@ private slots:
         for(int i=0;i<20 && session.request()["message"].toInt()!=11;++i)QVERIFY(choose({}));
         QVERIFY(ready());QCOMPARE(session.request()["message"].toInt(),11);
         QCOMPARE(session.request()["actingPlayer"].toInt(),perspective);
+        // 先换视角再使用原询问中的召唤选项，落点仍须属于实际操作方。
+        QVERIFY(service->swapTakeoverView());
         QVERIFY(choose(QStringLiteral("通常召唤")));
         for(int i=0;i<20 && session.state().instanceAt(0,4,0)==0;++i)QVERIFY(choose({}));
         QVERIFY(ready());QVERIFY(session.state().instanceAt(0,4,0)>0);
+        QVERIFY(service->swapTakeoverView());
         // 上方也必须交回用户操作，不能沿用练习机器人的自动跳过。
         for(int i=0;i<30 && !(session.state().turnPlayer==1 && session.request()["message"].toInt()==11);++i)
             QVERIFY(choose(QStringLiteral("结束回合")));
@@ -100,12 +150,29 @@ private slots:
         QVERIFY(choose(QStringLiteral("通常召唤")));
         for(int i=0;i<20 && !session.state().instanceAt(1,4,0);++i)QVERIFY(choose({}));
         QVERIFY(ready());QVERIFY(session.state().instanceAt(1,4,0)>0);QVERIFY(service->canUndo());
+        const auto pending=session.request();
+        QVERIFY(service->swapTakeoverView());
+        QCOMPARE(session.request()["serial"],pending["serial"]);
+        QCOMPARE(session.state().perspectivePlayer,perspective^1);
+        QVERIFY(service->canUndo());
         QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
-        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().perspectivePlayer,perspective);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().perspectivePlayer,perspective^1);
         const auto branch=QUrl::fromLocalFile(temp.filePath("branch.yrp"));QVERIFY(service->savePracticeReplay(branch));
         QVERIFY(service->retrySameDeal());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
-        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),initial);QVERIFY(!service->canUndo());
-        service->stopPractice();QVERIFY(!session.takeoverMode());
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
+        QCOMPARE(session.state().perspectivePlayer,perspective^1);QVERIFY(!service->canUndo());
+        QVERIFY(service->swapTakeoverView());QCOMPARE(session.state().scene(),initial);
+        QVERIFY(service->swapTakeoverView());
+        QVERIFY(service->returnToReplay());QVERIFY(!leftTable);
+        QVERIFY(session.replayMode());QVERIFY(!session.takeoverMode());QVERIFY(!session.practiceMode());
+        QCOMPARE(session.replayPosition(),1);QCOMPARE(session.replayPerspective(),perspective);
+        QCOMPARE(session.replaySpeed(),2.0);QVERIFY(!session.replayPlaying());QCOMPARE(session.state().scene(),originalScene);
+        // 返回后可以继续原录像，也可以再次从同一点接管。
+        session.stepReplay();QCOMPARE(session.replayPosition(),2);session.seekReplay(1);
+        QVERIFY(service->takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),initial);
+        QVERIFY(service->returnToReplay());QCOMPARE(session.state().scene(),originalScene);
+        session.leave();
         QVERIFY(service->openReplay(branch));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(session.replayMode(),qPrintable(service->error()));
         session.seekReplay(session.replayLength());if(perspective)session.swapReplayView();

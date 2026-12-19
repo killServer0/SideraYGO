@@ -243,7 +243,7 @@ bool DuelSession::finishSynchro(const SynchroStep& step) {
             const auto card=entry.toMap();
             if(card.value("instance").toInt()!=step.instances[i]) continue;
             if(index!=-1 || card.value("code").toUInt()!=step.codes[i] || card.value("location").toInt()!=4
-                || card.value("relativePlayer").toInt()!=0) return false;
+                || card.value("player").toInt()!=selectingPlayer_) return false;
             index=card.value("index",0).toInt();
         }
         if(index<0) return false;
