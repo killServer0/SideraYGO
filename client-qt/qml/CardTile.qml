@@ -91,6 +91,21 @@ AbstractButton {
     Accessible.description: cardData.inferred ? "位置为推测" : concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
     property bool actionMenuOpen:false
     readonly property alias hoverTip: cardTip
+    // 按目标实例反查每一环。来源可能已因费用离开原区域，使用发动时公开的卡名和地点。
+    readonly property string targetText: {
+        if (!hovered || cardData.viewLocked || cardData.inferred) return ""
+        const id = cardData.instance || previewContext?.instance
+        if (!id) return ""
+        const lines = []
+        for (const link of tile.Window.window?.activeChainLinks || []) {
+            if (!link.targets?.includes(id)) continue
+            const side = link.player ? "对方" : "我方"
+            const zone = ({1:"卡组",2:"手牌",4:"场上",8:"场上",16:"墓地",32:"除外区",64:"额外卡组"})[link.location] || ""
+            const name = link.code ? client.cardInfo(link.code).name : ""
+            lines.push("被 C" + link.number + " " + side + zone + (name ? "的「" + name + "」" : "的效果") + "取为对象")
+        }
+        return lines.join("\n")
+    }
     ToolTip.text: (!concealed && cardData.changedName
         ? "现名：" + cardData.changedName + "\n原名：" + cardData.name : (cardData.name || ""))
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
@@ -103,16 +118,25 @@ AbstractButton {
         id: cardTip
         parent: Overlay.overlay
         visible: (tile.hovered || tile.counterHovered) && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
-        delay: tile.counterHovered ? 100 : 450
-        text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || "" : tile.ToolTip.text
+        delay: tile.counterHovered || tile.targetText ? 100 : 450
+        text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || ""
+            : [tile.ToolTip.text, tile.targetText].filter(Boolean).join("\n")
         width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
-        contentItem: Text {text: cardTip.text;wrapMode: Text.Wrap;color: Theme.text;font.pixelSize: 13}
+        contentItem: Text {text: cardTip.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13}
         background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
-        onAboutToShow: {
+        onAboutToShow: placeTip()
+        onHeightChanged: if (visible && tile.targetText) placeTip()
+        function placeTip() {
             if(!parent)return
             // 在弹层坐标中取四角包围盒，避开 180° 旋转和场地矩阵对默认提示定位的影响。
             const points=[[0,0],[tile.width,0],[tile.width,tile.height],[0,tile.height]].map(p=>tile.mapToItem(parent,p[0],p[1]))
             const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y))
+            // 对象提示优先放在卡图上方，避免挡住同排的来源卡和环号。
+            if (tile.targetText && !tile.counterHovered && top >= height+20) {
+                x=Math.max(8,Math.min(parent.width-width-8,(left+right-width)/2))
+                y=top-height-12
+                return
+            }
             x=Math.max(8,Math.min(parent.width-width-8,right+8+width<=parent.width-8 ? right+8 : left-width-8))
             y=Math.max(8,Math.min(parent.height-height-8,top))
         }

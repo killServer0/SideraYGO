@@ -23,17 +23,26 @@ Control {
         ? controller.options.filter(o => !o.decline && !o.operationEffect
             && o.relativePlayer === player && o.location === location) : []
     readonly property var pileEntries: {
+        // 同一实例可能参与多环。只认仍可追踪的来源和有效对象，最新一环优先。
+        const rank = new Map()
+        for (const link of controller.chainMarkers?.active || []) {
+            const mark = id => { if (id) rank.set(id, Math.max(rank.get(id) || 0, link.number)) }
+            mark(link.traceInstance)
+            for (const id of link.targets || []) mark(id)
+        }
         const up = [], down = []
         cards.forEach((card, sequence) => {
             const actions = newestFirst && controller.effectSource(card.instance) ? controller.effectActions(card.instance)
                 : choices.filter(o => o.instance > 0 ? o.instance === card.instance
                     : o.sequence === (card.sequence ?? sequence))
             const list = extra && card.faceDown !== false ? down : up
-            list.push({card, sequence, actions})
+            const chain = rank.get(card.instance) || 0
+            list.push({card, sequence, actions, chain, group: chain ? 0 : actions.length ? 1 : 2})
         })
-        // 只改展示顺序。两组内墓地、除外从新到旧，额外表侧在里侧之前。
+        // 只重排浏览列表，连锁中的可操作卡保留操作且不重复列出。同环及普通卡保持各区域原有的展示顺序。
         const list = newestFirst ? up.reverse() : up.concat(down)
-        return list.filter(e => e.actions.length).concat(list.filter(e => !e.actions.length))
+        list.forEach((entry,i) => entry.order = i)
+        return list.sort((a,b) => a.group - b.group || b.chain - a.chain || a.order - b.order)
     }
     readonly property bool viewOnlyResponse: browsing && controller.chainRequest && !choices.length
     readonly property var entries: {
@@ -105,26 +114,48 @@ Control {
     readonly property real labelSpace: showSources ? 24 : 0
     readonly property real tileHeight: browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
     readonly property real tileWidth: tileHeight * 177 / 254
-    readonly property int splitAt: {
-        const count = browsing ? entries.findIndex(e => !e.actions.length) : materialLayout?.count || 0
-        return count > 0 && count < entries.length ? count : 0
+    readonly property var splits: {
+        if (!browsing) {
+            const count = materialLayout?.count || 0
+            return count > 0 && count < entries.length ? [count] : []
+        }
+        const result = []
+        for (let i=1; i<entries.length; ++i)
+            if (entries[i-1].group !== entries[i].group) result.push(i)
+        return result
     }
+    readonly property int splitAt: splits[0] || 0
     readonly property real cardGap: materials ? 14 : Geometry.handGap
-    readonly property bool hasWaves: newestFirst && !!entries[0]?.actions?.length
-    // 发光组两端到分界线内沿的留白相等，滚动区左边距已占其中一部分。
+    readonly property bool highlightedFirst: newestFirst && entries[0]?.group < 2
+    // 可发动卡和连锁卡沿用相同的分组留白，普通卡之间不加宽。
     readonly property real waveClearance: 24
-    readonly property real edgeSpace: hasWaves ? waveClearance + titleDivider.width - rail.anchors.leftMargin : 10
-    readonly property real groupGap: hasWaves ? waveClearance + titleDivider.width + 15 : 30
-    // 墓地、除外的可操作卡连续排在最前。只拉开相邻的发光卡，允许波纹淡出的外圈相交。
-    readonly property int waveGaps: hasWaves ? (splitAt || entries.length) - 1 : 0
-    readonly property real waveExtra: Math.max(0, tileWidth * 18 / 80 - cardGap)
+    readonly property real edgeSpace: highlightedFirst ? waveClearance + titleDivider.width - rail.anchors.leftMargin : 10
+    readonly property real groupGap: highlightedFirst ? waveClearance + titleDivider.width + 15 : 30
+    // 墓地和除外不叠放。连锁组内也可能有可发动卡，按相邻两张的实际状态留出波纹间距。
+    readonly property var pileOffsets: {
+        if (!newestFirst || !entries.length) return []
+        const offsets = [0]
+        for (let i=1; i<entries.length; ++i) {
+            const prev = entries[i-1], next = entries[i]
+            let gap = cardGap
+            if (prev.group !== next.group)
+                gap = next.actions.length ? 2 * waveClearance + titleDivider.width : groupGap
+            else if (prev.actions.length && next.actions.length)
+                gap = Math.max(cardGap, tileWidth * 18 / 80)
+            offsets.push(offsets[i-1] + tileWidth + gap)
+        }
+        return offsets
+    }
     // 十五张以内的额外优先给分界线留空，其余卡平摊剩余的点击宽度。
     readonly property real groupStep: {
         if (!splitAt) return 0
         if (!fitExtra) return tileWidth + groupGap
         const span = Math.max(0, rail.width - 20 - tileWidth)
-        const reserved = Math.min(6, span / (entries.length - 1))
-        return Math.min(tileWidth + groupGap, span - (entries.length - 2) * reserved)
+        const regular = entries.length - 1 - splits.length
+        // 窄窗有两处分组时，先缩短组内露出的部分，尽量给每条分界线保留 6 像素。
+        const room = span - splits.length * (tileWidth + 6)
+        const reserved = regular ? Math.min(6, Math.max(1, room / regular)) : 0
+        return Math.min(tileWidth + groupGap, (span - regular * reserved) / splits.length)
     }
     // 按显示顺序判断相邻卡。来源和选中状态的边界始终留空，只压缩同一来源内部的间距。
     readonly property var sourceBreaks: {
@@ -141,17 +172,18 @@ Control {
     }
     readonly property real sourceStep: tileWidth + Math.max(14,cardGap)
     function offsetFor(index) {
-        return index * stride + (splitAt && index >= splitAt ? groupStep - stride : 0)
-            + Math.min(index, waveGaps) * waveExtra
+        if (newestFirst) return pileOffsets[index] || 0
+        const passed = splits.reduce((n,at) => n + (index >= at ? 1 : 0), 0)
+        return index * stride + passed * (groupStep - stride)
             + (sourceBreaks[index] || 0) * (sourceStep - stride)
     }
     readonly property real stride: {
         const natural = tileWidth + cardGap
         if (entries.length < 2 || newestFirst) return natural
         const breaks = sourceBreaks[entries.length-1] || 0
-        const regular = entries.length - 1 - (splitAt ? 1 : 0) - breaks
+        const regular = entries.length - 1 - splits.length - breaks
         if (!regular) return natural
-        const available = (rail.width - 2*edgeSpace - tileWidth - groupStep - breaks*sourceStep) / regular
+        const available = (rail.width - 2*edgeSpace - tileWidth - splits.length * groupStep - breaks*sourceStep) / regular
         const minimum = fitExtra ? 1 : tileWidth * (showSources ? 0.70 : 0.62)
         return Math.min(natural, Math.max(minimum, available))
     }
@@ -159,8 +191,9 @@ Control {
     padding: 0
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
-    readonly property real naturalWidth: entries.length * (tileWidth + cardGap)
-        + waveGaps * waveExtra + (splitAt ? groupGap - cardGap : 0)
+    readonly property real naturalWidth: pileOffsets.length
+        ? pileOffsets[pileOffsets.length-1] + tileWidth + cardGap
+        : entries.length * (tileWidth + cardGap) + splits.length * (groupGap - cardGap)
         + (sourceBreaks[entries.length-1] || 0) * (sourceStep - tileWidth - cardGap)
     readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
@@ -303,15 +336,18 @@ Control {
                     event.accepted = true
                 }
             }
-            readonly property real startX: tray.hasWaves ? tray.edgeSpace
+            readonly property real startX: tray.highlightedFirst ? tray.edgeSpace
                 : Math.max(tray.edgeSpace,(rail.width-tray.naturalWidth)/2)
-            TrayDivider {
-                objectName: "trayDivider"
-                visible: tray.splitAt > 0 && tray.groupStep > tray.tileWidth
-                x: rail.startX + tray.offsetFor(tray.splitAt) - (tray.hasWaves
-                    ? tray.groupGap - tray.waveClearance : (tray.groupStep - tray.tileWidth + width)/2)
+            component GroupDivider: TrayDivider {
+                required property int at
+                visible: at > 0 && tray.groupStep > tray.tileWidth
+                x: rail.startX + (tray.highlightedFirst
+                    ? tray.offsetFor(at-1) + tray.tileWidth + tray.waveClearance
+                    : tray.offsetFor(at) - (tray.groupStep - tray.tileWidth + width)/2)
                 y: (rail.height - height)/2
             }
+            GroupDivider { objectName: "trayDivider"; at: tray.splitAt }
+            GroupDivider { objectName: "trayChainDivider"; at: tray.splits[1] || 0 }
             Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.height }
             Repeater {
                 id: slots

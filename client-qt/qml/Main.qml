@@ -256,6 +256,7 @@ ApplicationWindow {
             if (resumeChain.running) resumeChain.restart()
         }
     }
+    readonly property var activeChainLinks: chainStrip.active
     readonly property var tracedLink: chainStrip.hoveredNumber
         ? chainLinks.find(link=>link.number===chainStrip.hoveredNumber) || null : null
     // 只从当前目标反查来源，场地与底栏共用同一拍。
