@@ -130,15 +130,20 @@ Item {
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 4; spacing: 4
                     Repeater {
-                        model: ["外观", "卡片显示", "数据与资源", "关于"]
+                        model: [
+                            { title: "外观", icon: "spark", page: 0 },
+                            { title: "辅助功能", icon: "filter", page: 4 },
+                            { title: "卡片显示", icon: "search", page: 3 },
+                            { title: "数据与资源", icon: "folder", page: 1 },
+                            { title: "关于", icon: "info", page: 2 }
+                        ]
                         IconAction {
-                            readonly property int page: [0,3,1,2][index]
-                            symbol: ["spark", "folder", "info", "search"][page]; caption: true
-                            required property string modelData
-                            required property int index
+                            required property var modelData
+                            readonly property int page: modelData.page
+                            symbol: modelData.icon; caption: true
                             objectName: "settingsTab-" + page
                             Layout.fillWidth: true; Layout.preferredWidth: 1
-                            text: modelData; checked: pages.currentIndex === page
+                            text: modelData.title; checked: pages.currentIndex === page
                             onClicked: pages.currentIndex = page
                         }
                     }
@@ -197,21 +202,11 @@ Item {
                     Label {text:"显示";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
-                        OptionSwitch {id: starSwitch;text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
+                        OptionSwitch {text:"星空背景";checked:sky.stars;onToggled:sky.stars=checked}
                         OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
                         OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
                     }
-                    Label {objectName:"assistanceTitle";text:"辅助功能";font.pixelSize:15;font.bold:true}
-                    OptionSwitch {
-                        objectName: "handMemory"
-                        Layout.maximumWidth: starSwitch.width
-                        text: "明牌记录"
-                        checked: client.session.handMemory
-                        onToggled: client.session.handMemory=checked
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 320
-                        ToolTip.text: "位置为推测"
-                    }
+                    Item { Layout.fillHeight: true }
                 }
                 ColumnLayout {
                     objectName: "settingsData"
@@ -337,14 +332,34 @@ Item {
                     }
                 }
                 CardDisplaySettings {}
+                ColumnLayout {
+                    spacing: 12
+                    Label {objectName:"assistanceTitle";text:"辅助功能";font.pixelSize:15;font.bold:true}
+                    OptionSwitch {
+                        objectName: "handMemory"
+                        text: "明牌记录"
+                        checked: client.session.handMemory
+                        onToggled: client.session.handMemory=checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 320
+                        ToolTip.text: "位置为推测"
+                    }
+                    Item { Layout.fillHeight: true }
+                }
             }
             RowLayout {
                 Layout.fillWidth:true; Layout.preferredHeight:34
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
                     text:"恢复默认"
-                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust" || client.session.handMemory
-                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults;client.session.handMemory=false}
+                    enabled: sky.variant!==0 || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
+                    onClicked:{sky.variant=0;sky.stars=true;sky.glass=true;sky.light=true;backs.choices=backs.defaults}
+                }
+                IconAction {
+                    symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
+                    text: "恢复辅助功能默认值"
+                    enabled: client.session.handMemory
+                    onClicked: client.session.handMemory = false
                 }
                 Item {Layout.fillWidth:true}
 
