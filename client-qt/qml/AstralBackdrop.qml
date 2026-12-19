@@ -55,15 +55,10 @@ Item {
     }
     Rectangle {anchors.fill:parent;color:sky.current.tint}
     Image {
+        id: field
         anchors.fill:parent;source:"art/astral.jpg";fillMode:Image.PreserveAspectCrop
         opacity: !sky.stars ? 0 : sky.editing ? 0.31 : (sky.home ? 0.94 : 0.44)*(sky.variant===0?1:0.64)
         Behavior on opacity {NumberAnimation {duration:220}}
-    }
-    component OptionSwitch: Switch {
-        id: field
-        id:toggle
-        implicitHeight:36
-        Layout.fillWidth:true
         // 坐标取自原图的亮星，随居中裁切一起缩放。
         readonly property real unit: Math.max(width / 1600, height / 960)
         Repeater {
@@ -106,6 +101,11 @@ Item {
                 }
             }
         }
+    }
+    component OptionSwitch: Switch {
+        id:toggle
+        implicitHeight:36
+        Layout.fillWidth:true
         Layout.preferredWidth:1
         leftPadding:12;rightPadding:56
         hoverEnabled:true
