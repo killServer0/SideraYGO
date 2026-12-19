@@ -6,7 +6,11 @@ import QtQuick.Layouts
 AnimatedDialog {
     id: dialog
     duelPanel:true
-    background: DuelPromptGlass { visible: !dialog.docked; dense: !dialog.effectQuestion && !dialog.horizontalChoices }
+    background: DuelPromptGlass {
+        visible: !dialog.docked
+        openSides: dialog.counterChoice
+        dense: !dialog.effectQuestion && !dialog.horizontalChoices
+    }
     property bool blockOutside: false
     MouseArea {
         parent: dialog.parent
@@ -29,7 +33,7 @@ AnimatedDialog {
     leftPadding: docked ? 0 : 20
     rightPadding: leftPadding
     topPadding: docked || inlineQuestion ? 0 : 2
-    bottomPadding: inlineQuestion ? 10 : 18
+    bottomPadding: counterChoice ? 12 : inlineQuestion ? 10 : 18
     enter.enabled: !docked
     exit.enabled: !docked
     property var incomingRequest: session.request
@@ -54,6 +58,7 @@ AnimatedDialog {
     readonly property bool activation: request.activation===true
     readonly property bool maskChoice: request.mode === "mask"
     readonly property bool counterChoice: request.mode === "counters"
+    property real counterAreaWidth: availableSpace
     readonly property bool declarationChoice: request.mode === "declareCard"
     property var declarationMatches: []
     property var counterPicks: []
@@ -104,13 +109,14 @@ AnimatedDialog {
         : shortQuestion ? Math.max(320,shortWidth)
         : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+60)))
         : standardEffect ? Math.min(availableSpace,Math.max(432,Math.min(600,questionText.implicitWidth+282)))
-        : counterChoice ? Math.min(availableSpace,458) : Math.min(availableSpace,580)
+        : counterChoice ? Math.min(availableSpace, counterPicker.implicitWidth + leftPadding + rightPadding)
+        : Math.min(availableSpace,580)
     height: docked ? dockHeight
         : inlineQuestion ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
-        : maskChoice || optionChoice || counterChoice || effectQuestion ? 40 + choiceHeading.implicitHeight
+        : counterChoice ? counterPicker.implicitHeight + implicitHeaderHeight + topPadding + bottomPadding
+        : maskChoice || optionChoice || effectQuestion ? 40 + choiceHeading.implicitHeight
             + (choiceSubtitle.visible ? choiceSubtitle.implicitHeight+10 : 0)
             + (maskChoice ? maskGrid.implicitHeight
-                : counterChoice ? selectionProgress.implicitHeight+10+Math.min(370,optionCount*74)
                 : effectQuestion ? Math.min(246,Math.max(60,questionBody.implicitHeight))+58
                 : horizontalChoices ? 46 : Math.min(360,Math.max(50,choices.contentHeight)))
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
@@ -118,9 +124,9 @@ AnimatedDialog {
         selected = []
         coveredQuestionY=-1
         counterPicks=[]
-        counterList.positionViewAtBeginning()
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
         if(requestSerial >= 0 && autoOpen) request = incomingRequest
+        if(counterChoice) counterPicker.positionViewAtBeginning()
         syncVisibility()
         if(requestSerial>=0 && optionChoice)choices.positionViewAtBeginning()
         if(requestSerial >= 0 && autoOpen && declarationChoice) {
@@ -195,7 +201,7 @@ AnimatedDialog {
         spacing: dialog.docked ? 6 : 10
         RowLayout {
             id:choiceHeading
-            visible: !dialog.docked && dialog.inlineHeading && !dialog.inlineQuestion
+            visible: !dialog.docked && dialog.inlineHeading && !dialog.inlineQuestion && !dialog.counterChoice
             Layout.fillWidth:true;spacing:10
             Text {
                 Layout.fillWidth:true
@@ -293,10 +299,8 @@ AnimatedDialog {
             }
         }
         Label {
-            id: selectionProgress
-            visible: !dialog.maskChoice && !dialog.effectQuestion && (!dialog.immediateChoice || dialog.counterChoice) && !dialog.declarationChoice
-            text: "已选 " + (dialog.counterChoice ? dialog.counterTotal : dialog.selected.length)
-                + " / " + (dialog.counterChoice ? dialog.request.counterRequired : (dialog.request.max || 1))
+            visible: !dialog.maskChoice && !dialog.effectQuestion && !dialog.immediateChoice && !dialog.counterChoice && !dialog.declarationChoice
+            text: "已选 " + dialog.selected.length + " / " + (dialog.request.max || 1)
             color: Theme.own
         }
         Flickable {
@@ -371,50 +375,20 @@ AnimatedDialog {
                 }
             }
         }
-        ListView {
-            id: counterList
-            objectName: "counterList"
+        CounterPicker {
+            id: counterPicker
             visible: dialog.counterChoice
             Layout.fillWidth: true; Layout.fillHeight: true
-            clip: true
-            model: dialog.counterChoice ? dialog.request.options : []
-            ScrollBar.vertical: ScrollBar {}
-            delegate: RowLayout {
-                required property var modelData
-                required property int index
-                readonly property int amount: dialog.counterAmounts[index] || 0
-                id: counter
-                width: counterList.width-8; height: 74; spacing: 12
-                CardTile {
-                    Layout.preferredWidth: 39; Layout.preferredHeight: 56
-                    compact: true; cardData: client.cardInfo(counter.modelData.code)
-                    previewByCode: true
-                }
-                Text {
-                    Layout.fillWidth: true; Layout.minimumWidth: 0
-                    text: counter.modelData.label || ""
-                    wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
-                    font.pixelSize: 16; color: Theme.text
-                    textFormat: Text.PlainText
-                }
-                DuelPromptButton {
-                    objectName: "counterMinus-"+counter.index
-                    Layout.preferredWidth: 39; Layout.preferredHeight: 39
-                    text: "−"; enabled: counter.amount>0
-                    onClicked: dialog.adjustCounter(counter.index,-1)
-                }
-                Text {
-                    Layout.preferredWidth: 34
-                    horizontalAlignment: Text.AlignHCenter
-                    text: counter.amount; color: Theme.own; font.pixelSize: 20
-                }
-                DuelPromptButton {
-                    objectName: "counterPlus-"+counter.index
-                    Layout.preferredWidth: 39; Layout.preferredHeight: 39
-                    text: "+"; enabled: counter.amount<counter.modelData.available
-                    onClicked: dialog.adjustCounter(counter.index,1)
-                }
-            }
+            title: dialog.choiceTitle
+            // 为光带两端各留出 60 像素，卡片与下方操作按整列排入牌桌。
+            maximumWidth: Math.min(dialog.availableSpace, dialog.counterAreaWidth - 120) - dialog.leftPadding - dialog.rightPadding
+            options: dialog.counterChoice ? dialog.request.options || [] : []
+            amounts: dialog.counterAmounts
+            total: dialog.counterTotal
+            limit: dialog.request.counterRequired || 0
+            onAdjust: (index, delta) => dialog.adjustCounter(index, delta)
+            onUndo: dialog.rightClicked()
+            onReset: dialog.counterPicks = []
         }
         ListView {
             id: choices

@@ -1498,6 +1498,7 @@ ApplicationWindow {
         autoOpen: !duelInteraction.handlesRequest && !openingDuel.handlesRequest
         id: responseDialog
         docked: false
+        counterAreaWidth: duelField.width
         covered: duelInteraction.trayOpen
         parent: workspace
         presentationCenter: workspace.fieldCenter
