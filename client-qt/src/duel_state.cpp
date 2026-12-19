@@ -141,6 +141,24 @@ void DuelState::insert(int p, int l, int s, int sub, DuelCard c) {
         } else z.insert(s,c);
     }
 }
+QMap<quint32,int> DuelState::remainingMain(const QList<quint32>& submitted) const {
+    QMap<quint32,int> counts;
+    if(!started || spectator_ || !ownDeckSize()) return counts;
+    for(auto code:submitted) ++counts[code];
+    // 每次从当前场面重算，洗牌、回卡组、重连和撤销不依赖旧位置或移动记录。
+    // 只按原持有者扣除，控制权和素材所在怪兽都可能已换边。
+    const auto subtract=[&](const DuelCard& c,int player,int location) {
+        if(!c.id || (c.owner<0 ? player : c.owner)!=perspectivePlayer) return;
+        const auto code=historyCode(c,player,location,perspectivePlayer);
+        auto it=counts.find(code);
+        if(it!=counts.end() && --it.value()==0) counts.erase(it);
+    };
+    for(int p:{0,1}) for(int l:{2,4,8,16,32,64}) for(const auto& c:zone(p,l)) {
+        subtract(c,p,l);
+        for(const auto& material:c.overlays) subtract(material,p,128);
+    }
+    return counts;
+}
 QVariantMap DuelState::present(const DuelCard& c, int location) const {
     auto v = c.values;
     const auto displayCode=c.handGuess.value_or(c.code);

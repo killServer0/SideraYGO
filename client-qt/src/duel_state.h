@@ -48,6 +48,8 @@ public:
     QVariantMap locationOf(int id) const;
     int instanceAt(int player, int location, int sequence, int sub = 0) const;
     int handSize(int player) const {return int(zone(player,2).size());}
+    int ownDeckSize() const {return int(zone(perspectivePlayer,1).size());}
+    QMap<quint32,int> remainingMain(const QList<quint32>& submitted) const;
     void confirmIdentity(int player, int location, int sequence, int sub, quint32 code);
     std::function<quint32(quint32)> cardType;
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。

@@ -62,6 +62,52 @@ Item {
                 client.engine.stopPractice()
             }
         }
+        function test_remainingDeck(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            ui.width=1440;ui.height=940
+            const hand=[89631139,89631139,89631139,46986414,14558127]
+            const rest=[46986414,46986414,14558127,10045474,53129443,83764718,
+                32864,549481,1184620,1761063,1784619,2118022,2311603,2468169,2483611,
+                2863439,2906250,2964201,3134241,3573512,3797883,4035199,4042268,4179849,
+                4920010,5053103,5265750,5388481,5434080,5464695,6297941,7359741,7562372,7892180,8471389]
+            const deck={main:hand.concat(rest),extra:[23995346],side:[89631139]}
+            verify(client.engine.startCustomPractice(deck,hand))
+            try {
+                tryVerify(()=>!client.engine.busy && client.session.info.phase===4,15000)
+                const tray=item("pileTray"), pile=item("pile-0-1")
+                const serial=client.session.request.serial
+                tryVerify(()=>!item("homeTransition").moving)
+                tryCompare(pile,"browsable",true)
+                verify(!item("pile-1-1").browsable)
+                mouseClick(pile)
+                tryCompare(tray,"mainDeck",true)
+                compare(tray.remaining.size,rest.length)
+                compare(tray.remaining.uncertain,false)
+                compare(tray.entries.map(c=>c.code),Array.from(client.deckEditor.sortedCodes(Array.from(new Set(rest)))))
+                compare(tray.entries.find(c=>c.code===46986414).count,2)
+                const tile=item("remainingCard-46986414")
+                mouseMove(tile,tile.width/2,tile.height/2)
+                tryVerify(()=>client.detail.code===46986414)
+                mouseClick(tile)
+                compare(client.session.request.serial,serial)
+                verify(tray.mainDeck)
+                for(const w of [1440,1100]){
+                    ui.width=w;ui.height=w===1440?940:720
+                    waitForRendering(ui.contentItem)
+                    const last=item("remainingCard-"+tray.entries[tray.entries.length-1].code)
+                    const edge=last.mapToItem(tray,last.width,last.height)
+                    verify(edge.x<=tray.width && edge.y<=tray.height)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/remaining-"+w+".png")
+                }
+                mouseClick(tile,4,4,Qt.RightButton)
+                tryCompare(tray,"opened",false)
+                compare(client.session.request.serial,serial)
+            } finally {
+                client.engine.stopPractice()
+            }
+        }
         function test_tableEntersPractice(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

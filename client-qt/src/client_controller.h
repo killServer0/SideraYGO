@@ -34,6 +34,8 @@ class ClientController : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY catalogChanged)
     Q_PROPERTY(QVariantMap detail READ detail NOTIFY detailChanged)
     Q_PROPERTY(QVariantMap scene READ scene NOTIFY sceneChanged)
+    Q_PROPERTY(bool canInspectDeck READ canInspectDeck NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantMap remainingDeck READ remainingDeck NOTIFY sceneChanged)
     Q_PROPERTY(bool selecting READ selecting NOTIFY selectionChanged)
     Q_PROPERTY(bool canConfirm READ canConfirm NOTIFY selectionChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
@@ -83,6 +85,8 @@ public:
     Q_INVOKABLE QVariantList declarationFlags(bool race) const;
     Q_INVOKABLE QString victoryReason(quint32 code) const { return catalog_.victoryReason(code); }
     DuelSession& duelSession() { return session_; }
+    bool canInspectDeck() const;
+    QVariantMap remainingDeck() const;
     bool liveMode() const { return liveMode_; }
     int hoveredInstance() const {return hoveredInstance_;}
     void setHoveredInstance(int instance);

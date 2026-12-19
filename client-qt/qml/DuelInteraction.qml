@@ -326,12 +326,13 @@ Item {
         return location === 64 && !client.session.takeoverMode ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
     function canBrowseZone(player, location) {
+        if (location === 1) return player === 0 && client.canInspectDeck
         return [16,32,64].includes(location) && (classic || pileCards(player, location).length > 0)
     }
     function browseZone(player, location, instance = 0) {
         chainExpanded=false
         if (pileTray.opened && pileTray.player === player && pileTray.location === location && !instance) {
-            if (pileTray.extra) pileTray.close()
+            if (pileTray.extra || pileTray.mainDeck) pileTray.close()
             return
         }
         pileTray.player = player
@@ -344,7 +345,9 @@ Item {
         const unmatched = actionRequest && options.some(o => o.relativePlayer === relativePlayer
             && o.location === location && !o.decline && !o.operationEffect && !cards.some((c,i) =>
                 o.instance > 0 ? c.instance === o.instance : (c.sequence ?? i) === o.sequence))
-        if (!unmatched && canBrowseZone(relativePlayer, location)) {
+        // 主卡组浏览没有实例和响应序号。从卡组发动的操作优先走原有操作列表。
+        if (!unmatched && !(location === 1 && zoneSelectable(relativePlayer, location))
+                && canBrowseZone(relativePlayer, location)) {
             browseZone(relativePlayer, location)
             return
         }
@@ -472,6 +475,7 @@ Item {
             interaction.lastZone=null
         }
         function onChanged() {
+            if (pileTray.mainDeck && !client.canInspectDeck) pileTray.close()
             if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
                 interaction.pendingAttacker=0
                 if (!interaction.session.active) pileTray.close()

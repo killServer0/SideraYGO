@@ -843,7 +843,8 @@ ApplicationWindow {
                     opacity: homeTransition.panels
                     visible: !window.preparingPractice && !window.videoRendering
                     width: Math.max(0, parent.width - 32)
-                    height: Math.max(212, window.reserveHeight)
+                    height: duelInteraction.pileView.mainDeck ? Math.max(180,duelInteraction.pileView.deckHeight)
+                        : Math.max(212, window.reserveHeight)
                     x: (parent.width-width)/2
                     y: duelInteraction.cueCenter.y-height/2
                     AstralGlass {

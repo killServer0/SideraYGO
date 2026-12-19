@@ -17,9 +17,11 @@ Control {
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
     readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
+    readonly property bool mainDeck: browsing && opened && player === 0 && location === 1
+    readonly property var remaining: mainDeck ? client.remainingDeck : ({})
     readonly property bool newestFirst: browsing && (location === 16 || location === 32)
     readonly property var cards: browsing && opened ? controller.pileCards(player, location) : []
-    readonly property var choices: browsing && controller.actionRequest && !controller.gallery.opened
+    readonly property var choices: browsing && !mainDeck && controller.actionRequest && !controller.gallery.opened
         ? controller.options.filter(o => !o.decline && !o.operationEffect
             && o.relativePlayer === player && o.location === location) : []
     readonly property var pileEntries: {
@@ -47,6 +49,7 @@ Control {
     readonly property bool viewOnlyResponse: browsing && controller.chainRequest && !choices.length
     readonly property var entries: {
         if(!opened)return []
+        if(mainDeck)return remaining.cards || []
         if(browsing)return pileEntries
         const list=controller.galleryOptions
         // 只折叠我方主卡组中位置明确且不重复的普通检索候选。保留每一张的原始响应序号。
@@ -100,7 +103,7 @@ Control {
             return ""
         return (first.relativePlayer ? "对方" : "我方") + name
     }
-    readonly property string title: browsing
+    readonly property string title: mainDeck ? "我方主卡组" : browsing
         ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
@@ -112,7 +115,15 @@ Control {
     readonly property bool fitExtra: entries.length > 0 && entries.length <= 15
         && (browsing ? location === 64 : !bothSides && entries.every(e => e.location === 64))
     readonly property real labelSpace: showSources ? 24 : 0
-    readonly property real tileHeight: browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
+    // 主卡组同卡号合并，最多四排。整张展示，避免读数量时还要逐张移开叠牌。
+    readonly property int deckColumns: Math.min(Math.max(1,entries.length),Math.max(10,Math.ceil(entries.length/4)))
+    readonly property int deckRows: Math.max(1,Math.ceil(entries.length/deckColumns))
+    readonly property real deckGap: 5
+    readonly property real deckCardHeight: Math.max(1,Math.min(132,
+        Math.floor(((width-prompt.width-actions.width-30+deckGap)/deckColumns-deckGap)*254/177),
+        Math.floor((controller.stage.height*0.66-32+deckGap)/deckRows-deckGap)))
+    readonly property real deckHeight: deckRows*(deckCardHeight+deckGap)-deckGap+32
+    readonly property real tileHeight: mainDeck ? deckCardHeight : browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
     readonly property real tileWidth: tileHeight * 177 / 254
     readonly property var splits: {
         if (!browsing) {
@@ -172,6 +183,7 @@ Control {
     }
     readonly property real sourceStep: tileWidth + Math.max(14,cardGap)
     function offsetFor(index) {
+        if (mainDeck) return index % deckColumns * (tileWidth + deckGap)
         if (newestFirst) return pileOffsets[index] || 0
         const passed = splits.reduce((n,at) => n + (index >= at ? 1 : 0), 0)
         return index * stride + passed * (groupStep - stride)
@@ -191,11 +203,11 @@ Control {
     padding: 0
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
-    readonly property real naturalWidth: pileOffsets.length
+    readonly property real naturalWidth: mainDeck ? deckColumns * (tileWidth + deckGap) - deckGap : pileOffsets.length
         ? pileOffsets[pileOffsets.length-1] + tileWidth + cardGap
         : entries.length * (tileWidth + cardGap) + splits.length * (groupGap - cardGap)
         + (sourceBreaks[entries.length-1] || 0) * (sourceStep - tileWidth - cardGap)
-    readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
+    readonly property real spare: mainDeck ? 0 : Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
         requestSerial = request.serial
         opened = true
@@ -217,7 +229,7 @@ Control {
     }
     onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
     function activate(entry, anchor) {
-        if (requestSerial !== request.serial || !visible || reveal) return
+        if (requestSerial !== request.serial || !visible || reveal || mainDeck) return
         if(entry.copies) {
             const next=entry.copies.find(i=>!controller.selected.includes(i))
             if(next!==undefined)controller.toggle(next,anchor)
@@ -263,7 +275,7 @@ Control {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: tray.iterative ? "已选 " + tray.chosenCount + " 张" : tray.selecting ? tray.chosenCount + " / " + tray.limit
-                    : tray.entries.length + " 张"
+                    : (tray.mainDeck ? tray.remaining.size ?? 0 : tray.entries.length) + " 张"
                 color: tray.accent; font.pixelSize: 26; font.bold: true
                 fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
             }
@@ -271,7 +283,7 @@ Control {
                 id: hint
                 width: parent.width - 12; x: 6
                 readonly property string error: tray.browsing ? "" : tray.controller.session.error || ""
-                text: error || (tray.pending ? "临时查看" : !tray.selecting ? ""
+                text: tray.remaining.uncertain ? "仅列可能剩余的卡" : error || (tray.pending ? "临时查看" : !tray.selecting ? ""
                     : tray.request.requiredCards?.length ? "必选 " + tray.request.requiredCards.map(c=>c.label).join("、")
                     : tray.sortRequest ? "依次点选" : tray.sourceName
                     ? "选择 " + (tray.request.min === tray.limit ? tray.limit : tray.request.min + "–" + tray.limit) + " 张" : "")
@@ -319,7 +331,7 @@ Control {
             anchors.right: actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.fitExtra ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
+            contentWidth: tray.fitExtra || tray.mainDeck ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
             contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -359,12 +371,13 @@ Control {
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int position: tray.materialLayout?.positions[index] ?? index
-                    readonly property real exposedWidth: position === tray.entries.length-1 ? tile.width
+                    readonly property real exposedWidth: tray.mainDeck || position === tray.entries.length-1 ? tile.width
                         : Math.min(tile.width, tray.offsetFor(position+1) - tray.offsetFor(position))
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
                     x: rail.startX + tray.offsetFor(position)
-                    y: (rail.height - height - tray.labelSpace) / 2 - 2
+                    y: tray.mainDeck ? (rail.height - tray.deckHeight + 32)/2 + Math.floor(position/tray.deckColumns)*(height+tray.deckGap)
+                        : (rail.height - height - tray.labelSpace) / 2 - 2
                     width: tray.tileWidth
                     height: tray.tileHeight
                     z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + position : position
@@ -394,12 +407,12 @@ Control {
                         function choiceBounds(host) {
                             return rail.contentItem.mapToItem(host,Qt.rect(slot.x+x,slot.y+y,width,height))
                         }
-                        objectName: tray.extra ? "extraDeckCard-" + slot.entry.sequence
+                        objectName: tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
                         width: tray.tileWidth; height: tray.tileHeight
                         anchors.horizontalCenter: parent.horizontalCenter
                         compact: true
-                        cardData: tray.browsing ? slot.entry.card || ({empty:true})
+                        cardData: tray.browsing && !tray.mainDeck ? slot.entry.card || ({empty:true})
                             : slot.entry.code ? client.cardInfo(slot.entry.code)
                             : ({code:0,kind:"hidden",name:"未公开卡片",known:false})
                         backIndex: Theme.backIndex(tray.browsing ? tray.player : slot.entry.relativePlayer,
@@ -410,8 +423,8 @@ Control {
                         extraRimWidth: tray.location === 64 && slot.playable ? slot.exposedWidth : 0
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
-                        previewByCode: !tray.browsing || tray.extra
-                        previewContext: tray.extra ? {player:tray.player, instance:cardData.instance || 0}
+                        previewByCode: !tray.browsing || tray.extra || tray.mainDeck
+                        previewContext: tray.extra || tray.mainDeck ? {player:tray.player, instance:cardData.instance || 0}
                             : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
                             ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null
                         ToolTip.text: (slot.entry.description || slot.entry.label || cardData.name || "")
@@ -443,9 +456,9 @@ Control {
                         }
                         Label {
                             objectName: tray.sortRequest ? "sortOrder" : "copyCount"
-                            visible: !!slot.entry.copies || (tray.sortRequest && slot.order >= 0)
+                            visible: (tray.mainDeck && slot.entry.count > 1) || !!slot.entry.copies || (tray.sortRequest && slot.order >= 0)
                             x: 3; anchors.bottom: parent.bottom; anchors.bottomMargin: 4
-                            text: tray.sortRequest ? String(slot.order + 1)
+                            text: tray.mainDeck ? (tray.remaining.uncertain ? "≤" : "×") + slot.entry.count : tray.sortRequest ? String(slot.order + 1)
                                 : (slot.picked ? slot.picked+"/" : "×")+(slot.entry.copies?.length || 0)
                             color: tile.chosen ? Theme.primaryInk : Theme.text
                             font.pixelSize: 14; font.bold: true

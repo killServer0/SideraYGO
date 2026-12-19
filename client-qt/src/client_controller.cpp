@@ -481,6 +481,33 @@ QVariantList ClientController::selectedInstances() const {
     return result;
 }
 
+bool ClientController::canInspectDeck() const {
+    if(!session_.inDuel() || !session_.state().started || session_.observer()
+       || session_.takeoverMode() || session_.replayMode()) return false;
+    return session_.practiceMode() ? !engine_.currentPracticeDeck().isEmpty() : !session_.deck().zones[0].isEmpty();
+}
+
+QVariantMap ClientController::remainingDeck() const {
+    if(!canInspectDeck()) return {};
+    // 联机使用服务器已确认的本局牌表。练习允许在起手窗口临时换备。
+    QList<quint32> main;
+    if(session_.practiceMode()) {
+        const auto codes=engine_.currentPracticeDeck().value("main").toList();
+        for(const auto& code:codes) main.append(code.toUInt());
+    } else main=session_.deck().zones[0];
+    const auto counts=session_.state().remainingMain(main);
+    const auto sorted=deckEditor_.sortedCodes(counts.keys());
+    const int size=session_.state().ownDeckSize();
+    int total=0;
+    QVariantList cards;
+    for(auto code:sorted) {
+        const int count=counts.value(code);
+        cards.append(QVariantMap{{"code",code},{"count",count}});
+        total+=count;
+    }
+    return {{"size",size},{"cards",cards},{"uncertain",total!=size}};
+}
+
 QVariantMap ClientController::scene() const {
     QVariantMap result;
     if(homeMode() && !session_.practiceMode()) {
