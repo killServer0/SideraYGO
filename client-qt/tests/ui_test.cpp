@@ -27,6 +27,20 @@ signals:
     void sentChatsChanged();
 public slots:
     void processVideoFrame() {sidera::video::processFrameEvents();}
+    QUrl takeoverReplayFixture() {
+        using namespace sidera;
+        QByteArray body=wire::utf16(QStringLiteral("先攻玩家"),20)+wire::utf16(QStringLiteral("后攻玩家"),20);
+        for(int v:{8000,5,1,5<<16})wire::u32(body,v);
+        for(int p=0;p<2;++p) {
+            wire::u32(body,40);for(int i=0;i<40;++i)wire::u32(body,54652250);
+            wire::u32(body,1);wire::u32(body,23995346);
+        }
+        QByteArray bytes;for(quint32 v:{0x31707279u,0x1362u,16u,12345u,quint32(body.size()),0u})wire::u32(bytes,v);
+        bytes.append(8,'\0');bytes+=body;
+        QFile file(directory_.filePath("takeover.yrp"));
+        if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size())return {};
+        return QUrl::fromLocalFile(file.fileName());
+    }
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
     bool queueResourceFixture() {
         auto next=std::make_unique<sidera::LoadedResources>();

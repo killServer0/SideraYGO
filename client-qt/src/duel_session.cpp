@@ -244,7 +244,7 @@ void DuelSession::leave() {
     cancelReconnect();
     error_.clear();
     resultPending_=duelEnded_=drainingDisconnect_=false;
-    practiceMode_=false;practiceFrames_=0;
+    practiceMode_=takeoverMode_=false;practiceFrames_=0;
     replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayTurnStarts_.clear();replayPosition_=0;emit replayReset();
     presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_->flush(); socket_->disconnectFromHost(); timeout_.stop();
@@ -350,7 +350,7 @@ bool DuelSession::presentMoveBatch() {
         // 弃牌后手牌序号不断前移，用实例找回最初的起点和最终落点。
         if(message[0]==50)moved.append(state_.instanceAt(quint8(message[5]),quint8(message[6]),quint8(message[7])));
         state_.apply(message);
-        if(replayMode_)recordReplayEvent(message);
+        if(replayMode_ || takeoverMode_)recordReplayEvent(message);
         else journal_.record(message,state_,gameNumber_,!practiceMode_ && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr);
     }
     if(replayMode_)replayPosition_+=steps;
@@ -1128,7 +1128,7 @@ void DuelSession::updateEvent(const QByteArray& message,const DuelState* before)
     const bool local=practiceMode_ || replayMode_;
     const auto source=local && msg==90?drawSources_.value(drawIndex_++):0u;
     const auto* scripts=!local && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr;
-    if(replayMode_)recordReplayEvent(message,source);
+    if(replayMode_ || takeoverMode_)recordReplayEvent(message,source);
     else journal_.record(message,state_,gameNumber_,scripts,source);
     if(scripts && before && state_.started && state_.winner<0 && active_ && joined_) {
         auto input=shadowFeed_.checkpoint(message,state_,journal_);
@@ -1221,7 +1221,7 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
         else if(!hint.isEmpty())title=hint+"\n"+title;
         selectionHint_=0;
     }
-    request_={{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
+    request_={{"actingPlayer",selectingPlayer_^state_.perspectivePlayer},{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
     if(material) request_.insert("materialHint",materialHint);
     request_.insert(details);
     // 预选自动匹配前不向界面暴露短暂的第二步，避免弹窗抢焦点。
@@ -1240,6 +1240,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
     const int sumMode=msg==23?r.u8():0;
     const int selectingPlayer=r.u8();
     if(selectingPlayer>1) throw Error("选择玩家无效");
+    selectingPlayer_=selectingPlayer;
     QVariantList options;
     const auto extraChoice=[&]() {
         QVariantMap details;
@@ -1352,7 +1353,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
         const bool skip=specount!=0x7f && !forced && ((summoning_ && n==0)
             || ((chainMode_==1 || ((n==0 || specount==0) && chainMode_!=2)) && (n==0 || chainMode_!=3)));
         // 预选中改变时点设置，也不能在取消时替玩家放弃原来的连锁机会。
-        if(skip && mode==PromptMode::Normal) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
+        if(skip && (!takeoverMode_ || n==0) && mode==PromptMode::Normal) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
         QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
@@ -1512,7 +1513,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
     };
     if(state_.rememberOpponentHand && (revealsOpponent(options) || revealsOpponent(request_.value("requiredCards").toList())))
         emit stateChanged();
-    if(practiceMode_ && selectingPlayer==1 && !request_.isEmpty()) {
+    if(practiceMode_ && !takeoverMode_ && selectingPlayer==1 && !request_.isEmpty()) {
         request_["title"]=QStringLiteral("对方选择 · ")+request_["title"].toString();emit requestChanged();
     }
     return true;

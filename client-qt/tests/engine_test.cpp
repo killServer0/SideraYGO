@@ -17,6 +17,104 @@ using namespace sidera;
 class EngineTest:public QObject {
     Q_OBJECT
 private slots:
+    void takeoverNeverSkipsEitherPlayersChain() {
+        for(int perspective=0;perspective<2;++perspective)for(int player=0;player<2;++player) {
+            DuelSession session;session.setChainMode(1);
+            QSignalSpy sent(&session,&DuelSession::practiceResponse);
+            auto cache=[](const QList<QByteArray>& frames,bool delta) {
+                QByteArray result=delta?"YQPD1\n":"YQPR1\n";
+                for(const auto& frame:frames){wire::u32(result,frame.size());result+=frame;}return result;
+            };
+            const QVariantMap takeover{{"perspective",perspective},{"first","first"},{"second","second"}};
+            QVERIFY(session.loadPractice(cache({QByteArray::fromHex("040005401f0000401f00002800000028000000")},false),true,false,{}, {},takeover));
+            QByteArray chain;wire::u8(chain,16);wire::u8(chain,player);wire::u8(chain,1);wire::u8(chain,0);
+            chain.append(8,'\0');wire::u8(chain,0);wire::u8(chain,0);wire::u32(chain,55144522);
+            wire::u8(chain,player);wire::u8(chain,2);wire::u8(chain,0);wire::u8(chain,0);wire::u32(chain,0);
+            QVERIFY(session.loadPractice(cache({chain},true),false,false,{}, {},takeover));
+            QCOMPARE(sent.size(),0);QCOMPARE(session.request()["message"].toInt(),16);
+            QCOMPARE(session.request()["actingPlayer"].toInt(),player^perspective);
+            QCOMPARE(session.state().perspectivePlayer,perspective);
+            QVERIFY(session.answer(session.request()["serial"].toInt(),{1}));QCOMPARE(sent.size(),1);
+            QCOMPARE(sent[0][0].toByteArray(),wire::integer(-1));
+        }
+    }
+    void replayTakeover_data() {
+        QTest::addColumn<bool>("modern");QTest::addColumn<int>("perspective");
+        QTest::newRow("yrp1-bottom")<<false<<0;
+        QTest::newRow("yrp2-top")<<true<<1;
+    }
+    void replayTakeover() {
+        QFETCH(bool,modern);QFETCH(int,perspective);
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QTemporaryDir temp;QVERIFY(temp.isValid());
+        QByteArray body=wire::utf16(QStringLiteral("先攻"),20)+wire::utf16(QStringLiteral("后攻"),20);
+        for(int value:{8000,5,1,5<<16})wire::u32(body,value);
+        for(int p=0;p<2;++p) {
+            wire::u32(body,40);for(int i=0;i<40;++i)wire::u32(body,54652250); // 食人虫，双方都可召唤及盖放。
+            wire::u32(body,1);wire::u32(body,23995346);
+        }
+        QByteArray bytes;
+        for(quint32 v:{modern?0x32707279u:0x31707279u,quint32(PRO_VERSION),16u,12345u,quint32(body.size()),0u})wire::u32(bytes,v);
+        bytes.append(8,'\0');
+        if(modern) {for(int i=0;i<8;++i)wire::u32(bytes,12345+i);for(int i=0;i<4;++i)wire::u32(bytes,0);}
+        bytes+=body;
+        const auto original=QUrl::fromLocalFile(temp.filePath("original.yrp"));
+        QFile source(original.toLocalFile());QVERIFY(source.open(QIODevice::WriteOnly));QCOMPARE(source.write(bytes),bytes.size());source.close();
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        QVERIFY(service->openReplay(original));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(1);
+        if(perspective)session.swapReplayView();
+        QVERIFY(service->canTakeOverReplay());QVERIFY(service->takeOverReplay());
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QVERIFY(session.takeoverMode());QVERIFY(!session.replayMode());
+        QCOMPARE(session.state().perspectivePlayer,perspective);QVERIFY(!service->canUndo());
+        const auto initial=session.state().scene();
+        auto ready=[&] {
+            QElapsedTimer timer;timer.start();
+            do {QTest::qWait(10);}while(timer.elapsed()<15000 && (service->busy() || session.request().isEmpty()) && service->error().isEmpty());
+            return !service->busy() && !session.request().isEmpty() && service->error().isEmpty();
+        };
+        auto choose=[&](QString action) {
+            if(!ready())return false;
+            const auto request=session.request();const auto choices=request["options"].toList();int index=-1;
+            for(int i=0;i<choices.size();++i) {
+                const auto item=choices[i].toMap();
+                if(item["action"].toString()==action || item["label"].toString()==action){index=i;break;}
+                if(item["decline"].toBool())index=i;
+            }
+            if(index<0 && !choices.isEmpty())index=0;
+            return index>=0 && session.answer(request["serial"].toInt(),{index});
+        };
+        for(int i=0;i<20 && session.request()["message"].toInt()!=11;++i)QVERIFY(choose({}));
+        QVERIFY(ready());QCOMPARE(session.request()["message"].toInt(),11);
+        QCOMPARE(session.request()["actingPlayer"].toInt(),perspective);
+        QVERIFY(choose(QStringLiteral("通常召唤")));
+        for(int i=0;i<20 && session.state().instanceAt(0,4,0)==0;++i)QVERIFY(choose({}));
+        QVERIFY(ready());QVERIFY(session.state().instanceAt(0,4,0)>0);
+        // 上方也必须交回用户操作，不能沿用练习机器人的自动跳过。
+        for(int i=0;i<30 && !(session.state().turnPlayer==1 && session.request()["message"].toInt()==11);++i)
+            QVERIFY(choose(QStringLiteral("结束回合")));
+        QVERIFY(ready());QCOMPARE(session.state().turnPlayer,1);QCOMPARE(session.request()["message"].toInt(),11);
+        QCOMPARE(session.request()["actingPlayer"].toInt(),1^perspective);QCOMPARE(session.state().perspectivePlayer,perspective);
+        QVERIFY(choose(QStringLiteral("通常召唤")));
+        for(int i=0;i<20 && !session.state().instanceAt(1,4,0);++i)QVERIFY(choose({}));
+        QVERIFY(ready());QVERIFY(session.state().instanceAt(1,4,0)>0);QVERIFY(service->canUndo());
+        QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().perspectivePlayer,perspective);
+        const auto branch=QUrl::fromLocalFile(temp.filePath("branch.yrp"));QVERIFY(service->savePracticeReplay(branch));
+        QVERIFY(service->retrySameDeal());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),initial);QVERIFY(!service->canUndo());
+        service->stopPractice();QVERIFY(!session.takeoverMode());
+        QVERIFY(service->openReplay(branch));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(session.replayMode(),qPrintable(service->error()));
+        session.seekReplay(session.replayLength());if(perspective)session.swapReplayView();
+        const auto branchScene=session.state().scene();
+        QVERIFY(service->canTakeOverReplay());QVERIFY(service->takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),branchScene);
+        QVERIFY(!service->canUndo());QCOMPARE(session.state().perspectivePlayer,perspective);
+        service->stopPractice();QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),bytes);
+    }
     void shadowKeepsSummonHistory() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));

@@ -7,6 +7,7 @@ Rectangle {
     id: panel
     required property var session
     property var exporter: null
+    property var engine: null
     property int firstStep: 1
     property int lastStep: 0
     readonly property int endStep: lastStep || session.replayLength
@@ -328,10 +329,20 @@ Rectangle {
             }
         }
         Item { Layout.fillHeight: true }
+        PairButton {
+            objectName: "replayTakeover"; text: panel.engine?.busy ? "正在接管…" : "从此处接管"
+            caption: true; symbol: "play"; visible: !!panel.engine
+            enabled: !!panel.engine?.canTakeOverReplay
+            onClicked: panel.engine.takeOverReplay()
+        }
+        Label {
+            Layout.fillWidth: true; visible: !!panel.engine?.error
+            text: panel.engine?.error || ""; color: Theme.error; wrapMode: Text.Wrap
+        }
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             PairButton { objectName: "replaySwap"; text: "切换视角"; caption: true; symbol: "swap"; iconSize: 16; onClicked: panel.session.swapReplayView() }
-            PairButton { objectName: "replayExit"; text: "退出录像"; caption: true; symbol: "exit-practice"; iconSize: 16; onClicked: panel.session.leave() }
+            PairButton { objectName: "replayExit"; text: "退出录像"; caption: true; symbol: "exit-practice"; iconSize: 16; onClicked: { if(panel.engine?.busy)panel.engine.cancel();else panel.session.leave() } }
         }
     }
 }

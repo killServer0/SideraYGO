@@ -8,6 +8,7 @@ namespace sidera {
 class PracticeProbe;
 class EngineService : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool canTakeOverReplay READ canTakeOverReplay NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool hosting READ hosting NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -46,6 +47,8 @@ public:
     bool fixedOpening() const {return practiceDeck_.contains("opening");}
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
+    bool canTakeOverReplay() const;
+    Q_INVOKABLE bool takeOverReplay();
     Q_INVOKABLE bool openReplay(const QUrl& file);
     Q_INVOKABLE bool hostRoom(int port,const QString& nickname,const QString& room,const QString& password,const QVariantMap& settings);
     Q_INVOKABLE void cancel();
@@ -64,7 +67,12 @@ private:
     QString superPre_,replayScripts_;
     QList<QStringList> replayAttempts_;
     void tryReplay();
-    QVariantMap practiceDeck_;
+    QVariantMap practiceDeck_,takeoverInfo_;
+    QList<QByteArray> takeoverPrefix_;
+    QList<QPair<int,int>> replayDecisions_;
+    QStringList replayArguments_;
+    int takeoverResponse() const;
+    bool retryTakeover();
     QVariantList openingCodes_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;

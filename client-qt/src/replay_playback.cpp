@@ -30,6 +30,7 @@ void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QB
         const auto& frame=frames[i];
         if(!prompt(frame,current?PromptMode::Restore:PromptMode::History)) {
             state_.apply(frame);
+            if(takeoverMode_)state_.perspectivePlayer=seat_;
             updateEvent(frame);
             continue;
         }
@@ -73,8 +74,8 @@ void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QB
     if(answered!=history.size())throw wire::Error("练习响应步骤不一致");
 }
 bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOpening,const QList<QByteArray>& simulatedSums,
-                               const QList<QByteArray>& history) {
-    if(active_ && !practiceMode_)return false;
+                               const QList<QByteArray>& history,const QVariantMap& takeover) {
+    if(active_ && !practiceMode_ && !(replayMode_ && !takeover.isEmpty()))return false;
     try {
         wire::Reader r(cache);const auto magic=r.take(6);const bool delta=magic=="YQPD1\n";
         if((magic!="YQPR1\n" && !delta) || (reset && delta) || cache.size()>64*1024*1024)throw wire::Error("练习缓存格式错误");
@@ -85,19 +86,23 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
         const int begin=reset || delta?0:practiceFrames_;
         if(begin>frames.size())throw wire::Error("练习步骤不一致");
         if(reset) {
-            if(practiceMode_) {
+            if(practiceMode_ || replayMode_) {
                 // 撤销和重新开始都在原牌桌上进行，避免闪回首页。
                 presentationTimer_.stop();pendingPresentation_.clear();clearRequest();emit replayReset();
             } else leave();
+            replayTimer_.stop();replayMode_=replayPlaying_=false;
+            takeoverMode_=!takeover.isEmpty();
             state_=DuelState{};state_.cardType=cardType;pendingOverlayMoves_.clear();messageOffset_=0;messages_.clear();
             waiting_=false;eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;lastPrompt_.clear();
             gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;seat_=0;names_[0]=QStringLiteral("练习");names_[1]=QStringLiteral("机器人");
+            if(takeoverMode_) {seat_=takeover.value("perspective").toInt();names_[0]=takeover.value("first").toString();names_[1]=takeover.value("second").toString();}
+            state_.perspectivePlayer=seat_;
         }
         if(reset)drawIndex_=0;
         if(delta)drawSources_.append(sources);
         else drawSources_=std::move(sources);
         practiceSums_=simulatedSums;
-        practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=QStringLiteral("自由练习");
+        practiceMode_=active_=joined_=inDuel_=true;error_.clear();status_=takeoverMode_?QStringLiteral("录像接管"):QStringLiteral("自由练习");
         practiceFrames_=delta?practiceFrames_+int(frames.size()):int(frames.size());
         // 新开局也走消息队列，保证抽卡、准备、主要阶段依次展示；只有撤销才立即恢复。
         if(reset && !animateOpening) {

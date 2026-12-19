@@ -19,7 +19,7 @@ Control {
     readonly property bool counters: !browsing && controller.counterRequest
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
-    readonly property bool extra: browsing && player === 0 && location === 64
+    readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
     readonly property var cards: browsing && opened ? controller.pileCards(player, location) : []
     readonly property var choices: browsing && controller.actionRequest && !controller.gallery.opened
         ? controller.options.filter(o => !o.decline && o.relativePlayer === player && o.location === location) : []
@@ -64,7 +64,7 @@ Control {
         return (first.relativePlayer ? "对方" : "我方") + name
     }
     readonly property string title: browsing
-        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player ? "表侧额外" : "额外卡组"})[location]
+        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
     readonly property int chosenCount: counters ? removals.length : controller.selected.length

@@ -1,5 +1,6 @@
 #include "engine_service.h"
 #include "practice_probe.h"
+#include "replay_setup.h"
 #include <QCoreApplication>
 #include <QFile>
 #include "player_files.h"
@@ -10,6 +11,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QRandomGenerator>
+#include <algorithm>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
@@ -44,7 +46,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
             }
             const auto cache=file.readAll();
             const auto question=PracticeProbe::question(cache);
-            if(!question.isEmpty()) {
+            if(takeoverInfo_.isEmpty() && !question.isEmpty()) {
                 probe_=new PracticeProbe(process_.program(),root_,this,superPre_);
                 if(probe_->start(question,work_.filePath("practice.json"),[this,cache](const QList<QByteArray>& sums){
                     probe_->deleteLater();probe_=nullptr;
@@ -80,15 +82,22 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
             QFile file(work_.filePath("playback.bin"));
             if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024 || !session_.loadReplay(file.readAll()))error_=session_.error().isEmpty()?QStringLiteral("录像缓存读取失败"):session_.error();
-            else {status_=QStringLiteral("录像已载入");emit replayAvailable(replaySource_);}
+            else {
+                replayDecisions_.clear();QFile marks(work_.filePath("playback.bin.decisions"));
+                if(marks.open(QIODevice::ReadOnly) && marks.size()<8*1024*1024)
+                    for(const auto& value:QJsonDocument::fromJson(marks.readAll()).array()) {
+                        const auto mark=value.toObject();replayDecisions_.append({mark["step"].toInt(),mark["response"].toInt()});
+                    }
+                status_=QStringLiteral("录像已载入");emit replayAvailable(replaySource_);
+            }
         } else if(error_.isEmpty() && (code!=0 || exit!=QProcess::NormalExit)) {
             const auto detail=QString::fromUtf8(stderr_).trimmed();
-            error_=replayJob_ && detail.isEmpty()?QStringLiteral("引擎未能还原录像"):detail;
+            error_=!takeoverInfo_.isEmpty()?QStringLiteral("接管未能继续，请撤销或重新载入录像。"):replayJob_ && detail.isEmpty()?QStringLiteral("引擎未能还原录像"):detail;
         }
         if(error_.isEmpty() && exit==QProcess::CrashExit)error_=QStringLiteral("本机引擎意外停止");
         hosting_=false;ready_=false;password_.clear();publishResult();
     });
-    connect(&session_,&DuelSession::changed,this,[this]{if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}});
+    connect(&session_,&DuelSession::changed,this,[this]{if(session_.replayMode())emit changed();if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}});
 }
 void EngineService::publishResult() {
     // 录像错误只交给发起播放的录像库，避免脚本日志常驻首页或出现在联机窗口。
@@ -102,14 +111,14 @@ void EngineService::publishResult() {
 }
 void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArray>& sums) {
     busy_=false;
-    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums,practiceResponses_))error_=session_.error();
+    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums,practiceResponses_,takeoverInfo_))error_=session_.error();
     else {
         // 录像与撤销点只来自正式练习，不包含试选。
         QFile replay(work_.filePath("practice.bin.yrp"));
         practiceReplay_.clear();
-        if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+32 || replay.peek(4)!="yrp1")
+        if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+80 || (replay.peek(4)!="yrp1" && replay.peek(4)!="yrp2"))
             error_=QStringLiteral("无法读取练习录像");
-        else {practiceReplay_=replay.readAll();status_=QStringLiteral("自由练习");}
+        else {practiceReplay_=replay.readAll();status_=takeoverInfo_.isEmpty()?QStringLiteral("自由练习"):QStringLiteral("录像接管");}
     }
     emit changed();
 }
@@ -118,12 +127,15 @@ void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
     process_.setProgram(QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe"));
     process_.setArguments(QStringList{"--data",root_,"--super-pre",superPre_}+arguments);
-    process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_?60000:15000);emit changed();
+    process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_ || !takeoverInfo_.isEmpty()?60000:15000);emit changed();
 }
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
-    replaySource_=file;
+    if(QFileInfo(file.toLocalFile()).size()>2*1024*1024){error_=QStringLiteral("录像文件过大，无法载入。");emit changed();return false;}
+    QFile::remove(work_.filePath("source.yrp"));
+    if(!QFile::copy(file.toLocalFile(),work_.filePath("source.yrp")))return false;
+    replaySource_=file;replayDecisions_.clear();takeoverInfo_.clear();takeoverPrefix_.clear();
     practiceJob_=false;replayJob_=true;
     replayAttempts_={QStringList{}};
     if(!superPre_.isEmpty())replayAttempts_.append(QStringList{"--formal"});
@@ -132,14 +144,14 @@ bool EngineService::openReplay(const QUrl& file) {
     return true;
 }
 void EngineService::tryReplay() {
-    const auto attempt=replayAttempts_.takeFirst();
+    const auto attempt=replayAttempts_.takeFirst();replayArguments_=attempt;
     status_=attempt.isEmpty()?QStringLiteral("正在还原录像…"):QStringLiteral("正在匹配录像脚本…");
-    launch(QStringList{"--replay",replaySource_.toLocalFile(),"--output",work_.filePath("playback.bin"),
+    launch(QStringList{"--replay",work_.filePath("source.yrp"),"--output",work_.filePath("playback.bin"),
         "--player-root",playerRoot_.isEmpty()?root_:playerRoot_}+attempt);
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
-    if(practiceReplay_.size()>0x80000+32 || !writeNewReplay(file,practiceReplay_)) {
+    if(practiceReplay_.size()>0x80000+80 || !writeNewReplay(file,practiceReplay_)) {
         error_=QStringLiteral("未能保存练习录像，请检查文件名和录像目录。");emit changed();return false;
     }
     error_.clear();status_=QStringLiteral("练习录像已保存");emit replayAvailable(file);emit changed();return true;
@@ -168,6 +180,7 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
         for(const auto& code:*opening)valid=remaining.removeOne(code.toUInt()) && valid;
         if(!valid){error_=QStringLiteral("请选择主卡组中实际存在的起手卡片");emit changed();return false;}
     }
+    takeoverInfo_.clear();takeoverPrefix_.clear();
     practiceDeck_=deck.data();if(opening)practiceDeck_["opening"]=*opening;
     openingCodes_.clear();emit openingCodesChanged();
     practiceReplay_.clear();
@@ -175,11 +188,13 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
     return runPractice(true,true);
 }
 bool EngineService::restartCurrentPractice() {
+    if(!takeoverInfo_.isEmpty())return retryTakeover();
     if(!session_.practiceMode() || practiceDeck_.isEmpty())return false;
     const auto opening=practiceDeck_.value("opening").toList();
     return beginPractice(practiceDeck_,opening.isEmpty()?nullptr:&opening);
 }
 bool EngineService::retrySameDeal() {
+    if(!takeoverInfo_.isEmpty())return retryTakeover();
     if(busy_ || !session_.practiceMode() || practiceDeck_.isEmpty())return false;
     // 保留练习牌表和原始随机种子，按本局的顺序重新发牌。
     practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
@@ -191,17 +206,22 @@ bool EngineService::undoPractice() {
 }
 bool EngineService::runPractice(bool reset,bool animateOpening) {
     if(root_.isEmpty() || !work_.isValid())return false;
+    reset=reset || process_.state()!=QProcess::Running;
     QJsonObject data=QJsonObject::fromVariantMap(practiceDeck_);data["seed"]=double(practiceSeed_);
     data["reset"]=reset;
+    if(!takeoverInfo_.isEmpty()) {
+        data["replaySource"]=work_.filePath("source.yrp");
+        data["playerRoot"]=playerRoot_.isEmpty()?root_:playerRoot_;
+    }
     QJsonArray responses;for(const auto& response:practiceResponses_)responses.append(QString::fromLatin1(response.toBase64()));data["responses"]=responses;
     QFile file(work_.filePath("practice.json"));
     if(!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(data).toJson())<0){error_=QStringLiteral("无法写入练习记录");emit changed();return false;}
     file.close();practiceReset_=reset;practiceOpening_=animateOpening;practiceJob_=true;replayJob_=false;status_=QStringLiteral("正在恢复练习…");
     if(process_.state()==QProcess::Running) {
-        error_.clear();busy_=true;cancelled_=false;deadline_.start(15000);
+        error_.clear();busy_=true;cancelled_=false;deadline_.start(reset && !takeoverInfo_.isEmpty()?60000:15000);
         if(process_.write("STEP\n")!=5){busy_=false;deadline_.stop();error_=QStringLiteral("练习引擎连接中断");emit changed();return false;}
         emit changed();
-    } else launch({"--practice-live",file.fileName(),"--output",work_.filePath("practice.bin")});
+    } else launch(QStringList{"--practice-live",file.fileName(),"--output",work_.filePath("practice.bin")}+(takeoverInfo_.isEmpty()?QStringList{}:replayArguments_));
     return true;
 }
 void EngineService::stopPractice() {
@@ -209,6 +229,29 @@ void EngineService::stopPractice() {
     delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
     session_.leave();practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
-    openingCodes_.clear();emit openingCodesChanged();
+    openingCodes_.clear();emit openingCodesChanged();takeoverInfo_.clear();takeoverPrefix_.clear();
+}
+int EngineService::takeoverResponse() const {
+    if(!session_.replayMode() || session_.state().winner>=0)return -1;
+    const auto mark=std::lower_bound(replayDecisions_.cbegin(),replayDecisions_.cend(),session_.replayPosition(),
+        [](const QPair<int,int>& value,int step){return value.first<step;});
+    return mark==replayDecisions_.cend()?-1:mark->second;
+}
+bool EngineService::canTakeOverReplay() const {return !busy_ && takeoverResponse()>=0;}
+bool EngineService::takeOverReplay() {
+    if(!canTakeOverReplay() || process_.state()!=QProcess::NotRunning)return false;
+    try {
+        const auto origin=readReplaySetup(work_.filePath("source.yrp"));
+        const int count=takeoverResponse();wire::Reader r(origin.actions);QList<QByteArray> prefix;
+        for(int i=0;i<count;++i) {const int n=r.u8();if(!n)throw wire::Error("录像响应缺失");prefix.append(r.take(n));}
+        takeoverInfo_={{"perspective",session_.replayPerspective()},{"first",origin.first},{"second",origin.second}};
+        takeoverPrefix_=prefix;practiceResponses_=prefix;practiceCheckpoints_.clear();practiceReplay_.clear();practiceDeck_.clear();
+        openingCodes_.clear();emit openingCodesChanged();session_.playReplay(false);
+        return runPractice(true);
+    } catch(const std::exception&) {error_=QStringLiteral("无法从此处接管，请重新载入录像后重试。");emit changed();return false;}
+}
+bool EngineService::retryTakeover() {
+    if(busy_ || !session_.takeoverMode())return false;
+    practiceResponses_=takeoverPrefix_;practiceCheckpoints_.clear();practiceReplay_.clear();return runPractice(true);
 }
 }

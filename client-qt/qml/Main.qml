@@ -581,7 +581,7 @@ ApplicationWindow {
                         visible: !window.videoRendering && !activityPanel.showSideCards && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
-                        practiceMode:window.practiceLayout
+                        practiceMode:window.practiceLayout && !window.session.takeoverMode
                         account:client.mycard
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
@@ -769,7 +769,7 @@ ApplicationWindow {
                             buttonHeight: Math.min(42 * duelStage.buttonScale, (duelStage.handControlSpace - 16 - (buttonCount-1)*spacing)/buttonCount)
                             textSize: Math.round(12.7 * unit)
                             z: 5
-                            visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
+                            visible: !window.session.takeoverMode && !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
                         }
                     }
@@ -1017,6 +1017,7 @@ ApplicationWindow {
                         objectName: "replayPanel"
                         anchors.fill: parent
                         visible: window.replayLayout && !window.videoRendering
+                        engine: client.engine
                         exporter: window.videoExport
                         session: window.session
                     }
@@ -1027,7 +1028,7 @@ ApplicationWindow {
                         blocked: duelAnimations.exitingPractice || duelAnimations.presentationBusy
                         onSaveRequested: replayDialog.show(true)
                         onEditRequested: practiceOpening.open()
-                        onExitRequested: duelAnimations.collectPractice(window.scene,client.deckEditor.data)
+                        onExitRequested: { if(window.session.takeoverMode)client.engine.stopPractice();else duelAnimations.collectPractice(window.scene,client.deckEditor.data) }
                     }
                     ChatPanel {
                         objectName: "chatPanel"

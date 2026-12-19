@@ -53,6 +53,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
     Q_PROPERTY(QVariantList replays READ replays NOTIFY changed)
     Q_PROPERTY(int unsavedReplayCount READ unsavedReplayCount NOTIFY changed)
+    Q_PROPERTY(bool takeoverMode READ takeoverMode NOTIFY changed)
     Q_PROPERTY(bool replayMode READ replayMode NOTIFY changed)
     Q_PROPERTY(bool replayPlaying READ replayPlaying NOTIFY changed)
     Q_PROPERTY(int replayPosition READ replayPosition NOTIFY changed)
@@ -61,9 +62,10 @@ class DuelSession : public QObject {
     Q_PROPERTY(double replaySpeed READ replaySpeed WRITE setReplaySpeed NOTIFY changed)
 public:
     explicit DuelSession(QObject* parent=nullptr);
+    bool takeoverMode() const {return takeoverMode_;}
     bool practiceMode() const {return practiceMode_;}
     bool loadPractice(const QByteArray& cache,bool reset,bool animateOpening=false,
-                      const QList<QByteArray>& simulatedSums={},const QList<QByteArray>& history={});
+                      const QList<QByteArray>& simulatedSums={},const QList<QByteArray>& history={},const QVariantMap& takeover={});
     ~DuelSession() override;
     Q_INVOKABLE bool join(const QString& address, int port, const QString& name, const QString& password, bool spectate=false, int version=0x1362);
     Q_INVOKABLE bool reconnectDuel();
@@ -178,7 +180,8 @@ signals:
     void replaySaved(const QUrl& file);
     void deckSubmitted(const QUrl& file);
 private:
-    bool practiceMode_=false;
+    bool practiceMode_=false,takeoverMode_=false;
+    int selectingPlayer_=0;
     QList<QByteArray> practiceSums_;
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
     QString probeRoot_,probeSuperPre_;
