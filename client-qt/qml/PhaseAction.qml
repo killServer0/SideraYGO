@@ -26,7 +26,8 @@ Button {
     }
     contentItem: Text {
         text: action.text
-        font.pixelSize: 24; font.weight: Font.DemiBold; font.letterSpacing: 1.7
+        font.pixelSize: 20; font.weight: Font.DemiBold; font.letterSpacing: 0.7
+        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         topPadding: action.down ? 21 : 18

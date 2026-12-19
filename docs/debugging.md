@@ -43,7 +43,7 @@ pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -Scene Phase
 
 Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行包。在正常的 Windows 开发环境单独调用，若当前环境强制离屏平台或软件后端，工具会拒绝输出。可在调用进程中设置 `QSG_INFO=1` 核对图形设备。升级 Qt 后复核高 DPI 下画面四边和详情裁剪。特殊交互仍用下方的软件离屏测试验证，交付此类截图时注明渲染差异。
 
-阶段预览使用实际对局组件和示例指令。`phase.png` 和 `phase-strip.png` 用于对照常驻信息、阶段操作区及其与格线的对齐。`phase-1.png`、`phase-4.png`、`phase-8.png` 分别定格对方新回合、我方主要阶段和战斗阶段。动画时序和指令提交另由 `test_phaseRibbonYieldsAndFollowsReplaySpeed`、`test_phaseTouchReleaseAndDoubleClick` 和 `firstPhaseCarriesTurnWithoutHoldingRequests` 验证。
+阶段预览使用实际对局组件和示例指令。`phase.png` 和 `phase-strip.png` 用于对照常驻信息、阶段操作区及其与格线的对齐。`phase-1.png`、`phase-4.png`、`phase-8.png` 分别定格对方新回合、我方主要阶段和战斗阶段。动画时序和指令提交另由 `test_phaseRibbonYieldsAndFollowsReplaySpeed`、`test_phaseTouchReleaseAndDoubleClick` 和 `phasePrecedesQuickResponse` 验证。
 
 ## 程序自身截图
 
@@ -229,7 +229,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `DeckSearch` 检查先选大类、卡框取并集、特性取交集、等级双向拖选和种族弹层。带本地测试卡库时设置 `YGO_TEST_CAPTURE_DIR`，查看 `effect-levels.png`、`races-1100.png` 和 `filters-1440.png`。在卡库截取前 200 条结果前应用全部条件，避免界面先取结果再过滤时漏卡。
 
-决斗盘的 `dockSurface` 在空闲和有内容时保持可见。回合、阶段、投掷结果、响应、选项和服务器等待提示共用 `responseDock`。短提示两侧使用 `DockAccent`，操作项共用 `DockFace`。底栏内的 `ResponseDialog` 将题目与选项左右排列，单卡效果确认把回答放在正文右侧，卡名宣言并排显示输入和结果。对照 `dock-idle.png`、`duel-reply-wait.png`、`dock-14.png`、`dock-140.png`、`dock-declare.png` 和 `trigger-effect.png` 检查外框、内容边界与操作位置。以 `test_duelBannerFollowsDock`、`test_dockChoicesAndResultFit` 和 `test_zLiveLayoutAndGraveRefresh` 核对小窗、缩放和阶段切换，检查新询问出现时旧阶段立即让位。卡片大图仍按投影后的中央格定位。
+决斗盘的 `dockSurface` 在空闲和有内容时保持可见。回合、阶段、投掷结果、响应、选项和服务器等待提示共用 `responseDock`。短提示两侧使用 `DockAccent`，操作项共用 `DockFace`。底栏内的 `ResponseDialog` 将题目与选项左右排列，单卡效果确认把回答放在正文右侧，卡名宣言并排显示输入和结果。对照 `dock-idle.png`、`duel-reply-wait.png`、`dock-14.png`、`dock-140.png`、`dock-declare.png` 和 `trigger-effect.png` 检查外框、内容边界与操作位置。以 `test_duelBannerFollowsDock`、`test_dockChoicesAndResultFit` 和 `test_zLiveLayoutAndGraveRefresh` 核对小窗、缩放和阶段切换，检查阶段播报短暂停留后给询问让位。卡片大图仍按投影后的中央格定位。
 
 场地与决斗盘之间始终保留分界线。我方操作时下沿光条与分界线重合，对方思考时上沿亮起。两侧光效和分界线独立于牌桌的裁剪区。用 `test_tableDividerAndEdgeGlow` 检查两侧贴边、对方思考、关闭装饰光效及窗口缩放。阶段在额外怪兽区左侧，左下角显示时点文字，右下角依次放整理手牌、忽略、全部和可用。底栏的响应询问按收到请求时的连锁状态区分首次发动和继续连锁，青色光条和左下角「自由行动」表示可以正常行动。发动和连锁询问使用两侧渐隐的金色光线。可选连锁显示发动卡名和对应效果，整行文字不接收悬停和点击，不切换卡片详情。连锁、自由时点、诱发和单卡效果确认用右键跳过。连锁提示在当前环右侧，无连锁时在底栏居中。浏览卡堆和选卡优先占用提示区域，收起后继续等待响应。「不连锁」「不发动」「跳过」和无可发动时的「继续」是纯提示，必须发动时隐藏。独立场地测试没有底栏时，场上「选卡」按钮按卡片实际投影排除重叠部分。用 `test_chainCueHugsVisibleContent` 检查留白及额外怪兽区占用变化，用 `test_chainCuePassesClicksToAdjacentCards` 检查两侧守备怪兽、下方怪兽的边缘点击、卡名与右键提示重叠卡面时的穿透和选卡入口布局。黄光只反映卡片是否可用。单卡诱发确认显示卡图和动作，通用是非题保留原文。用 `test_zLiveLayoutAndGraveRefresh` 中的 `checkTimingTransition` 检查准备阶段、特召成功、墓地响应、额外卡组仅查看和恢复特殊召唤。场上直选不重复显示底栏列表。右键优先收起当前卡片菜单或列表，仅在服务器提供放弃选项时才能跳过响应。动作按卡片实例分组，仍按原始序号提交。用 `test_actionMenuFollowsContentAndKeepsCardClear` 验证菜单随内容收放、消除重复说明并避开悬停卡名。用 `test_galleryRestoresChoicesAndKeepsOriginalIndex` 检查卡堆操作分组、选卡恢复及响应索引，用 `test_zLiveLayoutAndGraveRefresh` 检查悬停连锁时的流光转移。对象离区后移除相应关系，来源的历史记录仍保留。另有 `test_graveScrollFollowsOnlyCardChanges` 和 `test_fieldCornersTrackOccupiedExtraZone` 覆盖墓地末排及共享格归属。
 

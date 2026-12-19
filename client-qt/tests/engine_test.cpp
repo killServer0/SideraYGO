@@ -467,12 +467,12 @@ end
         QVERIFY(service->startPractice(deck.data()));
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
-        QCOMPARE(durations,QList<int>({160,160,160}));
+        QCOMPARE(durations,QList<int>({480,480,480}));
         QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),5);
         QVERIFY2(firstDrawTimes[1][0]-firstDrawTimes[0][0]>=300,"双方开局起手先后播放，各自五张牌错峰起飞");
         QCOMPARE(openingDrawDelays[0],openingDrawDelays[1]);
         QCOMPARE(openingDrawDelays[0],QList<int>({0,41,83,124,166}));
-        QVERIFY2(times[1]-times[0]>=150 && times[2]-times[1]>=150,"缩短停留后，抽卡与准备阶段仍须完整展示，不能覆盖提示");
+        QVERIFY2(times[1]-times[0]>=470 && times[2]-times[1]>=470,"抽卡和准备阶段应分别留出阅读时间");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
         const auto initial=session.state().scene(),request=session.request();const auto options=request["options"].toList();int action=-1;
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}
@@ -483,7 +483,7 @@ end
         QCOMPARE(openingPlayers,QList<int>({0,1,0}));
         QVERIFY(!bannerTexts.contains(QStringLiteral("第 2 回合")));
         for(int i=0;i<bannerDurations.size();++i) {
-            QVERIFY2(QList<int>({160,320,500}).contains(bannerDurations[i]),qPrintable(bannerTexts[i]));
+            QVERIFY2(QList<int>({480,500}).contains(bannerDurations[i]),qPrintable(bannerTexts[i]));
             if(i)QVERIFY2(bannerTimes[i]-bannerTimes[i-1]>=bannerDurations[i-1]-10,qPrintable(bannerTexts[i-1]+" -> "+bannerTexts[i]));
         }
         phases.clear();QVERIFY(service->undoPractice());

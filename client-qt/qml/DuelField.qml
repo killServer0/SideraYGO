@@ -512,27 +512,17 @@ Item {
                     x: 244-width/2; y: 360-height/2
                     width: 124; height: 80
                     transform: Matrix4x4 { matrix: field.upright(-256,phaseIndicator.height/2) }
-                    Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合"+ownerLabel.text+"，"+text
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 2; height: 27
-                        Text {
-                            objectName: "currentGameTurn"
-                            width: Math.min(70,implicitWidth); height: parent.height
-                            verticalAlignment: Text.AlignVCenter
-                            textFormat: Text.StyledText
-                            text: "第 <font size='+1'><b><i>"+field.turn+"</i></b></font> 回合"
-                            font.pixelSize: 15; font.weight: Font.Medium
-                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
-                            color: phaseIndicator.owner
-                        }
-                        Text {
-                            id: ownerLabel
-                            objectName: "phaseOwner"
-                            height: parent.height; verticalAlignment: Text.AlignVCenter
-                            text: field.turnPlayer === 1 ? " · 对方" : " · 我方"
-                            color: phaseIndicator.owner; font.pixelSize: 15
-                        }
+                    Accessible.name: "第 "+field.gameNumber+" 局，"+turnLine.text+"，"+(field.turnPlayer === 1 ? "对方" : "我方")+"，"+text
+                    Text {
+                        id: turnLine
+                        objectName: "currentGameTurn"
+                        y: 2; width: parent.width; height: 27
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        textFormat: Text.PlainText
+                        text: "第 "+field.turn+" 回合"
+                        font.pixelSize: 15
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
+                        color: phaseIndicator.owner
                     }
                     Text {
                         id: phaseName
@@ -577,8 +567,7 @@ Item {
                         required property var modelData
                         objectName: "phaseAction-" + modelData.index
                         phase: modelData.phase
-                        text: field.interaction?.classic ? (phase === 8 ? "战斗" : phase === 256 ? "主要 2" : "结束")
-                                                         : field.phaseLabel(phase)
+                        text: phase === 8 ? "战斗阶段" : phase === 256 ? "主要阶段 2" : "结束阶段"
                         Accessible.name: modelData.label
                         opacity: field.phaseCovered ? 0 : field.entryProgress
                         x: (phase === 512 ? 756 : 500) - width/2

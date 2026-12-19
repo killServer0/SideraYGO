@@ -445,7 +445,7 @@ private slots:
                 QByteArray::fromHex("5b00b0040000"),QByteArray::fromHex("5e00401f0000")})));
             s.playReplay(false);
             while(s.replayPosition()<s.replayLength())s.stepReplay();
-            const QList<int> normal{500,500,160,167,167,383,167};
+            const QList<int> normal{500,500,480,167,167,383,167};
             QCOMPARE(animations.size(),normal.size());
             for(int i=0;i<normal.size();++i)
                 QCOMPARE(animations[i][0].toMap()["duration"].toInt(),qRound(normal[i]/speed));
@@ -2531,16 +2531,28 @@ private slots:
         QTRY_COMPARE(s.state().phase,4);
         QVERIFY(s.active());
     }
-    void firstPhaseCarriesTurnWithoutHoldingRequests() {
+    void phasePrecedesQuickResponse() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        s.setPresentationEnabled(true);s.setChainMode(2);
         QSignalSpy events(&s,&DuelSession::animationRequested);
+        QElapsedTimer elapsed;elapsed.start();
+        QList<qint64> times;
+        connect(&s,&DuelSession::animationRequested,this,[&](const QVariantMap&){times.append(elapsed.elapsed());});
+        qint64 promptTime=-1;
+        connect(&s,&DuelSession::requestChanged,this,[&]{
+            if(!s.request().isEmpty() && promptTime<0)promptTime=elapsed.elapsed();
+        });
+        // 一次收包内连续出现两个阶段和快速时点询问。
+        const auto quick=wire::packet(1,QByteArray::fromHex("10000000")+QByteArray(8,'\0'));
         peer->write(wire::packet(1,QByteArray::fromHex("2801"))
                     +wire::packet(1,QByteArray::fromHex("290200"))
-                    +wire::packet(1,QByteArray::fromHex("290400")));
-        QTRY_COMPARE(s.state().phase,4);
+                    +wire::packet(1,QByteArray::fromHex("290400"))+quick);
+        QTRY_VERIFY(promptTime>=0);
+        QCOMPARE(s.state().phase,4);
+        QCOMPARE(s.request()["message"].toInt(),16);
         QCOMPARE(events.size(),2);
         const auto first=events[0][0].toMap(),second=events[1][0].toMap();
         QCOMPARE(first["style"].toString(),QStringLiteral("phase"));
@@ -2549,8 +2561,22 @@ private slots:
         QCOMPARE(first["previousPhase"].toInt(),0);
         QCOMPARE(first["phase"].toInt(),2);
         QCOMPARE(second["previousPhase"].toInt(),2);
-        QCOMPARE(first.value("hold",-1).toInt(),0);
-        QCOMPARE(second.value("hold",-1).toInt(),0);
+        QCOMPARE(times.size(),2);
+        QCOMPARE(first["duration"].toInt(),480);
+        QCOMPARE(second["duration"].toInt(),480);
+        QVERIFY(times[1]-times[0]>=470);
+        QVERIFY(promptTime-times[1]>=470);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        events.clear();
+        peer->write(wire::packet(1,QByteArray::fromHex("290800"))
+                    +wire::packet(1,QByteArray::fromHex("291000"))
+                    +wire::packet(1,QByteArray::fromHex("292000"))
+                    +wire::packet(1,QByteArray::fromHex("294000"))
+                    +wire::packet(1,QByteArray::fromHex("291000"))
+                    +wire::packet(1,QByteArray::fromHex("298000"))+quick);
+        QTRY_VERIFY(!s.request().isEmpty());
+        QCOMPARE(events.size(),1);
+        QCOMPARE(events.first()[0].toMap()["phase"].toInt(),8);
     }
     void visualEventsKeepHiddenDrawsPrivate() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

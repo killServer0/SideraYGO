@@ -802,8 +802,11 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         // 新回合只更新状态。首个实际阶段携带回合信息，跳过抽卡时也不虚构阶段。
         // 视角随消息固化，避免动画先于界面属性刷新时读到上一回合。
         const auto info=state_.info();
-        // 本地练习的快速开局保留原步距，联机不能让播报占用玩家计时。
-        events.append(QVariantMap{{"kind","banner"},{"style","phase"},{"duration",160},{"hold",practiceMode_ ? 160 : 0},
+        // 战斗内部步骤不播报，也不延迟响应。直接进入战斗步骤时仍播报一次。
+        const int phase=state_.phase;
+        if(phase==0x20 || phase==0x40 || phase==0x80 || (phase==0x10 && (before.phase & 0xf8)))return events;
+        // 只保留入场和短暂的阅读时间，余下的淡出可由下一次询问接替。
+        events.append(QVariantMap{{"kind","banner"},{"style","phase"},{"duration",480},
             {"phase",state_.phase},{"previousPhase",before.phase},{"text",info.value("phaseName")},
             {"turn",state_.turn},{"turnPlayer",info.value("turnPlayer")}});
     } else if(msg==110 || msg==111) {

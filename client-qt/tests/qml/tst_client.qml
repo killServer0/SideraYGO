@@ -3848,7 +3848,7 @@ Item {
             const ribbon=findChild(surface,"duelBanner")
             function phase(p,previous,rate=1) {
                 surface.play({kind:"banner",style:"phase",phase:p,previousPhase:previous,
-                    text:"阶段",playbackRate:rate,duration:Math.round(160/rate)})
+                    text:"阶段",playbackRate:rate,duration:Math.round(480/rate)})
             }
             phase(1,0)
             compare(ribbon.duration,820)
@@ -5360,7 +5360,7 @@ Item {
                 {index: 4, phase: 8, label: "进入战斗阶段"}, {index: 5, phase: 512, label: "结束回合"}]}
             waitForRendering(board)
             const button = findChild(board.field, "phaseAction-4")
-            verify(button !== null);compare(button.text, "BP")
+            verify(button !== null);compare(button.text, "战斗阶段")
             mouseClick(button);compare(testSession.answeredChoices, [4])
         }
         function test_phaseTouchReleaseAndDoubleClick() {
@@ -5373,7 +5373,7 @@ Item {
                 {index:9,phase:8,label:"进入战斗阶段"},{index:7,phase:512,label:"结束回合"}]}
             waitForRendering(board)
             const action=findChild(board.field,"phaseAction-9"),end=findChild(board.field,"phaseAction-7")
-            compare(action.text,"战斗");compare(end.text,"结束")
+            compare(action.text,"战斗阶段");compare(end.text,"结束阶段")
             const plane=findChild(board.field,"duelPlane")
             for(const b of [action,end]){
                 const center=b.mapToItem(plane,b.width/2,b.height/2)
@@ -5393,7 +5393,7 @@ Item {
             testSession.request={serial:87,message:10,options:[
                 {index:5,phase:256,label:"进入主要阶段 2"},{index:3,phase:512,label:"结束回合"}]}
             const next=findChild(board.field,"phaseAction-5")
-            compare(next.text,"主要 2")
+            compare(next.text,"主要阶段 2")
             mouseClick(next,9,10)
             compare(testSession.answerCount,1,"双击不能跳过战斗阶段")
             wait(320)
@@ -5413,6 +5413,17 @@ Item {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             board.field.live=true
             const indicator=findChild(board.field,"currentPhaseIndicator")
+            const turn=findChild(indicator,"currentGameTurn")
+            board.field.turn=4
+            board.field.phase=4
+            verify(!findChild(indicator,"phaseOwner"))
+            for(const [player,tint] of [[0,"#96e7ff"],[1,"#ff9fb8"]]) {
+                board.field.turnPlayer=player
+                compare(turn.text,"第 4 回合")
+                compare(String(turn.color),tint)
+                compare(turn.horizontalAlignment,Text.AlignHCenter)
+                compare(turn.width,indicator.width)
+            }
             const plane=findChild(board.field,"duelPlane")
             for(const entry of [[1,"DP"],[2,"SP"],[4,"M1"],[8,"BP"],[16,"BP"],[32,"BP"],[64,"BP"],[128,"BP"],[256,"M2"],[512,"EP"]]) {
                 board.field.phase=entry[0]
@@ -5434,6 +5445,8 @@ Item {
             for(const option of options) {
                 const button=findChild(board.field,"phaseAction-"+option.index)
                 verify(button!==null)
+                compare(button.contentItem.lineCount,1)
+                verify(button.contentItem.contentWidth<=button.contentItem.width && !button.contentItem.truncated)
                 const center=button.mapToItem(plane,button.width/2,button.height/2)
                 verify(Math.abs(center.x-(option.phase===512?756:500))<0.01,"EP 固定在右格，BP/M2 固定在中格并水平居中")
                 verify(Math.abs(center.y-360)<0.01,"阶段按钮应在格子内垂直居中")
@@ -8478,8 +8491,9 @@ Item {
                 verify(item("firstBadge-0").visible)
                 verify(item("playerFrame-0").current)
                 verify(!item("playerFrame-1").current)
-                compare(gameTurn.text.replace(/<[^>]*>/g,""),"第 1 回合")
-                compare(findChild(phase,"phaseOwner").text," · 我方")
+                compare(gameTurn.text,"第 1 回合")
+                verify(!gameTurn.font.italic)
+                compare(String(gameTurn.color),"#96e7ff")
                 compare(client.scene.opponentGrave.length, 6)
                 if(captureDirectory && (data.tag === "minimum" || data.tag === "standard" || data.tag === "maximized")) {
                     wait(750)
