@@ -172,6 +172,62 @@ Item {
                 tryCompare(banished,"visible",true)
             } finally { binding.when=false }
         }
+        function test_chainReflowKeepsExistingRings() {
+            const markers=item("chainMarkers")
+            const zone={player:0,location:16,sequence:0}
+            const links=[1,2,3,4,5,6].map(number=>({number,player:0,traceZone:zone}))
+            const data=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:markers,property:"links",value:links.slice(0,1)})
+            try {
+                const first=item("chainMarker-1")
+                tryCompare(first,"entrance",1)
+                compare(first.offsetY,0)
+                const initialPhase=markers.phase
+                data.value=links.slice(0,2)
+                const second=item("chainMarker-2")
+                tryVerify(()=>first.offsetY<0 && first.offsetY>-first.step/2,500)
+                compare(first.entrance,1)
+                tryCompare(second,"offsetY",second.step/2)
+                tryCompare(first,"offsetY",-first.step/2)
+                verify(markers.phase>initialPhase)
+                data.value=links.slice(0,3)
+                const third=item("chainMarker-3")
+                tryCompare(second,"offsetY",0)
+                tryCompare(third,"offsetY",third.step)
+                tryCompare(first,"offsetY",-first.step)
+                verify(first.offsetY<0 && first.offsetX===0 && third.offsetX===0)
+                data.value=links.slice(0,4)
+                const fourth=item("chainMarker-4")
+                tryCompare(fourth,"offsetX",fourth.step/2)
+                tryCompare(fourth,"offsetY",fourth.step/2)
+                tryCompare(first,"offsetX",-fourth.offsetX)
+                tryCompare(first,"offsetY",-fourth.offsetY)
+                verify(first.offsetX<0 && first.offsetY<0)
+                tryCompare(second,"offsetX",fourth.offsetX)
+                tryCompare(third,"offsetY",fourth.offsetY)
+                data.value=links.slice(0,5)
+                const fifth=item("chainMarker-5")
+                tryCompare(fifth,"offsetX",0)
+                tryCompare(fifth,"offsetY",fifth.step)
+                tryCompare(fourth,"offsetY",0)
+                tryCompare(fourth,"offsetX",fourth.step/2)
+                data.value=links
+                const sixth=item("chainMarker-6")
+                tryCompare(sixth,"offsetX",sixth.step/2)
+                tryCompare(fifth,"offsetX",-sixth.offsetX)
+                tryCompare(sixth,"offsetY",fifth.offsetY)
+                compare(third.offsetX,fifth.offsetX)
+                compare(fourth.offsetX,sixth.offsetX)
+                compare(third.offsetY,0)
+                compare(fourth.offsetY,0)
+                compare(item("chainMarker-1"),first)
+                data.value=links.map(link=>Object.assign({},link,{solved:link.number>1,resolving:link.number===1}))
+                tryCompare(first,"resolving",1)
+                tryCompare(first,"offsetX",0)
+                tryCompare(first,"offsetY",0)
+                verify(!second.visible && !third.visible && !fourth.visible)
+            } finally { data.when=false }
+        }
         function test_classicBoard() {
             ui.width=1600; ui.height=900
             waitForRendering(ui.contentItem)
@@ -223,6 +279,8 @@ Item {
                 links[1].solved=true; links[2].solved=true; links[3].solved=true
                 chainBinding.value=links.slice(0,1)
                 tryCompare(rings[0],"rank",0)
+                tryCompare(rings[0],"offsetX",0)
+                tryCompare(rings[0],"offsetY",0)
                 const center=markers.poseFor(zone).center
                 fuzzyCompare(rings[0].x+rings[0].width/2,center.x,1)
                 fuzzyCompare(rings[0].y+rings[0].height/2,center.y,1)

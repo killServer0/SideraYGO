@@ -1,5 +1,4 @@
 import QtQuick
-import "Theme.js" as Theme
 
 Item {
     id: markers
@@ -17,6 +16,12 @@ Item {
         if (hoveredInstance) client.hoveredInstance = hoveredInstance
     }
     readonly property var active: links.filter(l => !l.solved && !l.negated)
+    // 共用相位，追加和移除环号都不重播已有环的流光。
+    property real phase: 0
+    FrameAnimation {
+        running: markers.visible && markers.active.length > 0
+        onTriggered: markers.phase += frameTime * 1.95 * markers.playbackRate
+    }
     readonly property var previewLink: active.find(l => l.number === hoveredNumber)
         || active.find(l => l.resolving) || active[active.length-1] || null
     onActiveChanged: if (!active.some(l => l.number === hoveredNumber)) hoveredNumber = 0
@@ -55,78 +60,61 @@ Item {
             readonly property string key: markers.groupKey(link,pose?.spread)
             readonly property var peers: markers.active.filter(l => markers.groupKey(l,pose?.spread) === key)
             readonly property int rank: peers.findIndex(l => l.number === link.number)
-            readonly property int columns: peers.length <= 3 ? 1 : Math.ceil(Math.sqrt(peers.length*0.8))
+            // 第六环补在第五环右侧，避免第三、四环在换列时相互穿过。
+            readonly property int columns: peers.length <= 3 ? 1 : peers.length <= 6 ? 2
+                : Math.ceil(Math.sqrt(peers.length*0.8))
             readonly property int rows: Math.ceil(peers.length/columns)
             readonly property int row: Math.floor(rank/columns)
             readonly property int rowSize: Math.min(columns,peers.length-row*columns)
-            readonly property real step: Math.min(46, 82/Math.max(1,rows), 70/columns)*markers.field.fitScale
-            readonly property color accent: link.resolving ? Theme.gold : link.player ? Theme.opponent : Theme.own
+            // 只缓动相对卡心的排布。切换区域或缩放窗口时，卡心仍然紧跟牌桌。
+            readonly property real step: Math.min(46, 82/Math.max(1,rows), 70/columns)
+            property real offsetX: (rank%columns-(rowSize-1)/2)*step
+            property real offsetY: (row-(rows-1)/2)*step
+            property real diameter: step*0.93
+            component Reflow: NumberAnimation {
+                duration: 200/markers.playbackRate
+                easing.type: Easing.OutCubic
+            }
+            Behavior on offsetX { enabled: badge.visible; Reflow {} }
+            Behavior on offsetY { enabled: badge.visible; Reflow {} }
+            Behavior on diameter { enabled: badge.visible; Reflow {} }
+
             objectName: "chainMarker-"+(link.number || 0)
             visible: !!pose && rank >= 0
-            x: (pose?.center.x || 0)+(rank%columns-(rowSize-1)/2)*step-width/2
-            y: (pose?.center.y || 0)+(row-(rows-1)/2)*step-height/2
-            width: step*0.93; height: width
+            x: (pose?.center.x || 0)+offsetX*markers.field.fitScale-width/2
+            y: (pose?.center.y || 0)+offsetY*markers.field.fitScale-height/2
+            width: diameter*markers.field.fitScale; height: width
             onVisibleChanged: {
                 if (visible) enter.restart()
                 else if (markers.hoveredNumber === link.number) markers.hoveredNumber = 0
             }
+            property real entrance: 1
+            property real resolving: link.resolving ? 1 : 0
+            Behavior on resolving {
+                NumberAnimation { duration: 180/markers.playbackRate; easing.type: Easing.InOutQuad }
+            }
             ParallelAnimation {
                 id: enter
-                NumberAnimation { target: badge; property: "scale"; from: 1.22; to: 1; duration: 180/markers.playbackRate; easing.type: Easing.OutCubic }
-                NumberAnimation { target: badge; property: "opacity"; from: 0; to: 1; duration: 125/markers.playbackRate }
-                NumberAnimation { target: orbit; property: "rotation"; from: -48; to: 0; duration: 200/markers.playbackRate; easing.type: Easing.OutCubic }
+                NumberAnimation { target: badge; property: "entrance"; from: 0; to: 1; duration: 380/markers.playbackRate }
+                NumberAnimation { target: badge; property: "scale"; from: 0.82; to: 1; duration: 340/markers.playbackRate; easing.type: Easing.OutCubic }
+                NumberAnimation { target: badge; property: "opacity"; from: 0; to: 1; duration: 150/markers.playbackRate; easing.type: Easing.InOutQuad }
             }
-            Canvas {
-                id: orbit
+            ChainAurora {
                 anchors.centerIn: parent
-                width: 160; height: width
-                scale: badge.width * (badge.peers.length > 1 ? 1.08 : 1.2) / width
-                antialiasing: true
-                readonly property color ink: badge.link.resolving ? "#ffb536" : badge.link.player ? "#ff6289" : "#33ceff"
-                onInkChanged: requestPaint()
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.reset()
-                    ctx.translate(width/2,height/2)
-                    ctx.scale(width/120,height/120)
-                    const glass = ctx.createLinearGradient(-12,-44,12,44)
-                    glass.addColorStop(0,Qt.tint("#f008122a",Qt.alpha(ink,0.58)))
-                    glass.addColorStop(0.48,"#ee081329")
-                    glass.addColorStop(1,Qt.tint("#fa060d22",Qt.alpha(ink,0.2)))
-                    ctx.beginPath()
-                    ctx.arc(0,0,44,0,2*Math.PI)
-                    ctx.fillStyle = glass
-                    ctx.fill()
-                    ctx.lineWidth = 2
-                    ctx.strokeStyle = badge.accent
-                    ctx.stroke()
-                    // 两段弧光在斜对角收尖，数字保持正向。
-                    for (let i=0;i<2;++i) {
-                        const edge = ctx.createLinearGradient(-44,-30,42,0)
-                        edge.addColorStop(0,Qt.alpha(ink,0.4))
-                        edge.addColorStop(0.55,ink)
-                        edge.addColorStop(0.87,badge.accent)
-                        edge.addColorStop(1,"#ffffff")
-                        ctx.beginPath()
-                        ctx.arc(0,0,49,-3.45,-0.48)
-                        ctx.lineTo(50,-27)
-                        ctx.bezierCurveTo(21,-74,-57,-55,-47,15)
-                        ctx.closePath()
-                        ctx.strokeStyle = "#99041328"
-                        ctx.stroke()
-                        ctx.fillStyle = edge
-                        ctx.fill()
-                        ctx.rotate(Math.PI)
-                    }
-                }
+                scale: badge.width*1.6/width
+                phase: visible ? markers.phase+(badge.link.number || 0)*1.56 : 0
+                opponent: !!badge.link.player
+                entrance: badge.entrance
+                resolving: badge.resolving
             }
             Text {
                 anchors.centerIn: parent
-                anchors.verticalCenterOffset: badge.width*0.035
-                color: badge.link.resolving ? "#ffe7a6" : "white"
+                anchors.verticalCenterOffset: badge.width*0.03
+                color: Qt.tint("#f6fbff",Qt.alpha("#ffe3a6",badge.resolving))
                 text: badge.link.number || ""
                 font.family: digits.name; font.weight: Font.Bold
-                font.pixelSize: parent.width*(text.length > 1 ? 0.48 : 0.7)
+                font.pixelSize: Math.round(parent.width*(text.length > 1 ? 0.44 : 0.67))
+                style: Text.Raised; styleColor: "#99122648"
             }
             HoverHandler {
                 blocking: false
