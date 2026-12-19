@@ -155,10 +155,7 @@ AnimatedDialog {
                 color: Theme.text; font.pixelSize: 16
                 placeholderText: "留空按时间命名"
                 selectByMouse: true
-                background: Rectangle {
-                    radius: 9; color: Theme.input
-                    border.color: dialog.problem ? Theme.error : note.activeFocus ? dialog.accent : Theme.borderSoft
-                }
+                background: GlassInput { invalid: !!dialog.problem }
                 onTextEdited: dialog.problem = ""
                 onAccepted: dialog.save()
             }
@@ -209,7 +206,7 @@ AnimatedDialog {
         padding: 12
         focus: false
         closePolicy: Popup.NoAutoClose
-        background: Rectangle { radius: 12; color: Theme.panelRaised; border.color: Theme.border }
+        background: AstralGlass { floating: true }
         contentItem: Label {
             id: receipt
             text: "已保存到录像库  ·  " + dialog.savedName

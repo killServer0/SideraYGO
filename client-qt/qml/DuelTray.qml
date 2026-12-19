@@ -340,7 +340,6 @@ Control {
                         readonly property int amount: tray.removals.filter(i => i===slot.index).length
                         UiButton {
                             width: 32; height: 30; text: "−"
-                            background: DockFace {}
                             enabled: parent.amount>0
                             onClicked: tray.adjust(slot.index,-1)
                         }
@@ -350,7 +349,6 @@ Control {
                         }
                         UiButton {
                             objectName: tray.counters ? "counterPlus-"+slot.index : ""; width: 32; height: 30; text: "+"
-                            background: DockFace {}
                             enabled: parent.amount < slot.entry.available
                             onClicked: tray.adjust(slot.index,1)
                         }
@@ -371,7 +369,6 @@ Control {
                 width: actions.width - 12; height: 39
                 font.pixelSize: 18; font.weight: Font.DemiBold
                 primary: !tray.browsing && !tray.counters && !tray.sortRequest
-                background: DockFace { primary: parent.primary }
                 visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
                     && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
                 enabled: tray.browsing || tray.reveal || (tray.counters || tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
@@ -389,7 +386,6 @@ Control {
             UiButton {
                 width: actions.width - 12; height: 36
                 font.pixelSize: 17
-                background: DockFace {}
                 visible: tray.selecting && tray.request.cancelable === true || tray.counters
                 enabled: !tray.counters || !!tray.chosenCount
                 text: tray.counters ? "重置" : tray.request.cancelLabel || "取消"

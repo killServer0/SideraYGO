@@ -14,10 +14,7 @@ TextField {
     selectionColor: accent; selectedTextColor: Theme.primaryInk
     selectByMouse: true
     Accessible.name: placeholderText
-    background: Rectangle {
-        radius: 8; color: Theme.input
-        border.color: field.activeFocus ? field.accent : field.hovered ? Theme.muted : Theme.borderSoft
-    }
+    background: GlassInput {}
     ControlIcon {
         x: 10; anchors.verticalCenter: parent.verticalCenter
         width: 17; height: width; kind: "search"

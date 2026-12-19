@@ -241,14 +241,16 @@ Rectangle {
         parent: Overlay.overlay
         width: 320; modal: true; title: "移出这位玩家？"
         ColumnLayout {
-            anchors.fill: parent
-            Label { text: kickConfirm.playerName; textFormat: Text.PlainText; elide: Text.ElideRight; Layout.fillWidth: true }
-            RowLayout {
-                UiButton { text: "取消"; onClicked: kickConfirm.close() }
-                UiButton {
-                    text: "移出房间"; dangerous: true
-                    onClicked: { room.session.kickPlayer(kickConfirm.seat); kickConfirm.close() }
-                }
+            anchors.fill: parent; spacing: 16
+            Label {
+                text: kickConfirm.playerName; textFormat: Text.PlainText; elide: Text.ElideRight
+                Layout.fillWidth: true; color: Theme.secondary; font.pixelSize: 15
+            }
+            ConfirmationActions {
+                cancelText: "取消"
+                confirmText: "移出房间"; confirmIcon: "remove-player"
+                onCanceled: kickConfirm.close()
+                onConfirmed: { room.session.kickPlayer(kickConfirm.seat); kickConfirm.close() }
             }
         }
     }

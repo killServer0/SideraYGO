@@ -97,11 +97,7 @@ AnimatedDialog {
         color:Theme.text;placeholderTextColor:Theme.disabledText
         selectionColor:Theme.own;selectedTextColor:Theme.primaryInk
         font.pixelSize:14
-        background:Rectangle {
-            radius:6;color:Theme.input
-            border.color:parent.activeFocus?Theme.own:Theme.borderSoft
-            border.width:parent.activeFocus?1.5:1
-        }
+        background: GlassInput {}
     }
     ColumnLayout {
         id: content; width: parent.width; spacing: dialog.showingHistory?8:12
@@ -130,7 +126,7 @@ AnimatedDialog {
         }
         Rectangle {
             visible:!dialog.loginForm && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
-            color:Theme.input;radius:6
+            color: Qt.alpha(Theme.canvas, 0.36); radius: 8; border.color: Theme.glassLine
             Column {
                 x:14;y:10;width:parent.width-28;spacing:5
                 Label {text:"当前卡组";color:Theme.muted;font.pixelSize:11}

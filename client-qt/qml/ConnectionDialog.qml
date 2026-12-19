@@ -15,7 +15,7 @@ AnimatedDialog {
     component Section: RowLayout {
         required property string title
         Layout.fillWidth: true; Layout.topMargin: 4; spacing: 12
-        Label { text: parent.title; color: Theme.own; font.pixelSize: 14; font.bold: true }
+        Label { text: parent.title; color: Theme.accent(dialog.Window.window); font.pixelSize: 14; font.bold: true }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
     }
     component FieldLabel: Label {
@@ -29,17 +29,14 @@ AnimatedDialog {
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         leftPadding: 11; color: Theme.text; font.pixelSize: 14
         onTextEdited: dialog.resetFeedback()
-        background: Rectangle {
-            radius: 8; color: Theme.input
-            border.color: dialog.invalidField === parent ? Theme.error : parent.activeFocus ? Theme.accent(dialog.Window.window) : Theme.borderSoft
-        }
+        background: GlassInput { invalid: dialog.invalidField === parent }
     }
     component Toggle: Switch {
         id: toggle
         implicitHeight: 30; spacing: 9; padding: 0
         indicator: Rectangle {
             implicitWidth: 36; implicitHeight: 20; radius: 10; y: (toggle.height-height)/2
-            color: toggle.checked ? Theme.own : Theme.border
+            color: toggle.checked ? Theme.accent(dialog.Window.window) : Theme.border
             Rectangle {
                 y: 3; x: toggle.checked ? 19 : 3; width: 14; height: width; radius: 7
                 color: toggle.checked ? Theme.primaryInk : Theme.secondary
@@ -51,7 +48,7 @@ AnimatedDialog {
     component Choice: ComboBox {
         id: combo
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
-        background: Rectangle { radius: 8; color: Theme.input; border.color: combo.activeFocus ? Theme.own : Theme.borderSoft }
+        background: GlassInput {}
         contentItem: Label { text: combo.displayText; color: Theme.text; leftPadding: 8; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
         rightPadding: 30
         indicator: ControlIcon { x: combo.width-26; y: (combo.height-height)/2; width: 16; height: 16; kind: "chevron"; rotation: combo.popup.visible ? 180 : 0; ink: Theme.secondary }
@@ -233,7 +230,7 @@ AnimatedDialog {
                 return dialog.session.error
             }
             text: dialog.validationError || failure || (startingHost || client.engine.hosting ? client.engine.status : "")
-            color: dialog.validationError || failure ? Theme.error : Theme.own
+            color: dialog.validationError || failure ? Theme.error : Theme.accent(dialog.Window.window)
             textFormat: Text.PlainText
             wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
             elide: dialog.playing ? Text.ElideRight : Text.ElideNone
@@ -244,7 +241,7 @@ AnimatedDialog {
         RowLayout {
             Layout.fillWidth:true
             Label {
-                text: dialog.session.active ? dialog.session.status : ""; color: Theme.own
+                text: dialog.session.active ? dialog.session.status : ""; color: Theme.accent(dialog.Window.window)
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 wrapMode: dialog.playing ? Text.NoWrap : Text.Wrap
                 elide: dialog.playing ? Text.ElideRight : Text.ElideNone
@@ -291,11 +288,13 @@ AnimatedDialog {
         presentationCenter: dialog.presentationCenter
         closePolicy:Popup.NoAutoClose;rightClickEnabled:true;onRightClicked:close()
         ColumnLayout {
-            anchors.fill:parent
-            Label {text:"离开会断开当前对战连接。";Layout.fillWidth:true;wrapMode:Text.Wrap}
-            RowLayout {
-                UiButton {objectName:"leaveRoomCancel";text:"返回";onClicked:leaveConfirm.close()}
-                UiButton {text:"离开房间";onClicked:{leaveConfirm.close();dialog.session.leave()}}
+            anchors.fill: parent; spacing: 16
+            Label { text: "离开会断开当前对战连接。"; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            ConfirmationActions {
+                cancelName: "leaveRoomCancel"
+                confirmText: "离开房间"; confirmIcon: "exit-practice"
+                onCanceled: leaveConfirm.close()
+                onConfirmed: { leaveConfirm.close(); dialog.session.leave() }
             }
         }
     }

@@ -95,13 +95,13 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 19; height: 19
                     kind: action.symbol
-                    ink: !action.enabled ? Theme.disabledText : action.primary ? Theme.primaryInk : Theme.own
+                    ink: !action.enabled ? Theme.disabledText : action.primary ? action.labelInk : Theme.accent(action.Window.window)
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: action.text
                     font: action.font
-                    color: !action.enabled ? Theme.disabledText : action.primary ? Theme.primaryInk : Theme.text
+                    color: action.labelInk
                 }
             }
         }
@@ -116,11 +116,7 @@ FocusScope {
         valueRole: "value"
         leftPadding: 10
         rightPadding: 26
-        background: Rectangle {
-            radius: 8
-            color: choice.hovered ? Theme.button : Theme.input
-            border.color: choice.activeFocus ? Theme.own : Theme.borderSoft
-        }
+        background: GlassInput {}
         contentItem: Text {
             text: choice.displayText
             color: Theme.text
@@ -141,11 +137,11 @@ FocusScope {
         // 换备面板的空白处也要挡住下层玩家信息的悬停提示。
         MouseArea { anchors.fill: parent; enabled: dialog.editor.siding; hoverEnabled: true; acceptedButtons: Qt.AllButtons }
     }
-    Rectangle {
+    AstralGlass {
         visible: dialog.editor.siding
         anchors.fill: editorContent
         anchors.margins: -12
-        color: "#111e37"; radius: 16; border.color: Theme.border
+        floating: true
     }
     // 拖动中的卡片独立悬浮，不能成为 ColumnLayout 的新行。
     Item { id: floatingCards; anchors.fill: parent; z: 1 }
@@ -267,7 +263,7 @@ FocusScope {
                     width: Math.max(440, deckList.width)
                     height: 64 + 44 * Math.max(1, Math.min(9, deckList.count))
                     padding: 10
-                    background: Rectangle { color: "#121f39"; border.color: Theme.border; radius: 12 }
+                    background: AstralGlass { floating: true; tintOpacity: 0.90 }
                     onOpened: deckFilter.forceActiveFocus()
                     onClosed: {
                         deckList.keyboardIndex = -1
@@ -469,15 +465,13 @@ FocusScope {
                 enabled: !dialog.session.sideSubmitted
                 onInspect: card => dialog.preview = card
             }
-            Rectangle {
+            AstralGlass {
                 id: searchPane
                 visible: !dialog.editor.siding
                 x: deckAreas.x + deckAreas.width + editorBody.spacing
                 width: Math.max(0, parent.width - x)
                 height: parent.height
-                radius: 8
-                color: Theme.input
-                border.color: Theme.border
+                tintOpacity: Theme.glassReadOpacity
                 ColumnLayout {
                     // 窄窗口优先保证卡组宽度，检索区等比缩放。
                     scale: Math.max(0.5, Math.min(1, searchPane.width / 352, searchPane.height / 850))
@@ -674,10 +668,7 @@ FocusScope {
                 leftPadding: 12; rightPadding: 12
                 placeholderText: "卡组名称"; placeholderTextColor: Theme.muted
                 color: Theme.text; font.pixelSize: 16; selectByMouse: true
-                background: Rectangle {
-                    radius: 9; color: Theme.input
-                    border.color: libraryDialog.problem ? Theme.error : deckName.activeFocus ? Theme.own : Theme.borderSoft
-                }
+                background: GlassInput { invalid: !!libraryDialog.problem }
                 onTextEdited: libraryDialog.problem = ""
                 onAccepted: libraryDialog.submit()
             }
@@ -715,14 +706,11 @@ FocusScope {
                     Qt.ElideMiddle,Math.max(0,width*2-32)) + "」的修改将丢失。"
                 color: Theme.secondary; maximumLineCount: 3; elide: Text.ElideRight
             }
-            RowLayout {
-                Layout.fillWidth: true
-                IconAction { symbol: "back"; caption: true; text: "返回编辑"; onClicked: discardDialog.close() }
-                Item { Layout.fillWidth: true }
-                UiButton {
-                    text: "放弃并继续"; dangerous: true; implicitHeight: 36
-                    onClicked: { discardDialog.close(); if (dialog.pendingAction) dialog.pendingAction() }
-                }
+            ConfirmationActions {
+                cancelText: "返回编辑"
+                confirmText: "放弃并继续"; confirmIcon: "delete"
+                onCanceled: discardDialog.close()
+                onConfirmed: { discardDialog.close(); if (dialog.pendingAction) dialog.pendingAction() }
             }
         }
     }

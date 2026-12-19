@@ -14,7 +14,7 @@ AbstractButton {
     property string hint: text
     property int iconSize: 19
     readonly property color accent: Theme.accent(Window.window)
-    readonly property color ink: !enabled ? Theme.disabledText : primary ? Theme.primaryInk
+    readonly property color ink: !enabled ? Theme.disabledText : primary ? (hovered || visualFocus ? "white" : dangerous ? Theme.opponent : accent)
         : dangerous && hovered ? Theme.flagHover : checked || hovered ? accent : idleInk
     implicitWidth: caption ? label.implicitWidth + iconSize + (compactCaption ? 12 : 30) : 34
     implicitHeight: 34
@@ -26,10 +26,15 @@ AbstractButton {
     ToolTip.text: hint
     background: Rectangle {
         radius: 8
-        color: !action.enabled ? "transparent" : action.primary ? (action.down ? Theme.primaryDown : action.accent)
+        color: !action.enabled || action.primary ? "transparent"
             : action.down ? Theme.buttonDown : action.checked ? Qt.alpha(action.accent,0.15)
             : action.hovered ? Theme.buttonHover : "transparent"
         border.color: action.visualFocus ? action.accent : "transparent"
+        Loader {
+            anchors.fill: parent
+            active: action.primary
+            sourceComponent: GlassAction { control: action; primary: true; dangerous: action.dangerous }
+        }
         Behavior on color { ColorAnimation { duration: 90 } }
     }
     contentItem: Item {

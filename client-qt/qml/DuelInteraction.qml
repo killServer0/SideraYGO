@@ -549,11 +549,21 @@ Item {
         y: (interaction.responseHost ? parent.height/2 : interaction.cueCenter.y) - height/2
         readonly property string text: heading.text
         readonly property bool actions: tip.visible || reconnect.visible || exitDuel.visible
-        implicitWidth: Math.max(heading.width,actions ? buttons.width : 0)
-        implicitHeight: heading.height+(actions ? buttons.height+15 : 0)
+        implicitWidth: Math.max(heading.width, actions ? buttons.width : 0) + 40
+        implicitHeight: heading.height + (actions ? buttons.height + 48 : 28)
+        DuelPromptGlass {
+            anchors.fill: parent
+            visible: !replyWait.actions
+        }
+        AstralGlass {
+            anchors.fill: parent
+            floating: true
+            visible: replyWait.actions
+        }
         WaitHeading {
             id: heading
             objectName: "replyWaitHeading"
+            y: replyWait.actions ? 16 : 14
             anchors.horizontalCenter: parent.horizontalCenter
             title: replyWait.connecting ? "正在重连" : replyWait.failed ? "重连失败"
                 : replyWait.offline ? "连接已断开" : "等待服务器响应"
@@ -566,7 +576,7 @@ Item {
             font.pixelSize: 17; font.weight: Font.Bold
             iconSize: 19; caption: true
             focusPolicy: Qt.NoFocus
-            background: DockFace { ink: Theme.own; primary: parent.primary }
+            background: GlassAction { control: parent; primary: parent.primary }
         }
         Row {
             id: buttons

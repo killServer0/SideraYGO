@@ -12,10 +12,7 @@ SpinBox {
     leftPadding: 32; rightPadding: 32
     hoverEnabled: true
     font.pixelSize: 14
-    background: Rectangle {
-        radius: 8; color: Theme.input
-        border.color: control.activeFocus ? Theme.own : Theme.borderSoft
-    }
+    background: GlassInput {}
     contentItem: TextInput {
         text: control.displayText
         font: control.font

@@ -422,7 +422,7 @@ ColumnLayout {
         focus: true
         modal: true
         dim: false
-        background: Rectangle { radius: 10; color: "#101e39"; border.color: "#506584" }
+        background: AstralGlass { floating: true; tintOpacity: 0.90 }
         contentItem: GridLayout {
             columns: 4
             uniformCellWidths: true

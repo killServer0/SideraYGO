@@ -35,25 +35,14 @@ ApplicationWindow {
     signal quitRequested()
     onClosing: function(event) { event.accepted = false; quitRequested() }
 
-    background: Rectangle {
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#223658" }
-            GradientStop { position: 1; color: "#0d1930" }
-        }
+    background: AstralGlass {
+        floating: true
+        radius: 0
+        border.width: 0
     }
-    component Action: Button {
-        id: action
-        property bool primary: false
+    component Action: UiButton {
         implicitHeight: 36; implicitWidth: 86
-        background: Rectangle {
-            radius: 10
-            color: action.primary ? "#9de9ff" : action.hovered ? "#304e71" : "#1c304e"
-            border.color: action.primary ? "transparent" : "#405574"
-        }
-        contentItem: Text {
-            text: action.text; font.pixelSize: 14; color: action.primary ? "#10213e" : "#e6f3ff"
-            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        }
+        font.pixelSize: 14
     }
     ColumnLayout {
         transformOrigin: Item.TopLeft

@@ -623,14 +623,12 @@ AnimatedDialog {
             UiButton {
                 objectName: "sendResponseButton"
                 primary: true
-                background: DockFace { primary: true }
                 visible: !dialog.immediateChoice
                 text: "确认"
                 enabled: dialog.selected.length >= (dialog.request.min || 0) && dialog.selected.length <= (dialog.request.max || 1)
                 onClicked: dialog.session.answer(dialog.requestSerial, dialog.selected)
             }
             UiButton {
-                background: DockFace {}
                 text: dialog.request.cancelLabel || "取消选择"
                 visible: dialog.request.cancelable || false
                 onClicked: dialog.session.cancelRequest(dialog.requestSerial)

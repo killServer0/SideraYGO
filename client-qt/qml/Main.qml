@@ -797,7 +797,7 @@ ApplicationWindow {
                         font.pixelSize: Math.round(height * 0.37); iconSize: Math.round(height * 0.5)
                     }
                 }
-                Rectangle {
+                Item {
                     id:reserve
                     objectName: "centerOverlay"
                     parent: promptStage
@@ -808,13 +808,17 @@ ApplicationWindow {
                     height: Math.max(212, window.reserveHeight)
                     x: (parent.width-width)/2
                     y: duelInteraction.cueCenter.y-height/2
-                    color: duelInteraction.trayOpen ? sky.surface : "transparent"
-                    radius: 14
-                    border.width: duelInteraction.trayOpen ? 1 : 0
-                    border.color: Theme.border
+                    AstralGlass {
+                        visible: duelInteraction.trayOpen
+                        anchors.fill: parent
+                        floating: true
+                        tintOpacity: 0.88
+                    }
                     Item {
                         id: responseDock
                         objectName: "responseDock"
+                        // 确认退出时，避免两层提示的文字和按钮重叠透出。
+                        opacity: exitDialog.visible || surrenderDialog.visible ? 0 : 1
                         // 询问接替阶段播报，查看卡堆时完整让出可用宽度。
                         readonly property real actionWidth: responseDialog.docked && responseDialog.visible ? responseDialog.width
                             : sideWaiting.visible ? Math.ceil(sideWaiting.width*sideWaiting.scale)
@@ -1366,11 +1370,11 @@ ApplicationWindow {
 
     AnimatedDialog {
         id: exitDialog; objectName: "exitDialog"; presentationCenter: workspace.dialogCenter; z: 3000
-        title: "退出游戏？"; width: 430; modal: true; closePolicy: Popup.NoAutoClose
+        title: "退出游戏？"; width: 380; modal: true; closePolicy: Popup.NoAutoClose
         rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
-            width: parent.width; spacing: 12
-            Label { text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            width: parent.width; spacing: 16
+            Label { text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Label { text: window.exitDeck === client.deckEditor ? "卡组有未保存的修改。"
                         : client.deckEditor.hasUnsavedDraft ? "录像卡组和当前卡组均有未保存的修改。" : "录像卡组有未保存的修改。"
                     visible: window.exitDeck.hasUnsavedDraft; color: Theme.text }
@@ -1380,6 +1384,7 @@ ApplicationWindow {
             Label { text: window.exitDeck.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Flow {
                 Layout.fillWidth: true; spacing: 6
+                visible: window.exitDeck.hasUnsavedDraft || window.session.unsavedReplayCount > 0
                 UiButton {
                     text: window.exitDeck === client.deckEditor ? "保存卡组" : "保存录像卡组"; visible: window.exitDeck.hasUnsavedDraft
                     onClicked: {
@@ -1389,11 +1394,11 @@ ApplicationWindow {
                 }
                 UiButton { objectName: "exitSaveReplay"; text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: replayDialog.show(false) }
             }
-            RowLayout {
-                Layout.fillWidth: true
-                IconAction { objectName: "exitCancelButton"; symbol: "back"; text: "返回"; caption: true; primary: true; onClicked: exitDialog.close() }
-                Item { Layout.fillWidth: true }
-                UiButton { text: "退出"; onClicked: {window.exitApproved=true;window.close()} }
+            ConfirmationActions {
+                cancelName: "exitCancelButton"
+                confirmText: "退出"; confirmIcon: "exit-practice"
+                onCanceled: exitDialog.close()
+                onConfirmed: { window.exitApproved = true; window.close() }
             }
         }
     }
@@ -1408,20 +1413,15 @@ ApplicationWindow {
     AnimatedDialog {
         id: surrenderDialog; objectName: "surrenderDialog"; presentationCenter: workspace.dialogCenter; width: 320; title: "确认投降？"
         modal: true; focus: true; closePolicy: Popup.CloseOnEscape; rightClickEnabled: true; onRightClicked: close()
-        inlineHeading: true
-        background: AstralGlass { tintOpacity: 0.91 }
         ColumnLayout {
-            width: parent.width; spacing: 10
-            Label { Layout.alignment: Qt.AlignHCenter; text: surrenderDialog.title; font.pixelSize: 20; font.bold: true; color: Theme.text }
-            Label { Layout.alignment: Qt.AlignHCenter; text: "投降将结束本局对战。"; color: Theme.secondary }
-            RowLayout {
-                Layout.topMargin: 10; Layout.fillWidth: true; spacing: 10
-                UiButton { Layout.fillWidth: true; objectName: "cancelSurrenderButton"; text: "取消"; onClicked: surrenderDialog.close() }
-                UiButton {
-                    Layout.fillWidth: true; text: "投降"; dangerous: true
-                    enabled: fieldStatus.surrenderEnabled
-                    onClicked: { window.session.surrender(); surrenderDialog.close() }
-                }
+            width: parent.width; spacing: 16
+            Label { text: "投降将结束本局对战。"; color: Theme.secondary; font.pixelSize: 15 }
+            ConfirmationActions {
+                cancelName: "cancelSurrenderButton"; cancelText: "取消"
+                confirmText: "投降"; confirmIcon: "surrender"
+                confirmEnabled: fieldStatus.surrenderEnabled
+                onCanceled: surrenderDialog.close()
+                onConfirmed: { window.session.surrender(); surrenderDialog.close() }
             }
         }
     }

@@ -273,10 +273,7 @@ AnimatedDialog {
                 Layout.preferredHeight: 44
                 leftPadding: 12; rightPadding: 12
                 color: Theme.text; font.pixelSize: 16
-                background: Rectangle {
-                    radius: 9; color: Theme.input
-                    border.color: errorLabel.visible ? Theme.error : titleInput.activeFocus ? library.accent : Theme.borderSoft
-                }
+                background: GlassInput { invalid: errorLabel.visible }
                 placeholderText: "输入录像名或备注"
                 selectByMouse: true
                 onTextEdited: errorLabel.text = ""

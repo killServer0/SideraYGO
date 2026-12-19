@@ -160,7 +160,7 @@ Item {
         y: - (height + 8) / panel.contentScale
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-        background: Rectangle { radius: 12; color: Theme.panelRaised; border.color: Theme.borderSoft }
+        background: AstralGlass { floating: true }
         contentItem: Item {
             Repeater {
                 model: picker.visible ? Emotes.all : []

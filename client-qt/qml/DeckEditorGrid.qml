@@ -318,7 +318,7 @@ Item {
         focus: true
         modal: true
         dim: false
-        background: Rectangle { radius: 12; color: "#101e39"; border.color: "#506584" }
+        background: AstralGlass { floating: true; tintOpacity: 0.90 }
         component Hint: Row {
             id: hint
             required property string keyText

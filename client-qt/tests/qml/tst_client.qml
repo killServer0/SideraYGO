@@ -9052,6 +9052,18 @@ Item {
             verify(replyWait.text.includes("连接已断开"))
             verify(client.session.active && client.scene.ownHand.length>0)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-disconnected.png")
+            // 退出确认覆盖断线提示，取消后仍能在原位操作重连和离开。
+            ui.close()
+            const exitPrompt=item("exitDialog")
+            tryCompare(exitPrompt,"opened",true)
+            compare(item("responseDock").opacity,0)
+            const back=findChild(exitPrompt.contentItem,"exitCancelButton")
+            verify(back.width>=120 && back.height>=36)
+            mouseClick(back)
+            tryCompare(exitPrompt,"visible",false)
+            compare(item("responseDock").opacity,1)
+            verify(reconnect.visible && reconnect.enabled && replyWait.visible)
+            verifyFieldCenter(replyWait)
             mouseClick(item("exitDisconnectedDuel"))
             tryCompare(client.session,"active",false)
         }

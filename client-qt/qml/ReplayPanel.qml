@@ -35,9 +35,8 @@ Rectangle {
     readonly property bool playing: session.replayPlaying
     readonly property bool atEnd: session.replayLength > 0 && session.replayPosition >= session.replayLength
     readonly property real inset: Math.min(16, width * 0.055)
-    radius: 15
-    color: Theme.surface(Window.window)
-    border.color: Theme.border
+    color: "transparent"
+    AstralGlass { anchors.fill: parent; tintOpacity: Theme.glassReadOpacity }
 
     component PairButton: IconAction {
         iconSize: 16
@@ -58,18 +57,13 @@ Rectangle {
         Accessible.name: text
         ToolTip.visible: hovered
         ToolTip.text: text
-        background: Rectangle {
-            radius: width/2
-            color: control.down ? Theme.primaryDown : control.main ? panel.accent
-                : control.hovered ? Theme.buttonHover : Theme.button
-            border.color: control.visualFocus ? Theme.text : control.main ? "transparent" : Theme.borderSoft
-        }
+        background: GlassAction { control: parent; primary: parent.main; radius: width / 2 }
         contentItem: Item {
             ControlIcon {
                 anchors.centerIn: parent
                 width: control.main ? 26 : 20; height: width
                 kind: control.symbol
-                ink: control.main || control.down ? Theme.primaryInk : control.enabled ? Theme.text : Theme.disabledText
+                ink: control.labelInk
             }
         }
     }
@@ -226,16 +220,12 @@ Rectangle {
                     objectName: "replayRate-" + modelData
                     text: modelData + "×"
                     height: speed.availableHeight
-                    background: Rectangle {
-                        radius: 7
-                        color: rate.checked ? panel.accent : rate.hovered ? Theme.buttonHover : "transparent"
-                        border.color: rate.visualFocus ? Theme.text : "transparent"
-                    }
+                    background: GlassAction { control: rate; primary: rate.checked; flat: true }
                     contentItem: Text {
                         text: rate.text
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 14; font.bold: rate.checked
-                        color: rate.checked ? Theme.primaryInk : Theme.secondary
+                        color: rate.checked ? panel.accent : Theme.secondary
                     }
                 }
             }
