@@ -72,7 +72,7 @@ Item {
                 width: 48; height: 48
                 x: field.width / 2 + (modelData[0] + 0.5 - 800) * field.unit - width / 2
                 y: field.height / 2 + (modelData[1] + 0.5 - 480) * field.unit - height / 2
-                scale: field.unit
+                scale: field.unit * 1.08
                 opacity: 0
                 // 光晕只绘制一次，闪烁只调整透明度。
                 onPaint: {
@@ -95,7 +95,7 @@ Item {
                 SequentialAnimation on opacity {
                     loops: Animation.Infinite
                     PauseAnimation { duration: index * 390 }
-                    NumberAnimation { to: 0.42; duration: 760 + index % 3 * 130; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0.60; duration: 760 + index % 3 * 130; easing.type: Easing.InOutSine }
                     NumberAnimation { to: 0; duration: 1260 + index % 4 * 110; easing.type: Easing.InOutSine }
                     PauseAnimation { duration: 5100 - index * 330 }
                 }
