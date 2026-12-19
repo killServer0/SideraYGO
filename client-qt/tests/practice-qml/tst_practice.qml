@@ -214,7 +214,7 @@ Item {
         function test_confirmResultWhileRoomStillConnected_data(){
             return [
                 {tag:"draw",match:false,message:"050201",title:"平局"},
-                {tag:"match",match:true,message:"050101",title:"比赛失利"},
+                {tag:"match",match:true,message:"050101",title:"比赛败北"},
                 {tag:"end",match:false,message:"",title:"对局结束"}
             ]
         }

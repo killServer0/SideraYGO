@@ -56,7 +56,7 @@ Item {
             mockSession.resultPending=true
             mockSession.finalResultPending=true
             tryCompare(result,"opened",true)
-            compare(result.title,"比赛失利")
+            compare(result.title,"比赛败北")
             compare(result.outcome,1)
             mockSession.observer=true
             compare(result.title,"玩家二 获胜")
@@ -67,6 +67,12 @@ Item {
             compare(result.title,"玩家一 获胜")
             mockSession.info=Object.assign({},mockSession.info,{finished:false})
             compare(result.title,"对局结束")
+        }
+        function test_roundDefeat() {
+            mockSession.info=Object.assign({},mockSession.info,{winner:1,gameNumber:1,ownWins:0,opponentWins:1})
+            mockSession.resultPending=true
+            tryCompare(result,"opened",true)
+            compare(result.title,"本局败北")
         }
         function test_singleAndPractice() {
             mockSession.info=Object.assign({},mockSession.info,{match:false,winner:2})
@@ -89,7 +95,7 @@ Item {
             compare(ribbon.text,"败北\n基本分变成0")
             const heading=findChild(ribbon,"replayResultHeading")
             verify(heading.visible)
-            compare(heading.title,"对方胜利")
+            compare(heading.title,"我方败北")
             compare(heading.reason,"基本分变成0")
             compare(ribbon.width,result.width)
             compare(heading.title,result.title)

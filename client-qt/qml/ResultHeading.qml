@@ -15,9 +15,9 @@ Column {
         if (outcome < 0) return "对局结束"
         if (outcome === 2) return finalMatch ? "比赛平局" : "平局"
         if (winnerName) return winnerName + " 获胜"
-        if (finalMatch) return outcome === 0 ? "比赛胜利" : "比赛失利"
-        if (roundOnly) return outcome === 0 ? "本局胜利" : "本局失利"
-        return outcome === 0 ? "我方胜利" : "对方胜利"
+        if (finalMatch) return outcome === 0 ? "比赛胜利" : "比赛败北"
+        if (roundOnly) return outcome === 0 ? "本局胜利" : "本局败北"
+        return outcome === 0 ? "我方胜利" : "我方败北"
     }
     spacing: 7
     Text {
