@@ -31,20 +31,6 @@ AnimatedDialog {
         onTextEdited: dialog.resetFeedback()
         background: GlassInput { invalid: dialog.invalidField === parent }
     }
-    component Toggle: Switch {
-        id: toggle
-        implicitHeight: 30; spacing: 9; padding: 0
-        indicator: Rectangle {
-            implicitWidth: 36; implicitHeight: 20; radius: 10; y: (toggle.height-height)/2
-            color: toggle.checked ? Theme.accent(dialog.Window.window) : Theme.border
-            Rectangle {
-                y: 3; x: toggle.checked ? 19 : 3; width: 14; height: width; radius: 7
-                color: toggle.checked ? Theme.primaryInk : Theme.secondary
-                Behavior on x { NumberAnimation { duration: 100 } }
-            }
-        }
-        contentItem: Label { leftPadding: 45; text: toggle.text; color: Theme.text; verticalAlignment: Text.AlignVCenter }
-    }
     component Choice: ComboBox {
         id: combo
         popup.background: AstralGlass { floating: true; tintOpacity: 1 }
@@ -177,7 +163,7 @@ AnimatedDialog {
                     text = drafts[modeIndex]
                 }
             }
-            Toggle { id: spectate; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
+            OptionSwitch { id: spectate; Layout.maximumWidth: 210; objectName: "spectateCheckBox"; visible: !dialog.creating; text: "以观战方式加入"; Layout.columnSpan: 4 }
         }
         Section { title: "房间设置"; visible: dialog.creating && !dialog.showSession }
         Fields {
@@ -213,9 +199,9 @@ AnimatedDialog {
             NumberStepper { id: time; objectName: "roomTime"; from: 0; to: 9999; value: 180; editable: true }
             Item { Layout.columnSpan: 2; Layout.fillWidth: true }
             RowLayout {
-                Layout.columnSpan: 4; spacing: 24
-                Toggle { id: noCheck; text: "不检查卡组" }
-                Toggle { id: noShuffle; text: "不洗切卡组" }
+                Layout.columnSpan: 4; Layout.fillWidth: true; spacing: 12
+                OptionSwitch { id: noCheck; text: "不检查卡组" }
+                OptionSwitch { id: noShuffle; text: "不洗切卡组" }
             }
         }
         Item { Layout.fillHeight: true; visible: !dialog.showSession; implicitHeight: 2 }

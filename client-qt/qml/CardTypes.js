@@ -58,3 +58,18 @@ function describe(card) {
         if (bit <= 0x20) tags.push(tag(name, color))
     return {label: tags.map(t => t.label).join(" · "), tags}
 }
+
+// 卡名相同且指向同一原卡才合并，卡号直查仍只显示命中的卡。
+function groupPrints(rows) {
+    const groups = new Map(), list = []
+    for (const card of rows) {
+        const key = JSON.stringify([card.name,card.alias || card.code,!!card.mentioned])
+        if (!groups.has(key)) {
+            const entry = Object.assign({},card,{prints:[]})
+            groups.set(key,entry)
+            list.push(entry)
+        }
+        groups.get(key).prints.push(card)
+    }
+    return list
+}

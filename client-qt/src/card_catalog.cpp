@@ -372,11 +372,11 @@ bool CardCatalog::declarable(quint32 code,const QVariantList& opcodes) const {
 }
 QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantList& opcodes) const {
     QVariantList result;const auto needle=text.trimmed();bool numeric=false;const auto exact=needle.toUInt(&numeric);
-    if(numeric && declarable(exact,opcodes)) result.append(card(exact));
+    if(numeric && declarable(exact,opcodes)) result.append(cardDetails(exact));
     for(const auto code:order_) {
         if(result.size()>=100) break;
         if(numeric && code==exact) continue;
-        if(nameMatch(code,needle) && declarable(code,opcodes)) result.append(card(code));
+        if(nameMatch(code,needle) && declarable(code,opcodes)) result.append(cardDetails(code));
     }
     return result;
 }

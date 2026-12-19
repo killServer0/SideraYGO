@@ -119,11 +119,11 @@ AnimatedDialog {
                             color: group.count ? dialog.accent : Theme.muted
                             font.pixelSize: 15
                         }
-                        Label {
-                            text: group.names.length ? "›" : ""
-                            Layout.preferredWidth: 28; horizontalAlignment: Text.AlignHCenter
-                            rotation: group.unfolded ? 90 : 0
-                            color: Theme.secondary; font.pixelSize: 24
+                        ControlIcon {
+                            Layout.preferredWidth: 18; Layout.preferredHeight: 18; Layout.rightMargin: 5
+                            kind: "chevron"; ink: Theme.secondary
+                            opacity: group.names.length ? 1 : 0
+                            rotation: group.unfolded ? 0 : -90
                         }
                     }
                 }

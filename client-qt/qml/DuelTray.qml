@@ -14,9 +14,7 @@ Control {
     property int location: 64
     property bool opened: false
     property var requestSerial
-    property var removals: []
     readonly property var request: controller.request
-    readonly property bool counters: !browsing && controller.counterRequest
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
     readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
@@ -67,16 +65,16 @@ Control {
         ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
-    readonly property int chosenCount: counters ? removals.length : controller.selected.length
-    readonly property int limit: counters ? request.counterRequired || 0 : request.max || 0
+    readonly property int chosenCount: controller.selected.length
+    readonly property int limit: request.max || 0
     readonly property color accent: browsing && player ? Theme.opponent : Theme.own
     readonly property bool pending: browsing && controller.gallery.opened
     // 额外卡组保留原卡尺寸。先给末张留出整张宽度，其余牌只占各自露出的部分。
-    readonly property bool fitExtra: entries.length > 0 && entries.length <= 15 && !counters
+    readonly property bool fitExtra: entries.length > 0 && entries.length <= 15
         && (browsing ? location === 64 : entries.every(e => e.location === 64))
     readonly property real gridHeight: Math.max(1,(width-36)/4)*254/177
     readonly property real tileHeight: grid ? Math.min(gridHeight,Math.max(54,(height-10)/2-8))
-        : extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - (counters ? 72 : 40))
+        : extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40)
     readonly property real tileWidth: tileHeight * 177 / 254
     // 表侧、里侧各自保留原顺序。仅在相邻卡可操作状态不同时留出分组间距。
     readonly property var breaks: {
@@ -103,7 +101,6 @@ Control {
     }
     readonly property real stride: {
         if (grid) return tileWidth+6
-        if (counters) return 136
         const natural = tileWidth + Geometry.handGap
         if (entries.length < 2) return natural
         const regular = entries.length - 1 - breaks.length
@@ -116,12 +113,11 @@ Control {
     padding: 0
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
-    readonly property real naturalWidth: entries.length * (counters ? 136 : tileWidth + Geometry.handGap)
+    readonly property real naturalWidth: entries.length * (tileWidth + Geometry.handGap)
         + breaks.length * (groupGap - Geometry.handGap)
     readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
         requestSerial = request.serial
-        removals = []
         opened = true
         Qt.callLater(position, instance)
     }
@@ -142,18 +138,8 @@ Control {
                               : browsing && !extra ? last : 0
     }
     onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
-    function undoCounter() { removals = removals.slice(0,-1) }
-    function adjust(i, delta) {
-        if (!counters || requestSerial !== request.serial) return
-        const next = removals.slice()
-        if (delta > 0) next.push(i)
-        else if (next.includes(i)) next.splice(next.lastIndexOf(i), 1)
-        removals = next
-        if (next.length === limit)
-            controller.session.answerCounters(requestSerial, entries.map((_,j) => next.filter(k => k===j).length))
-    }
     function activate(entry, anchor) {
-        if (requestSerial !== request.serial || !visible || counters || reveal) return
+        if (requestSerial !== request.serial || !visible || reveal) return
         if(entry.copies) {
             const next=entry.copies.find(i=>!controller.selected.includes(i))
             if(next!==undefined)controller.toggle(next,anchor)
@@ -195,7 +181,7 @@ Control {
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: tray.selecting || tray.counters ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
+                text: tray.selecting ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
                 color: tray.accent; font.pixelSize: 26; font.bold: true
                 fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
             }
@@ -220,7 +206,7 @@ Control {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 4
                 Repeater {
-                    model: (tray.selecting || tray.counters) && tray.limit > 1 && tray.limit <= 6 ? tray.limit : 0
+                    model: tray.selecting && tray.limit > 1 && tray.limit <= 6 ? tray.limit : 0
                     Rectangle {
                         required property int index
                         width: 13; height: 3; radius: 1
@@ -246,7 +232,7 @@ Control {
             anchors.right: tray.grid ? parent.right : actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + tray.offsetFor(tray.entries.length-1) + (tray.counters ? tray.stride : tray.tileWidth))
+            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
             contentHeight: tray.grid ? Math.max(height,Math.ceil(tray.entries.length/4)*(tray.tileHeight+8)) : height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -278,8 +264,8 @@ Control {
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
                     x: tray.grid ? (index%4)*rail.width/4+(rail.width/4-tray.tileWidth)/2 : Math.max(10,(rail.width-tray.naturalWidth)/2) + tray.offsetFor(index)
-                    y: tray.grid ? Math.floor(index/4)*(tray.tileHeight+8) : tray.counters ? 12 : (rail.height - height) / 2 - 2
-                    width: tray.counters ? tray.stride : tray.tileWidth
+                    y: tray.grid ? Math.floor(index/4)*(tray.tileHeight+8) : (rail.height - height) / 2 - 2
+                    width: tray.tileWidth
                     height: tray.tileHeight
                     z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + index : index
                     Item {
@@ -333,26 +319,6 @@ Control {
                             background: Rectangle { radius: 3; color: tile.chosen ? Theme.selected : "#ed061a25" }
                         }
                     }
-                    Row {
-                        visible: tray.counters
-                        anchors.top: tile.bottom; anchors.topMargin: 6
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        readonly property int amount: tray.removals.filter(i => i===slot.index).length
-                        UiButton {
-                            width: 32; height: 30; text: "−"
-                            enabled: parent.amount>0
-                            onClicked: tray.adjust(slot.index,-1)
-                        }
-                        Label {
-                            width: 58; height: 30; text: parent.amount + "/" + (slot.entry.available || 0)
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        }
-                        UiButton {
-                            objectName: tray.counters ? "counterPlus-"+slot.index : ""; width: 32; height: 30; text: "+"
-                            enabled: parent.amount < slot.entry.available
-                            onClicked: tray.adjust(slot.index,1)
-                        }
-                    }
                 }
             }
         }
@@ -368,16 +334,15 @@ Control {
                 objectName: "trayPrimary"
                 width: actions.width - 12; height: 39
                 font.pixelSize: 18; font.weight: Font.DemiBold
-                primary: !tray.browsing && !tray.counters && !tray.sortRequest
-                visible: tray.browsing || tray.reveal || tray.counters || (tray.selecting && tray.request.message !== 26
+                primary: !tray.browsing && !tray.sortRequest
+                visible: tray.browsing || tray.reveal || (tray.selecting && tray.request.message !== 26
                     && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
-                enabled: tray.browsing || tray.reveal || (tray.counters || tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
-                text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定" : tray.counters || tray.sortRequest ? "撤回" : "确认选择"
+                enabled: tray.browsing || tray.reveal || (tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
+                text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定" : tray.sortRequest ? "撤回" : "确认选择"
                 onClicked: {
                     if (tray.browsing) tray.close()
                     else if (tray.requestSerial === tray.request.serial) {
                         if (tray.reveal) tray.controller.send(0, tray.requestSerial)
-                        else if (tray.counters) tray.undoCounter()
                         else if (tray.sortRequest) tray.controller.selected = tray.controller.selected.slice(0,-1)
                         else tray.controller.confirm()
                     }
@@ -386,10 +351,9 @@ Control {
             UiButton {
                 width: actions.width - 12; height: 36
                 font.pixelSize: 17
-                visible: tray.selecting && tray.request.cancelable === true || tray.counters
-                enabled: !tray.counters || !!tray.chosenCount
-                text: tray.counters ? "重置" : tray.request.cancelLabel || "取消"
-                onClicked: if (tray.counters) tray.removals = []; else tray.controller.cancelSelection()
+                visible: tray.selecting && tray.request.cancelable === true
+                text: tray.request.cancelLabel || "取消"
+                onClicked: tray.controller.cancelSelection()
             }
             IconAction {
                 objectName: "trayClear"

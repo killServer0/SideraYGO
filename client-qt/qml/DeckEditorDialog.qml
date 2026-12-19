@@ -124,11 +124,10 @@ FocusScope {
             elide: choice===deckList ? Text.ElideMiddle : Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
-        indicator: Item {
+        indicator: ControlIcon {
             x: choice.width - 21; y: (choice.height - height) / 2
-            width: 12; height: 8
-            Rectangle { x: 0; y: 3; width: 7; height: 2; rotation: 40; color: Theme.secondary }
-            Rectangle { x: 5; y: 3; width: 7; height: 2; rotation: -40; color: Theme.secondary }
+            width: 16; height: 16; kind: "chevron"; ink: Theme.secondary
+            rotation: choice.popup.visible ? 180 : 0
         }
     }
     Rectangle {

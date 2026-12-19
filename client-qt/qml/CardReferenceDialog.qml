@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
+import "CardTypes.js" as CardTypes
 
 AnimatedDialog {
     id: dialog
@@ -21,9 +22,10 @@ AnimatedDialog {
     readonly property var page: trail[trail.length-1]
     readonly property int targetCode: page?.code || 0
     readonly property var target: targetCode ? client.cardDetails(targetCode) : ({name:""})
-    readonly property var mentions: targetCode ? client.cardsMentioning(targetCode) : []
-    function select(index) {
-        trail = trail.slice(0,-1).concat([{code:targetCode, selected:index}])
+    readonly property var mentions: targetCode ? CardTypes.groupPrints(client.cardsMentioning(targetCode)) : []
+    readonly property var selectedGroup: mentions[page?.selected]
+    function select(index, printIndex = 0) {
+        trail = trail.slice(0,-1).concat([{code:targetCode, selected:index, printIndex}])
     }
     function showCard(source, code) {
         if (!visible) origin = source
@@ -116,7 +118,10 @@ AnimatedDialog {
                     objectName: "referencePreview"
                     inSidebar: true
                     standalone: !dialog.mentions.length
-                    card: dialog.mentions[dialog.page?.selected] || dialog.target
+                    printCount: dialog.selectedGroup?.prints.length || 1
+                    printNumber: (dialog.page?.printIndex || 0) + 1
+                    card: dialog.selectedGroup?.prints[printNumber-1] || dialog.target
+                    onChangePrint: delta => dialog.select(dialog.page.selected,(printNumber-1+delta+printCount)%printCount)
                     onSeriesRequested: name => {
                         dialog.origin?.seriesRequested(name)
                         dialog.close()

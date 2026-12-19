@@ -222,12 +222,20 @@ ColumnLayout {
             onClicked: filters.reset()
         }
     }
-    Option {
+    IconAction {
+        id: clearSeries
         objectName: "deckSeriesFilter"
         visible: !!filters.series
-        text: "「" + filters.series + "」  ×"
-        heading: true
-        Accessible.name: "移除系列筛选 " + filters.series
+        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0; Layout.preferredHeight: 28
+        TextMetrics {
+            id: seriesName
+            text: "「" + filters.series + "」"; font: clearSeries.font
+            elide: Text.ElideMiddle; elideWidth: Math.max(1,clearSeries.width - 42)
+        }
+        text: seriesName.elidedText
+        symbol: "close"; caption: true; iconAfter: true; iconSize: 15
+        hint: "移除系列筛选 " + filters.series
+        Accessible.name: hint
         onClicked: { filters.series = ""; filters.search() }
     }
     SearchInput {
@@ -396,21 +404,21 @@ ColumnLayout {
                 leftPadding: 11; rightPadding: 26; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
                 color: raceButton.selected ? raceButton.accent : Theme.secondary
                 font.pixelSize: 13
-                Text {
-                    anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-                    color: parent.color; text: racePopup.opened ? "▴" : "▾"
+                ControlIcon {
+                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                    width: 16; height: 16; ink: parent.color; kind: "chevron"
+                    rotation: racePopup.visible ? 180 : 0
                 }
             }
             onClicked: racePopup.open()
         }
-        Option {
+        IconAction {
             objectName: "clearDeckRace"
             visible: filters.race !== 0
             Layout.fillWidth: false
             Layout.preferredWidth: 32
             Layout.preferredHeight: 32
-            text: "×"
-            Accessible.name: "清除种族"
+            text: "清除种族"; symbol: "close"; iconSize: 15
             onClicked: { filters.race = 0; filters.search() }
         }
     }

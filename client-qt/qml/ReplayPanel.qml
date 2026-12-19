@@ -274,8 +274,13 @@ Rectangle {
                 objectName: "videoRate"
                 property real rate: 1.5
                 visible: !panel.exporting
-                text: (panel.hasVideo ? "" : "视频 ")+rate+"× ▾"
-                leftPadding: 6; rightPadding: 6
+                text: (panel.hasVideo ? "" : "视频 ")+rate+"×"
+                leftPadding: 6; rightPadding: 24
+                ControlIcon {
+                    anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
+                    width: 16; height: 16; kind: "chevron"; ink: exportRate.labelInk
+                    rotation: rateMenu.visible ? 180 : 0
+                }
                 ToolTip.visible: hovered && !rateMenu.visible
                 ToolTip.text: "视频倍速"
                 onClicked: rateMenu.open()

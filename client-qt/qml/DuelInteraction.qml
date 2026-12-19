@@ -33,7 +33,6 @@ Item {
         && (positions.visible || turnSignal.dockPromptVisible
             || (cardGallery.visible && gallerySerial === request.serial)
             || (pileTray.visible && pileTray.requestSerial === request.serial && chainRequest && pileTray.choices.length > 0))
-    readonly property bool counterRequest: request.mode === "counters"
     readonly property bool revealRequest: request.localOnly === true && !!request.revealedCards?.length
     required property real handCardHeight
     readonly property var request: session.request
@@ -67,7 +66,7 @@ Item {
     readonly property bool positionRequest: request.mode==="position" && options.length>0
     readonly property var positionPreview: positions.visible && lastZone && positions.hoveredOption?.hovered
         ? positions.hoveredOption : null
-    readonly property bool handlesRequest: (counterRequest && !classic) || revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
+    readonly property bool handlesRequest: revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
@@ -389,7 +388,6 @@ Item {
         if(cardMenu.visible) {cardMenu.close();return}
         if(chainExpanded) { chainExpanded=false; return }
         if(pileTray.visible) { pileTray.close(); return }
-        if (counterRequest) { cardGallery.undoCounter(); return }
         if(request.message === 12 || request.message === 13) { session.answer(request.serial, [1]); return }
         if(chainRequest) {
             if(cardGallery.visible){cardGallery.close();return}
@@ -439,8 +437,7 @@ Item {
             return
         }
         if(chainRequest)client.playUiSound("question")
-        if ((counterRequest && !classic) || revealRequest)
-            openGallery(counterRequest ? options : request.revealedCards, request.title)
+        if (revealRequest) openGallery(request.revealedCards, request.title)
         else if(needsGallery) showChoices()
     }
     property bool changingTakeoverView: false

@@ -328,12 +328,11 @@ Item {
             Item {
                 width: parent.width; height: 26
                 Label { anchors.verticalCenter: parent.verticalCenter; text: "组卡快捷键"; color: Theme.text; font.pixelSize: 17; font.bold: true }
-                UiButton {
+                IconAction {
                     objectName: "closeDeckShortcuts"
                     anchors.right: parent.right
-                    width: 26; height: 26; padding: 0; leftPadding: 0; rightPadding: 0
-                    text: "×"; font.pixelSize: 18
-                    Accessible.name: "关闭快捷键说明"
+                    width: 26; height: 26; iconSize: 16
+                    text: "关闭快捷键说明"; symbol: "close"
                     onClicked: shortcuts.close()
                 }
             }

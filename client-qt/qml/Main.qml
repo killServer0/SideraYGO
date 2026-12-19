@@ -351,19 +351,6 @@ ApplicationWindow {
         anchors.margins: frameInset
         spacing: 10
 
-        Rectangle {
-            visible: window.preparingPractice && client.error.length > 0
-            Layout.fillWidth: true
-            implicitHeight: errorLabel.implicitHeight + 24
-            radius: 8; color: "#49332c"
-            Label {
-                id: errorLabel
-                anchors.fill: parent; anchors.margins: 6
-                text: client.error + "\n请通过右上角“菜单”中的“资源目录”选择包含 cards.cdb 的 YGOPro 文件夹。"
-                wrapMode: Text.Wrap; color: "#f5d4c1"
-            }
-        }
-
         Item {
             id: duelBody
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -495,12 +482,25 @@ ApplicationWindow {
                         onReplayRequested: replayLibrary.open()
                         onSettingsRequested: sky.configure()
                     }
-                    Label {
-                        anchors.horizontalCenter:parent.horizontalCenter
-                        anchors.bottom:practiceActions.top;anchors.bottomMargin:4
-                        visible:window.preparingPractice && !replayLibrary.visible && text.length>0;z:8
-                        text: client.engine.error
-                        color: Theme.error
+                    RowLayout {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: practiceActions.top; anchors.bottomMargin: 4
+                        visible: window.preparingPractice && !replayLibrary.visible && !!homeError.text
+                        z: 8
+                        Label {
+                            id: homeError
+                            Layout.maximumWidth: Math.max(100, duelStage.width - 180)
+                            text: client.error ? "无法加载卡片资源" : client.engine.error
+                            textFormat: Text.PlainText; color: Theme.error; wrapMode: Text.Wrap
+                            HoverHandler { id: errorHover }
+                            ToolTip.visible: errorHover.hovered && !!client.error
+                            ToolTip.text: client.error
+                        }
+                        IconAction {
+                            visible: !!client.error; caption: true
+                            symbol: "folder"; text: "数据与资源"
+                            onClicked: sky.configureResources()
+                        }
                     }
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
@@ -1198,9 +1198,10 @@ ApplicationWindow {
                 Label {text:"试听";color:Theme.text}
                 Repeater {
                     model:[["summon","通常召唤"],["activate","效果发动"],["negate","无效"]]
-                    UiButton {
+                    IconAction {
                         required property var modelData
-                        objectName:"preview-"+modelData[0];text:"▶ "+modelData[1]
+                        objectName:"preview-"+modelData[0];text:modelData[1]
+                        symbol: "play"; iconSize: 15; caption: true
                         Layout.fillWidth:true;onClicked:client.playUiSound(modelData[0])
                     }
                 }

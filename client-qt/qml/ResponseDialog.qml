@@ -26,7 +26,7 @@ AnimatedDialog {
     property real coveredQuestionY: -1
     property real dockWidth: 0
     readonly property real dockHeight: docked ? parent.height-12 : 0
-    leftPadding: docked ? 0 : imageChoice ? 14 : 20
+    leftPadding: docked ? 0 : 20
     rightPadding: leftPadding
     topPadding: docked || inlineQuestion ? 0 : 2
     bottomPadding: inlineQuestion ? 10 : 18
@@ -52,8 +52,6 @@ AnimatedDialog {
     readonly property bool inlineQuestion: standardEffect || shortQuestion
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
     readonly property bool activation: request.activation===true
-    readonly property bool imageChoice: request.mode === "position"
-    readonly property bool turnOrderChoice: request.mode === "turnOrder"
     readonly property bool maskChoice: request.mode === "mask"
     readonly property bool counterChoice: request.mode === "counters"
     readonly property bool declarationChoice: request.mode === "declareCard"
@@ -64,7 +62,7 @@ AnimatedDialog {
     readonly property bool immediateChoice: request.min === 1 && request.max === 1
         && request.mode !== "tribute" && request.mode !== "sort"
     readonly property bool optionChoice: immediateChoice && [14,143].includes(request.message)
-        && !request.revealedCards?.length && !request.cancelable
+        && !request.cancelable
     readonly property bool attributes:maskChoice && request.message===141
     readonly property int optionCount:request.options?.length || 0
     // 底栏将题目与回答横排，右侧优先保证一整行属性和四行种族的空间。
@@ -101,11 +99,11 @@ AnimatedDialog {
         else if(request.cancelable)session.cancelRequest(requestSerial)
     }
     width: docked ? Math.min(dockWidth, headingSpace + (maskChoice ? panelWidth
-        : effectQuestion ? 604 : turnOrderChoice ? 352 : imageChoice ? optionCount*146+28
+        : effectQuestion ? 604
         : horizontalChoices ? panelWidth : declarationChoice ? 860 : 670))
         : shortQuestion ? Math.max(320,shortWidth)
         : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+60)))
-        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : standardEffect ? Math.min(availableSpace,Math.max(432,Math.min(600,questionText.implicitWidth+282)))
+        : standardEffect ? Math.min(availableSpace,Math.max(432,Math.min(600,questionText.implicitWidth+282)))
         : counterChoice ? Math.min(availableSpace,458) : Math.min(availableSpace,580)
     height: docked ? dockHeight
         : inlineQuestion ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
@@ -115,7 +113,6 @@ AnimatedDialog {
                 : counterChoice ? selectionProgress.implicitHeight+10+Math.min(370,optionCount*74)
                 : effectQuestion ? Math.min(246,Math.max(60,questionBody.implicitHeight))+58
                 : horizontalChoices ? 46 : Math.min(360,Math.max(50,choices.contentHeight)))
-        : turnOrderChoice ? 220 : imageChoice ? 268 : request.revealedCards && request.revealedCards.length ? 420
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
@@ -226,93 +223,6 @@ AnimatedDialog {
             text: dialog.request.effectName || ""
             color: "#c3def4"; font.pixelSize: 16; wrapMode: Text.Wrap
             textFormat: Text.PlainText
-        }
-        RowLayout {
-            visible: dialog.turnOrderChoice; Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
-            Layout.maximumHeight: dialog.docked ? 64 : Infinity
-            Repeater {
-                model: dialog.turnOrderChoice ? (dialog.request.options || []) : []
-                delegate: UiButton {
-                    id: turnChoice
-                    required property var modelData
-                    required property int index
-                    objectName: "turnOrderChoice-"+index
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    focusPolicy: Qt.NoFocus; Accessible.name: modelData.label
-                    background: DockFace { ink: turnChoice.index===0 ? Theme.own : Theme.opponent }
-                    contentItem: Item {
-                        Text {
-                            id: turnCaption
-                            width: parent.width
-                            y: dialog.docked ? (parent.height-height)/2 : 40
-                            text: turnChoice.modelData.label
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: dialog.docked ? 30 : 24; font.bold: true
-                            color: turnChoice.index===0 ? Theme.own : Theme.opponent
-                        }
-                        Text {visible: !dialog.docked; y: turnCaption.y+turnCaption.height+12; width: parent.width; text: turnChoice.index===0 ? "我方先开始" : "对方先开始"; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 12; color: Theme.muted}
-                    }
-                    onClicked: if(dialog.requestSerial===dialog.request.serial)dialog.session.answer(dialog.requestSerial,[index])
-                }
-            }
-        }
-        RowLayout {
-            visible: dialog.imageChoice
-            Layout.alignment: Qt.AlignHCenter
-            Layout.fillWidth: dialog.docked
-            Layout.fillHeight: true
-            spacing: 10
-            Repeater {
-                model: dialog.imageChoice ? (dialog.request.options || []) : []
-                delegate: UiButton {
-                    id: imageOption
-                    required property var modelData
-                    required property int index
-                    objectName: "imageOption-" + index
-                    Layout.fillWidth: dialog.docked
-                    Layout.minimumWidth: 90
-                    Layout.preferredWidth: 136
-                    Layout.preferredHeight: dialog.docked ? 126 : 168
-                    Accessible.name: modelData.label
-                    focusPolicy: Qt.NoFocus
-                    background: DockFace {
-                        ink: !(imageOption.modelData.position & 12) ? Theme.gold : Theme.own
-                    }
-                    contentItem: Column {
-                        spacing: dialog.docked ? 3 : 8
-                        Item {
-                            width: parent.width; height: dialog.docked ? 88 : 128
-                            CardTile {
-                                objectName: "positionCard-" + imageOption.index
-                                anchors.centerIn: parent; width: dialog.docked ? 60 : 82; height: width*254/177
-                                compact: true; enabled: false
-                                rotation: (imageOption.modelData.position & 12) ? -90 : 0
-                                cardData: (imageOption.modelData.position & 10)
-                                    ? {kind: "hidden", known: false, faceDown: true}
-                                    : client.cardInfo(imageOption.modelData.code || 0)
-                            }
-                        }
-                        Text {
-                            width: parent.width; text: imageOption.modelData.label
-                            color: Theme.text; font.pixelSize: dialog.docked ? 19 : 14; horizontalAlignment: Text.AlignHCenter
-                        }
-                    }
-                    onClicked: if(dialog.requestSerial === dialog.request.serial)
-                        dialog.session.answer(dialog.requestSerial, [index])
-                }
-            }
-        }
-        GridView {
-            visible: (dialog.request.revealedCards || []).length>0
-            Layout.fillWidth: true;Layout.preferredHeight: 230;clip: true
-            cellWidth: 110;cellHeight: 150;model: dialog.request.revealedCards || []
-            ScrollBar.vertical: ScrollBar {}
-            delegate: CardTile {
-                required property var modelData
-                width: 96;height: width*254/177;compact: true
-                cardData: client.cardInfo(modelData.code)
-                previewByCode: true
-            }
         }
         GridLayout {
             visible: dialog.effectQuestion
@@ -508,7 +418,7 @@ AnimatedDialog {
         }
         ListView {
             id: choices
-            visible: !dialog.effectQuestion && !dialog.imageChoice && !dialog.turnOrderChoice && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice
+            visible: !dialog.effectQuestion && !dialog.maskChoice && !dialog.counterChoice && !dialog.declarationChoice
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
             Layout.maximumHeight: !dialog.docked ? Infinity : dialog.horizontalChoices ? 52

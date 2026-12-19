@@ -1593,12 +1593,25 @@ Item {
                 previous={width:width,height:player.height,avatar:avatar.width,font:life.font.pixelSize}
             }
         }
+        // 使用主窗口实际的请求分派，防止测试再次连接到已经淘汰的独立弹窗。
+        function bindDuelRequest() {
+            for(const target of [item("duelInteraction"),item("openingDuel"),item("responseDialog")])
+                createTemporaryObject(temporaryBinding,ui.contentItem,{target,property:"session",value:testSession})
+        }
         function test_turnOrderChoiceIsImmediate() {
-            testSession.request={serial:931,mode:"turnOrder",title:"选择先后攻",min:1,max:1,options:[{label:"先攻"},{label:"后攻"}]}
-            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
-            tryCompare(dialog,"opened",true)
-            mouseClick(findChild(dialog.contentItem,"turnOrderChoice-1"))
+            bindDuelRequest()
+            testSession.request={serial:931,message:0,mode:"turnOrder",title:"选择先后攻",min:1,max:1,options:[{label:"先攻"},{label:"后攻"}]}
+            const panel=item("openingDuel")
+            tryVerify(()=>panel.ordering && panel.visible)
+            verify(!item("responseDialog").visible)
+            verifyFieldCenter(panel)
+            const first=findChild(panel,"openingOrder-0"),last=findChild(panel,"openingOrder-1")
+            verify(first.x>=0 && last.x+last.width<=panel.width && last.y+last.height<=panel.height)
+            verify(findChild(panel,"gestureResult").y+findChild(panel,"gestureResult").height<=first.y)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-0.png")
+            mouseClick(last)
             compare(testSession.answeredSerial,931);compare(testSession.answeredChoices,[1])
+            tryCompare(panel,"visible",false)
         }
         function test_startupLogo() {
             verify(!ui.startupAnimation)
@@ -4010,7 +4023,7 @@ Item {
             if(captureDirectory) grabImage(board.field).save(captureDirectory+"/pile-perspective.png")
         }
         function test_singleChoiceSubmitsImmediately_data() {
-            return [{tag: "turn-order", message: 0, title: "选择先后攻"},
+            return [{tag: "notice", message: 2, title: "确认信息"},
                     {tag: "effect-option", message: 14, title: "选择效果"},
                     {tag: "attribute", message: 141, mode: "mask", title: "宣言属性"},
                     {tag: "one-card", message: 15, mode: "cards", title: "选择一张卡"}]
@@ -4031,19 +4044,21 @@ Item {
         }
         function test_imageChoices(data) {
             const rps=data.mode==="rps"
-            const dialog=rps ? item("responseDialog") : createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
-            const panel=item("openingDuel")
-            if(rps)for(const target of [panel,dialog])
-                createTemporaryObject(temporaryBinding,ui.contentItem,{target,property:"session",value:testSession})
-            const choice=i=>rps ? findChild(panel,"openingChoice-"+i) : findChild(dialog.contentItem,"imageOption-"+i)
+            bindDuelRequest()
+            const dialog=item("responseDialog"),panel=item("openingDuel")
+            const poses=findChild(item("responseDock"),"positionChoices")
+            const choice=i=>rps ? findChild(panel,"openingChoice-"+i) : findChild(poses,"positionChoice-"+(1<<i))
             for(let selected=0;selected<data.count;++selected) {
                 testSession.request={serial:120+selected,message:data.message,title:"选择",min:1,max:1,mode:data.mode,
-                    options:Array.from({length:data.count},(_,i)=>({label:"选项"+i,code:89631139,position:1<<i}))}
-                if(rps) {
-                    tryVerify(()=>panel.picking && panel.visible)
-                    verify(!dialog.visible)
-                    verifyFieldCenter(panel)
-                } else tryCompare(dialog,"opened",true)
+                    options:Array.from({length:data.count},(_,i)=>({index:i,label:"选项"+i,code:89631139,position:1<<i}))}
+                const surface=rps ? panel : poses
+                tryVerify(()=>surface.visible && (rps ? panel.picking : poses.width>0))
+                if(!rps)poses.forceLayout()
+                verify(!dialog.visible)
+                verifyFieldCenter(surface)
+                const last=choice(data.count-1)
+                verify(choice(0).x>=0 && last.x+last.width<=surface.width && last.y+last.height<=surface.height)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-"+data.message+".png")
                 let lastX=-1, rowY=-1
                 for(let i=0;i<data.count;++i) {
                     const button=choice(i)
@@ -4053,7 +4068,7 @@ Item {
                     rowY=button.y
                     if(rps)tryCompare(findChild(button,"openingFace"),"status",Image.Ready)
                     if(data.mode==="position") {
-                        const card=findChild(button,"positionCard-"+i)
+                        const card=findChild(button,"positionArt-"+(1<<i))
                         compare(card.rotation,i>=2?-90:0)
                         compare(card.concealed,i===1||i===3)
                         tryCompare(card,"artworkReady",true)
@@ -4067,7 +4082,8 @@ Item {
                     verify(!panel.handlesRequest)
                     panel.reset()
                 }
-                tryCompare(dialog,"visible",false)
+                tryCompare(surface,"visible",false)
+                verify(!dialog.visible)
             }
         }
         function verifyCenterCue(cue) {
@@ -4149,9 +4165,7 @@ Item {
             try {
                 for(const [message,mode,title,labels,prefix] of [
                     [14,"single","选择效果或选项",["加入手卡","特殊召唤"],"responseOption"],
-                    [0,"turnOrder","选择先后攻",["先攻","后攻"],"turnOrderChoice"],
                     [143,"single","选择一项",["从手卡选择一只怪兽送去墓地，然后从卡组将一张同名卡加入手卡。","从墓地特殊召唤"],"responseOption"],
-                    [19,"position","选择表示形式",["表侧攻击","里侧攻击","表侧守备","里侧守备"],"imageOption"],
                     [141,"mask","宣言属性",Array.from("地水炎风光暗神"),"maskChoice"],
                     [140,"mask","宣言种族",Array.from({length:26},(_,i)=>"种族"+i),"maskChoice"]
                 ]) {
@@ -7328,6 +7342,8 @@ Item {
             verify(!!mentions)
             compare(mentions.count,1)
             tryVerify(()=>!!mentions.itemAtIndex(0))
+            for(const row of [findChild(dialog.contentItem,"referenceTarget"),mentions.itemAtIndex(0)])
+                compare(findChild(row,"searchCardStats").visible,!!(row.modelData.type & 1))
             verify(preview.width > 300)
             verify(preview.mapToItem(dialog.contentItem,preview.width,0).x <= dialog.contentItem.width+1)
             mouseClick(mentions.itemAtIndex(0))
@@ -7673,14 +7689,20 @@ Item {
             verify(confirm.enabled && confirm.visible)
             mouseClick(confirm)
             tryCompare(testSession,"answeredSerial",400);compare(testSession.answeredChoices,[2])
-            testSession.request={serial:401,message:22,mode:"counters",counterRequired:3,
+            const dialog=item("responseDialog")
+            const bindings=[dialog,item("duelInteraction")].map(target=>createTemporaryObject(
+                temporaryBinding,ui.contentItem,{target,property:"session",value:testSession}))
+            testSession.request={serial:401,message:22,mode:"counters",title:"移除指示物",counterRequired:3,
                 options:[{code:89631139,available:1},{code:89631139,available:2}]}
-            tryCompare(ctl.gallery,"requestSerial",401)
-            waitForRendering(board)
-            mouseClick(findChild(ctl.gallery,"counterPlus-1"))
-            mouseClick(findChild(ctl.gallery,"counterPlus-0"))
-            mouseClick(findChild(ctl.gallery,"counterPlus-1"))
+            tryCompare(dialog,"opened",true)
+            verify(!ctl.gallery.visible && !item("duelInteraction").gallery.opened)
+            mouseClick(findChild(dialog.contentItem,"counterPlus-1"))
+            mouseClick(findChild(dialog.contentItem,"counterPlus-0"))
+            mouseClick(findChild(dialog.contentItem,"counterPlus-1"))
             compare(testSession.answeredChoices,[1,2]);compare(testSession.answeredSerial,401)
+            tryCompare(dialog,"visible",false)
+            for(const binding of bindings)binding.destroy()
+            wait(0)
             testSession.request={serial:402,message:31,localOnly:true,revealedCards:[{code:89631139}],options:[{index:0}]}
             tryCompare(ctl.gallery,"requestSerial",402)
             waitForRendering(board)
@@ -7919,6 +7941,31 @@ Item {
                 lookup.close();tryCompare(lookup,"visible",false)
             }
         }
+        function test_seriesPrintsFollowSource() {
+            const dialog=item("seriesDialog"), card=client.cardDetails(89631139)
+            const print=Object.assign({},card,{alias:card.code,code:card.code+1})
+            dialog.matches=[client.cardDetails(53129443),card,print,Object.assign({},card,{code:1234})]
+            dialog.selectCode(print.code)
+            dialog.open()
+            tryCompare(dialog,"opened",true)
+            const results=findChild(dialog.contentItem,"seriesResults")
+            const preview=findChild(dialog.contentItem,"seriesPreview")
+            compare(results.count,3)
+            compare(results.currentIndex,1)
+            compare(preview.printCount,2)
+            compare(preview.printNumber,2)
+            compare(preview.card.code,print.code)
+            mouseClick(findChild(preview,"nextArtwork"))
+            compare(preview.card.code,card.code)
+            mouseClick(findChild(preview,"previousArtwork"))
+            compare(preview.card.code,print.code)
+            results.currentIndex=2
+            compare(preview.printNumber,1)
+            compare(preview.printCount,1)
+            compare(preview.card.code,1234)
+            dialog.close()
+            tryCompare(dialog,"visible",false)
+        }
         function test_seriesLookup() {
             const panel = item("cardInformationPanel")
             const dialog = item("seriesDialog")
@@ -7930,6 +7977,9 @@ Item {
             tryCompare(dialog,"opened",true)
             const results = findChild(dialog.contentItem,"seriesResults")
             compare(results.count,2)
+            tryVerify(()=>!!results.itemAtIndex(0))
+            const row=results.itemAtIndex(0)
+            compare(findChild(row,"searchCardStats").visible,!!(row.modelData.type & 1))
             const preview = findChild(dialog.contentItem,"seriesPreview")
             compare(preview.card.code,53129443)
             mouseClick(results.itemAtIndex(0))
@@ -8352,12 +8402,11 @@ Item {
             tryCompare(item("sideWaiting"),"visible",true)
             testDriver.roomPacket(4,"")
             tryVerify(()=>client.session.request.mode==="turnOrder")
-            const opening=findChild(ui.contentItem,"openingDuel")
-            const order=opening || item("responseDialog")
-            tryCompare(order,opening ? "ordering" : "opened",true)
-            tryCompare(order,"visible",true)
-            verify(!item("sideWaiting").visible)
-            mouseClick(findChild(opening || order.contentItem,opening ? "openingOrder-0" : "turnOrderChoice-0"))
+            const opening=item("openingDuel")
+            tryCompare(opening,"ordering",true)
+            tryCompare(opening,"visible",true)
+            verify(!item("sideWaiting").visible && !item("responseDialog").visible)
+            mouseClick(findChild(opening,"openingOrder-0"))
             tryVerify(()=>client.session.request.mode!=="turnOrder")
             tryCompare(item("sideWaiting"),"visible",true)
             compare(item("sideWaiting").text,"等待下一局开始")
@@ -9121,6 +9170,10 @@ Item {
             const search=findChild(declaration.contentItem,"declarationInput")
             search.text="89631139"
             tryVerify(()=>findChild(declaration.contentItem,"declareCard-89631139")!==null)
+            const declared=findChild(declaration.contentItem,"declareCard-89631139")
+            const stats=findChild(declared,"searchCardStats")
+            verify(stats.visible)
+            compare(stats.text,"3000 / 2500")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-declare.png")
             mouseClick(findChild(declaration.contentItem,"declareCard-89631139"))
             tryVerify(()=>client.session.request.serial===undefined)

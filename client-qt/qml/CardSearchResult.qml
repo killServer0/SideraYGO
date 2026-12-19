@@ -7,8 +7,7 @@ import "CardTypes.js" as CardTypes
 AbstractButton {
     id: result
     required property var modelData
-    property bool showFacts: false
-    readonly property bool monster: showFacts && !!(modelData.type & 1)
+    readonly property bool monster: !!(modelData.type & 1)
     readonly property bool link: !!(modelData.type & 0x4000000)
     function stat(value) {
         return value >= 0 ? String(value) : "?"
@@ -76,7 +75,6 @@ AbstractButton {
                     Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight
                     text: {
                         const card = result.modelData, type = CardTypes.describe(card).label
-                        if (!result.showFacts) return type
                         if (!result.monster) return [type, ...(card.series || [])].join(" · ")
                         const race = card.race || ""
                         return [race && !race.endsWith("族") ? race + "族" : race, type].filter(Boolean).join(" · ")

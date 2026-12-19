@@ -29,18 +29,21 @@ Item {
             font.pixelSize: 13
         }
     }
-    AbstractButton {
-        id: clear
+    Label {
+        anchors.right: parent.right
+        visible: bar.lower < 0 || pointer.pressed
+        height: 21
+        text: "点选或拖动选择范围"
+        color: Theme.muted; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter
+    }
+    IconAction {
         objectName: "clearDeckLevel"
         anchors.right: parent.right
-        height: 21
-        enabled: bar.lower >= 0 && !pointer.pressed
-        hoverEnabled: true
-        text: enabled ? "清除 ×" : "点选或拖动选择范围"
-        contentItem: Text {
-            text: clear.text; color: clear.hovered ? Theme.text : clear.enabled ? Theme.own : Theme.muted
-            font.pixelSize: 12; verticalAlignment: Text.AlignVCenter
-        }
+        height: 23; iconSize: 14
+        visible: bar.lower >= 0 && !pointer.pressed
+        text: "清除"; hint: "清除等级筛选"
+        caption: true; compactCaption: true; iconAfter: true; symbol: "close"
+        font.pixelSize: 12
         onClicked: bar.chosen(-1, -1)
     }
     Rectangle {
