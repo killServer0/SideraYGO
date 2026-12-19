@@ -37,6 +37,9 @@ Item {
     }
     property real entryProgress: 1
     property real duelCardOpacity: 1
+    // 格子填色保持底板不透明度的 2/3。反解 (1-a)(1-2a/3)，让滑条直接表示两层叠加后的透出比例。
+    readonly property real fieldTransparency: Window.window?.appearance?.fieldTransparency ?? Theme.defaultFieldTransparency
+    readonly property real matOpacity: (5 - Math.sqrt(1 + 24 * fieldTransparency / 100)) / 4
     property alias tableSurface: plane
     property var movingInstances: []
     property var fieldHints: []
@@ -262,7 +265,9 @@ Item {
                 }
                 Rectangle {
                     x: 7; y: 10; width: 986; height: 700
-                    radius: 18; color: Theme.field; border.color: Theme.fieldBorder; border.width: 2
+                    objectName: "fieldBase"
+                    radius: 18; color: Qt.alpha(Theme.field, field.matOpacity)
+                    border.color: Theme.fieldBorder; border.width: 2
                 }
                 FieldCountdown {
                     id: countdown
@@ -273,7 +278,7 @@ Item {
                     anchors.fill: parent
                     cornerOpacity: field.homeMode ? 0.22 : 1
                     extraMonsters: field.scene.extraMonsters || []
-                    cellOpacity: countdown.active ? 0.32 : 1
+                    cellOpacity: field.matOpacity * 2 / 3 * (countdown.active ? 0.32 : 1)
                 }
                 Repeater {
                     id:zoneRows

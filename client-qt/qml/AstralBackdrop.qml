@@ -12,6 +12,7 @@ Item {
     property int variant: 0
     property bool stars: true
     property string backgroundFile: ""
+    property int fieldTransparency: Theme.defaultFieldTransparency
     readonly property bool customBackground: wallpaper.status === Image.Ready
     function chooseBackground(file) {
         backgroundFile = file.toString()
@@ -49,6 +50,7 @@ Item {
             property int theme: 0
             property bool stars: true
             property string backgroundFile: ""
+            property int fieldTransparency: Theme.defaultFieldTransparency
             property bool glass: true
             property bool light: true
             property string ownMain: "stardust"
@@ -59,6 +61,7 @@ Item {
         onLoaded: {
             sky.variant=item.theme;sky.stars=item.stars;sky.glass=item.glass;sky.light=item.light
             sky.backgroundFile=item.backgroundFile
+            sky.fieldTransparency=Math.max(0, Math.min(100, item.fieldTransparency))
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
@@ -144,6 +147,7 @@ Item {
             if(!storage.item)return
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
             storage.item.backgroundFile=sky.backgroundFile
+            storage.item.fieldTransparency=sky.fieldTransparency
             storage.item.glass=sky.glass;storage.item.light=sky.light
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
@@ -259,6 +263,46 @@ Item {
                             objectName: "chooseBackground"
                             symbol: "import"; caption: true; text: "自定义背景"
                             onClicked: backgroundDialog.open()
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 10
+                        Label { text: "场地透明度"; font.pixelSize: 14; Layout.preferredWidth: 136 }
+                        Slider {
+                            id: transparency
+                            objectName: "fieldTransparency"
+                            Accessible.name: "场地透明度"
+                            Layout.fillWidth: true; Layout.preferredHeight: 30
+                            from: 0; to: 100; stepSize: 1; snapMode: Slider.SnapAlways
+                            padding: 0; hoverEnabled: true
+                            value: sky.fieldTransparency
+                            onMoved: sky.fieldTransparency = Math.round(value)
+                            background: Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: transparency.width; height: 4; radius: 2
+                                color: Theme.border
+                                Rectangle {
+                                    width: transparency.visualPosition * parent.width
+                                    height: parent.height; radius: parent.radius; color: sky.accent
+                                }
+                            }
+                            handle: Rectangle {
+                                x: transparency.visualPosition * (transparency.width - width)
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 16; height: 16; radius: 8
+                                color: transparency.hovered || transparency.pressed ? Theme.text : sky.accent
+                                border.width: 2; border.color: Theme.primaryInk
+                            }
+                        }
+                        Label {
+                            Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight
+                            text: sky.fieldTransparency + "%"; font.pixelSize: 14; color: sky.accent
+                        }
+                        IconAction {
+                            objectName: "resetFieldTransparency"
+                            symbol: "reset"; text: "恢复场地透明度（" + Theme.defaultFieldTransparency + "%）"
+                            enabled: sky.fieldTransparency !== Theme.defaultFieldTransparency
+                            onClicked: sky.fieldTransparency = Theme.defaultFieldTransparency
                         }
                     }
                     CardBackPicker { id: backs; Layout.fillWidth: true }
@@ -415,7 +459,11 @@ Item {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
                     text:"恢复默认"
                     enabled: sky.variant!==0 || !!sky.backgroundFile || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
-                    onClicked:{sky.variant=0;sky.chooseBackground("");sky.glass=true;sky.light=true;backs.choices=backs.defaults}
+                             || sky.fieldTransparency !== Theme.defaultFieldTransparency
+                    onClicked: {
+                        sky.variant=0; sky.chooseBackground(""); sky.glass=true; sky.light=true
+                        sky.fieldTransparency=Theme.defaultFieldTransparency; backs.choices=backs.defaults
+                    }
                 }
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
