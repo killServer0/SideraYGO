@@ -52,7 +52,10 @@ Item {
     function refreshBeam(){beam.requestPaint()}
     signal importRequested()
     signal editRequested()
-    property real hoverLift:pointer.containsMouse?3:0
+    readonly property bool inspecting:pointer.containsMouse
+    property real cardOpacity: inspecting ? 1 : 0.70
+    Behavior on cardOpacity {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
+    property real hoverLift:projection.inspecting?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
     MouseArea {id:pointer;objectName:"deckProjectionPointer";enabled:projection.sectionCount>0;anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
     readonly property int mainCount: displayedSections.length ? displayedSections[0].cards.length : 0
@@ -71,8 +74,18 @@ Item {
     anchors.fill:parent
     objectName:"projectionFace"
     transform:Translate {y:-projection.hoverLift}
+    Repeater {
+        model:projection.sectionCount ? 5 : 0
+        delegate:Rectangle {
+            required property int index
+            anchors.fill:parent;anchors.margins:-1-index*1.7
+            radius:9+index*1.7;color:"transparent";border.color:"#88e4ff";border.width:1.8
+            opacity:0.105*Math.pow(1-index/5,2)
+        }
+    }
     Rectangle {
-        anchors.fill:parent;radius:8;color:pointer.containsMouse?"#ec273c55":"#e718263f";border.color:pointer.containsMouse?Theme.own:"#789bc3b9"
+        anchors.fill:parent;radius:8;color:projection.sectionCount===0?"#e718263f":projection.inspecting?"#99213b59":"#66152643"
+        border.color:projection.inspecting?"#e0c8f6ff":"#ac92ddff"
         Behavior on color {ColorAnimation {duration:160}}
         Behavior on border.color {ColorAnimation {duration:160}}
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
@@ -122,7 +135,7 @@ Item {
                         anchors.right:parent.left;anchors.rightMargin:4
                         anchors.verticalCenter:parent.verticalCenter
                         width:Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
-                        height:Math.min(25,section.height);radius:4;color:"#e718263f"
+                        height:Math.min(25,section.height);radius:4;color:"#8518263f"
                         Text {
                             objectName:(table.front?"projectedSection-":"loadingSection-")+section.index
                             anchors.fill:parent;anchors.margins:1
@@ -135,7 +148,7 @@ Item {
                     Repeater {
                         id:tiles;model:section.modelData.cards
                         onItemAdded:Qt.callLater(projection.publishIfReady)
-                        delegate:Rectangle {
+                        delegate:Item {
                             id:tile
                             required property var modelData
                             required property int index
@@ -147,16 +160,27 @@ Item {
                             x:(index%section.columns)*section.step
                             y:Math.floor(index/section.columns)*height
                             z:index
-                            width:projection.unit;height:width*254/177;color:"#283240"
-                            CardImage {
-                                id:art;anchors.fill:parent;anchors.margins:0.5
-                                record:tile.cardData
-                                // 与组卡和对局共用解码缓存，打开当前卡组无需再读一遍。
-                                asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(354,508)
-                                fillMode:Image.PreserveAspectFit
-                                onStatusChanged:Qt.callLater(projection.publishIfReady)
+                            width:projection.unit;height:width*254/177
+                            // 只裁掉被下一张盖住的部分，避免半透明卡面互相透叠。行尾保留整张。
+                            Rectangle {
+                                readonly property bool hasNext:(tile.index+1)%section.columns!==0
+                                    && tile.index+1<section.modelData.cards.length
+                                width:hasNext?Math.min(tile.width,section.step):tile.width
+                                height:tile.height
+                                clip:width<tile.width
+                                color:tile.artworkReady?"transparent":"#28283240"
+                                CardImage {
+                                    id:art;objectName:"projectedArtwork"
+                                    x:0.5;y:0.5;width:tile.width-1;height:tile.height-1
+                                    opacity:projection.cardOpacity
+                                    record:tile.cardData
+                                    // 与组卡和对局共用解码缓存，打开当前卡组无需再读一遍。
+                                    asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(354,508)
+                                    fillMode:Image.PreserveAspectFit
+                                    onStatusChanged:Qt.callLater(projection.publishIfReady)
+                                }
+                                Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                             }
-                            Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                         }
                     }
                 }
@@ -180,12 +204,12 @@ Item {
         onPaint:{
             const c=getContext("2d");c.reset()
             const g=c.createLinearGradient(0,0,0,height)
-            g.addColorStop(0,"#08a8e2cf");g.addColorStop(0.6,"#18a8e2cf");g.addColorStop(1,"#42c6ffeb")
+            g.addColorStop(0,"#168cdcff");g.addColorStop(0.6,"#288cddff");g.addColorStop(1,"#60c2f7ff")
             c.fillStyle=g;c.beginPath();c.moveTo(4,0);c.lineTo(width-4,0)
             c.lineTo(projection.sourceX+2,height);c.lineTo(projection.sourceX-2,height);c.closePath();c.fill()
             // 灯体藏在盒背，只以柔和的出光点交代光束来源。
-            c.fillStyle="#55c6ffeb";c.beginPath();c.ellipse(projection.sourceX-3,height-2,6,2);c.fill()
-            c.strokeStyle="#24a8e2cf";c.lineWidth=1
+            c.fillStyle="#88d7faff";c.beginPath();c.ellipse(projection.sourceX-3,height-2,6,2);c.fill()
+            c.strokeStyle="#4284daff";c.lineWidth=1
             c.beginPath();c.moveTo(4,0);c.lineTo(projection.sourceX-2,height);c.moveTo(width-4,0);c.lineTo(projection.sourceX+2,height);c.stroke()
             // 盒盖是不透明实体，折边与厚度一起遮挡光束。
             const lid=projection.beamOccluder

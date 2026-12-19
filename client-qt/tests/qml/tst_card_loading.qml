@@ -31,6 +31,29 @@ Item {
         when: windowShown
         function init() { mockDisplay.cache = ({}) }
 
+        function test_projectionHover() {
+            const data = client.cardInfo(46986414)
+            const home = createTemporaryObject(projection, scene, {
+                maximumWidth: 130, maximumHeight: 160,
+                sections: [{cards: Array(41).fill(data)}]
+            })
+            const tile = i => findChild(home, "projectedDeckCard-0-" + i)
+            tryVerify(() => tile(40)?.artworkReady)
+            const first = findChild(tile(0), "projectedArtwork")
+            const last = findChild(tile(40), "projectedArtwork")
+            verify(first.parent.clip)
+            fuzzyCompare(first.parent.width, tile(1).x - tile(0).x, 0.01)
+            compare(last.width, first.width)
+            verify(!last.parent.clip, "末排最后一张保留完整卡图")
+            mouseMove(scene, 135, 190)
+            tryCompare(first, "opacity", 0.7)
+            mouseMove(home, home.width / 2, home.height / 2)
+            tryCompare(first, "opacity", 1)
+            compare(last.opacity, 1)
+            mouseMove(scene, 135, 190)
+            tryCompare(last, "opacity", 0.7)
+        }
+
         function test_reuseProjection() {
             const data = client.cardInfo(46986414)
             mockDisplay.cache[data.code] = client.assets.cover.replace("cover.jpg", "hd.webp")
