@@ -37,8 +37,21 @@ Item {
             client.enableHome()
             const dialog = findChild(ui,"resourceNotice")
             verify(dialog)
+            ui.startupAnimation = true
+            const movie = findChild(ui,"startupLogo")
+            const homeLogo = findChild(ui,"homeLogo")
+            tryCompare(movie,"status",Image.Ready)
             ui.resourceItems = ["超先行卡包  30.10"]
             ui.resourcePhase = "available"
+            tryVerify(() => movie.currentFrame > 0)
+            verify(!dialog.visible)
+            verify(!homeLogo.visible)
+            const moving = findChild(ui,"startupWordmark")
+            tryVerify(() => moving.parent.travel > 0.1)
+            verify(homeLogo.parent.visible)
+            verify(!homeLogo.visible && !dialog.visible)
+            tryCompare(ui,"startupAnimation",false,5000)
+            verify(homeLogo.visible)
             tryCompare(dialog,"opened",true)
             if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/resource-available.png")
             const later = findChild(dialog.contentItem,"dismissResourceUpdate")

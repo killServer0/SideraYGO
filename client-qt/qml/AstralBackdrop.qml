@@ -60,9 +60,52 @@ Item {
         Behavior on opacity {NumberAnimation {duration:220}}
     }
     component OptionSwitch: Switch {
+        id: field
         id:toggle
         implicitHeight:36
         Layout.fillWidth:true
+        // 坐标取自原图的亮星，随居中裁切一起缩放。
+        readonly property real unit: Math.max(width / 1600, height / 960)
+        Repeater {
+            model: sky.home && sky.stars && !sky.editing ? [
+                [298,257], [1486,354], [46,684], [890,209], [1333,601], [57,402],
+                [1149,144], [364,618], [1524,552], [454,152], [1088,324], [243,354]
+            ] : []
+            delegate: Canvas {
+                required property var modelData
+                required property int index
+                width: 48; height: 48
+                x: field.width / 2 + (modelData[0] + 0.5 - 800) * field.unit - width / 2
+                y: field.height / 2 + (modelData[1] + 0.5 - 480) * field.unit - height / 2
+                scale: field.unit
+                opacity: 0
+                // 光晕只绘制一次，闪烁只调整透明度。
+                onPaint: {
+                    const ctx = getContext("2d")
+                    const glow = ctx.createRadialGradient(24,24,0,24,24,24)
+                    glow.addColorStop(0, "#effaff")
+                    glow.addColorStop(0.22, "#7582caff")
+                    glow.addColorStop(1, "#0082caff")
+                    ctx.fillStyle = glow
+                    ctx.fillRect(0,0,48,48)
+                    ctx.fillStyle = "#e2faff"
+                    ctx.beginPath()
+                    ctx.moveTo(24,7)
+                    ctx.bezierCurveTo(25,23,25,23,37,24)
+                    ctx.bezierCurveTo(25,25,25,25,24,41)
+                    ctx.bezierCurveTo(23,25,23,25,11,24)
+                    ctx.bezierCurveTo(23,23,23,23,24,7)
+                    ctx.fill()
+                }
+                SequentialAnimation on opacity {
+                    loops: Animation.Infinite
+                    PauseAnimation { duration: index * 390 }
+                    NumberAnimation { to: 0.42; duration: 760 + index % 3 * 130; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 0; duration: 1260 + index % 4 * 110; easing.type: Easing.InOutSine }
+                    PauseAnimation { duration: 5100 - index * 330 }
+                }
+            }
+        }
         Layout.preferredWidth:1
         leftPadding:12;rightPadding:56
         hoverEnabled:true

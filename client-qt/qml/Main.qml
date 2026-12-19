@@ -20,6 +20,7 @@ ApplicationWindow {
         z: 1
         active: false
         sourceComponent: StartupLogo {
+            destination: homeHeader.logo
             onFinished: intro.active = false
         }
     }
@@ -281,6 +282,8 @@ ApplicationWindow {
     id: workspace
     objectName: "workspace"
     enabled: !intro.active
+    readonly property real startupProgress: intro.item ? intro.item.travel : 1
+    opacity: startupProgress * startupProgress
     transformOrigin: Item.TopLeft
     scale: window.uiScale
     width: window.width / scale
@@ -340,8 +343,10 @@ ApplicationWindow {
         id: workspaceLayout
         anchors.fill: parent
         // 从投影展开时保留背景，进入编辑后整页替换，避免操作穿透到对局。
-        enabled: deckEditorDialog.parent !== editorLayer || !deckEditorDialog.visible
-        visible: enabled || deckEditorDialog.reveal < 1
+        // 开屏期间父项禁用输入，首页仍需在字标移动时淡入。
+        readonly property bool coveredByEditor: deckEditorDialog.parent === editorLayer && deckEditorDialog.visible
+        enabled: !coveredByEditor
+        visible: !coveredByEditor || deckEditorDialog.reveal < 1
         readonly property int frameInset: 12
         anchors.margins: frameInset
         spacing: 10
@@ -475,6 +480,7 @@ ApplicationWindow {
                     HomeHeader {
                         id: homeHeader
                         objectName: "homeHeader"
+                        logo.visible: !window.startupAnimation
                         visible: window.preparingPractice && opacity > 0
                         opacity: window.homeOpacity
                         enabled: window.homeInput
@@ -589,7 +595,10 @@ ApplicationWindow {
                         onSurrenderRequested: surrenderDialog.open()
                         parent: window.preparingPractice ? duelStage : activityPanel
                         maximumHeight: activityPanel.height * 0.35
-                        opacity:window.preparingPractice ? window.homeOpacity : homeTransition.panels
+                        // 字标经过账号卡的位置后再显出头像和昵称。
+                        opacity: window.preparingPractice
+                            ? window.homeOpacity * Math.max(0, 1 - (1 - workspace.startupProgress) * 16)
+                            : homeTransition.panels
                         visible: !window.videoRendering && !activityPanel.showSideCards && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice

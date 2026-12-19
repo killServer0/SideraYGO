@@ -42,7 +42,7 @@ pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -Scene Phase
 
 输出在 `build/preview/`，同场景同卡号再次出图会覆盖上次预览。对局使用本地示例牌桌，输出 `duel-卡号.png` 和同帧裁出的 `duel-卡号-detail.png`，首页输出 `home.png`。使用主屏可用区域扣除标题栏估算最大化内容区，按主屏实际缩放绘制。对照字重请打开 PNG 原图，聊天缩略图会再次缩放。
 
-Startup 按解码进度输出 `startup-0.png`、`startup-1.png` 和 `startup-2.png`，分别检查图标、展开过程和完整字标。用 `QuickClientInteraction::test_startupLogo` 检查播放结束和跳过后首页恢复操作。启动动画仅在普通启动时加载，命令行直连和自检直接进入目标场景。
+Startup 输出 `startup-0.png` 至 `startup-4.png`，依次检查图标、展开过程、完整字标、缩小移动和首页落位。用 `QuickClientInteraction::test_startupLogo` 检查播放结束和跳过后首页恢复操作。启动动画仅在普通启动时加载，命令行直连和自检直接进入目标场景。
 
 Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行包。在正常的 Windows 开发环境单独调用，若当前环境强制离屏平台或软件后端，工具会拒绝输出。可在调用进程中设置 `QSG_INFO=1` 核对图形设备。升级 Qt 后复核高 DPI 下画面四边和详情裁剪。特殊交互仍用下方的软件离屏测试验证，交付此类截图时注明渲染差异。
 

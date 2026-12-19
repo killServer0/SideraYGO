@@ -3,6 +3,7 @@ import "Theme.js" as Theme
 
 Item {
     id: header
+    readonly property alias logo: wordmark
     required property bool replayEnabled
     property bool editEnabled: true
     required property bool searchEnabled
@@ -12,6 +13,7 @@ Item {
     signal settingsRequested()
 
     Image {
+        id: wordmark
         objectName: "homeLogo"
         source: "art/sidera-wordmark.png"
         width: 184; height: 52
