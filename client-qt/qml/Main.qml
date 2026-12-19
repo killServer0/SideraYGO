@@ -446,6 +446,7 @@ ApplicationWindow {
                 transform: Translate { x: -120 * (1 - homeTransition.panels) }
                 CardInformationPanel {
                     objectName: "cardInformationPanel"
+                    sidebarOpacity: sky.sidebarOpacity
                     showSearch: !window.videoRendering
                     onSearchRequested: homeCardSearch.open()
                     HoverHandler { id: readingPanel }
@@ -922,6 +923,7 @@ ApplicationWindow {
                 opacity: homeTransition.panels
                 AstralGlass {
                     objectName: "activityGlass"
+                    tintOpacity: sky.sidebarOpacity
                     anchors.fill: parent
                     visible: !activityPanel.showSideCards
                     z: -1

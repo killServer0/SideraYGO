@@ -9,6 +9,7 @@ Rectangle {
     required property var card
     signal seriesRequested(string name)
     property bool inSidebar: false
+    property real sidebarOpacity: Theme.glassReadOpacity
     property bool stacked: false
     property bool showSearch: false
     signal searchRequested()
@@ -57,7 +58,8 @@ Rectangle {
     AstralGlass {
         anchors.fill: parent
         visible: panel.inSidebar
-        tintOpacity: Theme.glassReadOpacity
+        objectName: "detailGlass"
+        tintOpacity: panel.sidebarOpacity
     }
 
     ColumnLayout {

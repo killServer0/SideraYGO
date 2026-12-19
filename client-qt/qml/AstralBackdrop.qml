@@ -13,6 +13,8 @@ Item {
     property bool stars: true
     property string backgroundFile: ""
     property int fieldTransparency: Theme.defaultFieldTransparency
+    property int sidebarTransparency: Theme.defaultSidebarTransparency
+    readonly property real sidebarOpacity: 1 - sidebarTransparency / 100
     readonly property bool customBackground: wallpaper.status === Image.Ready
     function chooseBackground(file) {
         backgroundFile = file.toString()
@@ -51,6 +53,7 @@ Item {
             property bool stars: true
             property string backgroundFile: ""
             property int fieldTransparency: Theme.defaultFieldTransparency
+            property int sidebarTransparency: Theme.defaultSidebarTransparency
             property bool glass: true
             property bool light: true
             property string ownMain: "stardust"
@@ -62,6 +65,7 @@ Item {
             sky.variant=item.theme;sky.stars=item.stars;sky.glass=item.glass;sky.light=item.light
             sky.backgroundFile=item.backgroundFile
             sky.fieldTransparency=Math.max(0, Math.min(100, item.fieldTransparency))
+            sky.sidebarTransparency=Math.max(0, Math.min(100, item.sidebarTransparency))
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
@@ -132,6 +136,56 @@ Item {
         nameFilters: ["图片 (*.jpg *.jpeg *.png *.webp)"]
         onAccepted: sky.chooseBackground(selectedFile)
     }
+    component TransparencyRow: RowLayout {
+        id: row
+        required property string title
+        required property string sliderName
+        required property string resetName
+        required property int percent
+        required property int defaultPercent
+        required property color accent
+        signal edited(int percent)
+        Layout.fillWidth: true
+        spacing: 10
+        opacity: enabled ? 1 : 0.45
+        Label { text: row.title; font.pixelSize: 14; Layout.preferredWidth: 136 }
+        Slider {
+            id: transparency
+            objectName: row.sliderName
+            Accessible.name: row.title
+            Layout.fillWidth: true; Layout.preferredHeight: 30
+            from: 0; to: 100; stepSize: 1; snapMode: Slider.SnapAlways
+            padding: 0; hoverEnabled: true
+            value: row.percent
+            onMoved: row.edited(Math.round(value))
+            background: Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: transparency.width; height: 4; radius: 2
+                color: Theme.border
+                Rectangle {
+                    width: transparency.visualPosition * parent.width
+                    height: parent.height; radius: parent.radius; color: row.accent
+                }
+            }
+            handle: Rectangle {
+                x: transparency.visualPosition * (transparency.width - width)
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16; height: 16; radius: 8
+                color: transparency.hovered || transparency.pressed ? Theme.text : row.accent
+                border.width: 2; border.color: Theme.primaryInk
+            }
+        }
+        Label {
+            Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight
+            text: row.percent + "%"; font.pixelSize: 14; color: row.accent
+        }
+        IconAction {
+            objectName: row.resetName
+            symbol: "reset"; text: "恢复" + row.title + "（" + row.defaultPercent + "%）"
+            enabled: row.percent !== row.defaultPercent
+            onClicked: row.edited(row.defaultPercent)
+        }
+    }
     AnimatedDialog {
         id: settings
         objectName:"appearanceDialog"
@@ -148,6 +202,7 @@ Item {
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
             storage.item.backgroundFile=sky.backgroundFile
             storage.item.fieldTransparency=sky.fieldTransparency
+            storage.item.sidebarTransparency=sky.sidebarTransparency
             storage.item.glass=sky.glass;storage.item.light=sky.light
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
@@ -265,51 +320,24 @@ Item {
                             onClicked: backgroundDialog.open()
                         }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 10
-                        Label { text: "场地透明度"; font.pixelSize: 14; Layout.preferredWidth: 136 }
-                        Slider {
-                            id: transparency
-                            objectName: "fieldTransparency"
-                            Accessible.name: "场地透明度"
-                            Layout.fillWidth: true; Layout.preferredHeight: 30
-                            from: 0; to: 100; stepSize: 1; snapMode: Slider.SnapAlways
-                            padding: 0; hoverEnabled: true
-                            value: sky.fieldTransparency
-                            onMoved: sky.fieldTransparency = Math.round(value)
-                            background: Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: transparency.width; height: 4; radius: 2
-                                color: Theme.border
-                                Rectangle {
-                                    width: transparency.visualPosition * parent.width
-                                    height: parent.height; radius: parent.radius; color: sky.accent
-                                }
-                            }
-                            handle: Rectangle {
-                                x: transparency.visualPosition * (transparency.width - width)
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16; radius: 8
-                                color: transparency.hovered || transparency.pressed ? Theme.text : sky.accent
-                                border.width: 2; border.color: Theme.primaryInk
-                            }
-                        }
-                        Label {
-                            Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight
-                            text: sky.fieldTransparency + "%"; font.pixelSize: 14; color: sky.accent
-                        }
-                        IconAction {
-                            objectName: "resetFieldTransparency"
-                            symbol: "reset"; text: "恢复场地透明度（" + Theme.defaultFieldTransparency + "%）"
-                            enabled: sky.fieldTransparency !== Theme.defaultFieldTransparency
-                            onClicked: sky.fieldTransparency = Theme.defaultFieldTransparency
-                        }
+                    TransparencyRow {
+                        title: "场地透明度"; accent: sky.accent
+                        sliderName: "fieldTransparency"; resetName: "resetFieldTransparency"
+                        percent: sky.fieldTransparency; defaultPercent: Theme.defaultFieldTransparency
+                        onEdited: percent => sky.fieldTransparency = percent
+                    }
+                    TransparencyRow {
+                        title: "侧栏透明度"; accent: sky.accent
+                        sliderName: "sidebarTransparency"; resetName: "resetSidebarTransparency"
+                        percent: sky.sidebarTransparency; defaultPercent: Theme.defaultSidebarTransparency
+                        enabled: sky.glass
+                        onEdited: percent => sky.sidebarTransparency = percent
                     }
                     CardBackPicker { id: backs; Layout.fillWidth: true }
                     Label {text:"显示";font.pixelSize:15;font.bold:true}
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
-                        OptionSwitch {text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
+                        OptionSwitch {objectName:"glassSwitch";text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
                         OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
                     }
                     Item { Layout.fillHeight: true }
@@ -460,9 +488,11 @@ Item {
                     text:"恢复默认"
                     enabled: sky.variant!==0 || !!sky.backgroundFile || !sky.stars || !sky.glass || !sky.light || backs.selected!=="stardust"
                              || sky.fieldTransparency !== Theme.defaultFieldTransparency
+                             || sky.sidebarTransparency !== Theme.defaultSidebarTransparency
                     onClicked: {
                         sky.variant=0; sky.chooseBackground(""); sky.glass=true; sky.light=true
-                        sky.fieldTransparency=Theme.defaultFieldTransparency; backs.choices=backs.defaults
+                        sky.fieldTransparency=Theme.defaultFieldTransparency
+                        sky.sidebarTransparency=Theme.defaultSidebarTransparency; backs.choices=backs.defaults
                     }
                 }
                 IconAction {
