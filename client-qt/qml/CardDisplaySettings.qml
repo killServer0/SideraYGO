@@ -65,7 +65,7 @@ ColumnLayout {
                 required property int modelData
                 Layout.fillWidth: true; Layout.preferredWidth: 1
                 Layout.fillHeight: true
-                radius: 12; color: Theme.input; border.color: Theme.borderSoft
+                radius: 2; color: "#5019324b"
                 readonly property var sample: {
                     const language = pane.display.language
                     const count = client.cardCount

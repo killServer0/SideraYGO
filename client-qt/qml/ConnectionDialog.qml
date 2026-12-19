@@ -47,6 +47,8 @@ AnimatedDialog {
     }
     component Choice: ComboBox {
         id: combo
+        popup.background: AstralGlass { floating: true; tintOpacity: 1 }
+        delegate: GlassInput.ChoiceRow { owner: combo }
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         background: GlassInput {}
         contentItem: Label { text: combo.displayText; color: Theme.text; leftPadding: 8; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
@@ -283,13 +285,14 @@ AnimatedDialog {
 
     }
     AnimatedDialog {
+        confirmation: true
         id:leaveConfirm;objectName:"leaveRoomConfirm";width:360;modal:true;title:"离开当前对战？"
         parent: dialog.parent
         presentationCenter: dialog.presentationCenter
         closePolicy:Popup.NoAutoClose;rightClickEnabled:true;onRightClicked:close()
         ColumnLayout {
             anchors.fill: parent; spacing: 16
-            Label { text: "离开会断开当前对战连接。"; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { horizontalAlignment: Text.AlignHCenter; text: "离开会断开当前对战连接。"; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
             ConfirmationActions {
                 cancelName: "leaveRoomCancel"
                 confirmText: "离开房间"; confirmIcon: "exit-practice"

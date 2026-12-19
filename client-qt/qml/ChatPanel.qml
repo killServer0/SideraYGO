@@ -127,10 +127,7 @@ Item {
                 placeholderText: panel.session.joined || panel.session.inDuel ? "输入消息" : "加入房间后聊天"
                 enabled: panel.session.active && panel.session.joined && !panel.session.reconnecting
                 onEnabledChanged: if (!enabled) picker.close()
-                background: Rectangle {
-                    radius: 6; color: "#59071523"
-                    border.color: chatInput.activeFocus ? Theme.own : Theme.borderSoft
-                }
+                background: GlassInput {}
                 function sendMessage() { if(panel.session.sendChat(text)) clear() }
                 onAccepted: sendMessage()
             }
@@ -172,7 +169,7 @@ Item {
                     x: (index % 4) * width; y: Math.floor(index / 4) * height
                     text: modelData.name; Accessible.name: text
                     hoverEnabled: true; padding: 5
-                    background: Rectangle { radius: 8; color: parent.hovered ? Theme.buttonHover : "transparent" }
+                    background: Rectangle { radius: Theme.actionRadius; color: parent.hovered ? Theme.buttonHover : "transparent" }
                     contentItem: Image { source: parent.modelData.source; mipmap: true }
                     onClicked: if (panel.session.sendChat("&" + modelData.code)) picker.close()
                 }

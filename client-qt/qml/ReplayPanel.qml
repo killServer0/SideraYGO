@@ -36,7 +36,7 @@ Rectangle {
     readonly property bool atEnd: session.replayLength > 0 && session.replayPosition >= session.replayLength
     readonly property real inset: Math.min(16, width * 0.055)
     color: "transparent"
-    AstralGlass { anchors.fill: parent; tintOpacity: Theme.glassReadOpacity }
+    Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
 
     component PairButton: IconAction {
         iconSize: 16
@@ -210,7 +210,7 @@ Rectangle {
             currentIndex: rates.indexOf(panel.session.replaySpeed)
             onCurrentIndexChanged: if(visible && currentIndex >= 0 && rates[currentIndex] !== panel.session.replaySpeed)
                 panel.session.replaySpeed = rates[currentIndex]
-            background: Rectangle { radius: 10; color: Theme.input; border.color: Theme.borderSoft }
+            background: null
             padding: 3; spacing: 2
             Repeater {
                 model: speed.rates
@@ -220,7 +220,7 @@ Rectangle {
                     objectName: "replayRate-" + modelData
                     text: modelData + "×"
                     height: speed.availableHeight
-                    background: GlassAction { control: rate; primary: rate.checked; flat: true }
+                    background: GlassAction { control: rate }
                     contentItem: Text {
                         text: rate.text
                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
@@ -281,6 +281,7 @@ Rectangle {
                 onClicked: rateMenu.open()
                 Menu {
                     id: rateMenu
+                    background: AstralGlass { floating: true; tintOpacity: 1 }
                     width: 96
                     y: -height
                     Repeater {
@@ -288,7 +289,21 @@ Rectangle {
                         MenuItem {
                             required property real modelData
                             objectName: "videoRate-"+modelData
+                            id: speedOption
                             text: modelData+"×"
+                            contentItem: Label {
+                                text: speedOption.text
+                                horizontalAlignment: Text.AlignHCenter
+                                color: exportRate.rate === speedOption.modelData ? panel.accent : Theme.text
+                                font.bold: exportRate.rate === speedOption.modelData
+                            }
+                            background: Rectangle {
+                                color: speedOption.highlighted ? Theme.buttonHover : "transparent"
+                                Rectangle {
+                                    visible: exportRate.rate === speedOption.modelData
+                                    width: 2; height: parent.height; color: panel.accent
+                                }
+                            }
                             onTriggered: exportRate.rate=modelData
                         }
                     }
@@ -299,7 +314,7 @@ Rectangle {
                 Layout.fillWidth: true; caption: true; compactCaption: true
                 visible: !panel.exporting
                 text: panel.clipped ? "导出片段" : "导出整局"
-                symbol: "export"; iconSize: 16; primary: true
+                symbol: "export"; iconSize: 16; idleInk: panel.accent
                 hint: "导出 MP4 视频 · 30 MB 以内"
                 onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,exportRate.rate)
             }

@@ -6,6 +6,7 @@ Button {
     id: controlButton
     property bool primary: false
     property bool dangerous: false
+    property bool outlined: false
     readonly property bool emphasized: primary || highlighted || checked
     implicitHeight: 32
     leftPadding: 12
@@ -17,7 +18,7 @@ Button {
         control: controlButton
         primary: controlButton.emphasized
         dangerous: controlButton.dangerous
-        flat: controlButton.flat
+        outlined: controlButton.outlined
     }
     contentItem: Text {
         text: controlButton.text

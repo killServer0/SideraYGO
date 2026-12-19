@@ -626,7 +626,11 @@ Item {
             // 暂无玩家入口，直接打开对话框，继续验证试听和关闭行为。
             sound.open()
             tryCompare(sound,"opened",true)
-            verify(findChild(sound.contentItem,"soundMode-original").primary)
+            // 音效是互斥选项，当前值用底线标识，不能显示成实心操作。
+            const original=findChild(sound.contentItem,"soundMode-original")
+            verify(original.checked && original.background.selected)
+            verify(!original.primary && !original.background.filled)
+            verify(!findChild(sound.contentItem,"soundMode-voice").checked)
             verify(!findChild(sound.contentItem,"soundMode-voice").enabled)
             mouseClick(findChild(sound.contentItem,"preview-summon"))
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/sound-settings.png")

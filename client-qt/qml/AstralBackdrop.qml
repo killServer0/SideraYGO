@@ -67,9 +67,9 @@ Item {
         leftPadding:12;rightPadding:56
         hoverEnabled:true
         background:Rectangle {
-            radius:9
-            color:toggle.hovered ? Theme.buttonHover : Theme.input
-            border.color:toggle.visualFocus ? sky.accent : Theme.borderSoft
+            radius:4
+            color:toggle.hovered ? Theme.buttonHover : "transparent"
+            border.color:toggle.visualFocus ? sky.accent : "transparent"
         }
         indicator:Rectangle {
             width:42;height:22;radius:11;x:toggle.width-width-12;y:(toggle.height-height)/2
@@ -107,7 +107,7 @@ Item {
             Rectangle {
                 visible: sky.home
                 Layout.fillWidth: true; implicitHeight: 42
-                radius: 11; color: Theme.input; border.color: Theme.borderSoft
+                color: "transparent"
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 4; spacing: 4
                     Repeater {
@@ -146,7 +146,7 @@ Item {
                                 Accessible.checkable:true
                                 onClicked:sky.variant=index
                                 background:Rectangle {
-                                    radius:10;color:choice.modelData.tint
+                                    radius:5;color:choice.modelData.tint
                                     border.width:choice.checked?2:1
                                     border.color:choice.hovered || choice.checked?choice.modelData.accent:Theme.border
                                     Image {
@@ -254,7 +254,7 @@ Item {
                                 required property string modelData
                                 required property int index
                                 Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 90
-                                radius: 12; color: Theme.input; border.color: Theme.borderSoft
+                                radius: 3; color: "#45101f35"
                                 Column {
                                     x: 16; width: parent.width - 32; anchors.verticalCenter: parent.verticalCenter; spacing: 7
                                     Label { text: versionCard.modelData; color: Theme.secondary; font.pixelSize: 14 }

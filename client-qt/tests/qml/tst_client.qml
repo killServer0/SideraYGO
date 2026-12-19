@@ -835,6 +835,7 @@ Item {
             ui.close()
             const dialog=item("exitDialog")
             tryCompare(dialog,"opened",true);verify(ui.visible)
+            verify(!dialog.confirmation, "未保存卡组需要保留信息和保存入口")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/exit-unsaved.png")
             mouseClick(findChild(dialog.contentItem,"exitCancelButton"))
             tryCompare(dialog,"visible",false)
@@ -8681,6 +8682,9 @@ Item {
             tryVerify(()=>!client.scene.ownMonsters[1].targetRelated.length)
         }
         function test_zLiveLayoutAndGraveRefresh() {
+            // 断线时检查只有一项后果的短确认，避免继承其他用例编辑中的草稿。
+            verify(client.deckEditor.open(client.deckFiles()[0].file))
+            verify(!client.deckEditor.hasUnsavedDraft)
             testDriver.startLiveFixture()
             tryCompare(client.session, "inDuel", true)
             tryVerify(() => client.scene.ownGrave.length === 6)
@@ -8866,6 +8870,9 @@ Item {
             tryVerify(()=>reconnect.visible && reconnect.x>=sendTip.x+sendTip.width)
             verify(reconnect.x+reconnect.width<=replyWait.width)
             verify(!item("timingQuestion").visible,"服务器等待不能叠加对方思考")
+            const background=item("replyWaitBackground")
+            verify(background.visible && !background.framed && background.openSides)
+            verify(reconnect.background.filled && !sendTip.background.filled)
             const waitTitle=item("replyWaitHeading")
             verify(sendTip.mapToItem(replyWait,0,0).y>=waitTitle.height)
             for(const button of [sendTip,reconnect]) {
@@ -9057,6 +9064,7 @@ Item {
             const exitPrompt=item("exitDialog")
             tryCompare(exitPrompt,"opened",true)
             compare(item("responseDock").opacity,0)
+            verify(exitPrompt.confirmation)
             const back=findChild(exitPrompt.contentItem,"exitCancelButton")
             verify(back.width>=120 && back.height>=36)
             mouseClick(back)

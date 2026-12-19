@@ -8,8 +8,8 @@ AnimatedDialog {
     objectName: "saveReplayDialog"
     title: practice ? "保存练习录像" : "保存录像"
     inlineHeading: true
-    width: Math.min(490, parent.width - 32)
-    padding: 20
+    width: Math.min(376, parent.width - 32)
+    padding: 22
     topPadding: 10
     z: 3100
     modal: true
@@ -86,12 +86,7 @@ AnimatedDialog {
     ColumnLayout {
         width: parent.width
         spacing: 14
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 10
-            ControlIcon { kind: "film"; ink: dialog.accent; width: 26; height: 26 }
-            Label { text: dialog.title; color: Theme.text; font.pixelSize: 19; font.bold: true }
-        }
+        Label { text: dialog.title; color: Theme.text; font.pixelSize: Theme.titleFont; font.weight: Font.DemiBold }
         Label {
             visible: dialog.practice || dialog.games.length === 1
             Layout.fillWidth: true
@@ -119,24 +114,35 @@ AnimatedDialog {
                 height: 42
                 leftPadding: 12; rightPadding: 12
                 background: Rectangle {
-                    radius: 8
-                    color: row.chosen ? Theme.chatOwn : row.hovered ? Theme.buttonHover : Theme.input
-                    border.color: row.chosen ? dialog.accent : Theme.borderSoft
+                    color: row.hovered ? Theme.buttonHover : "transparent"
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: row.chosen
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Qt.alpha(dialog.accent, 0.15) }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
+                        Rectangle { width: 2; height: parent.height - 12; y: 6; color: dialog.accent }
+                    }
                 }
                 contentItem: RowLayout {
                     spacing: 10
-                    RadioIndicator {
-                        selected: row.chosen
-                        ink: dialog.accent
+                    Text {
+                        Layout.preferredWidth: 17
+                        text: row.chosen ? "✓" : ""
+                        color: dialog.accent; font.pixelSize: 17; font.bold: true
                     }
                     Label {
                         Layout.fillWidth: true; Layout.minimumWidth: 0
                         text: row.modelData.title; textFormat: Text.PlainText
-                        color: Theme.text; elide: Text.ElideRight; font.pixelSize: 13
+                        color: row.chosen ? dialog.accent : Theme.text
+                        font.weight: row.chosen ? Font.DemiBold : Font.Normal
+                        elide: Text.ElideRight; font.pixelSize: Theme.actionFont
                     }
                     Label {
                         text: row.modelData.saved ? "已保存" : "待保存"
-                        color: row.modelData.saved ? Theme.muted : Theme.gold
+                        color: row.modelData.saved ? Theme.increased : row.chosen ? Theme.gold : Theme.muted
                     }
                 }
                 onClicked: dialog.selectGame(modelData.id)
@@ -145,13 +151,13 @@ AnimatedDialog {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 7
-            Label { text: "文件名或备注"; color: Theme.text; font.pixelSize: 14; font.bold: true }
+            Label { text: "文件名或备注"; color: Theme.muted; font.pixelSize: 14 }
             TextField {
                 id: note
                 objectName: "replaySaveName"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 44
-                leftPadding: 12; rightPadding: 12
+                leftPadding: 0; rightPadding: 0
                 color: Theme.text; font.pixelSize: 16
                 placeholderText: "留空按时间命名"
                 selectByMouse: true
@@ -170,30 +176,29 @@ AnimatedDialog {
         }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
-            Label {
-                visible: !dialog.practice && dialog.games.length > 1
-                text: client.session.unsavedReplayCount + " 份待保存"
-                color: Theme.secondary
+            spacing: 20
+            component Action: IconAction {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                implicitHeight: Theme.actionHeight
+                font.pixelSize: Theme.actionFont
+                iconSize: 18
+                caption: true
             }
-            Item { Layout.fillWidth: true }
-            UiButton { objectName: "cancelReplaySave"; text: "取消"; implicitWidth: 76; implicitHeight: 36; onClicked: dialog.close() }
-            UiButton {
+            Action {
+                objectName: "cancelReplaySave"
+                text: "取消"; symbol: "close"; idleInk: Theme.secondary
+                onClicked: dialog.close()
+            }
+            Action {
                 id: saveButton
                 objectName: "confirmReplaySave"
-                text: "保存"; primary: true; implicitWidth: 92; implicitHeight: 36
+                text: "保存"; symbol: "save"; primary: true
+                font.weight: Font.DemiBold
                 enabled: dialog.practice ? client.engine.canSavePractice : dialog.selectedId > 0
                 onClicked: dialog.save()
             }
         }
-    }
-
-    component RadioIndicator: Rectangle {
-        required property bool selected
-        required property color ink
-        implicitWidth: 14; implicitHeight: 14; radius: 7; color: "transparent"
-        border.color: selected ? ink : Theme.muted
-        Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; visible: parent.selected; color: parent.ink }
     }
 
     Popup {

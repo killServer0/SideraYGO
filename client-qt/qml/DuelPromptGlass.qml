@@ -1,19 +1,21 @@
 import QtQuick
+import "Theme.js" as Theme
 
 // 渐隐部分延伸到正文外。列表和卡片菜单的两侧保留更深的底色。
 Item {
     id: pane
     property bool dense: false
+    property bool openSides: false
     // 按布局后的设计高度切换，独立于请求类型、卡名和窗口缩放倍率。
-    readonly property bool framed: height >= 120
+    readonly property bool framed: !openSides && height >= 120
     readonly property bool glass: Window.window?.appearance?.glass ?? true
-    readonly property real reach: Math.min(dense ? 14 : 44, width * 0.085)
+    readonly property real reach: openSides ? Math.min(60, width * 0.2) : Math.min(dense ? 14 : 44, width * 0.085)
     AstralGlass {
         id: panel
         anchors.fill: parent
         visible: pane.framed
-        radius: 14
-        border.color: "#68b6dcfa"
+        radius: Theme.glassRadius
+        border.color: Qt.alpha(panel.accent, 0.16)
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha("#254562", panel.glass ? 0.95 : 1) }
             GradientStop { position: 0.55; color: Qt.alpha("#152e49", panel.glass ? 0.96 : 1) }

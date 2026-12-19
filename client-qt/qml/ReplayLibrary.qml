@@ -155,7 +155,7 @@ AnimatedDialog {
                 spacing: 12
                 Rectangle {
                     implicitWidth: 44; implicitHeight: 44
-                    radius: 12; color: "#24ffae84"
+                    color: "transparent"
                     ControlIcon { anchors.centerIn: parent; width: 28; height: 28; kind: "film"; ink: Theme.error }
                 }
                 ColumnLayout {
@@ -181,7 +181,7 @@ AnimatedDialog {
                 Layout.preferredHeight: 138
                 clip: true
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                background: Rectangle { color: Theme.input; radius: 8; border.color: Theme.borderSoft }
+                background: Rectangle { color: Qt.alpha(Theme.canvas, 0.38); radius: 2 }
                 TextArea {
                     objectName: "replayFailureDetail"
                     text: failure.detail
@@ -512,9 +512,9 @@ AnimatedDialog {
                 hoverEnabled: true
                 Accessible.name: "播放 " + record.name
                 background: Rectangle {
-                    color: row.down ? Theme.buttonDown : row.hovered ? Theme.buttonHover : Theme.input
-                    border.color: row.hovered || row.visualFocus ? library.accent : Theme.borderSoft
-                    radius: 12
+                    color: row.down ? Theme.buttonDown : row.hovered ? Theme.buttonHover : "transparent"
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSoft }
+                    Rectangle { visible: row.hovered || row.visualFocus; width: 2; height: parent.height; color: library.accent }
                 }
                 contentItem: Item {
                     Column {

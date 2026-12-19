@@ -1,4 +1,5 @@
 import QtQuick
+import "Theme.js" as Theme
 
 // 结算与录像共用一块深色玻璃。整场结算仅略微提亮上沿。
 Item {
@@ -8,13 +9,13 @@ Item {
     readonly property bool glass: Window.window?.appearance?.glass ?? true
     Rectangle {
         anchors.fill: parent
-        radius: 15
+        radius: Theme.glassRadius
         color: frame.glass ? "#f20a152a" : "#0a152a"
-        border.color: Qt.alpha(frame.accent, 0.42)
+        border.color: Qt.alpha(frame.accent, 0.20)
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
-            radius: 14
+            radius: parent.radius - 1
             gradient: Gradient {
                 GradientStop { position: 0; color: Qt.alpha(frame.accent, 0.12) }
                 GradientStop { position: 0.50; color: "#142e517f" }

@@ -93,17 +93,22 @@ ColumnLayout {
         Accessible.checkable: true
         Accessible.checked: selected
         background: Rectangle {
-            radius: 5
-            color: option.down ? Theme.primaryDown : option.selected ? option.accent
-                 : option.hovered ? Theme.buttonHover : option.heading ? Qt.alpha(option.accent, 0.15) : Theme.button
-            border.color: option.visualFocus ? Theme.text : option.hovered ? option.accent
-                        : option.heading ? Qt.alpha(option.accent, 0.4) : "transparent"
+            radius: 3
+            color: option.down || option.hovered ? Theme.buttonHover
+                : option.selected && !option.heading ? Qt.alpha(option.accent, 0.15) : "transparent"
+            Rectangle {
+                visible: option.selected
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width * 0.64; height: 2
+                color: option.accent
+            }
         }
         contentItem: Text {
             text: option.text
             font.pixelSize: option.heading ? 15 : 13
             font.bold: option.heading || option.selected
-            color: option.selected || option.down ? Theme.primaryInk : option.heading ? option.accent : Theme.text
+            color: option.selected || option.heading ? option.accent : Theme.text
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
@@ -167,11 +172,7 @@ ColumnLayout {
         Layout.preferredWidth: 70
         Layout.preferredHeight: 32
         leftPadding: 10
-        background: Rectangle {
-            radius: 5
-            color: Theme.canvas
-            border.color: field.problem ? Theme.error : field.activeFocus ? Theme.own : Theme.borderSoft
-        }
+        background: GlassInput { invalid: !!field.problem }
         onAccepted: filters.search()
         validator: RegularExpressionValidator { regularExpression: /\?|\d{0,7}/ }
         onTextChanged: delay.restart()
@@ -282,7 +283,7 @@ ColumnLayout {
                 ToolTip.delay: 500
                 ToolTip.text: "主卡组效果怪兽，不含灵摆和仪式"
                 background: Rectangle {
-                    radius: 7
+                    radius: 4
                     color: frame.selected ? frame.accent : frame.hovered ? Theme.buttonHover :
                            frame.xyz ? "#090e1c" : Qt.tint("#101d36", Qt.alpha(frame.accent, 0.1))
                     border.color: frame.visualFocus || frame.hovered ? frame.accent : Qt.alpha(frame.accent, 0.24)
@@ -393,7 +394,7 @@ ColumnLayout {
             contentItem: Text {
                 text: raceButton.text
                 leftPadding: 11; rightPadding: 26; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
-                color: raceButton.selected ? Theme.primaryInk : Theme.secondary
+                color: raceButton.selected ? raceButton.accent : Theme.secondary
                 font.pixelSize: 13
                 Text {
                     anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
@@ -447,6 +448,7 @@ ColumnLayout {
             }
             UiButton {
                 objectName: "finishDeckRaces"
+                primary: true
                 Layout.columnSpan: 4
                 Layout.fillWidth: true
                 text: raceButton.names.length ? "完成  ·  已选 " + raceButton.names.length + " 种" : "完成"

@@ -14,7 +14,7 @@ UiButton {
     font.pixelSize: 20
     font.bold: true
     background: Rectangle {
-        radius: 15
+        radius: 6
         opacity: control.available ? 1 : 0.5
         gradient: Gradient {
             orientation: Gradient.Horizontal
@@ -25,11 +25,11 @@ UiButton {
             }
             GradientStop {
                 position: 1
-                color: Qt.tint("#112139", Qt.alpha(control.accent, control.hovered ? 0.42 : 0.29))
+                color: Qt.tint("#112139", Qt.alpha(control.accent, control.hovered ? 0.35 : 0.16))
                 Behavior on color { ColorAnimation { duration: 120 } }
             }
         }
-        border.color: Qt.alpha(control.accent, control.visualFocus || control.hovered ? 1 : 0.52)
+        border.color: Qt.alpha(control.accent, control.visualFocus || control.hovered ? 0.85 : 0.08)
         Canvas {
             anchors.fill: parent
             visible: control.Window.window?.appearance?.light ?? true
@@ -40,10 +40,10 @@ UiButton {
                 const w = width * 0.81, h = height * 0.81
                 c.scale(1 / 0.81, 1 / 0.81)
                 c.beginPath()
-                c.roundedRect(1, 1, w - 2, h - 2, 11, 11)
+                c.roundedRect(1, 1, w - 2, h - 2, 5, 5)
                 c.clip()
                 const glow = c.createRadialGradient(w - 38, h / 2, 1, w - 38, h / 2, 68)
-                glow.addColorStop(0, Qt.alpha(control.accent, 0.27))
+                glow.addColorStop(0, Qt.alpha(control.accent, 0.18))
                 glow.addColorStop(1, Qt.alpha(control.accent, 0))
                 c.fillStyle = glow
                 c.fillRect(0, 0, w, h)

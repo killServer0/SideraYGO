@@ -1,10 +1,40 @@
 import QtQuick
+import QtQuick.Controls
 import "Theme.js" as Theme
 
 Rectangle {
+    id: field
     property bool invalid: false
     readonly property color accent: Theme.accent(Window.window)
-    radius: 8
-    color: Qt.alpha(Qt.darker(Theme.surface(Window.window), 1.55), Window.window?.appearance?.glass === false ? 1 : 0.68)
-    border.color: invalid ? Theme.error : parent.activeFocus ? accent : Qt.alpha(accent, parent.hovered ? 0.46 : 0.21)
+    color: "transparent"
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: field.parent?.activeFocus || field.invalid ? 1.5 : 1
+        color: field.invalid ? Theme.opponent : field.parent?.activeFocus ? field.accent
+            : Qt.alpha(field.accent, field.parent?.hovered ? 0.66 : 0.36)
+        Behavior on color { ColorAnimation { duration: 90 } }
+    }
+
+    component ChoiceRow: ItemDelegate {
+        required property ComboBox owner
+        required property int index
+        id: option
+        width: owner.width
+        text: owner.textAt(index)
+        highlighted: owner.highlightedIndex === index
+        contentItem: Label {
+            text: option.text
+            color: option.owner.currentIndex === option.index ? Theme.accent(Window.window) : Theme.text
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: option.highlighted ? Theme.buttonHover : "transparent"
+            Rectangle {
+                visible: option.owner.currentIndex === option.index
+                width: 2; height: parent.height; color: Theme.accent(Window.window)
+            }
+        }
+    }
 }

@@ -85,9 +85,8 @@ AnimatedDialog {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 58
-            radius: 11
-            color: group.count ? "#203e5c" : Theme.input
-            border.color: group.unfolded ? dialog.accent : Theme.borderSoft
+            color: group.count ? Qt.alpha(dialog.accent, 0.07) : "transparent"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: group.unfolded ? dialog.accent : Theme.borderSoft }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 12; anchors.rightMargin: 6
@@ -148,7 +147,7 @@ AnimatedDialog {
                 leftPadding: 19
                 hoverEnabled: true
                 Accessible.name: modelData
-                background: Rectangle { radius: 7; color: row.hovered ? Theme.buttonHover : Theme.input }
+                background: Rectangle { color: row.hovered ? Theme.buttonHover : "transparent" }
                 contentItem: RowLayout {
                     spacing: 12
                     Mark { selected: !!group.selection[row.index] }

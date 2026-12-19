@@ -68,9 +68,12 @@ ColumnLayout {
                 hoverEnabled: true
                 onClicked: if(local) file.open(); else picker.choose(modelData)
                 background: Rectangle {
-                    radius: 10; color: option.selected ? Qt.alpha(option.accent,0.09) : option.hovered ? Theme.buttonHover : Theme.input
-                    border.width: option.selected ? 2 : 1
-                    border.color: option.selected || option.visualFocus || option.hovered ? option.accent : Theme.border
+                    color: option.hovered || option.visualFocus ? Theme.buttonHover : "transparent"
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width; height: 2
+                        visible: option.selected; color: option.accent
+                    }
                     ControlIcon {
                         anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
                         width: 18; height: width; kind: "confirm"; ink: option.accent; visible: option.selected

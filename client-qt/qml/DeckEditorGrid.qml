@@ -70,14 +70,14 @@ Item {
             width: grid.width
             height: index === 0 ? grid.height - 2 * (grid.shortSection + grid.zoneGap) : grid.shortSection
             y: index === 0 ? 0 : grid.height - height - (2 - index) * (height + grid.zoneGap)
-            color: drop.containsDrag ? Theme.chatOwn : grid.exchanging ? "#e40c1831" : Theme.input
-            radius: grid.exchanging ? 12 : 8
-            border.color: drop.containsDrag ? accent : grid.exchanging ? Qt.alpha(accent, 0.26) : "#404b55"
+            color: drop.containsDrag ? Theme.chatOwn : "#26061325"
+            radius: 3
+            border.color: drop.containsDrag ? accent : "transparent"
 
             Rectangle {
                 visible: grid.exchanging
                 x: 1; y: 1; height: parent.height - 2; width: grid.rail
-                radius: 11
+                radius: 2
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: Qt.alpha(section.accent, 0.15) }
@@ -111,15 +111,6 @@ Item {
                 }
             }
 
-            Rectangle {
-                visible: !grid.exchanging
-                x: 1; y: 1
-                width: parent.width - 2
-                height: grid.heading - 7
-                radius: 7
-                color: Theme.buttonDisabled
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 8; color: parent.color }
-            }
             Row {
                 visible: !grid.exchanging
                 x: grid.inset + 2
@@ -295,7 +286,7 @@ Item {
         ToolTip.text: "组卡快捷键"
         background: Rectangle {
             anchors.centerIn: parent
-            width: 21; height: 21; radius: 11
+            width: 21; height: 21; radius: 2
             color: helpButton.hovered || shortcuts.visible ? Theme.buttonHover : Theme.button
             border.color: helpButton.hovered || helpButton.visualFocus || shortcuts.visible ? Theme.own : Theme.border
         }

@@ -86,7 +86,7 @@ Item {
     // 无需操作时，用缓慢移动的细光线表示仍在等待。
     Item {
         visible: heading.cards || heading.syncing
-        width: parent.width+36; height: 2
+        width: content.width; height: 2
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         Rectangle {
@@ -100,6 +100,10 @@ Item {
         }
         Rectangle {
             id: beam
+            objectName: "waitHeadingBeam"
+            // 等待转为重连时标题会变短，逐帧按当前宽度计算行程。
+            property real progress: 0
+            x: progress * (parent.width - width)
             width: parent.width*0.45; height: 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -107,10 +111,10 @@ Item {
                 GradientStop {position: 0.5; color: Theme.own}
                 GradientStop {position: 1; color: "transparent"}
             }
-            SequentialAnimation on x {
+            SequentialAnimation on progress {
                 running: beam.visible
                 loops: Animation.Infinite
-                NumberAnimation {from: 0; to: beam.parent.width-beam.width; duration: 1250; easing.type: Easing.InOutSine}
+                NumberAnimation {from: 0; to: 1; duration: 1250; easing.type: Easing.InOutSine}
                 NumberAnimation {to: 0; duration: 1250; easing.type: Easing.InOutSine}
             }
         }

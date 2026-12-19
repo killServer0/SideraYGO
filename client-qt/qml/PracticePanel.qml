@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 
-Rectangle {
+Item {
     id: panel
     objectName: "practiceControls"
     required property bool blocked
@@ -16,9 +16,7 @@ Rectangle {
     readonly property var opening: client.engine.openingCodes
     readonly property bool ready: !blocked && !client.engine.busy && !client.mycard.busy
     implicitHeight: body.implicitHeight + 20
-    radius: 15
-    color: Theme.surface(Window.window)
-    border.color: Theme.border
+    Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
     enabled: client.session.practiceMode
 
     ColumnLayout {
@@ -98,11 +96,12 @@ Rectangle {
             iconSize: 16; font.pixelSize: 15; font.weight: Font.DemiBold
             Layout.fillWidth: true; Layout.preferredHeight: 36
             enabled: panel.ready && (panel.takeover || panel.opening.length > 0)
-            background: Rectangle {
-                radius: 8
-                color: Qt.alpha(panel.accent, retry.down ? 0.28 : retry.hovered ? 0.20 : 0.10)
-                border.color: Qt.alpha(panel.accent,retry.hovered ? 0.70 : 0.25)
-                Behavior on color { ColorAnimation { duration: 90 } }
+            idleInk: panel.accent
+            background: ActionBeam {
+                width: Math.min(parent.width, 154)
+                anchors.horizontalCenter: parent.horizontalCenter
+                tone: panel.accent
+                opacity: !retry.enabled ? 0 : retry.down ? 0.3 : retry.hovered ? 1 : 0.56
             }
             onClicked: client.engine.retrySameDeal()
         }

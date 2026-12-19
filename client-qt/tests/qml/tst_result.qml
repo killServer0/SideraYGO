@@ -111,6 +111,26 @@ Item {
             verify(!ribbon.visible && !ribbon.blocking)
             compare(ribbon.chainOpacity,1)
         }
+        function test_waitBeamFollowsTitleWidth() {
+            const beam=findChild(waiting,"waitHeadingBeam")
+            waiting.visible=false
+            try {
+                // 固定行程，模拟相同一帧内换成更短的重连标题。
+                for (const progress of [0,0.5,1]) {
+                    beam.progress=progress
+                    for (const title of ["等待对手更换备牌","正在重连"]) {
+                        waiting.title=title
+                        tryVerify(()=>waiting.width>0 && Math.abs(beam.parent.width-waiting.width)<1)
+                        const left=beam.mapToItem(waiting,0,0).x
+                        verify(left>=-0.5 && left+beam.width<=waiting.width+0.5)
+                        fuzzyCompare(left,progress*(waiting.width-beam.width),0.5)
+                    }
+                }
+            } finally {
+                waiting.title="等待对手更换备牌"
+                waiting.visible=true
+            }
+        }
         function test_waitingUsesSingleLineBackground() {
             const bg=findChild(waiting,"waitHeadingBackground")
             verify(bg.visible)

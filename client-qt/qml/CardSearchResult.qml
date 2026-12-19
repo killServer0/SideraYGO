@@ -28,10 +28,9 @@ AbstractButton {
     Accessible.name: modelData.name
     background: Rectangle {
         y:result.groupStart?28:0; height:result.height-y
-        radius: 7
-        color: result.selected ? Qt.alpha(Theme.own,0.14)
-            : result.hovered ? Theme.buttonHover : Theme.input
-        border.color: result.selected ? Theme.own : "transparent"
+        color: result.selected ? Qt.alpha(Theme.accent(Window.window), 0.14)
+            : result.hovered ? Theme.buttonHover : "transparent"
+        Rectangle { visible: result.selected; width: 2; height: parent.height; color: Theme.accent(Window.window) }
     }
     contentItem: RowLayout {
         spacing: 10

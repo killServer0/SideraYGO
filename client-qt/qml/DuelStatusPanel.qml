@@ -51,7 +51,7 @@ Item {
         AstralGlass {
             visible: !status.embedded
             anchors.fill: parent
-            radius: 17 * status.hudScale
+            radius: Theme.glassRadius * status.hudScale
         }
         visible: !status.homeProfile
         anchors.fill: parent
@@ -153,9 +153,9 @@ Item {
         }
         Rectangle {
             visible: status.homeProfile
-            anchors.fill: parent; radius: 13 * player.unit
+            anchors.fill: parent; radius: Theme.glassRadius * player.unit
             color: playerHover.hovered ? Theme.buttonHover : "#b40f223e"
-            border.color: "#465c98bf"
+            border.color: "transparent"
         }
         Item {
             id: portrait

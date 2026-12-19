@@ -12,8 +12,8 @@ Rectangle {
     readonly property bool full: seats.every(p => p.name)
     readonly property color warm: "#ffda95"
     implicitHeight: 80
-    radius: 16
-    border.color: "#88d8c3ac"
+    radius: Theme.glassRadius
+    border.color: "#38d8c3ac"
     gradient: Gradient {
         orientation: Gradient.Horizontal
         GradientStop { position: 0; color: "#f9483655" }
@@ -70,7 +70,7 @@ Rectangle {
         readonly property bool blue: room.session.observer ? !second : player.self
         readonly property color ink: empty ? "#c5cced" : blue ? "#8fe9ff" : "#ffabc5"
         Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 60
-        radius: 12; border.color: Qt.alpha(ink, empty ? 0.32 : 0.6)
+        radius: Theme.actionRadius; border.color: Qt.alpha(ink, empty ? 0.32 : 0.6)
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop {
@@ -173,22 +173,10 @@ Rectangle {
     component RoomButton: UiButton {
         id: action
         implicitWidth: 112; implicitHeight: 44; font.pixelSize: 16; font.bold: true
-        background: Rectangle {
-            radius: 10
-            border.color: !action.enabled ? "#2b9aaad6" : action.primary ? "#fff0c8" : "#71b6c4dc"
-            gradient: Gradient {
-                GradientStop { position: 0; color: !action.enabled ? "#40101934" : action.primary ? "#ffe4ae" : "#353e5b" }
-                GradientStop { position: 1; color: !action.enabled ? "#40101934" : action.primary ? "#ffc071" : "#28334c" }
-            }
-            Rectangle {
-                anchors.fill: parent; radius: parent.radius
-                color: action.down ? "#30000000" : action.hovered ? "#20ffffff" : "transparent"
-            }
-        }
-        contentItem: Text {
-            text: action.text; font: action.font
-            color: !action.enabled ? "#8994af" : action.primary ? "#342036" : "#eef2ff"
-            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        background: GlassAction {
+            control: action
+            primary: action.primary
+            tone: room.warm
         }
     }
     Row {
@@ -232,9 +220,10 @@ Rectangle {
         width: Math.min(implicitWidth, room.width)
         visible: !!text; text: room.session.inLobby ? room.session.error : ""; textFormat: Text.PlainText
         padding: 7; wrapMode: Text.Wrap; color: Theme.error
-        background: Rectangle { radius: 8; color: Theme.input }
+        background: Rectangle { radius: Theme.actionRadius; color: Theme.input }
     }
     AnimatedDialog {
+        confirmation: true
         id: kickConfirm
         property int seat: -1
         property string playerName
@@ -243,6 +232,7 @@ Rectangle {
         ColumnLayout {
             anchors.fill: parent; spacing: 16
             Label {
+                horizontalAlignment: Text.AlignHCenter
                 text: kickConfirm.playerName; textFormat: Text.PlainText; elide: Text.ElideRight
                 Layout.fillWidth: true; color: Theme.secondary; font.pixelSize: 15
             }

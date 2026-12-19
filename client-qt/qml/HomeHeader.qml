@@ -41,7 +41,7 @@ Item {
         width: glyph === 6 ? 78 : glyph === 5 ? 92 : 106; height: 40
         leftPadding: 0; rightPadding: 0
         background: Rectangle {
-            radius: 11
+            radius: Theme.actionRadius
             color: button.down ? Theme.buttonDown : button.hovered ? Theme.buttonHover : "transparent"
             border.color: button.visualFocus ? Theme.own : "transparent"
             Behavior on color { ColorAnimation { duration: 100 } }
@@ -69,8 +69,8 @@ Item {
     }
     Rectangle {
         anchors.right: parent.right
-        width: nav.width + 16; height: parent.height; radius: 13
-        color: "#ce101f3b"; border.color: "#476e90bd"
+        width: nav.width + 16; height: parent.height; radius: 5
+        color: "#60101f3b"; border.color: "transparent"
         Row {
             id: nav
             anchors.centerIn: parent

@@ -525,6 +525,7 @@ Item {
     }
     UiButton {
         objectName: "operationEffectsButton"
+        outlined: true
         anchors.right: parent.right;anchors.top: parent.top;anchors.rightMargin: 24;anchors.topMargin: 78
         visible: interaction.operationOptions.length>0
         enabled: interaction.actionRequest
@@ -552,13 +553,9 @@ Item {
         implicitWidth: Math.max(heading.width, actions ? buttons.width : 0) + 40
         implicitHeight: heading.height + (actions ? buttons.height + 48 : 28)
         DuelPromptGlass {
+            objectName: "replyWaitBackground"
             anchors.fill: parent
-            visible: !replyWait.actions
-        }
-        AstralGlass {
-            anchors.fill: parent
-            floating: true
-            visible: replyWait.actions
+            openSides: true
         }
         WaitHeading {
             id: heading
@@ -573,10 +570,10 @@ Item {
         }
         component WaitAction: IconAction {
             width: 136; height: 39
-            font.pixelSize: 17; font.weight: Font.Bold
-            iconSize: 19; caption: true
+            font.pixelSize: Theme.actionFont; font.weight: primary ? Font.DemiBold : Font.Normal
+            iconSize: 18; caption: true
             focusPolicy: Qt.NoFocus
-            background: GlassAction { control: parent; primary: parent.primary }
+            idleInk: Theme.secondary
         }
         Row {
             id: buttons

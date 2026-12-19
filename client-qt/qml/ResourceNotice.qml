@@ -25,7 +25,7 @@ AnimatedDialog {
             spacing: 13
             Rectangle {
                 implicitWidth: 44; implicitHeight: 44; radius: 14
-                color: "#243d5b"; border.color: "#456186"
+                color: "transparent"
                 Canvas {
                     anchors.centerIn: parent; width: 26; height: 26
                     property color ink: notice.accent
@@ -65,7 +65,7 @@ AnimatedDialog {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: details.implicitHeight + 26
-            color: "#7810223e"; radius: 11; border.color: "#385478"
+            color: "transparent"
             ColumnLayout {
                 id: details
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 15 }

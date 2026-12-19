@@ -46,14 +46,14 @@ Item {
     Rectangle {
         id: track
         anchors.bottom: parent.bottom
-        width: parent.width; height: 32; radius: 8
-        color: Theme.canvas; border.color: Theme.borderSoft
+        width: parent.width; height: 32; radius: 2
+        color: Qt.alpha(Theme.canvas, 0.5)
         readonly property real step: width / bar.maximum
         Rectangle {
             visible: bar.low >= 0 && bar.high >= 1 && bar.low <= bar.maximum
             x: (Math.max(1, bar.low) - 1) * track.step + 2; y: 2
             width: Math.max(0, Math.min(bar.high, bar.maximum) * track.step - x - 2)
-            height: track.height - 4; radius: 6
+            height: track.height - 4; radius: 3
             color: Qt.alpha(Theme.gold, 0.21)
         }
         Repeater {
@@ -70,7 +70,7 @@ Item {
                 Accessible.name: bar.caption + number
                 Accessible.checked: selected
                 background: Rectangle {
-                    anchors.fill: parent; anchors.margins: 2; radius: 6
+                    anchors.fill: parent; anchors.margins: 2; radius: 3
                     color: cell.endpoint ? Theme.gold : cell.visualFocus ||
                         (pointer.containsMouse && !pointer.pressed && pointer.at(pointer.mouseX) === cell.number)
                         ? Theme.buttonHover : "transparent"

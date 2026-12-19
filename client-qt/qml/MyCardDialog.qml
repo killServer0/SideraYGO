@@ -126,7 +126,7 @@ AnimatedDialog {
         }
         Rectangle {
             visible:!dialog.loginForm && !dialog.profileMode;Layout.fillWidth:true;implicitHeight:62
-            color: Qt.alpha(Theme.canvas, 0.36); radius: 8; border.color: Theme.glassLine
+            color: "transparent"
             Column {
                 x:14;y:10;width:parent.width-28;spacing:5
                 Label {text:"当前卡组";color:Theme.muted;font.pixelSize:11}
@@ -180,13 +180,13 @@ AnimatedDialog {
                         required property var modelData
                         readonly property color resultInk: modelData.result === "胜利" ? Theme.own
                             : modelData.result === "败北" ? Theme.opponent : Theme.secondary
-                        width:historyList.width-12;height:30;radius:6;color:Qt.alpha(resultInk,0.055)
+                        width:historyList.width-12;height:30;color:"transparent"
                         RowLayout {
                             anchors.fill:parent;anchors.leftMargin:10;spacing:8
                             Label {text:modelData.time;color:Theme.secondary;font.pixelSize:11;Layout.preferredWidth:116}
                             Label {text:modelData.opponent;textFormat:Text.PlainText;color:Theme.text;font.pixelSize:13;Layout.fillWidth:true;elide:Text.ElideRight}
                             Rectangle {
-                                Layout.preferredWidth: 42; implicitHeight: 22; radius: 6
+                                Layout.preferredWidth: 42; implicitHeight: 22; radius: 2
                                 color: Qt.alpha(resultInk, 0.14)
                                 Label { anchors.centerIn: parent; text: modelData.result; color: resultInk; font.pixelSize: 13; font.bold: true }
                             }

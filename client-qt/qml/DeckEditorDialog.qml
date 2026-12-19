@@ -153,19 +153,15 @@ FocusScope {
         PauseAnimation { duration: 1350 }
         NumberAnimation { target: savedNotice; property: "opacity"; to: 0; duration: 180 }
     }
-    Rectangle {
+    Item {
         id: savedNotice
         objectName: "deckSavedNotice"
         visible: saved.running && !dialog.editor.siding
         enabled: false
         anchors.centerIn: parent
         z: 2
-        width: 404; height: 136; radius: 20
-        border.color: Qt.alpha(Theme.own,0.64)
-        gradient: Gradient {
-            GradientStop { position: 0; color: "#f0274764" }
-            GradientStop { position: 1; color: "#f30b1931" }
-        }
+        width: 404; height: 136
+        DuelPromptGlass { anchors.fill: parent; openSides: true }
         Row {
             anchors.centerIn: parent
             spacing: 24
@@ -238,9 +234,9 @@ FocusScope {
                 font.pixelSize: 16
                 hoverEnabled: true
                 background: Rectangle {
-                    radius: 10
+                    radius: 4
                     color: deckList.hovered || deckList.popup.visible ? Theme.buttonHover : Theme.button
-                    border.color: deckList.popup.visible || deckList.visualFocus ? Theme.own : Theme.border
+                    border.color: deckList.popup.visible || deckList.visualFocus ? Theme.own : "transparent"
                     HomeIcon {
                         anchors.verticalCenter: parent.verticalCenter; x: 10
                         glyph: 0; width: 24; ink: Theme.own
@@ -317,7 +313,7 @@ FocusScope {
                     Accessible.name: modelData.name
                     hoverEnabled: true
                     background: Rectangle {
-                        radius: 8
+                        radius: 1
                         color: entry.highlighted || (entry.hovered && deckList.keyboardIndex < 0) ? Theme.buttonHover
                             : entry.current ? Qt.alpha(Theme.own, 0.11) : "transparent"
                         border.color: deckList.keyboardIndex === entry.index ? Theme.own : "transparent"
@@ -348,6 +344,9 @@ FocusScope {
             Item { Layout.fillWidth: true }
             Choice {
                 objectName: "editorBanlist"
+                id: editorList
+                popup.background: AstralGlass { floating: true; tintOpacity: 1 }
+                delegate: GlassInput.ChoiceRow { owner: editorList }
                 Layout.preferredWidth: 212; Layout.maximumWidth: 242; Layout.minimumWidth: 176
                 leftPadding: 60
                 Label {
@@ -605,6 +604,7 @@ FocusScope {
     }
     AnimatedDialog {
         id: libraryDialog
+        confirmation: deleting
         objectName: "deckLibraryDialog"
         width: 420; modal: true; focus: true
         title: deleting ? "删除卡组？" : renaming ? "重命名卡组" : "另存为新卡组"
@@ -651,6 +651,7 @@ FocusScope {
             width: parent.width; spacing: 14
             Label {
                 visible: libraryDialog.deleting
+                horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: "将「" + libraryDialog.sourceName + "」移到系统回收站。"
                 textFormat: Text.PlainText; wrapMode: Text.Wrap
@@ -658,6 +659,7 @@ FocusScope {
             }
             Label {
                 visible: libraryDialog.deleting && dialog.editor.dirty
+                Layout.alignment: Qt.AlignHCenter
                 text: "未保存的修改将丢失。"; color: Theme.error
             }
             TextField {
@@ -678,14 +680,30 @@ FocusScope {
             }
             RowLayout {
                 Layout.fillWidth: true; spacing: 10
-                Item { Layout.fillWidth: true }
-                UiButton { objectName: "cancelDeckAction"; text: "取消"; implicitWidth: 76; implicitHeight: 36; onClicked: libraryDialog.close() }
-                UiButton {
+                Item { Layout.fillWidth: true; visible: !libraryDialog.deleting }
+                IconAction {
+                    Layout.fillWidth: libraryDialog.deleting
+                    objectName: "cancelDeckAction"
+                    symbol: libraryDialog.deleting ? "back" : "close"; caption: true
+                    idleInk: libraryDialog.deleting ? accent : Theme.secondary
+                    font.pixelSize: Theme.actionFont
+                    text: "取消"
+                    implicitWidth: libraryDialog.deleting ? 150 : 94
+                    implicitHeight: Theme.actionHeight
+                    onClicked: libraryDialog.close()
+                    ActionBeam { anchors.centerIn: parent; width: 94; height: parent.height; visible: libraryDialog.deleting; tone: parent.accent }
+                }
+                IconAction {
                     id: confirmDeck
+                    symbol: libraryDialog.deleting ? "delete" : libraryDialog.renaming ? "edit" : "save"
+                    caption: true
+                    font.pixelSize: Theme.actionFont
+                    font.weight: Font.DemiBold
+                    Layout.fillWidth: libraryDialog.deleting
                     objectName: "confirmDeckAction"
                     text: libraryDialog.deleting ? "移到回收站" : libraryDialog.renaming ? "重命名" : "保存"
                     primary: !libraryDialog.deleting; dangerous: libraryDialog.deleting
-                    implicitWidth: 108; implicitHeight: 36
+                    implicitWidth: libraryDialog.deleting ? 150 : 108; implicitHeight: Theme.actionHeight
                     enabled: libraryDialog.deleting || deckName.text.trim().length > 0
                     onClicked: libraryDialog.submit()
                 }
@@ -693,6 +711,7 @@ FocusScope {
         }
     }
     AnimatedDialog {
+        confirmation: true
         id: discardDialog
         objectName: "discardDeckChanges"
         anchors.centerIn: parent; width: 380; modal: true; title: "放弃未保存的修改？"
@@ -701,6 +720,8 @@ FocusScope {
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText
                 id:discardMessage
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: 15
                 FontMetrics { id: discardMetrics; font: discardMessage.font }
                 text: "「" + discardMetrics.elidedText(dialog.fromReplay ? dialog.replayTitle : dialog.editor.title,
                     Qt.ElideMiddle,Math.max(0,width*2-32)) + "」的修改将丢失。"

@@ -154,20 +154,16 @@ AnimatedDialog {
             font.pixelSize: 16
             font.weight: Font.DemiBold
             font.letterSpacing: 2
+            background: ActionBeam {
+                tone: dialog.accent
+                opacity: confirm.down ? 0.45 : confirm.hovered ? 1 : 0.76
+            }
             contentItem: Text {
                 text: confirm.text
                 font: confirm.font
-                color: dialog.accent
+                color: confirm.hovered ? Theme.text : dialog.accent
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-            }
-            background: Rectangle {
-                radius: 9
-                border.color: Qt.alpha(dialog.accent, confirm.visualFocus || confirm.hovered ? 1 : 0.65)
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.alpha(dialog.accent, confirm.down ? 0.10 : confirm.hovered ? 0.34 : 0.22) }
-                    GradientStop { position: 1; color: Qt.alpha(dialog.accent, confirm.down ? 0.23 : 0.055) }
-                }
             }
             onPressed: client.playUiSound("button")
             onClicked: dialog.accept()

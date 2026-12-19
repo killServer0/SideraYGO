@@ -15,6 +15,7 @@ ApplicationWindow {
     title: "Sidera YGO"
     color: Theme.canvas
     readonly property alias appearance: sky
+    readonly property alias dialogBackdrop: workspace
     background: AstralBackdrop {
         id: sky
         home: window.preparingPractice
@@ -962,8 +963,7 @@ ApplicationWindow {
                     anchors.top: parent.top
                     anchors.bottom: communication.top; anchors.bottomMargin: 10
                     color: Theme.surface(window)
-                    radius: 15
-                    border.color: Theme.border
+                    radius: Theme.glassRadius
                     ColumnLayout {
                         id: opponent
                         objectName: "sideOpponent"
@@ -1157,7 +1157,7 @@ ApplicationWindow {
                         required property var modelData
                         objectName:"soundMode-"+modelData[0];text:modelData[1]
                         Layout.fillWidth:true;Layout.preferredHeight:38
-                        primary:client.soundMode===modelData[0]
+                        checked:client.soundMode===modelData[0]
                         enabled:modelData[0]==="original" || (modelData[0]==="voice"?client.hasVoice:client.hasStar)
                         onClicked:client.soundMode=modelData[0]
                     }
@@ -1260,25 +1260,7 @@ ApplicationWindow {
                             font.weight:turnButton.checked ? Font.Bold : Font.Medium
                             color:turnButton.checked ? Theme.own : turnButton.hovered ? Theme.text : Theme.secondary
                         }
-                        background: Rectangle {
-                            color:turnButton.down ? Theme.buttonDown : turnButton.hovered ? Theme.buttonHover : "transparent"
-                            radius:5
-                            Rectangle {
-                                anchors.fill:parent
-                                visible:turnButton.checked
-                                gradient:Gradient {
-                                    GradientStop {position:0;color:"#009deafa"}
-                                    GradientStop {position:1;color:"#329deafa"}
-                                }
-                            }
-                            Rectangle {
-                                anchors.bottom:parent.bottom
-                                anchors.horizontalCenter:parent.horizontalCenter
-                                width:parent.width+(turnButton.checked ? -8 : 6)
-                                height:turnButton.checked ? 2 : 1
-                                color:turnButton.checked ? Theme.own : Theme.borderSoft
-                            }
-                        }
+                        background: GlassAction { control: turnButton }
                         onClicked:turns.activated(targetIndex)
                     }
                 }
@@ -1370,29 +1352,31 @@ ApplicationWindow {
 
     AnimatedDialog {
         id: exitDialog; objectName: "exitDialog"; presentationCenter: workspace.dialogCenter; z: 3000
-        title: "退出游戏？"; width: 380; modal: true; closePolicy: Popup.NoAutoClose
+        confirmation: !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount && !window.videoExport?.busy
+        title: "退出游戏？"; width: 376; modal: true; closePolicy: Popup.NoAutoClose
         rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             width: parent.width; spacing: 16
-            Label { text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { horizontalAlignment: exitDialog.confirmation ? Text.AlignHCenter : Text.AlignLeft; text: "对局仍在进行，退出会断开连接。"; visible: window.unfinishedDuel; color: Theme.secondary; font.pixelSize: 15; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Label { text: window.exitDeck === client.deckEditor ? "卡组有未保存的修改。"
                         : client.deckEditor.hasUnsavedDraft ? "录像卡组和当前卡组均有未保存的修改。" : "录像卡组有未保存的修改。"
                     visible: window.exitDeck.hasUnsavedDraft; color: Theme.text }
             Label { text: window.session.unsavedReplayCount+" 份录像尚未保存。"; visible: window.session.unsavedReplayCount>0; color: Theme.text }
             Label { text: "退出将取消正在导出的视频。"; visible: !!window.videoExport?.busy; color: Theme.error }
-            Label { text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount && !window.videoExport?.busy; color: Theme.text }
+            Label { Layout.alignment: Qt.AlignHCenter; text: "现在可以安全退出。"; visible: !window.unfinishedDuel && !window.exitDeck.hasUnsavedDraft && !window.session.unsavedReplayCount && !window.videoExport?.busy; color: Theme.text }
             Label { text: window.exitDeck.error; visible: !!text; color: Theme.error; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Flow {
                 Layout.fillWidth: true; spacing: 6
                 visible: window.exitDeck.hasUnsavedDraft || window.session.unsavedReplayCount > 0
                 UiButton {
+                    outlined: true
                     text: window.exitDeck === client.deckEditor ? "保存卡组" : "保存录像卡组"; visible: window.exitDeck.hasUnsavedDraft
                     onClicked: {
                         if(String(window.exitDeck.draftFile).length)window.exitDeck.saveDraft(window.exitDeck.draftFile)
                         else exitDeckSaveFile.open()
                     }
                 }
-                UiButton { objectName: "exitSaveReplay"; text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: replayDialog.show(false) }
+                UiButton { objectName: "exitSaveReplay"; outlined: true; text: "保存录像"; visible: window.session.unsavedReplayCount>0; onClicked: replayDialog.show(false) }
             }
             ConfirmationActions {
                 cancelName: "exitCancelButton"
@@ -1411,11 +1395,12 @@ ApplicationWindow {
         presentationCenter: workspace.dialogCenter
     }
     AnimatedDialog {
+        confirmation: true
         id: surrenderDialog; objectName: "surrenderDialog"; presentationCenter: workspace.dialogCenter; width: 320; title: "确认投降？"
         modal: true; focus: true; closePolicy: Popup.CloseOnEscape; rightClickEnabled: true; onRightClicked: close()
         ColumnLayout {
             width: parent.width; spacing: 16
-            Label { text: "投降将结束本局对战。"; color: Theme.secondary; font.pixelSize: 15 }
+            Label { Layout.alignment: Qt.AlignHCenter; text: "投降将结束本局对战。"; color: Theme.secondary; font.pixelSize: 15 }
             ConfirmationActions {
                 cancelName: "cancelSurrenderButton"; cancelText: "取消"
                 confirmText: "投降"; confirmIcon: "surrender"
