@@ -124,11 +124,26 @@ Item {
                     verify(background.width+2*background.reach<=ribbon.width)
                     compare(title.text,event.text)
                 }
-                ribbon.maximumWidth=340
-                ribbon.play({text:"已选择：从卡组把一张同名卡加入手卡，然后洗切卡组"})
+                compare(title.fontInfo.pixelSize,23)
+                const text="已选择：从卡组把一张同名卡加入手卡，然后洗切卡组"
+                ribbon.play({text,duration:3000})
                 tryCompare(ribbon,"opacity",1)
-                verify(title.lineCount>1 && !title.truncated)
-                verify(background.framed && !background.openSides)
+                for (const w of [620,340,920]) {
+                    ribbon.maximumWidth=w
+                    tryVerify(()=>w === 340 ? title.lineCount>1 : title.lineCount===1)
+                    verify(!title.truncated && title.contentWidth<=title.width)
+                    verify(background.openSides && !background.framed)
+                    if (w === 340) compare(title.fontInfo.pixelSize,17)
+                    else verify(title.fontInfo.pixelSize>=17 && title.fontInfo.pixelSize<23)
+                }
+                ribbon.maximumWidth=1200
+                ribbon.play({text:text+"。那之后，从自己墓地选择一只怪兽特殊召唤。"})
+                tryCompare(ribbon,"opacity",1)
+                compare(title.fontInfo.pixelSize,17)
+                verify(title.lineCount===1 && !title.truncated)
+                ribbon.maximumWidth=340
+                tryVerify(()=>title.lineCount>1 && !title.truncated)
+                tryVerify(()=>background.framed && !background.openSides)
                 ribbon.play({style:"phase",phase:4,text:"主要阶段 1"})
                 tryCompare(ribbon,"opacity",1)
                 verify(!background.visible)

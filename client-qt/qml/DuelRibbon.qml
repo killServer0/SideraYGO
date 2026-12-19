@@ -25,7 +25,18 @@ Item {
     y: center.y-height/2
     property real maximumWidth: parent.width-24
     property real maximumHeight: parent.height
-    width: Math.min(maximumWidth,result ? 432 : phase ? announcement.implicitWidth : Math.max(300,heading.implicitWidth+(docked ? 280 : 164)))
+    // 选择结果先在常用行宽内缩字。到达下限后才放宽光带，仍放不下再换行。
+    readonly property bool selection: !docked && !phase && !result && text.startsWith("已选择：")
+    component SelectionMeasure: TextMetrics {
+        text: notice.selection ? notice.text : ""
+        font.weight: Font.ExtraBold
+        font.letterSpacing: 1
+    }
+    SelectionMeasure { id: smallest; font.pixelSize: 17 }
+    SelectionMeasure { id: normal; font.pixelSize: 23 }
+    readonly property real selectionWidth: Math.min(Math.ceil(normal.advanceWidth),Math.max(480,Math.ceil(smallest.advanceWidth)))
+    width: Math.min(maximumWidth,result ? 432 : phase ? announcement.implicitWidth
+        : Math.max(300,(selection ? selectionWidth : heading.implicitWidth)+(docked ? 280 : 164)))
     height: Math.min(maximumHeight,result ? replayHeading.implicitHeight+44 : phase ? announcement.implicitHeight : Math.max(62,words.height+18))
     enabled: false
     visible: opacity>0
@@ -137,16 +148,18 @@ Item {
             text: notice.result ? "" : notice.text
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
+            readonly property bool multiline: notice.selection && smallest.advanceWidth > width
             font.pixelSize: notice.docked ? (notice.light ? 34 : notice.subtitle ? 44 : 32)
-                : notice.opening ? 26 : 23
-            fontSizeMode: notice.docked && !notice.subtitle ? Text.Fit : Text.FixedSize
-            minimumPixelSize: 22
+                : notice.opening ? 26 : multiline ? smallest.font.pixelSize : normal.font.pixelSize
+            fontSizeMode: notice.docked && !notice.subtitle ? Text.Fit
+                : notice.selection && !multiline ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: notice.selection ? smallest.font.pixelSize : 22
             font.weight: Font.ExtraBold
             font.letterSpacing: notice.opening ? 3 : 1
             color: "#f8fcff"
             style: Text.Raised
             styleColor: "#050b19"
-            wrapMode: Text.Wrap
+            wrapMode: notice.selection && !multiline ? Text.NoWrap : Text.Wrap
             maximumLineCount: Math.max(1,Math.floor((notice.maximumHeight-18-(notice.subtitle ? 20 : 0))/lineMetrics.lineSpacing))
             elide: Text.ElideRight
             FontMetrics { id: lineMetrics; font: heading.font }
