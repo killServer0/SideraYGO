@@ -50,10 +50,6 @@ Item {
         return (Number(card.status) & 0x4000001) !== 0
             || (!!card.instance && chainLinks.some(link => link.negated && !link.solved && link.instance === card.instance))
     }
-    function hasPendingEffect(card) {
-        return !!card.instance && chainLinks.some(link => link.traceInstance === card.instance
-            && !link.solved && !link.negated && !link.resolving)
-    }
     // 按环号重放各次提牌，只移到发动当时的堆顶，后来入墓的卡留在上面。
     function graveDisplay(cards,player) {
         if (!chainLinks.length || cards.length<2) return cards
@@ -475,7 +471,6 @@ Item {
                                         cardData: slotCell.modelData
                                         fieldHint: field.hintFor(cardData.instance)
                                         muted: field.isNegated(cardData)
-                                        effectPending: field.hasPendingEffect(cardData)
                                         counterHovered: fieldStatus.counterHovered
                                         rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && slotCell.modelData.relativePlayer === 1)) ? 180 : 0)
                                             - (zoneRow.modelData.location === 4 && slotCell.modelData.defensePosition ? 90 : 0)
@@ -663,8 +658,7 @@ Item {
                         readonly property var topCard: restingCards.length ? restingCards[restingCards.length - 1] : pending || collection && displayedCount>0?({kind:"hidden",faceDown:true,empty:false}):({empty: true})
                         readonly property bool actionable: !!field.interaction && field.interaction.zoneSelectable(modelData.player, modelData.location)
                         readonly property bool browsable: !!field.interaction && !field.homeMode && !field.collecting
-                            && (field.interaction.usesSidebar(modelData.player, modelData.location)
-                                || field.interaction.pileCards(modelData.player, modelData.location).length > 0)
+                            && field.interaction.canBrowseZone(modelData.player, modelData.location)
                         readonly property bool spreadable: modelData.location!==1 && modelData.key!=="ownExtra"
                         readonly property var exposed: !spreadable ? [] : modelData.location === 64
                             ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked)
@@ -818,7 +812,6 @@ Item {
                             cardData: parent.slotCard
                             backIndex: Theme.backIndex(parent.player, 8, cardData)
                             muted: field.isNegated(cardData)
-                            effectPending: field.hasPendingEffect(cardData)
                             counterHovered: spellStatus.counterHovered
                             fieldHint: field.hintFor(cardData.instance)
                             visible: !cardData.empty && field.movingInstances.indexOf(cardData.instance) < 0; compact: true

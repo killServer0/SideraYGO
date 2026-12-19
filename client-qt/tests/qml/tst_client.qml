@@ -237,7 +237,7 @@ Item {
         function test_classicBoard() {
             ui.width=1600; ui.height=900
             waitForRendering(ui.contentItem)
-            const control=item("duelInteraction"), browser=control.browser, markers=item("chainMarkers")
+            const control=item("duelInteraction"), browser=control.pileView, markers=item("chainMarkers")
             const overrides=[]
             function bind(target,property,value) {
                 overrides.push(createTemporaryObject(temporaryBinding,ui.contentItem,{target,property,value}))
@@ -257,9 +257,8 @@ Item {
                 client.inspectCode(grave[0].code)
                 mouseClick(item("pile-1-16"))
                 tryCompare(browser,"opened",true)
-                const grid=findChild(browser,"galleryGrid")
                 wait(300)
-                const pos=grid.contentY
+                verify(item("historyEntries").visible && item("duelLogButton").visible)
                 const rings=links.map(l=>item("chainMarker-"+l.number))
                 for(const a of rings) {
                     verify(a.visible)
@@ -269,8 +268,7 @@ Item {
                     options:[{index:0,location:2,instance:client.scene.ownHand[0].instance},{index:1,decline:true}]}
                 tryCompare(item("chainQuestion"),"visible",true)
                 verifyFieldCenter(item("chainQuestion"))
-                verify(browser.visible && item("chatPanel").visible)
-                compare(grid.contentY,pos)
+                verify(!browser.visible && item("chatPanel").visible && item("historyEntries").visible)
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/classic-ask.png")}
                 mouseClick(item("chainYes"))
                 tryCompare(item("chainQuestion"),"visible",false)
@@ -280,8 +278,7 @@ Item {
                 mouseClick(item("chainDecline"))
                 tryCompare(testSession,"answerCount",1)
                 compare(testSession.answeredChoices,[1])
-                verify(browser.visible)
-                compare(grid.contentY,pos)
+                verify(!browser.visible && item("duelLogButton").visible)
                 links[1].solved=true; links[2].solved=true; links[3].solved=true
                 chainBinding.value=links.slice(0,1)
                 tryCompare(rings[0],"rank",0)
@@ -303,12 +300,12 @@ Item {
                                                        [0,32,"我方除外"],[1,16,"对方墓地"]]) {
                     mouseClick(item("pile-"+player+"-"+location))
                     compare([browser.player,browser.location],[player,location])
-                    compare(item("pileTitle").text,title+"  "+browser.cards.length)
-                    verify(browser.visible && !item("duelLogButton").visible)
+                    compare(browser.title,title)
+                    verify(browser.visible && item("duelLogButton").visible)
                 }
-                mouseClick(item("historyTab"))
+                mouseClick(findChild(browser,"trayPrimary"))
                 verify(!browser.opened)
-                verify(item("duelLogButton").visible && !item("historyTab").visible)
+                verify(item("duelLogButton").visible && !findChild(ui.contentItem,"historyTab"))
             } finally {
                 browser.close()
                 testSession.request=({})
@@ -3752,7 +3749,7 @@ Item {
             board.field.chainLinks=[{instance:991,negated:true,solved:true}]
             verify(!tile(991).muted)
         }
-        function test_pendingChainRimsFollowFieldInstances() {
+        function test_onlyCurrentChainSourceHasBlueRim() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const field=board.field
             const monster={instance:991,code:89631139,known:true,location:4}
@@ -3760,27 +3757,29 @@ Item {
             field.scene={ownMonsters:[monster,Object.assign({},monster,{instance:992})],
                 opponentSpells:[spell],ownSpecialSpells:[Object.assign({},spell,{instance:994})]}
             const tile=id=>findChild(field,"card-"+id)
-            const rim=id=>findChild(tile(id),"pendingEffectRim")
             const current=id=>findChild(tile(id),"cardActivityLoader")
             const links=[991,993,994].map(id=>({instance:id,traceInstance:id}))
             field.chainLinks=links
             field.fieldHints=[{instance:994,motion:"highlight"}]
-            tryVerify(()=>rim(991).item && rim(993).item && current(994).item)
-            verify(!rim(992).active && !rim(994).active,"同名卡不跟随，当前环不叠加慢速流光")
-            verify(rim(991).opacity>0 && rim(991).opacity<current(994).opacity)
-            compare(rim(991).item.trailDuration,2*current(994).item.trailDuration)
-            const phase=rim(991).item.progress
-            tryVerify(()=>rim(991).item.progress!==phase)
+            tryVerify(()=>current(994).item?.effectActive)
+            for (const id of [991,992,993]) {
+                verify(!current(id).active)
+                verify(!findChild(tile(id),"pendingEffectRim"),"等待处理的环不再绘制独立的淡蓝流光")
+            }
             tile(991).activatable=true
-            tryVerify(()=>current(991).item && !current(991).item.effectActive && rim(991).active)
+            tryVerify(()=>current(991).item && !current(991).item.effectActive,1000,"可响应仍显示黄色波纹")
+            if(captureDirectory) {
+                wait(400)
+                grabImage(board).save(captureDirectory+"/current-chain-rim.png")
+            }
             field.fieldHints=[{instance:991,motion:"highlight"}]
-            field.chainLinks=[links[0],Object.assign({},links[1],{solved:true}),Object.assign({},links[2],{negated:true})]
-            verify(current(991).item.effectActive && !rim(991).active && !rim(993).active && !rim(994).active)
+            field.chainLinks=[Object.assign({},links[0],{resolving:true}),
+                Object.assign({},links[1],{solved:true}),Object.assign({},links[2],{negated:true})]
+            tryVerify(()=>current(991).item?.effectActive && !current(993).active && !current(994).active)
+            tile(991).activatable=false
             field.fieldHints=[]
-            field.chainLinks=[Object.assign({},links[0],{traceInstance:0}),links[2]]
-            verify(!rim(991).active && rim(994).active)
             field.chainLinks=[]
-            verify(!rim(994).active)
+            verify(!current(991).active)
         }
         function test_disabledZoneAndHoverRelations() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -5696,7 +5695,7 @@ Item {
         }
         function test_phaseTouchReleaseAndDoubleClick() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
-            board.control.browserHost=board
+            board.control.classic=true
             board.control.phaseName="主要阶段 1"
             board.field.phase=4
             board.field.live=true
@@ -6466,6 +6465,115 @@ Item {
             compare(testSession.answeredSerial,640)
             compare(testSession.answeredChoices,[0])
         }
+        function test_mixedMaterialTray() {
+            const ctl=item("duelInteraction"), tray=ctl.gallery
+            const bind=createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"session",value:testSession})
+            const options=[4,16,2,16].map((location,i)=>({location,relativePlayer:i===3 ? 1 : 0,
+                index:10+i,instance:100+i,code:89631139,sequence:i}))
+            try {
+                testSession.request={serial:610,message:15,materialHint:511,min:1,max:3,title:"选择融合素材",options}
+                tryCompare(tray,"visible",true)
+                waitForRendering(tray)
+                mouseClick(findChild(tray,"galleryCard-11"))
+                compare(ctl.selected,[11])
+                for (const width of [1100,1600]) {
+                    ui.width=width
+                    ui.height=Math.round(width*0.65)
+                    waitForRendering(ui.contentItem)
+                    const first=findChild(tray,"galleryCard-11")
+                    const source=findChild(first.parent,"materialSource")
+                    verify(source.visible && source.text==="我方墓地" && !source.truncated)
+                    verify(source.mapToItem(tray,0,source.height).y<=tray.height)
+                    verify(findChild(tray,"trayDivider").visible)
+                    const confirm=item("nearConfirm")
+                    verify(confirm.visible && confirm.mapToItem(first,0,confirm.height).y<=0)
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/mixed-material-"+width+".png")
+                }
+            } finally {tray.close();bind.when=false}
+        }
+        function test_onlySameSourceCandidatesOverlap() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
+            const tray=ctl.gallery, rail=findChild(tray,"galleryGrid")
+            const options=[2,2,16,16,16,16,16,32,32].map((location,i)=>({
+                location,relativePlayer:i===5 || i===6 ? 1 : 0,instance:8400+i,index:10+i,sequence:i,code:89631139}))
+            const tile=i=>findChild(tray,"galleryCard-"+(10+i))
+            const gap=(i,j)=>tile(j).parent.x-tile(i).parent.x-tile(i).width
+            testSession.request={serial:951,message:15,min:1,max:1,options}
+            tryCompare(tray,"opened",true)
+            waitForRendering(board)
+            for(let i=1;i<9;++i)verify(gap(i-1,i)>0)
+            board.width=900
+            waitForRendering(board)
+            for(let i=1;i<9;++i) {
+                const same=[1,3,4,6,8].includes(i)
+                verify(same ? gap(i-1,i)<0 : gap(i-1,i)>0)
+                const label=findChild(tile(i-1).parent,"materialSource")
+                verify(!label.truncated && label.width<=tile(i).parent.x-tile(i-1).parent.x+0.01)
+            }
+            mouseMove(tile(2),10,30)
+            tryVerify(()=>tile(2).hovered && tile(2).parent.z>tile(3).parent.z)
+            mouseClick(tile(3),4,30)
+            compare(testSession.answeredChoices,[13])
+            testSession.request={serial:952,message:15,materialHint:511,min:2,max:4,options}
+            tryCompare(tray,"requestSerial",952)
+            mouseClick(tile(1),10,30)
+            const divider=findChild(tray,"trayDivider")
+            const title=findChild(tray,"trayTitleDivider")
+            verify(divider.visible && gap(1,0)>0 && gap(0,2)>0 && gap(2,3)<0)
+            compare(divider.width,title.width)
+            compare(divider.height,title.height)
+            mouseClick(tile(3),10,30)
+            verify(gap(1,3)>0 && gap(3,0)>0 && gap(2,4)<0 && gap(4,5)>0)
+            ctl.cancelOrFinish()
+            compare(ctl.selected,[11])
+            verify(gap(2,3)<0)
+            ctl.cancelOrFinish()
+            verify(!divider.visible && gap(0,1)<0)
+            board.width=660
+            waitForRendering(board)
+            verify(rail.contentWidth>rail.width && gap(4,5)>0 && gap(6,7)>0)
+        }
+        function test_materialGroupsAndSources() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
+            const tray=ctl.gallery
+            const options=[4,16,2,16].map((location,i)=>({location,relativePlayer:i===3 ? 1 : 0,
+                index:10+i,instance:100+i,code:89631139,sequence:i}))
+            const tile=i=>findChild(tray,"galleryCard-"+i)
+            const label=i=>findChild(tile(i).parent,"materialSource")
+            const divider=findChild(tray,"trayDivider")
+            const order=()=>[10,11,12,13].sort((a,b)=>tile(a).parent.x-tile(b).parent.x)
+            testSession.request={serial:611,message:15,materialHint:511,min:1,max:3,title:"选择融合素材",options}
+            tryCompare(tray,"opened",true)
+            waitForRendering(board)
+            verify(!divider.visible && label(10).visible)
+            compare([10,11,12,13].map(i=>label(i).text),["我方场上","我方墓地","我方手牌","对方墓地"])
+            mouseClick(tile(13))
+            mouseClick(tile(11))
+            compare(order(),[13,11,10,12])
+            verify(divider.visible && tile(11).parent.x+tile(11).width<divider.x && divider.x<tile(10).parent.x)
+            compare(label(13).text,"对方墓地")
+            verify(label(13).color!==label(11).color && !label(13).truncated)
+            verify(findChild(board,"nearConfirm").visible)
+            if(captureDirectory){waitForRendering(board);grabImage(tray).save(captureDirectory+"/material-groups.png")}
+            ctl.cancelOrFinish()
+            compare(order(),[13,10,11,12])
+            mouseClick(tile(13))
+            compare(order(),[10,11,12,13])
+            verify(!divider.visible)
+            testSession.request={serial:612,message:26,min:1,max:1,materialHint:511,options}
+            tryCompare(tray,"requestSerial",612)
+            mouseClick(tile(11))
+            compare(testSession.answeredChoices,[11])
+            const next=[options[0],options[2],options[3],Object.assign({},options[1],{alreadySelected:true,index:27})]
+            testSession.request={serial:613,message:26,min:1,max:1,finishable:true,options:next}
+            tryCompare(tray,"requestSerial",613)
+            verify(tile(27).chosen && tile(27).parent.x<divider.x && divider.x<tile(10).parent.x)
+            compare(label(27).text,"我方墓地")
+            tryCompare(ctl,"pickedTile",tile(27))
+            verify(findChild(board,"nearConfirm").visible)
+            mouseClick(tile(27))
+            compare(testSession.answeredChoices,[27])
+        }
         function test_iterativeMaterialsCanUnselectAndFinishAutomatically() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             testSession.request={serial:101,message:26,min:1,max:1,finishable:true,cancelable:true,options:[
@@ -6977,9 +7085,10 @@ Item {
             const tile=i=>findChild(popup.contentItem,"extraDeckCard-"+i)
             const place=i=>tile(i).mapToItem(popup.contentItem,0,0)
             compare(popup.title,"我方额外卡组")
-            compare(popup.groups.length,2)
-            compare(popup.groups[0].entries.map(e=>e.sequence),[2,0,1])
-            compare(popup.groups[1].entries.map(e=>e.sequence),[7,3,4,5,6,8,9,10,11,12,13,14])
+            compare(popup.entries.map(e=>e.sequence),[2,7,0,1,3,4,5,6,8,9,10,11,12,13,14])
+            compare(popup.splitAt,2)
+            const divider=findChild(popup,"trayDivider")
+            verify(divider.visible && tile(7).parent.x+tile(7).width<divider.x && divider.x<tile(0).parent.x)
             verify(place(2).x<place(0).x && place(7).y===place(0).y && place(7).x<place(3).x)
             verify(place(14).y+tile(14).height<=popup.availableHeight,"十五张卡在底栏的同一行")
             verify(tile(2).enabled && tile(7).enabled && tile(2).activatable && tile(7).activatable)
@@ -6994,11 +7103,8 @@ Item {
             const hand=item("ownHandRow")
             const gap=hand.stepFor(2)-hand.heightFor(2)*177/254
             fuzzyCompare(place(1).x-place(0).x-tile(0).width,gap,0.01,"组内保留正常手牌间距")
-            for (const pair of [[2,0],[1,7],[7,3]]) {
-                const before=pair[0],after=pair[1]
-                fuzzyCompare(place(after).x-place(before).x-tile(before).width,popup.groupGap,0.01)
-                compare(place(after).y,place(before).y,"分组不改变卡片高度")
-            }
+            fuzzyCompare(place(0).x-place(7).x-tile(7).width,popup.groupGap,0.01)
+            compare(place(0).y,place(7).y,"分组不改变卡片高度")
             verify(popup.groupGap>gap)
             verify(findChild(popup,"galleryGrid").clip && tile(2).containmentMask,"底栏统一裁剪，悬停不改变点击范围")
             verify(!tile(0).activatable && tile(0).opacity===1 && tile(0).contentItem.opacity===1 && !tile(0).effectActive && !tile(0).activatable)
@@ -7009,7 +7115,7 @@ Item {
             tryCompare(popup,"visible",false)
             board.field.scene={ownExtra:cards.slice(3)}
             mouseClick(pile);tryCompare(popup,"opened",true)
-            compare(popup.groups.length,1);compare(popup.groups[0].title,"里侧表示")
+            verify(!divider.visible && popup.entries.every(e=>e.card.faceDown))
             compare(popup.title,"我方额外卡组")
             verify(!tile(0).activatable);mouseClick(tile(0));compare(testSession.answerCount,1)
             testSession.request={serial:78,message:11,options:[option(6,5,"发动效果")]}
@@ -7038,6 +7144,8 @@ Item {
                 waitForRendering(board)
                 compare(rail.contentWidth,rail.width)
                 verify(pos(14).x+tile(14).width<=rail.width)
+                const divider=findChild(popup,"trayDivider")
+                verify(divider.visible && pos(7).x+tile(7).width<divider.x && divider.x<pos(8).x)
                 for(let i=0;i<15;++i) {
                     fuzzyCompare(pos(i).y,pos(0).y,0.01)
                     if(i)verify(pos(i).x>pos(i-1).x)
@@ -7115,10 +7223,9 @@ Item {
             const popup=board.control.pileView
             mouseClick(findChild(board,"pile-0-64"))
             tryCompare(popup,"opened",true)
-            compare(popup.groups.length,1)
-            compare(popup.groups[0].title,"表侧表示")
+            verify(popup.entries.every(e=>!e.card.faceDown))
             compare(popup.title,"我方额外卡组")
-            compare(popup.groups[0].entries.map(e=>e.sequence),[1,0])
+            compare(popup.entries.map(e=>e.sequence),[1,0])
             mouseClick(findChild(popup.contentItem,"extraDeckCard-1"))
             compare(testSession.answerCount,0)
             tryCompare(board.control.menu,"opened",true)
@@ -7432,12 +7539,131 @@ Item {
         }
         function test_hiddenCardDetails() {
             mouseClick(item("pile-1-32"))
-            tryCompare(item("pileBrowser"),"opened",true)
-            mouseClick(findChild(item("pileBrowser"),"card-105"))
-            item("pileBrowser").close()
+            tryCompare(item("pileTray"),"opened",true)
+            mouseClick(findChild(item("pileTray"),"card-105"))
+            item("pileTray").close()
             compare(client.detail.code, 0)
             compare(client.detail.image, "")
             compare(item("detailName").text, "未公开卡片")
+        }
+        function test_pileLinksAndActions() {
+            const ctl=item("duelInteraction"), field=item("duelField"), markers=item("chainMarkers")
+            const tray=ctl.pileView
+            const cards=Array.from({length:7},(_,i)=>Object.assign({},client.cardInfo(89631139),
+                {instance:9400+i,known:true,faceDown:false,sequence:i}))
+            const scene=Object.assign({},field.scene,{ownGrave:cards.slice(0,4),ownBanished:cards.slice(4,6),
+                opponentExtra:[cards[6],Object.assign({},cards[6],{faceDown:true,instance:9410})]})
+            const link=(number,i,location,player=0)=>({number,player,code:cards[i].code,
+                instance:cards[i].instance,traceInstance:cards[i].instance,traceZone:{player,location,sequence:i%4}})
+            const links=[link(1,0,16),link(2,2,16),link(3,2,16),link(4,5,32),link(5,6,64,1)]
+            const bind=(target,property,value)=>createTemporaryObject(temporaryBinding,ui.contentItem,{target,property,value})
+            const bindings=[bind(ctl,"session",testSession),bind(field,"scene",scene),bind(markers,"links",links)]
+            const option=(index,i,location)=>({index,location,relativePlayer:0,instance:cards[i].instance,
+                action:"发动效果",code:cards[i].code})
+            const ring=(i,n)=>findChild(findChild(tray,"card-"+cards[i].instance),"pileChainMarker-"+n)
+            function checkWaveMargins(first,last) {
+                const title=findChild(tray,"trayTitleDivider"), divider=findChild(tray,"trayDivider")
+                const left=first.mapToItem(tray,0,0).x-title.mapToItem(tray,title.width,0).x
+                const right=divider.mapToItem(tray,0,0).x-last.mapToItem(tray,last.width,0).x
+                verify(left>first.width*11.5/80)
+                fuzzyCompare(left,right,0.01)
+            }
+            try {
+                testSession.request={serial:641,message:11,options:[option(7,3,16),option(3,1,16),option(9,1,16)]}
+                waitForRendering(ui.contentItem)
+                mouseClick(item("pile-0-16"))
+                tryCompare(tray,"visible",true)
+                compare(tray.parent,item("centerOverlay"))
+                compare(tray.entries.map(e=>e.card.instance),[9403,9401,9402,9400])
+                compare(tray.entries.filter(e=>e.actions.length).map(e=>e.card.instance),[9403,9401])
+                verify(item("historyEntries").visible && item("duelLogButton").visible)
+                verify(!findChild(ui.contentItem,"pileBrowser"))
+                verify(!findChild(tray,"card-9400").activatable && findChild(tray,"card-9401").activatable)
+                compare(tray.splitAt,2)
+                verify(findChild(tray,"trayDivider").visible)
+                compare(tray.cards.map(c=>c.instance),[9400,9401,9402,9403])
+                const active=findChild(tray,"card-9403"), other=findChild(tray,"card-9401")
+                verify(!active.extraRimWidth && !findChild(tray,"card-9400").extraRimWidth)
+                verify(findChild(active,"cardActivityLoader").active && findChild(other,"cardActivityLoader").active)
+                verify(!findChild(findChild(tray,"card-9400"),"cardActivityLoader").active)
+                const activeGap=other.parent.x-active.parent.x-active.width
+                verify(activeGap>Geometry.handGap && activeGap<2*active.width*11.5/80)
+                fuzzyCompare(activeGap,active.width*18/80,0.01)
+                const idle=findChild(tray,"card-9402"), last=findChild(tray,"card-9400")
+                fuzzyCompare(last.parent.x-idle.parent.x-idle.width,Geometry.handGap,0.01)
+                checkWaveMargins(active,other)
+                fuzzyCompare(idle.parent.x-other.parent.x-other.width,tray.groupGap,0.01)
+                verify(ring(0,1) && ring(2,2) && ring(2,3) && !ring(1,1))
+                verify(ring(2,2).y+ring(2,2).height<=ring(2,3).y)
+                wait(400)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/pile-chain-actions.png")
+                mouseMove(ring(2,2),ring(2,2).width/2,ring(2,2).height/2)
+                tryCompare(markers,"hoveredNumber",2)
+                mouseClick(findChild(tray,"card-9400"))
+                verify(!ctl.menu.visible && !testSession.answerCount)
+                mouseClick(findChild(tray,"card-9401"))
+                tryCompare(ctl.effectDialog,"opened",true)
+                compare(ctl.effectDialog.pending.options.map(o=>o.index),[3,9])
+                ctl.cancelOrFinish()
+                tryCompare(ctl.effectDialog,"visible",false)
+                verify(tray.visible && !ctl.menu.visible)
+                mouseClick(findChild(tray,"card-9403"))
+                compare(testSession.answeredChoices,[7])
+                tryCompare(tray,"visible",false)
+                mouseClick(item("pile-0-16"))
+                tryCompare(tray,"visible",true)
+                bindings[2].value=links.map(l=>Object.assign({},l,{solved:l.number===3,negated:l.number===2}))
+                tryVerify(()=>!ring(2,2) && !ring(2,3) && !!ring(0,1))
+                mouseClick(item("pile-1-64"))
+                compare(tray.cards.length,1)
+                verify(ring(6,5) && tray.visible && tray.title==="对方表侧额外")
+                testSession.request={serial:642,message:16,options:[option(8,4,32),{index:10,decline:true}]}
+                tryCompare(tray,"opened",false)
+                mouseClick(item("pile-0-32"))
+                verify(ring(5,4) && tray.visible)
+                ctl.cancelOrFinish()
+                verify(!tray.opened && ctl.chainAsking)
+                ctl.acceptChain(642)
+                mouseClick(item("pile-0-32"))
+                tryCompare(tray,"visible",true)
+                compare(tray.entries.map(e=>e.card.instance),[9404,9405])
+                verify(ring(5,4) && findChild(tray,"card-9404").activatable)
+                verify(findChild(findChild(tray,"card-9404"),"cardActivityLoader").active)
+                compare(tray.cardGap,Geometry.handGap)
+                compare(tray.waveGaps,0)
+                const single=findChild(tray,"card-9404")
+                checkWaveMargins(single,single)
+                mouseClick(findChild(tray,"card-9404"))
+                compare(testSession.answeredChoices,[8])
+                tryCompare(tray,"visible",false)
+                mouseClick(item("pile-0-16"))
+                verify(tray.location===16 && tray.opened && tray.entries.length===4)
+                verify(!tray.entries.some(e=>e.actions.length))
+                compare(tray.entries.map(e=>e.card.instance),[9403,9402,9401,9400])
+                verify(!findChild(tray,"trayDivider").visible)
+                testSession.request={serial:643,message:16,options:[option(3,1,16),option(9,1,16),{index:10,decline:true}]}
+                tryCompare(tray,"opened",false)
+                mouseClick(item("pile-0-16"))
+                tryCompare(tray,"visible",true)
+                mouseClick(findChild(tray,"card-9401"))
+                tryCompare(ctl.effectDialog,"opened",true)
+                mouseClick(findChild(ctl.effectDialog.contentItem,"responseOption-1"))
+                compare(testSession.answeredChoices,[9])
+                compare(testSession.answeredSerial,643)
+                tryCompare(tray,"visible",false)
+                tryCompare(ctl.effectDialog,"visible",false)
+                testSession.request={serial:644,message:11,options:[option(4,4,32),option(5,5,32)]}
+                waitForRendering(ui.contentItem)
+                mouseClick(item("pile-0-32"))
+                tryCompare(tray,"visible",true)
+                compare(tray.splitAt,0)
+                compare(tray.waveGaps,1)
+                fuzzyCompare(tray.offsetFor(1)-tray.tileWidth,tray.tileWidth*18/80,0.01)
+            } finally {
+                ctl.closeActions()
+                tray.close()
+                for(const b of bindings)b.when=false
+            }
         }
         function test_graveBrowserKeepsChatDraft() {
             ui.width=1100;ui.height=760
@@ -7456,27 +7682,31 @@ Item {
             try {
                 compare(field.spreadProgress,0)
                 mouseClick(item("pile-0-16"))
-                const browser=item("pileBrowser")
+                const browser=item("pileTray")
                 tryCompare(browser,"opened",true)
                 const tile=findChild(browser,"card-8718")
-                verify(tile && browser.mapToItem(stage,0,0).x>=stage.width)
-                verify(tile.mapToItem(stage,tile.width/2,0).x>chatLeft && chat.visible)
-                tryVerify(()=>browser.mapToItem(chat,0,browser.height).y<0)
+                verify(tile && browser.parent===item("centerOverlay"))
+                verify(item("historyEntries").visible && item("duelLogButton").visible)
+                compare(chat.mapToItem(stage,0,0).x,chatLeft)
                 compare(browser.cards.length,19)
                 const grid=findChild(browser,"galleryGrid")
-                tryVerify(()=>grid.contentY>0)
-                grid.contentY=0
+                tryVerify(()=>grid.atXBeginning && grid.contentWidth>grid.width)
+                compare(browser.entries[0].card.instance,8718)
+                const next=findChild(browser,"card-8717")
+                verify(tile.parent.x+tile.width<next.parent.x)
+                waitForRendering(browser)
+                grid.contentX=50
                 mouseClick(item("pile-0-16"))
                 waitForRendering(browser)
                 verify(browser.opened)
-                compare(grid.contentY,0)
+                compare(grid.contentX,50)
                 testDriver.holdTab(stage,false)
                 tryCompare(field,"spreadProgress",0)
                 verify(chat.visible)
                 compare(input.text,"保留草稿")
             } finally {
                 testDriver.holdTab(stage,false)
-                item("pileBrowser").close()
+                item("pileTray").close()
                 input.text=draft
                 scene.when=false
             }
@@ -7579,7 +7809,7 @@ Item {
                     verify(item("cardPile-"+p+"-"+l).visible)
                     verify(item("pileFloatingCount-"+p+"-"+l).visible)
                     mouseClick(item("pile-"+p+"-"+l))
-                    const browser=item("pileBrowser")
+                    const browser=item("pileTray")
                     tryCompare(browser,"opened",true)
                     compare([browser.player,browser.location],[p,l])
                     compare(browser.cards.length,item("pile-"+p+"-"+l).cards.length)
@@ -7588,11 +7818,13 @@ Item {
                     compare([browser.player,browser.location],[p,l])
                     compare(stable(),before)
                     verify(chat.visible)
+                    mouseClick(findChild(browser,"trayPrimary"))
+                    tryCompare(browser,"opened",false)
                 }
                 verify(item("cardPile-0-1").visible && item("cardPile-0-64").visible)
             } finally {
                 testDriver.holdTab(stage,false)
-                item("pileBrowser").close()
+                item("pileTray").close()
             }
             tryCompare(field,"spreadProgress",0)
             verify(item("cardPile-0-16").visible)
@@ -8551,11 +8783,10 @@ Item {
             const firstCard=()=>findChild(item("duelField"),"card-"+spell.instance)
             const secondCard=()=>findChild(item("duelField"),"card-"+second.link.instance)
             tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
-            const pending=()=>findChild(firstCard(),"pendingEffectRim").active
-            tryVerify(pending)
+            tryVerify(()=>first.visible && !firstCard().effectActive)
             const earlier=item("chainMarker-1")
             mouseMove(earlier,earlier.width/2,earlier.height/2)
-            tryVerify(()=>firstCard().effectActive && !secondCard().effectActive && !pending())
+            tryVerify(()=>firstCard().effectActive && !secondCard().effectActive)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/hover-source.png")
             mouseMove(item("centerOverlay"),3,3)
             tryVerify(()=>secondCard().effectActive && !firstCard().effectActive)
@@ -8575,10 +8806,10 @@ Item {
             waitForRendering(grid)
             compare(grid.contentX,78)
             ctl.browseZone(1,16)
-            tryCompare(ctl.browser,"visible",true)
-            verify(ctl.gallery.visible && first.visible && second.visible)
+            tryCompare(ctl.pileView,"visible",true)
+            verify(!ctl.gallery.visible && ctl.gallery.opened && first.visible && second.visible)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/inspect-chain.png")
-            ctl.browser.close()
+            ctl.pileView.close()
             verify(ctl.gallery.visible)
             compare(ctl.selected,[0])
             compare(grid.contentX,78)
@@ -8590,11 +8821,11 @@ Item {
             testDriver.sendFixtureMessage("4902")
             tryCompare(second,"visible",false)
             verify(first.visible && second.link.solved)
-            tryVerify(pending)
+            tryVerify(()=>first.visible && !firstCard().effectActive)
             testDriver.sendFixtureMessage("4801")
-            tryVerify(()=>firstCard().effectActive && !pending())
+            tryVerify(()=>firstCard().effectActive)
             testDriver.sendFixtureMessage("4c01")
-            tryVerify(()=>!firstCard().effectActive && !pending())
+            tryVerify(()=>!firstCard().effectActive)
             tryVerify(()=>strip.links[0].negated===true)
             verify(!first.visible && !second.visible)
             const source=()=>findChild(item("duelField"),"card-"+spell.instance)
@@ -8748,23 +8979,24 @@ Item {
             const field=item("duelField")
             control.browseZone(0,16)
             try {
-                const browser=control.browser
+                const browser=control.pileView
                 tryCompare(browser,"visible",true)
                 const graveId=client.scene.ownGrave[0].instance
                 verify(!!findChild(browser,"card-"+graveId))
-                mouseClick(item("chainYes"))
-                tryCompare(cue,"visible",false)
-                verify(!control.menu.visible && client.session.request.message===16)
-                mouseClick(findChild(browser,"card-"+graveId))
-                tryCompare(control.menu,"opened",true)
-                compare(control.menuOptions[0].instance,graveId)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/grave-action-menu.png")
-                control.cancelOrFinish()
-                tryCompare(control.menu,"visible",false)
                 control.cancelOrFinish()
                 tryCompare(cue,"visible",true)
-                verify(browser.visible)
-            } finally {control.browser.close()}
+                mouseClick(item("chainYes"))
+                mouseClick(item("pile-0-16"))
+                tryCompare(browser,"visible",true)
+                tryCompare(cue,"visible",false)
+                verify(!control.menu.visible && client.session.request.message===16)
+                verify(findChild(findChild(browser,"card-"+graveId),"cardActivityLoader").active)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/grave-actions.png")
+                control.cancelOrFinish()
+                tryCompare(browser,"visible",false)
+                control.cancelOrFinish()
+                tryCompare(cue,"visible",true)
+            } finally {control.pileView.close()}
             compare(field.spreadProgress,0)
             tryCompare(item("timingEvent"),"text","特殊召唤成功时")
             compare(item("timingEvent").lineCount,1)
@@ -8812,8 +9044,8 @@ Item {
             tryCompare(item("duelAnimations"),"activeCount",0)
             const source=findChild(item("duelField"),"card-"+sourceId)
             mouseClick(item("pile-1-16"))
-            tryCompare(item("pileBrowser"),"opened",true)
-            const target=findChild(item("pileBrowser"),"card-"+targetId)
+            tryCompare(item("pileTray"),"opened",true)
+            const target=findChild(item("pileTray"),"card-"+targetId)
             const sourceMark=findChild(source,"cardRelationOutline")
             const targetMark=findChild(target,"cardRelationOutline")
             const otherSource=findChild(item("duelField"),"card-"+client.scene.ownMonsters[1].instance)
@@ -8838,7 +9070,7 @@ Item {
             verify(!otherA.visible && otherB.visible && otherB.scale===1 && !otherSource.relationFocused && !otherTarget.relationFocused)
             compare(targetMark.width,target.width);compare(targetMark.height,target.height)
             verify(target.parent.z>client.scene.opponentGrave.length,"底栏对象整张置顶")
-            verify(!findChild(item("pileBrowser"),"card-"+client.scene.opponentGrave[1].instance).related,
+            verify(!findChild(item("pileTray"),"card-"+client.scene.opponentGrave[1].instance).related,
                    "同名的其他卡没有被取对象")
             mouseMove(otherTarget,otherTarget.width/2,otherTarget.height/2)
             tryVerify(()=>otherA.visible && otherA.scale<0.95)
@@ -8857,8 +9089,8 @@ Item {
             testDriver.finishChainActivity()
             tryVerify(()=>!client.scene.ownSpells[1].chainRelated.length)
             verify(!findChild(item("duelField"),"card-"+sourceId).related)
-            verify(!findChild(item("pileBrowser"),"card-"+targetId).related)
-            item("pileBrowser").close()
+            verify(!findChild(item("pileTray"),"card-"+targetId).related)
+            item("pileTray").close()
             verify(client.scene.ownMonsters[1].targetRelated.length===1)
             testDriver.sendFixtureMessage("610004010001040200")
             tryVerify(()=>!client.scene.ownMonsters[1].targetRelated.length)
@@ -8919,9 +9151,11 @@ Item {
             const control=item("duelInteraction")
             tryVerify(()=>control.gallery.visible && control.options[0].location===16)
             control.browseZone(0,16)
-            tryCompare(control.browser,"visible",true)
+            tryCompare(control.pileView,"visible",true)
+            verify(!control.gallery.visible && control.gallery.opened)
+            mouseClick(findChild(control.pileView,"trayPrimary"))
+            tryCompare(control.gallery,"visible",true)
             const graveCard=findChild(control.gallery,"galleryCard-0")
-            verify(graveCard.visible && control.browser.visible)
             mouseClick(graveCard)
             compare(control.selected,[0])
             tryCompare(item("nearConfirm"),"visible",true)
@@ -8929,8 +9163,7 @@ Item {
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/grave-choice.png")
             mouseClick(item("nearConfirm"))
             tryVerify(()=>client.session.request.serial===undefined)
-            verify(control.browser.visible)
-            control.browser.close()
+            verify(!control.pileView.visible)
             compare(item("duelField").spreadProgress,0)
             testDriver.sendFixtureMessage("0f0000010304a3a9570500010000a3a9570500010100a3a95705000102002248990000010300")
             tryVerify(()=>control.gallery.visible && control.options[0]?.location===1)
@@ -8965,17 +9198,17 @@ Item {
             tryVerify(()=>client.detail.code===89631139)
             mouseClick(ownExtra,20,20,Qt.RightButton);tryCompare(ownExtra,"visible",false)
             mouseClick(item("pile-1-64"))
-            tryCompare(control.browser,"visible",true)
-            compare(control.browser.parent,item("duelHistory").browserHost)
-            compare(control.browser.cards,[client.scene.opponentExtra[0]])
-            compare(item("pileTitle").text,"对方表侧额外  1")
-            verify(!ownExtra.opened)
+            tryCompare(control.pileView,"visible",true)
+            compare(control.pileView.parent,item("centerOverlay"))
+            compare(control.pileView.cards,[client.scene.opponentExtra[0]])
+            compare(control.pileView.title,"对方表侧额外")
+            verify(!control.pileView.extra && item("historyEntries").visible)
             if(captureDirectory) {
-                waitForRendering(control.browser)
-                grabImage(ui.contentItem).save(captureDirectory+"/opponent-extra-sidebar.png")
+                waitForRendering(control.pileView)
+                grabImage(ui.contentItem).save(captureDirectory+"/opponent-extra-tray.png")
             }
-            mouseClick(item("historyTab"))
-            verify(!control.browser.opened)
+            mouseClick(findChild(control.pileView,"trayPrimary"))
+            verify(!control.pileView.opened)
             testDriver.sendFixtureMessage("0f0000010101a3a9570500400000")
             tryVerify(()=>client.session.request.message===15)
             wait(100)

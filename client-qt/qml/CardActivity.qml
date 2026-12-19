@@ -14,10 +14,9 @@ Item {
     readonly property real trackOffset: 2.4*unitScale
     readonly property real wavePadding: 15*unitScale
     readonly property real waveSpread: Rim.spread(waveProgress)*unitScale
-    property int trailDuration: 2250
     property real progress: 0
     property real waveProgress: 0
-    NumberAnimation on progress { from: 0; to: 1; duration: activity.trailDuration; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
+    NumberAnimation on progress { from: 0; to: 1; duration: 2250; loops: Animation.Infinite; running: activity.visible && activity.effectActive && activity.displayProgress<0 }
     NumberAnimation on waveProgress {
         objectName: "waveTimeline"
         from: 0; to: 1; duration: 1800; loops: Animation.Infinite; running: activity.visible && !activity.effectActive

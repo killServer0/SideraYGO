@@ -10,7 +10,6 @@ Control {
     required property var controller
     property bool browsing: false
     property int player: 0
-    property bool grid: false
     property int location: 64
     property bool opened: false
     property var requestSerial
@@ -18,30 +17,31 @@ Control {
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
     readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
+    readonly property bool newestFirst: browsing && (location === 16 || location === 32)
     readonly property var cards: browsing && opened ? controller.pileCards(player, location) : []
     readonly property var choices: browsing && controller.actionRequest && !controller.gallery.opened
-        ? controller.options.filter(o => !o.decline && o.relativePlayer === player && o.location === location) : []
-    readonly property var groups: {
-        if (!browsing || !opened) return []
+        ? controller.options.filter(o => !o.decline && !o.operationEffect
+            && o.relativePlayer === player && o.location === location) : []
+    readonly property var pileEntries: {
         const up = [], down = []
         cards.forEach((card, sequence) => {
-            const actions = choices.filter(o => o.instance > 0 ? o.instance === card.instance
-                : o.sequence === (card.sequence ?? sequence))
+            const actions = newestFirst && controller.effectSource(card.instance) ? controller.effectActions(card.instance)
+                : choices.filter(o => o.instance > 0 ? o.instance === card.instance
+                    : o.sequence === (card.sequence ?? sequence))
             const list = extra && card.faceDown !== false ? down : up
             list.push({card, sequence, actions})
         })
-        return [up, down].filter(list => list.length).map(list => ({
-            title: list === up ? "表侧表示" : "里侧表示",
-            entries: extra ? list.filter(e => e.actions.length).concat(list.filter(e => !e.actions.length)) : list
-        }))
+        // 只改展示顺序。两组内墓地、除外从新到旧，额外表侧在里侧之前。
+        const list = newestFirst ? up.reverse() : up.concat(down)
+        return list.filter(e => e.actions.length).concat(list.filter(e => !e.actions.length))
     }
     readonly property bool viewOnlyResponse: browsing && controller.chainRequest && !choices.length
     readonly property var entries: {
         if(!opened)return []
-        if(browsing)return groups.reduce((all,g) => all.concat(g.entries), [])
+        if(browsing)return pileEntries
         const list=controller.galleryOptions
         // 只折叠我方主卡组中位置明确且不重复的普通检索候选。保留每一张的原始响应序号。
-        if(request.message!==15 || !list.length
+        if(request.message!==15 || request.materialHint || !list.length
             || !list.every(o=>o.location===1 && o.relativePlayer===0 && o.code>0 && o.sequence>=0)
             || new Set(list.map(o=>o.sequence)).size!==list.length)return list
         const piles=new Map()
@@ -53,6 +53,36 @@ Control {
         return Array.from(codes,code=>piles.get(code))
     }
     readonly property bool sortRequest: selecting && request.message === 25
+    readonly property bool iterative: selecting && request.message === 26
+    readonly property bool materials: selecting && !sortRequest && (iterative || !!request.materialHint)
+    // 保留每个委托与响应索引的对应关系，仅重排显示位置。分次选材每次会收到新索引。
+    readonly property var materialLayout: {
+        if (!materials) return null
+        const picked = [], rest = []
+        entries.forEach((e, i) => {
+            const order = iterative ? controller.pickHistory.findIndex(p => p.instance === e.instance)
+                                    : controller.selected.indexOf(e.index)
+            if (iterative ? e.alreadySelected : order >= 0) picked.push({i, order})
+            else rest.push(i)
+        })
+        picked.sort((a,b) => a.order - b.order || a.i - b.i)
+        const positions = []
+        picked.map(p => p.i).concat(rest).forEach((i, position) => positions[i] = position)
+        return {positions, count:picked.length}
+    }
+    function zoneName(location) {
+        if (location & 0x80) return "叠放素材"
+        return ({1:"卡组",2:"手牌",4:"场上",8:"魔陷区",16:"墓地",32:"除外",64:"额外"})[location] || ""
+    }
+    readonly property bool bothSides: selecting && entries.some(e => e.relativePlayer === 1)
+        && entries.some(e => e.relativePlayer === 0)
+    readonly property bool showSources: selecting && !sortRequest && (bothSides
+        || entries.some(e => e.location !== entries[0].location))
+    function sourceLabel(e) {
+        const zone = zoneName(e.location)
+        if (!zone) return ""
+        return (e.relativePlayer === 1 ? "对方" : bothSides ? "我方" : "") + zone
+    }
     readonly property string sourceName: {
         if (!selecting || request.message !== 15 || !entries.length) return ""
         const first = entries[0]
@@ -65,56 +95,73 @@ Control {
         ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
-    readonly property int chosenCount: controller.selected.length
+    readonly property int chosenCount: iterative ? (materialLayout?.count || 0) : controller.selected.length
     readonly property int limit: request.max || 0
     readonly property color accent: browsing && player ? Theme.opponent : Theme.own
     readonly property bool pending: browsing && controller.gallery.opened
     // 额外卡组保留原卡尺寸。先给末张留出整张宽度，其余牌只占各自露出的部分。
     readonly property bool fitExtra: entries.length > 0 && entries.length <= 15
-        && (browsing ? location === 64 : entries.every(e => e.location === 64))
-    readonly property real gridHeight: Math.max(1,(width-36)/4)*254/177
-    readonly property real tileHeight: grid ? Math.min(gridHeight,Math.max(54,(height-10)/2-8))
-        : extra ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40)
+        && (browsing ? location === 64 : !bothSides && entries.every(e => e.location === 64))
+    readonly property real labelSpace: showSources ? 24 : 0
+    readonly property real tileHeight: browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
     readonly property real tileWidth: tileHeight * 177 / 254
-    // 表侧、里侧各自保留原顺序。仅在相邻卡可操作状态不同时留出分组间距。
-    readonly property var breaks: {
-        const result = []
-        if (extra) {
-            for (let i = 1; i < entries.length; ++i)
-                if (!!entries[i-1].actions.length !== !!entries[i].actions.length) result.push(i)
-        }
-        return result
+    readonly property int splitAt: {
+        const count = browsing ? entries.findIndex(e => !e.actions.length) : materialLayout?.count || 0
+        return count > 0 && count < entries.length ? count : 0
     }
-    readonly property real groupGap: 14
-    // 窄窗里限制分组消耗的宽度，避免连锁或多个分组挤掉其他卡的点击范围。
+    readonly property real cardGap: materials ? 14 : Geometry.handGap
+    readonly property bool hasWaves: newestFirst && !!entries[0]?.actions?.length
+    // 发光组两端到分界线内沿的留白相等，滚动区左边距已占其中一部分。
+    readonly property real waveClearance: 24
+    readonly property real edgeSpace: hasWaves ? waveClearance + titleDivider.width - rail.anchors.leftMargin : 10
+    readonly property real groupGap: hasWaves ? waveClearance + titleDivider.width + 15 : 30
+    // 墓地、除外的可操作卡连续排在最前。只拉开相邻的发光卡，允许波纹淡出的外圈相交。
+    readonly property int waveGaps: hasWaves ? (splitAt || entries.length) - 1 : 0
+    readonly property real waveExtra: Math.max(0, tileWidth * 18 / 80 - cardGap)
+    // 十五张以内的额外优先给分界线留空，其余卡平摊剩余的点击宽度。
     readonly property real groupStep: {
-        if (!breaks.length) return 0
+        if (!splitAt) return 0
         if (!fitExtra) return tileWidth + groupGap
         const span = Math.max(0, rail.width - 20 - tileWidth)
-        const regular = entries.length - 1 - breaks.length
-        const reserved = Math.min(tileWidth * 0.32, span / (entries.length - 1))
-        return Math.min(tileWidth + groupGap, (span - regular * reserved) / breaks.length)
+        const reserved = Math.min(6, span / (entries.length - 1))
+        return Math.min(tileWidth + groupGap, span - (entries.length - 2) * reserved)
     }
+    // 按显示顺序判断相邻卡。来源和选中状态的边界始终留空，只压缩同一来源内部的间距。
+    readonly property var sourceBreaks: {
+        if (!showSources || !entries.length) return []
+        const ordered = []
+        entries.forEach((e,i) => ordered[materialLayout?.positions[i] ?? i] = e)
+        const counts = [0]
+        for (let i = 1; i < ordered.length; ++i) {
+            const a = ordered[i-1], b = ordered[i]
+            const changed = a.relativePlayer !== b.relativePlayer || a.location !== b.location
+            counts.push(counts[i-1] + (changed && i !== splitAt ? 1 : 0))
+        }
+        return counts
+    }
+    readonly property real sourceStep: tileWidth + Math.max(14,cardGap)
     function offsetFor(index) {
-        if (!breaks.length) return index * stride
-        return index * stride + breaks.filter(i => i <= index).length * (groupStep - stride)
+        return index * stride + (splitAt && index >= splitAt ? groupStep - stride : 0)
+            + Math.min(index, waveGaps) * waveExtra
+            + (sourceBreaks[index] || 0) * (sourceStep - stride)
     }
     readonly property real stride: {
-        if (grid) return tileWidth+6
-        const natural = tileWidth + Geometry.handGap
-        if (entries.length < 2) return natural
-        const regular = entries.length - 1 - breaks.length
-        if (!regular) return groupStep
-        const available = (rail.width - 20 - tileWidth - breaks.length * groupStep) / regular
-        const minimum = fitExtra ? 1 : tileWidth * (browsing && !extra ? 0.52 : 0.62)
+        const natural = tileWidth + cardGap
+        if (entries.length < 2 || newestFirst) return natural
+        const breaks = sourceBreaks[entries.length-1] || 0
+        const regular = entries.length - 1 - (splitAt ? 1 : 0) - breaks
+        if (!regular) return natural
+        const available = (rail.width - 2*edgeSpace - tileWidth - groupStep - breaks*sourceStep) / regular
+        const minimum = fitExtra ? 1 : tileWidth * (showSources ? 0.70 : 0.62)
         return Math.min(natural, Math.max(minimum, available))
     }
     visible: opened
     padding: 0
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
-    readonly property real naturalWidth: entries.length * (tileWidth + Geometry.handGap)
-        + breaks.length * (groupGap - Geometry.handGap)
+    readonly property real naturalWidth: entries.length * (tileWidth + cardGap)
+        + waveGaps * waveExtra + (splitAt ? groupGap - cardGap : 0)
+        + (sourceBreaks[entries.length-1] || 0) * (sourceStep - tileWidth - cardGap)
     readonly property real spare: Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
     function open(instance = 0) {
         requestSerial = request.serial
@@ -125,17 +172,15 @@ Control {
     function position(instance) {
         if (!opened) return
         rail.cancelFlick()
+        // 分次选材重新发题后，完成按钮仍跟随刚选择的实例。
+        if (iterative && controller.undoPick && request.finishable && requestSerial === request.serial) {
+            const target = entries.findIndex(e => e.index === controller.undoPick.index)
+            if (target >= 0) controller.pickedTile = slots.itemAt(target)?.cardItem || null
+        }
         const last = Math.max(0, rail.contentWidth - rail.width)
         const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
-        if (grid) {
-            const focus = i < 0 ? entries.findIndex(e=>e.card?.targetSources?.length) : i
-            const row = Math.floor(focus / 4)
-            rail.contentY = Math.max(0, Math.min(rail.contentHeight-rail.height,
-                focus < 0 ? rail.contentHeight : row*(tileHeight+8)+(tileHeight-rail.height)/2))
-            return
-        }
         rail.contentX = i >= 0 ? Math.min(last, Math.max(0, offsetFor(i) + (tileWidth-rail.width)/2))
-                              : browsing && !extra ? last : 0
+                              : 0
     }
     onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
     function activate(entry, anchor) {
@@ -146,8 +191,12 @@ Control {
             else controller.toggle(entry.copies[entry.copies.length-1],anchor)
             return
         }
-        if (controller.chainAsking) return
         const actions = browsing ? entry.actions : entry.choices || [entry]
+        if (newestFirst && actions.length) {
+            controller.activateOptions(actions, anchor, {player, location, instance:entry.card.instance}, true)
+            return
+        }
+        if (controller.chainAsking) return
         if (actions.length > 1 || (controller.actionRequest && actions.length
                 && (controller.chainRequest || actions[0].action==="发动效果"))) controller.activateOptions(actions, anchor)
         else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)
@@ -157,7 +206,6 @@ Control {
     contentItem: Item {
         Column {
             id: prompt
-            visible: !tray.grid
             width: tray.browsing && tray.fitExtra ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
             x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
@@ -181,7 +229,8 @@ Control {
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: tray.selecting ? tray.chosenCount + " / " + tray.limit : tray.entries.length + " 张"
+                text: tray.iterative ? "已选 " + tray.chosenCount + " 张" : tray.selecting ? tray.chosenCount + " / " + tray.limit
+                    : tray.entries.length + " 张"
                 color: tray.accent; font.pixelSize: 26; font.bold: true
                 fontSizeMode: Text.HorizontalFit; minimumPixelSize: 18
             }
@@ -215,33 +264,36 @@ Control {
                 }
             }
         }
-        Rectangle {
-            visible: !tray.grid
-            anchors.left: prompt.right; anchors.verticalCenter: parent.verticalCenter
-            width: 1; height: parent.height*0.72
+        component TrayDivider: Rectangle {
+            enabled: false
+            width: 1; height: tray.height*0.72
             gradient: Gradient {
                 GradientStop { position: 0; color: "transparent" }
                 GradientStop { position: 0.5; color: tray.accent }
                 GradientStop { position: 1; color: "transparent" }
             }
         }
+        TrayDivider {
+            id: titleDivider
+            objectName: "trayTitleDivider"
+            anchors.left: prompt.right
+            anchors.verticalCenter: parent.verticalCenter
+        }
         Flickable {
             id: rail
             objectName: "galleryGrid"
-            anchors.left: tray.grid ? parent.left : prompt.right
-            anchors.right: tray.grid ? parent.right : actions.left
+            anchors.left: prompt.right
+            anchors.right: actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.grid || tray.fitExtra ? width : Math.max(width, 20 + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
-            contentHeight: tray.grid ? Math.max(height,Math.ceil(tray.entries.length/4)*(tray.tileHeight+8)) : height
+            contentWidth: tray.fitExtra ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
+            contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             onContentXChanged: if(tray.controller.pickedTile?.inChoiceTray)tray.controller.pickedTile=null
-            flickableDirection: tray.grid ? Flickable.VerticalFlick : Flickable.HorizontalFlick
-            ScrollBar.vertical: ScrollBar { policy: tray.grid ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            flickableDirection: Flickable.HorizontalFlick
             ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             WheelHandler {
-                enabled: !tray.grid
                 target: null
                 orientation: Qt.Vertical
                 onWheel: event => {
@@ -251,32 +303,61 @@ Control {
                     event.accepted = true
                 }
             }
+            readonly property real startX: tray.hasWaves ? tray.edgeSpace
+                : Math.max(tray.edgeSpace,(rail.width-tray.naturalWidth)/2)
+            TrayDivider {
+                objectName: "trayDivider"
+                visible: tray.splitAt > 0 && tray.groupStep > tray.tileWidth
+                x: rail.startX + tray.offsetFor(tray.splitAt) - (tray.hasWaves
+                    ? tray.groupGap - tray.waveClearance : (tray.groupStep - tray.tileWidth + width)/2)
+                y: (rail.height - height)/2
+            }
             Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.height }
             Repeater {
+                id: slots
                 model: tray.entries.length
                 delegate: Item {
                     id: slot
                     required property int index
+                    readonly property alias cardItem: tile
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
-                    readonly property real exposedWidth: index === tray.entries.length-1 ? tile.width
-                        : Math.min(tile.width, tray.breaks.includes(index+1) ? tray.groupStep : tray.stride)
+                    readonly property int position: tray.materialLayout?.positions[index] ?? index
+                    readonly property real exposedWidth: position === tray.entries.length-1 ? tile.width
+                        : Math.min(tile.width, tray.offsetFor(position+1) - tray.offsetFor(position))
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
-                    x: tray.grid ? (index%4)*rail.width/4+(rail.width/4-tray.tileWidth)/2 : Math.max(10,(rail.width-tray.naturalWidth)/2) + tray.offsetFor(index)
-                    y: tray.grid ? Math.floor(index/4)*(tray.tileHeight+8) : (rail.height - height) / 2 - 2
+                    x: rail.startX + tray.offsetFor(position)
+                    y: (rail.height - height - tray.labelSpace) / 2 - 2
                     width: tray.tileWidth
                     height: tray.tileHeight
-                    z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + index : index
+                    z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + position : position
                     Item {
                         id: wave
                         parent: waves
                         x: slot.x + tile.x; y: slot.y
                         width: tile.width; height: tile.height
                     }
+                    Label {
+                        objectName: "materialSource"
+                        visible: tray.showSources
+                        text: visible ? tray.sourceLabel(slot.entry) : ""
+                        anchors.top: parent.bottom
+                        anchors.topMargin: 5
+                        width: slot.exposedWidth
+                        horizontalAlignment: Text.AlignHCenter
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 12
+                        color: slot.entry.relativePlayer === 1 ? Theme.opponent : Theme.own
+                    }
                     CardTile {
                         id: tile
                         readonly property bool inChoiceTray: tray.selecting
+                        function choiceBounds(host) {
+                            return rail.contentItem.mapToItem(host,Qt.rect(slot.x+x,slot.y+y,width,height))
+                        }
                         objectName: tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
                         width: tray.tileWidth; height: tray.tileHeight
@@ -290,7 +371,7 @@ Control {
                         knownBackAmount: tray.extra ? 0 : Theme.showsKnownBack(cardData,false) ? 1 : 0
                         chosen: tray.selecting && (slot.order >= 0 || slot.entry.alreadySelected === true)
                         activatable: slot.playable
-                        extraRimWidth: tray.extra && slot.playable ? slot.exposedWidth : 0
+                        extraRimWidth: tray.location === 64 && slot.playable ? slot.exposedWidth : 0
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra
@@ -307,6 +388,23 @@ Control {
                         property var pressedEntry
                         onPressed: pressedEntry = slot.entry
                         onClicked: if (pressedEntry === slot.entry) tray.activate(slot.entry,tile)
+                        // 只认场上仍可追踪的实例，同名卡和洗牌前的旧位置不能代替它。
+                        readonly property var links: tray.browsing && cardData.instance && tray.controller.chainMarkers?.visible
+                            ? tray.controller.chainMarkers.active.filter(l => l.traceInstance === cardData.instance) : []
+                        Repeater {
+                            model: tile.links.length
+                            delegate: ChainBadge {
+                                required property int index
+                                markers: tray.controller.chainMarkers
+                                peers: tile.links
+                                link: peers[index] || ({})
+                                objectName: "pileChainMarker-" + (link.number || 0)
+                                visible: rank >= 0
+                                center: Qt.point(tile.width/2,tile.height/2)
+                                unit: tile.width / 76
+                                z: 10
+                            }
+                        }
                         Label {
                             objectName: tray.sortRequest ? "sortOrder" : "copyCount"
                             visible: !!slot.entry.copies || (tray.sortRequest && slot.order >= 0)
@@ -324,7 +422,6 @@ Control {
         }
         Column {
             id: actions
-            visible: !tray.grid
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             anchors.rightMargin: tray.controller.chainInset ? tray.spare : tray.spare/2
             width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 116

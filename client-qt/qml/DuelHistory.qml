@@ -7,10 +7,6 @@ Item {
     id: history
     required property var messages
     property bool readOnly: false
-    property var interaction
-    readonly property alias browserHost: browserArea
-    readonly property var pile: interaction?.browser || null
-    readonly property bool browsing: !!pile?.opened
     property int messageOffset: 0
     signal expand()
     Rectangle {
@@ -22,29 +18,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 6
-        Item {
-            visible: history.browsing
-            Layout.fillWidth: true
-            implicitHeight: 30
-            IconAction {
-                id: backToHistory
-                objectName: "historyTab"
-                symbol: "back"; text: "记录"
-                caption: true; compactCaption: true
-                iconSize: 16; height: parent.height
-                onClicked: history.pile?.close()
-            }
-            Label {
-                objectName: "pileTitle"
-                anchors.verticalCenter: parent.verticalCenter
-                x: Math.max(backToHistory.width + 6, (parent.width - width) / 2)
-                text: history.browsing ? history.pile.title + "  " + history.pile.cards.length : ""
-                color: history.pile?.accent || Theme.text
-                font.pixelSize: 16; font.bold: true
-            }
-        }
         RowLayout {
-            visible: !history.browsing
             Layout.fillWidth: true
             Layout.preferredHeight: 30
             spacing: 3
@@ -93,13 +67,7 @@ Item {
                 onClicked: history.expand()
             }
         }
-        Item {
-            id: browserArea
-            visible: history.browsing
-            Layout.fillWidth: true; Layout.fillHeight: true
-        }
         HistoryList {
-            visible: !history.browsing
             firstSerial: history.messageOffset || 0
             id: view
             objectName: "historyEntries"

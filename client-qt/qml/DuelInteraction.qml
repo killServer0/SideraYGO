@@ -11,9 +11,8 @@ Item {
     property var ownExtraCards: []
     property Item trayHost: interaction
     property Item responseHost
-    property Item browserHost
-    readonly property alias browser: sideTray
-    readonly property bool classic: !!browserHost
+    property Item chainMarkers
+    property bool classic: false
     property var acceptedSerial: null
     readonly property bool chainAsking: classic && chainRequest && !!declineOption
         && acceptedSerial !== request.serial
@@ -290,8 +289,12 @@ Item {
         if(actions.length) activateOptions(actions,anchor,{player,location,instance})
         else browseZone(player,location,instance)
     }
-    function activateOptions(choices, anchor, pile=null) {
-        if(!choices.length || chainAsking) return
+    function activateOptions(choices, anchor, pile=null, direct=false) {
+        if(!choices.length || (chainAsking && !direct)) return
+        if(direct && choices.length===1) {
+            send(choices[0].index,request.serial)
+            return
+        }
         if(actionRequest || request.message===12 || choices.length > 1) {
             const order={"发动效果":0,"通常召唤":1,"特殊召唤":2,"盖放怪兽":3,"盖放魔陷":4,"改变表示":5,"攻击":6}
             const rank=o => o.operationEffect ? 8 : (order[o.action] === undefined ? 7 : order[o.action])
@@ -311,7 +314,8 @@ Item {
             menuPile = pile
             menuAnchor=anchor || null
             menuOrigin = anchor ? anchor.menuPoint(interaction) : Qt.point(width / 2, height / 2)
-            cardMenu.open()
+            if(direct && effects.length===ordered.length) effectPicker.choose(effects,false)
+            else cardMenu.open()
         } else toggle(choices[0].index,anchor)
     }
     function pileCards(player, location) {
@@ -321,21 +325,13 @@ Item {
         const cards = playField?.scene?.[key] || []
         return location === 64 && !client.session.takeoverMode ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
-    function usesSidebar(player, location) {
-        return classic && (location === 16 || location === 32 || (player === 1 && location === 64 && !client.session.takeoverMode))
+    function canBrowseZone(player, location) {
+        return [16,32,64].includes(location) && (classic || pileCards(player, location).length > 0)
     }
     function browseZone(player, location, instance = 0) {
         chainExpanded=false
-        if (usesSidebar(player, location)) {
-            if (sideTray.opened && sideTray.player === player && sideTray.location === location && !instance)
-                return
-            sideTray.player = player
-            sideTray.location = location
-            sideTray.open(instance)
-            return
-        }
         if (pileTray.opened && pileTray.player === player && pileTray.location === location && !instance) {
-            pileTray.close()
+            if (pileTray.extra) pileTray.close()
             return
         }
         pileTray.player = player
@@ -346,9 +342,9 @@ Item {
         const cards = pileCards(relativePlayer, location)
         // 操作请求可能带有尚未公开或不在当前快照中的实例，不能因浏览列表缺失而吞掉该操作。
         const unmatched = actionRequest && options.some(o => o.relativePlayer === relativePlayer
-            && o.location === location && !o.decline && !cards.some((c,i) =>
+            && o.location === location && !o.decline && !o.operationEffect && !cards.some((c,i) =>
                 o.instance > 0 ? c.instance === o.instance : (c.sequence ?? i) === o.sequence))
-        if (!unmatched && (cards.length || usesSidebar(relativePlayer, location))) {
+        if (!unmatched && canBrowseZone(relativePlayer, location)) {
             browseZone(relativePlayer, location)
             return
         }
@@ -421,7 +417,6 @@ Item {
     function syncRequest() {
         // 新指令收到后，上一帧已按新序号打开的菜单仍然有效。
         if(pileTray.opened && pileTray.requestSerial!==request.serial)pileTray.close()
-        if(sideTray.opened) sideTray.requestSerial=request.serial
         if(menuSerial!==request.serial)closeActions()
         if(gallerySerial!==request.serial){cardGallery.close();galleryOptions=[]}
         selected = []
@@ -466,20 +461,20 @@ Item {
             interaction.changingTakeoverView=true
             interaction.takeoverViewSerial=interaction.request.serial
             interaction.closeActions()
-            sideTray.close();pileTray.close()
+            pileTray.close()
             if(interaction.lastZone)interaction.lastZone=Object.assign({},interaction.lastZone,{player:interaction.lastZone.player^1})
             interaction.pickedTile=null
         }
         function onReplayReset() {
             interaction.pendingAttacker=0
-            sideTray.close()
+            pileTray.close()
             interaction.pickHistory=[]
             interaction.lastZone=null
         }
         function onChanged() {
             if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
                 interaction.pendingAttacker=0
-                if (!interaction.session.active) sideTray.close()
+                if (!interaction.session.active) pileTray.close()
                 if(interaction.session.active && interaction.session.inDuel) {
                     pileTray.close()
                     cardGallery.close()
@@ -491,16 +486,6 @@ Item {
         }
     }
     Component.onCompleted: Qt.callLater(syncRequest)
-    DuelTray {
-        id: sideTray
-        objectName: "pileBrowser"
-        controller: interaction
-        browsing: true
-        grid: true
-        parent: interaction.browserHost || interaction
-        anchors.fill: parent
-        visible: opened && interaction.classic
-    }
     component BottomTray: DuelTray {
         parent: interaction.trayHost
         controller: interaction
@@ -617,6 +602,7 @@ Item {
     UiButton {
         id: nearConfirm
         objectName: "nearConfirm"
+        parent: tile?.inChoiceTray ? cardGallery : interaction
         readonly property bool finish: interaction.request.message===26 && interaction.request.finishable===true
         readonly property Item tile: interaction.pickedTile
         readonly property var spot: {
@@ -624,7 +610,8 @@ Item {
                 || interaction.chainExpanded || interaction.pileView.opened || interaction.menu.visible)return null
             const field=interaction.playField
             if(!field || !parent.width || !parent.height)return null
-            const bounds=tile.mapToItem(parent,Qt.rect(0,0,tile.width,tile.height))
+            const bounds=tile.inChoiceTray ? tile.choiceBounds(parent)
+                : tile.mapToItem(parent,Qt.rect(0,0,tile.width,tile.height))
             const left=Math.max(6,Math.min(parent.width-width-6,bounds.x+(bounds.width-width)/2))
             const above=bounds.y-height-5, below=bounds.y+bounds.height+5
             if(tile.inChoiceTray)return Qt.point(left,above)
@@ -725,7 +712,9 @@ Item {
         property var pending: null
         incomingRequest: pending && pending.serial===interaction.request.serial && interaction.menuSourcePresent
             ? pending : ({})
-        function choose(effects) {
+        property bool returnToMenu: true
+        function choose(effects, fromMenu = true) {
+            returnToMenu = fromMenu
             const labels=effects.map(o=>(o.description || "").trim())
             const options=effects.map((o,i)=>{
                 const text=labels[i], number="选项 "+(i+1)
@@ -747,7 +736,7 @@ Item {
         rightClickEnabled: true
         onRightClicked: reject()
         onRejected: {
-            if(interaction.menuSerial===interaction.request.serial && interaction.menuSourcePresent)
+            if(returnToMenu && interaction.menuSerial===interaction.request.serial && interaction.menuSourcePresent)
                 cardMenu.open()
         }
         onAboutToHide: pending=null

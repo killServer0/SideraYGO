@@ -90,7 +90,6 @@ ApplicationWindow {
             duelInteraction.gallery.close()
             duelInteraction.menu.close()
             window.pinnedDetail=null
-            duelInteraction.browser.close()
             client.hoveredInstance=0
             duelAnimations.clear()
             duelAnimations.collectSide(window.scene,openingScene)
@@ -968,9 +967,7 @@ ApplicationWindow {
                         }
                     }
                     DuelHistory {
-                        id: historyPanel
                         objectName: "duelHistory"
-                        interaction: duelInteraction
                         readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.historyGroups
@@ -1465,7 +1462,8 @@ ApplicationWindow {
         trayHost: reserve
         responseHost: responseDock
         edgeHost: fieldEdges
-        browserHost: historyPanel.browserHost
+        chainMarkers: chainStrip
+        classic: true
         targetHints: duelAnimations.targetHints
         ownExtraCards: window.scene.ownExtra || []
         handCardHeight: ownHand.heightFor(ownHand.cards.length)
