@@ -188,7 +188,7 @@ Item {
                             property int code: deckCard.modelData.code
                             Drag.active: mouse.drag.active; Drag.source: proxy; Drag.keys: ["deckCard"]
                             Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
-                            Drag.hotSpot.x: width/2; Drag.hotSpot.y: height/2
+                            Drag.hotSpot.x: mouse.grabX; Drag.hotSpot.y: mouse.grabY
                             states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: grid.dragLayer } }
                             CardTile {
                                 anchors.fill: parent
@@ -217,6 +217,9 @@ Item {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.exchanging ? 0 : Qt.MiddleButton)
                             drag.target: (pressedButtons & Qt.MiddleButton) ? null : proxy
                             drag.smoothed: false
+                            property real grabX: width/2
+                            property real grabY: height/2
+                            onPressed: event => { grabX = event.x; grabY = event.y }
                             onEntered: Window.window.previewOnHover(mouse, () => {
                                 // 换备和重置会在悬停计时结束前替换卡片。
                                 if (grid && deckCard && deckCard.visible) grid.inspect(deckCard.modelData)
@@ -235,22 +238,46 @@ Item {
             }
             DropArea {
                 id: drop; objectName: "editorDrop-"+section.zoneIndex; anchors.fill: parent; keys: ["deckCard","searchCard"]
+                property int insertion: -1
+                function indexAt(x, y) {
+                    const point = drop.mapToItem(cards.contentItem, x, y)
+                    const row = Math.max(0, Math.floor(point.y/cards.cellHeight))
+                    const column = Math.max(0, Math.min(cards.columns-1, Math.floor(point.x/cards.step)))
+                    const index = row*cards.columns + column
+                    const last = column === cards.columns-1 || index === tiles.count-1
+                    const span = last ? grid.tileWidth : Math.min(cards.step, grid.tileWidth)
+                    const after = point.x-column*cards.step >= span/2
+                    return Math.min(tiles.count, index + (after ? 1 : 0))
+                }
+                onEntered: event => insertion = indexAt(event.x, event.y)
+                onPositionChanged: event => insertion = indexAt(event.x, event.y)
+                onExited: insertion = -1
                 onDropped: event=>{
                     if(!grid.enabled)return
                     const source=event.source
                     // 延后修改模型，避免在正在处理拖放的委托中销毁它自身。
                     const from=source.fromZone,at=source.fromIndex,code=source.code,to=section.zoneIndex
                     grid.forceActiveFocus()
-                    const point = drop.mapToItem(cards.contentItem, event.x, event.y)
-                    const column = Math.max(0,Math.min(cards.columns-1,Math.floor(point.x/cards.step)))
-                    const target = Math.max(0,Math.floor(point.y/cards.cellHeight))*cards.columns + column
+                    const target = indexAt(event.x, event.y)
                     Qt.callLater(()=>{
                         if (!grid.enabled || !grid.visible) return
                         if (from<0) grid.addCard(code,to)
                         else grid.moveCard(from,at,to,target)
                     })
                     event.acceptProposedAction()
+                    insertion = -1
                 }
+            }
+            Rectangle {
+                objectName: "editorInsert-" + section.zoneIndex
+                visible: drop.containsDrag && drop.insertion >= 0 && drop.drag.source?.fromZone >= 0
+                readonly property bool atEnd: drop.insertion >= tiles.count && tiles.count > 0
+                readonly property int slot: atEnd ? tiles.count-1 : Math.max(0, drop.insertion)
+                x: cards.x + (slot % cards.columns)*cards.step + (atEnd ? grid.tileWidth : 0) - width/2
+                y: cards.y + Math.floor(slot/cards.columns)*cards.cellHeight - cards.contentY
+                width: 3; height: grid.tileHeight; radius: 1.5
+                color: section.accent
+                z: 2000
             }
         }
     }

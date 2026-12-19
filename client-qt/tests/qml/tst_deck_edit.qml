@@ -266,9 +266,21 @@ Item {
             const rows = []
             for (let zone=0; zone<3; ++zone) {
                 rows.push({tag:"zone"+zone+"-backward", zone:zone, from:2, to:0, order:[2,0,1]})
-                rows.push({tag:"zone"+zone+"-forward", zone:zone, from:0, to:2, order:[1,0,2]})
+                rows.push({tag:"zone"+zone+"-forward", zone:zone, from:0, to:2, order:[1,2,0]})
             }
             return rows
+        }
+        function dragTo(from, to, after) {
+            const start = from.mapToItem(ui.contentItem,3,3)
+            const end = to.mapToItem(ui.contentItem,after ? to.width-3 : 3,3)
+            mousePress(ui.contentItem,start.x,start.y)
+            for (let i=1; i<=12; ++i)
+                mouseMove(ui.contentItem,start.x+(end.x-start.x)*i/12,start.y+(end.y-start.y)*i/12,20,Qt.LeftButton)
+            const zone=to.objectName.split("-")[1]
+            verify(item("editorInsert-"+zone).visible)
+            waitForRendering(ui.contentItem)
+            if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/deck-insertion.png")
+            mouseRelease(ui.contentItem,end.x,end.y)
         }
         function test_dragReordersDeck(data) {
             const editor = client.deckEditor
@@ -277,13 +289,45 @@ Item {
             for (const code of codes) verify(editor.add(code, data.zone))
             const original = editor.data
             waitForRendering(ui.contentItem)
-            testDriver.dragCard(item("editorCardMouse-"+data.zone+"-"+data.from),
-                                item("editorCardMouse-"+data.zone+"-"+data.to))
+            dragTo(item("editorCardMouse-"+data.zone+"-"+data.from),
+                   item("editorCardMouse-"+data.zone+"-"+data.to), data.from < data.to)
             const expected = {main:[],extra:[],side:[]}
             expected[["main","extra","side"][data.zone]] = data.order.map(i => codes[i])
             tryCompare(editor, "data", expected)
             mouseClick(item("undoDeckEdit"))
             compare(editor.data, original)
+        }
+        function test_zzSidingDragOrder() {
+            item("deckEditorDialog").close()
+            testDriver.startSideLobby()
+            tryCompare(client.session,"joined",true)
+            const deck = {main:Array(40).fill(89631139),extra:Array(15).fill(44508094),side:Array(15).fill(46986414)}
+            deck.main[21]=14558127
+            deck.extra[12]=23995346
+            deck.side[12]=14558127
+            verify(client.session.submitDeckData(deck))
+            try {
+                testDriver.sideTransition(true)
+                testDriver.roomPacket(1,"040005401f0000401f000028000f0028000f00")
+                tryVerify(()=>client.session.info.gameNumber===1)
+                testDriver.sideTransition(false)
+                tryCompare(client.deckEditor,"siding",true)
+                tryCompare(item("deckEditorDialog"),"opened",true)
+                for (const zone of [0,1,2]) {
+                    waitForRendering(ui.contentItem)
+                    const key=["main","extra","side"][zone]
+                    const before=client.deckEditor.data[key].slice()
+                    const from=zone===0 ? 21 : 12
+                    const expected=before.slice()
+                    expected.splice(2,0,expected.splice(from,1)[0])
+                    dragTo(item("editorCardMouse-"+zone+"-"+from),item("editorCardMouse-"+zone+"-2"),false)
+                    tryVerify(()=>JSON.stringify(client.deckEditor.data[key])===JSON.stringify(expected))
+                    compare(client.deckEditor.data[key].length,before.length)
+                }
+            } finally {
+                client.session.leave()
+                tryCompare(client.deckEditor,"siding",false)
+            }
         }
         function test_dragKeepsSectionsInPlace_data() {
             return [{tag:"fromDeck",search:false}, {tag:"fromSearch",search:true}]
