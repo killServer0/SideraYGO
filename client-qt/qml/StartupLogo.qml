@@ -19,25 +19,28 @@ Item {
     AnimatedImage {
         id: movie
         objectName: "startupLogo"
-        visible: !outro.running
+        visible: !intro.expanded
         anchors.centerIn: parent
         width: Math.min(parent.width * 0.40, parent.height * 0.72)
         height: width * 456 / 1728
         source: "art/sidera-startup.webp"
-        speed: 1.45
+        playing: false
         // 只播一次，无需缓存整段高清帧。
         cache: false
-        onStatusChanged: if (status === Image.Error) Qt.callLater(intro.finished)
-        onCurrentFrameChanged: {
-            if (frameCount > 1 && currentFrame === frameCount - 1 && !outro.running)
-                outro.start()
+        property int frame: 0
+        // 无缓存时顺序解码 WebP，补齐两次刷新之间经过的帧。
+        onFrameChanged: {
+            for (let i = currentFrame + 1; i <= frame; ++i)
+                currentFrame = i
         }
+        onStatusChanged: if (status === Image.Error) Qt.callLater(intro.finished)
     }
+    readonly property bool expanded: movie.frameCount > 1 && movie.currentFrame === movie.frameCount - 1
 
     // WebP 末帧中透明字标的原始画板为 (100,16,1520,430)，沿用首页贴图缩放。
     Image {
         objectName: "startupWordmark"
-        visible: outro.running
+        visible: intro.expanded
         source: intro.destination.source
         fillMode: Image.PreserveAspectFit
         mipmap: true
@@ -56,16 +59,20 @@ Item {
         width: bounds.width; height: bounds.height
     }
     SequentialAnimation {
-        id: outro
-        PauseAnimation { duration: 80 }
+        id: timeline
+        running: movie.status === Image.Ready && movie.frameCount > 1
+        // 图标亮起后从第 43 帧开始展开，完整字标停留片刻再收进首页。
+        NumberAnimation { target: movie; property: "frame"; to: 43; duration: 350 }
+        NumberAnimation { target: movie; property: "frame"; to: movie.frameCount - 1; duration: 700 }
+        PauseAnimation { duration: 150 }
         NumberAnimation {
             target: intro; property: "travel"
-            to: 1; duration: 500; easing.type: Easing.InOutSine
+            to: 1; duration: 400; easing.type: Easing.InOutSine
         }
         onFinished: intro.finished()
     }
     // 解码器不支持动画或异常停帧时也必须能进入首页。
-    Timer { interval: 4000; running: !outro.running; onTriggered: intro.finished() }
+    Timer { interval: 4000; running: !timeline.running; onTriggered: intro.finished() }
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
