@@ -137,6 +137,9 @@ int main(int argc, char **argv) {
             if (!frames[i].save(out.filePath(QStringLiteral("startup-%1.png").arg(i)))) return 4;
         return 0;
     }
+    // 隐藏窗口不连续渲染。先初始化场景图，让属性徽记等 Canvas 在取图前完成绘制。
+    for (int ms : {600, 750, 900, 1050})
+        QTimer::singleShot(ms, &app, [&] { window->grabWindow(); });
     QTimer::singleShot(1200, &app, [&] {
         const auto frame = window->grabWindow();
         if (frame.isNull() || frame.size() != window->size() * ratio || window->isVisible()
