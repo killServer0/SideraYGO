@@ -47,10 +47,6 @@ Item {
     property bool showSignal:true
     property point cueCenter:presentationCenter
     property real cellWidth:120
-    // 回合牌右沿在中点左侧约 1.5 格，过宽的询问临时让它隐去，避免只露半个阶段名。
-    readonly property bool coversPhase: turnSignal.coversPhase
-        || (positions.visible && positions.width > 3 * cellWidth)
-        || (effectPicker.visible && effectPicker.width > 3 * cellWidth)
     property bool extraOccupied:false
     readonly property bool narrowCue:extraOccupied || (placeRequest && options.some(o=>o.location===4 && o.sequence>=5))
     property string phaseName:""

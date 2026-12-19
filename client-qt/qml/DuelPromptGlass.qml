@@ -7,7 +7,7 @@ Item {
     // 按布局后的设计高度切换，独立于请求类型、卡名和窗口缩放倍率。
     readonly property bool framed: height >= 120
     readonly property bool glass: Window.window?.appearance?.glass ?? true
-    readonly property real reach: Math.min(dense ? 14 : 36, width * 0.065)
+    readonly property real reach: Math.min(dense ? 14 : 44, width * 0.085)
     AstralGlass {
         id: panel
         anchors.fill: parent
@@ -42,11 +42,12 @@ Item {
             base.addColorStop(0.29, "#102741")
             base.addColorStop(0.8, "#081931")
             base.addColorStop(1, "#18314b")
-            c.globalAlpha = pane.glass ? (pane.dense ? 0.98 : 0.95) : 1
+            c.globalAlpha = pane.glass ? (pane.dense ? 0.98 : 0.99) : 1
             c.fillStyle = base
             c.fillRect(0, 0, width, height)
             c.globalAlpha = 1
-            const edge = Math.min(0.25, (pane.reach + (pane.dense ? 4 : 19)) / width)
+            // 仅在正文外的延伸区域渐隐，避免底层的阶段名透进问题与回答。
+            const edge = pane.reach / width
             const mask = c.createLinearGradient(0, 0, width, 0)
             mask.addColorStop(0, "transparent")
             mask.addColorStop(edge, "white")

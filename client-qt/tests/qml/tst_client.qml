@@ -3898,16 +3898,9 @@ Item {
         function verifyFieldCenter(surface) {
             const center = item("duelPlane").mapToItem(ui.contentItem, 500, 360)
             const actual = surface.mapToItem(ui.contentItem, surface.width / 2, surface.height / 2)
-            let expectedX=center.x
-            if (surface.objectName==="chainQuestion") {
-                const cell=item("duelInteraction").cellWidth
-                const quick=item("chainQuestionText").contextual
-                const offset=quick || (surface.hasSource && surface.width<=3.9*cell)
-                    ? Math.max(0,Math.min(0.48*cell,2.46*cell-surface.width/2,(surface.parent.width-24-surface.width)/2)) : 0
-                expectedX+=surface.mapToItem(ui.contentItem,offset,0).x-surface.mapToItem(ui.contentItem,0,0).x
-                if(quick)verify(!item("timingClock").visible,"中央已经显示时点，手牌旁不重复显示")
-            }
-            verify(Math.abs(actual.x - expectedX) < 1, "询问应避开阶段栏，其余提示水平对齐中央格")
+            if (surface.objectName==="chainQuestion" && item("chainQuestionText").contextual)
+                verify(!item("timingClock").visible,"中央已经显示时点，手牌旁不重复显示")
+            verify(Math.abs(actual.x - center.x) < 1, "水平对齐中央格")
             verify(Math.abs(actual.y - center.y) < 1, "垂直对齐中央格")
         }
         function test_phaseRibbonYieldsAndFollowsReplaySpeed() {
@@ -8365,7 +8358,7 @@ Item {
                     mouseMove(item("centerOverlay"),12,120)
                 }
                 const phase=item("currentPhaseIndicator"), timing=item("timingEvent")
-                verify(phase.visible && !phase.truncated)
+                verify(phase.visible && phase.opacity>0 && !phase.truncated)
                 verify(timing.font.pixelSize>=28 && !timing.truncated)
                 verify(timing.contentWidth<=clock.width)
                 compare(timing.lineCount,1)
@@ -8904,9 +8897,9 @@ Item {
             compare(item("chainQuestionText").text,"是否连锁？")
             compare(item("chainQuestionSource").plain,"「"+client.cardInfo(46986414).name+"」的效果发动")
             compare(item("timingEvent").text,"连锁响应")
-            verify(Math.abs(cue.x+cue.width/2-cue.shift-cue.parent.width/2)<1)
+            verify(Math.abs(cue.x+cue.width/2-cue.parent.width/2)<1)
             const indicator=item("currentPhaseIndicator")
-            verify(!indicator.opacity || indicator.mapToItem(cue,indicator.width,0).x<=0,"不能只露出半个阶段名")
+            verify(indicator.visible && indicator.opacity>0,"连锁询问只在上层覆盖回合与阶段")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")
             mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})

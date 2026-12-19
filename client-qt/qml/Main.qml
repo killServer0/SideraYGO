@@ -666,8 +666,7 @@ ApplicationWindow {
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             turnPlayer: window.session.info.turnPlayer ?? 0
-                            phaseCovered: duelAnimations.phaseVisible || duelInteraction.coversPhase
-                                || (responseDialog.visible && responseDialog.width > 3 * duelInteraction.cellWidth)
+                            phaseCovered: duelAnimations.phaseVisible
                             onPhasePointed: duelAnimations.dismissPhase()
                             gameNumber: window.session.info.gameNumber || 1
                             countdown.info: fieldStatus.info

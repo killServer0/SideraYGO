@@ -8,8 +8,6 @@ Item {
     id: signalBar
     required property var controller
     property bool waiting: false
-    readonly property bool coversPhase: chainQuestion.visible
-        && chainQuestion.width/2 - chainQuestion.shift > 1.5 * controller.cellWidth
     readonly property bool responding: controller.chainRequest
     readonly property bool dockPromptVisible: cue.docked && cue.visible
     readonly property real responseWidth: dockPromptVisible ? Math.ceil(cue.width*cue.scale) : 0
@@ -220,11 +218,7 @@ Item {
             : controlsWidth + (hasSource ? sourceWidth + 34 : 0)))
         height: Math.max(78, (stacked ? source.height + 10 + controls.height
             : Math.max(source.height, controls.height)) + 22)
-        // 短询问在回合牌和右侧牌堆之间居中。长问题优先使用完整中线。
-        readonly property real shift: question.contextual || (hasSource && width <= 3.9 * controller.cellWidth)
-            ? Math.max(0, Math.min(controller.cellWidth * 0.48, controller.cellWidth * 2.46 - width/2, (limit-width)/2))
-            : 0
-        x: controller.cueCenter.x + shift - width/2
+        x: controller.cueCenter.x - width/2
         y: controller.cueCenter.y - height/2
         MouseArea { anchors.fill: parent }
         TextMetrics { id: sourceMeasure; font: source.font; text: source.plain }
