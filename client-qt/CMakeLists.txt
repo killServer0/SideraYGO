@@ -52,8 +52,9 @@ qt_add_qml_module(SideraYGO
     QML_FILES qml/CardImage.qml qml/CardDisplaySettings.qml qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
     qml/StartupLogo.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml
+    qml/OpeningDuel.qml qml/OpeningCard.qml qml/OpeningArt.js
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/MyCardMonth.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/DeckTitle.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/AttackEffects.js qml/FieldPrompt.qml qml/ControlIcon.qml
-    qml/Theme.js qml/AstralGlass.qml qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/HandGesture.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
+    qml/Theme.js qml/AstralGlass.qml qml/UiButton.qml qml/IconAction.qml qml/NumberStepper.qml qml/HomeHeader.qml qml/HomeIcon.qml qml/HomeActionButton.qml qml/DeckProjection.qml qml/DeckCaseButton.qml qml/DeckBoxPicker.qml qml/ChatPanel.qml qml/ChatMessage.qml qml/MetricBadge.qml qml/CardGeometry.js qml/CardPile.qml qml/AnimatedDialog.qml qml/FieldGrid.qml qml/CardActivity.qml qml/CardRim.js qml/SelectionOutline.qml qml/AccountAvatar.qml qml/AccountRating.qml qml/DeckEditorDialog.qml
     qml/DeckEditorGrid.qml qml/DeckSearchFilters.qml qml/DeckLevelRange.qml qml/AttributeBadge.qml qml/AttributeArt.js qml/CardInformationPanel.qml qml/CardFacts.qml qml/CardSearchResult.qml qml/SeriesDialog.qml qml/CardReferenceDialog.qml qml/CardTypes.js qml/EffectText.js qml/DeckLimitMarker.qml qml/DuelTray.qml qml/DuelHistory.qml qml/PileSpread.qml qml/PileLayout.js qml/ReplayLibrary.qml qml/ReplaySaveDialog.qml qml/ReplayPanel.qml
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml qml/DuelResultDialog.qml qml/HistoryList.qml qml/SearchInput.qml qml/PublicCardGrid.qml
     qml/DuelPromptGlass.qml qml/DuelPromptButton.qml qml/ActionBeam.qml qml/ResultFrame.qml qml/ResultHeading.qml
@@ -61,7 +62,7 @@ qt_add_qml_module(SideraYGO
     qml/GlassAction.qml qml/GlassInput.qml qml/ConfirmationActions.qml
     qml/PhaseAction.qml qml/PhaseAnnouncement.qml
     qml/ChainMarkers.qml qml/ChainAurora.qml qml/ChatEmotes.js qml/DuelClock.qml qml/FieldCountdown.qml
-    RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
+    RESOURCES
     qml/art/emotes/laugh.png qml/art/emotes/ridiculous.png qml/art/emotes/stick_tongue.png qml/art/emotes/reluctant.png
     qml/art/emotes/sweat.png qml/art/emotes/confused.png qml/art/emotes/surprised.png qml/art/emotes/bawl.png
     qml/art/emotes/angry.png qml/art/emotes/rage.png qml/art/emotes/sneaky.png qml/art/emotes/obedient.png

@@ -1879,17 +1879,42 @@ private slots:
         DuelSession s;QCOMPARE(s.chainMode(),3);
         s.setChainMode(1);QCOMPARE(s.chainMode(),1);
     }
-    void readableRpsDelaysTurnChoiceEvenInQuickMode() {
+    void openingRpsNeverQueuesNextAction_data() {
+        QTest::addColumn<bool>("quick");
+        QTest::newRow("normal")<<false;
+        QTest::newRow("quick")<<true;
+    }
+    void openingRpsNeverQueuesNextAction() {
+        QFETCH(bool,quick);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
-        s.quickAnimation=true;
+        s.quickAnimation=quick;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
         peer->write(room(0));QTRY_VERIFY(s.joined());s.setPresentationEnabled(true);
         QSignalSpy animations(&s,&DuelSession::animationRequested);
-        peer->write(wire::packet(5,QByteArray::fromHex("0103"))+wire::packet(4,{}));
-        QTRY_COMPARE(animations.size(),1);
-        QCOMPARE(animations[0][0].toMap()["duration"].toInt(),1000);
-        QTest::qWait(400);QVERIFY(s.request().isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(s.request()["mode"].toString(),QStringLiteral("turnOrder"),1200);
+        peer->write(wire::packet(0x15,{})+wire::packet(3,{}));
+        QTRY_COMPARE(s.request()["mode"].toString(),QStringLiteral("rps"));
+        for(int i=0;i<3;++i) {
+            const int previous=s.request()["serial"].toInt();
+            QVERIFY(s.answer(previous,{0}));
+            const bool tie=i<2;
+            peer->write(wire::packet(5,QByteArray::fromHex(tie?"0101":"0103"))+wire::packet(tie?3:4,{}));
+            QTRY_COMPARE_WITH_TIMEOUT(s.request()["mode"].toString(),tie?QStringLiteral("rps"):QStringLiteral("turnOrder"),250);
+            QCOMPARE(animations.size(),i+1);
+            QCOMPARE(animations.last()[0].toMap()["kind"].toString(),QStringLiteral("openingRps"));
+            QVERIFY(!s.answer(previous,{0}));
+        }
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+        peer->write(wire::packet(1,start(1))+wire::packet(1,draw(1,89631139)));
+        QTRY_COMPARE_WITH_TIMEOUT(s.state().scene()["ownHand"].toList().size(),1,250);
+        QCOMPARE(s.state().perspectivePlayer,1);
+    }
+    void openingRpsLossDoesNotQueueStart() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();s.setPresentationEnabled(true);
+        peer->write(room(0)+wire::packet(0x15,{})+wire::packet(5,QByteArray::fromHex("0102"))+wire::packet(1,start()));
+        QTRY_VERIFY_WITH_TIMEOUT(s.state().started,250);
+        QVERIFY(s.request().isEmpty());
     }
     void knownOwnSetDoesNotFlashUnknownBack() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
@@ -2078,6 +2103,39 @@ private slots:
             +wire::packet(1,start())); // 新开局非零初始牌堆不能覆盖原局。
         QTRY_VERIFY(s.reconnectFailed());QVERIFY(s.canReconnect());QCOMPARE(s.state().scene(),scene);
         QVERIFY(s.reconnectDuel());s.leave();QVERIFY(!s.active());QVERIFY(!s.reconnecting());QVERIFY(!s.canReconnect());
+    }
+    void effectRpsWaitsForOpponent() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto ask=wire::packet(1,QByteArray::fromHex("8400"));
+        peer->write(room(0)+wire::packet(0x15)+wire::packet(1,start())+ask);
+        QTRY_COMPARE(s.request()["message"].toInt(),132);
+        s.setPresentationEnabled(true);
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        const auto serial=s.request()["serial"].toInt();
+        QVERIFY(s.answer(serial,{0}));
+        QVERIFY(!s.answer(serial,{1}));
+        QCOMPARE(sent.size(),1);
+        QCOMPARE(sent[0][1].toByteArray(),wire::integer(1));
+        QTest::qWait(650);
+        QCOMPARE(s.replyWaitSeconds(),-1);
+        peer->write(wire::packet(1,QByteArray::fromHex("8505"))+ask);
+        QTRY_COMPARE_WITH_TIMEOUT(s.request()["message"].toInt(),132,250);
+        QTRY_COMPARE(events.size(),1);
+        QCOMPARE(events.first()[0].toMap()["kind"].toString(),QStringLiteral("rps"));
+        QVERIFY(!s.answer(serial,{1}));
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{2}));
+        peer->write(wire::packet(1,QByteArray::fromHex("850b")));
+        QTRY_COMPARE(events.size(),2);
+        const auto win=events.last()[0].toMap();
+        QCOMPARE(win["own"].toInt(),3);QCOMPARE(win["opponent"].toInt(),2);
+        QVERIFY(s.request().isEmpty());
+        peer->write(wire::packet(1,QByteArray::fromHex("0d0000000000")));
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+        QTRY_VERIFY(s.replyWaitSeconds()>=0);
     }
     void duelReplyWaitFollowsGamePackets() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;

@@ -192,8 +192,9 @@ void DuelSession::send(quint8 op,const QByteArray& body) {
     const auto bytes=wire::packet(op,body);
     if(socket_->write(bytes)!=bytes.size()) {if(resumable())interruptDuel();else fail(QStringLiteral("发送失败")); return;}
     if(op==1)timePlayer_=-1;
-    // 猜拳需等双方提交，不能据此判断响应慢。先后攻、对局回答和投降则等待服务器推进。
-    if(inDuel_ && !observer() && (op==1 || op==4 || op==0x14)) {
+    // 效果猜拳也要等另一方提交，不能把等待出拳当作服务器响应慢。
+    const bool waitForReply=op==1 && request_.value("message").toInt()!=132;
+    if(inDuel_ && !observer() && (waitForReply || op==4 || op==0x14)) {
         clearReplyWait();
         replyElapsed_.start();
         replyTimer_.start();
@@ -655,8 +656,9 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         const int a=r.u8(),b=r.u8();r.end();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
         if(a<1 || a>3 || b<1 || b>3)throw Error("猜拳结果无效");
         const QString text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);log(text);
-        emit animationRequested({{"kind","rps"},{"own",a},{"opponent",b},{"duration",1000}});
-        if(presentationEnabled_)presentationTimer_.start(1000);break;
+        // 开局猜拳和下一次操作同时展示，不能让结果动画阻塞重猜、先后攻或开局包。
+        emit animationRequested({{"kind","openingRps"},{"own",a},{"opponent",b}});
+        break;
     }
     case 6: case 0x11: case 0x14: case 0x30: break;
     case 9: r.skip(12); r.end(); break;
@@ -885,6 +887,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             // 实战和练习由结算框接管，只清除场上演出，不让隐藏横幅阻塞换备和整场结束包。
             if(!replayMode_)banner["duration"]=0;
         }
+        // 联机开局时让起手和操作请求与「决斗开始」同时推进。
+        if(msg==4 && !practiceMode_ && !replayMode_ && !observer())banner["hold"]=0;
         events.append(banner);
     } else if(msg==60 || msg==62 || msg==64 || msg==70) {
         const auto code=r.u32();const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
@@ -936,7 +940,10 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         QString text;
         if(msg==133) {const int result=r.u8();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
             const int a=result&3,b=(result>>2)&3;
-            events.append(QVariantMap{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}});
+            QVariantMap resultEvent{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}};
+            // 平局不一定重猜。允许下一条出拳请求与当前碰拳并行，是否重猜仍由引擎决定。
+            if(a==b && !observer() && !replayMode_)resultEvent["hold"]=0;
+            events.append(resultEvent);
             text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);}
         else {r.u8();const int count=r.u8();QStringList results;for(int i=0;i<count;++i){const int value=r.u8();results.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
             text=(msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+results.join(" · ");}

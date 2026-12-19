@@ -19,7 +19,8 @@ Item {
     property real chainOpacity: 1
     readonly property int enterTime: Math.round(phase ? duration*0.23 : Math.min(100/rate,duration/4))
     readonly property int exitTime: Math.round(phase ? duration*0.27 : Math.min(180/rate,duration/4))
-    readonly property bool blocking: timeline.running && !phase
+    property bool interruptible: false
+    readonly property bool blocking: timeline.running && !interruptible
     property real phaseUnit: 1
     x: center.x-width/2
     y: center.y-height/2
@@ -41,7 +42,7 @@ Item {
     enabled: false
     visible: opacity>0
     opacity: 0
-    onOccupiedChanged: if (occupied && phase) clear()
+    onOccupiedChanged: if (occupied && interruptible) clear()
     function stopText() {
         restoreChain.stop()
         timeline.stop()
@@ -58,6 +59,7 @@ Item {
         result=event.style==="result"
         opening=!phase && !result && !!event.resetOverlays
         if (result && event.duration===0) return clear()
+        interruptible=phase || event.hold===0
         light=false
         text=event.text
         subtitle=""
@@ -76,7 +78,6 @@ Item {
             announcement.firstTurn=event.previousPhase===0 ? event.turn || 0 : 0
             const ms=({1:820,2:570,4:735,8:800,16:800,256:735,512:630})[p]
             duration=Math.round(ms/rate)
-            if (occupied) return clear()
         } else {
             duration=event.duration ?? 500
             if (result) {
@@ -86,6 +87,7 @@ Item {
                 accent=replayHeading.accent
             } else if (event.resetOverlays) accent=Theme.gold
         }
+        if (occupied && interruptible) return clear()
         timeline.start()
     }
     PhaseAnnouncement {

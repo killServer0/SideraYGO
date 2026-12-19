@@ -29,8 +29,9 @@ Item {
     }
     property Item noticeHost
     readonly property real chainOpacity: noticeHost && !centerOccupied ? banner.chainOpacity : 1
+    readonly property var gestureResult: flights.find(f=>f.motion==="rps")?.event ?? null
     readonly property real noticeWidth: banner.visible ? Math.ceil(banner.width)
-        : !centerOccupied && flights.some(f=>f.motion==="rps") ? 380 : 0
+        : !centerOccupied && gestureResult ? 324 : 0
     property point presentationCenter: Qt.point(width/2, height/2)
     readonly property real showCardHeight:Math.min(300,height*0.36)
     readonly property real handDisplayHeight:Math.min(320,height*0.36)
@@ -233,7 +234,8 @@ Item {
             return
         }
         if(event.kind === "rps") {
-            const result=rpsComponent.createObject(animationSurface,{own:event.own,opponent:event.opponent,duration:event.duration || 1000})
+            for(const old of flights.slice())if(old.motion==="rps")finish(old)
+            const result=rpsComponent.createObject(animationSurface,{event})
             if(result)flights=flights.concat([result])
             return
         }
@@ -808,63 +810,16 @@ Item {
             NumberAnimation on progress {objectName:"showCardTimeline";from:0;to:1;duration:show.duration;onFinished:animationSurface.finish(show)}
         }
     }
+    // 事件只负责占用原来的播报时长，手势和碰拳由 OpeningDuel 统一绘制。
     Component {
         id: rpsComponent
-        Item {
+        Timer {
             id: result
             readonly property string motion: "rps"
-            readonly property bool docked: !!animationSurface.noticeHost
-            parent: animationSurface.noticeHost || animationSurface
-            anchors.fill: parent
-            visible: !animationSurface.centerOccupied
-            enabled: false
-            property int instance: 0
-            property int own: 0
-            property int opponent: 0
-            property int duration: 1000
-            property real progress: 0
-            readonly property string outcome: own===opponent ? "平局 · 再来一次" : (own-opponent+3)%3===1 ? "猜拳胜利" : "对方猜拳胜利"
-            Item {
-                objectName: "gestureResult"
-                width: 380;height: result.docked ? 148 : 252
-                DuelPromptGlass {
-                    objectName: "gestureResultBackground"
-                    visible: !result.docked
-                    anchors.fill: parent
-                }
-                DockAccent {
-                    visible: result.docked
-                    anchors.centerIn: parent
-                    width: 340; reach: 20
-                    ink: Theme.gold
-                }
-                x: (result.docked ? parent.width/2 : animationSurface.presentationCenter.x)-width/2
-                y: (result.docked ? parent.height/2 : animationSurface.presentationCenter.y)-height/2
-                opacity: Math.min(1,result.progress*10)
-                scale: 0.96+0.04*Math.min(1,result.progress*10)
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: result.docked ? (parent.height-height)/2 : 18
-                    text: result.outcome
-                    color: result.docked ? Theme.gold : Theme.text
-                    font.pixelSize: result.docked ? 19 : 24; font.bold: true
-                }
-                Repeater {
-                    model: [result.own,result.opponent]
-                    delegate: Item {
-                        required property int modelData
-                        required property int index
-                        width: result.docked ? 80 : 110; height: result.docked ? 80 : 140
-                        x: result.docked ? (index ? 274 : 26) : (index ? 40 : 230)
-                        y: result.docked ? 20 : 58
-                        HandGesture {id: hand;anchors.fill: parent;gesture: parent.modelData}
-                        Text {visible: hand.status!==Image.Ready;anchors.centerIn: parent;text: ["?","剪刀","石头","布"][parent.modelData] || "?";color: Theme.text;font.pixelSize: 30}
-                        Text {anchors.horizontalCenter: parent.horizontalCenter;y: parent.height+(result.docked ? 4 : 10);text: index===0 ? "我方" : "对方";color: result.docked ? (index ? Theme.opponent : Theme.own) : Theme.muted;font.pixelSize: 15}
-                    }
-                }
-                Text {visible: !result.docked;anchors.centerIn: parent;text: "VS";color: Theme.gold;font.pixelSize: 20}
-            }
-            NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
+            required property var event
+            interval: event.duration ?? 1000
+            running: true
+            onTriggered: animationSurface.finish(result)
         }
     }
     // 指向关系独立于前探时间。等待响应时持续流动，进入冲刺后使用伤害计算的实际坐标。

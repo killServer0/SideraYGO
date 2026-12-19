@@ -116,6 +116,10 @@ Item {
     QtObject {
         id: testSession
         property var request: ({})
+        property bool observer: false
+        property bool inDuel: true
+        property var info: ({gameNumber:0})
+        signal changed()
         property int chainMode: 0
         property string error: ""
         property int answeredSerial: -1
@@ -4026,19 +4030,28 @@ Item {
                     {tag:"position",mode:"position",message:19,count:4}]
         }
         function test_imageChoices(data) {
-            const dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            const rps=data.mode==="rps"
+            const dialog=rps ? item("responseDialog") : createTemporaryObject(responseComponent,ui.contentItem,{session:testSession})
+            const panel=item("openingDuel")
+            if(rps)for(const target of [panel,dialog])
+                createTemporaryObject(temporaryBinding,ui.contentItem,{target,property:"session",value:testSession})
+            const choice=i=>rps ? findChild(panel,"openingChoice-"+i) : findChild(dialog.contentItem,"imageOption-"+i)
             for(let selected=0;selected<data.count;++selected) {
                 testSession.request={serial:120+selected,message:data.message,title:"选择",min:1,max:1,mode:data.mode,
                     options:Array.from({length:data.count},(_,i)=>({label:"选项"+i,code:89631139,position:1<<i}))}
-                tryCompare(dialog,"opened",true)
+                if(rps) {
+                    tryVerify(()=>panel.picking && panel.visible)
+                    verify(!dialog.visible)
+                    verifyFieldCenter(panel)
+                } else tryCompare(dialog,"opened",true)
                 let lastX=-1, rowY=-1
                 for(let i=0;i<data.count;++i) {
-                    const button=findChild(dialog.contentItem,"imageOption-"+i)
-                    verify(button.visible)
+                    const button=choice(i)
+                    verify(button.visible && button.enabled)
                     verify(button.x>lastX);lastX=button.x
                     if(i)compare(button.y,rowY)
                     rowY=button.y
-                    if(data.mode==="rps")tryCompare(findChild(button,"gestureImage-"+i),"status",Image.Ready)
+                    if(rps)tryCompare(findChild(button,"openingFace"),"status",Image.Ready)
                     if(data.mode==="position") {
                         const card=findChild(button,"positionCard-"+i)
                         compare(card.rotation,i>=2?-90:0)
@@ -4046,9 +4059,14 @@ Item {
                         tryCompare(card,"artworkReady",true)
                     }
                 }
-                mouseClick(findChild(dialog.contentItem,"imageOption-"+selected))
+                mouseClick(choice(selected))
                 compare(testSession.answeredSerial,120+selected)
                 compare(testSession.answeredChoices,[selected])
+                if(rps) {
+                    compare(panel.submitted,selected+1)
+                    verify(!panel.handlesRequest)
+                    panel.reset()
+                }
                 tryCompare(dialog,"visible",false)
             }
         }
@@ -4132,7 +4150,6 @@ Item {
                 for(const [message,mode,title,labels,prefix] of [
                     [14,"single","选择效果或选项",["加入手卡","特殊召唤"],"responseOption"],
                     [0,"turnOrder","选择先后攻",["先攻","后攻"],"turnOrderChoice"],
-                    [132,"rps","选择猜拳",["剪刀","石头","布"],"imageOption"],
                     [143,"single","选择一项",["从手卡选择一只怪兽送去墓地，然后从卡组将一张同名卡加入手卡。","从墓地特殊召唤"],"responseOption"],
                     [19,"position","选择表示形式",["表侧攻击","里侧攻击","表侧守备","里侧守备"],"imageOption"],
                     [141,"mask","宣言属性",Array.from("地水炎风光暗神"),"maskChoice"],
@@ -4158,9 +4175,23 @@ Item {
                     compare(testSession.answeredSerial,8000+message)
                     tryCompare(dialog,"visible",false)
                 }
-                animation.play({kind:"rps",own:1,opponent:3,duration:1500})
+                const panel=item("openingDuel")
+                createTemporaryObject(temporaryBinding,ui.contentItem,{target:panel,property:"session",value:testSession})
+                testSession.request={serial:8132,message:132,mode:"rps",title:"选择猜拳",min:1,max:1,
+                    options:["剪刀","石头","布"].map(label=>({label}))}
+                tryVerify(()=>panel.visible && panel.picking)
+                verifyFieldCenter(panel)
+                verify(!dialog.visible)
+                const first=findChild(panel,"openingChoice-0"),last=findChild(panel,"openingChoice-2")
+                verify(first.x>=0 && last.x+last.width<=panel.width && last.y+last.height<=panel.height)
                 const result=item("gestureResult")
+                verify(result.visible && result.y+result.height<=first.y)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-132.png")
+                mouseClick(first)
+                compare(testSession.answeredSerial,8132)
+                animation.play({kind:"rps",own:1,opponent:3,duration:1500})
                 tryCompare(result,"opacity",1)
+                verify(result.visible && panel.won && !panel.ordering)
                 verify(!item("chainQuestion").visible,"猜拳结果只作播报")
                 verifyFieldCenter(result)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/dock-result.png")

@@ -804,7 +804,7 @@ ApplicationWindow {
                         // 服务器单独认可我方牌表时已发 DUEL_START，双方仍可处于局间，直到 MSG_START。
                         visible: intermission.idle && (window.session.sideSubmitted || window.session.inDuel)
                             && !deckEditorDialog.visible && !duelInteraction.promptRequested
-                            && !responseDialog.visible && !duelAnimations.presentationBusy
+                            && !openingDuel.visible && !responseDialog.visible && !duelAnimations.presentationBusy
                         anchors.centerIn: parent
                     }
                     IconAction {
@@ -1133,6 +1133,10 @@ ApplicationWindow {
         Connections {
             target: window.session
             function onAnimationRequested(event) {
+                if(event.kind==="openingRps") {
+                    openingDuel.reveal(event)
+                    return
+                }
                 // 分享视频只在真正结束对局时短暂显示胜负，不把底栏播报移到牌桌中央。
                 if (window.videoRendering && event.kind==="banner" && !(event.resetOverlays && window.session.info.finished))return
                 if (event.kind === "life" || event.kind === "lifeSet") fieldStatus.playLife(event)
@@ -1144,6 +1148,7 @@ ApplicationWindow {
                 window.pinnedDetail=null
                 fieldStatus.resetLife()
                 duelAnimations.clear()
+                if (openingDuel.effectPending) openingDuel.reset()
             }
             function onChanged() { if(!window.session.active) resetPresentation() }
             function onTakeoverViewChanged() { client.hoveredInstance=0; resetPresentation() }
@@ -1478,8 +1483,18 @@ ApplicationWindow {
             else duelInteraction.cancelOrFinish()
         }
     }
+    OpeningDuel {
+        id: openingDuel
+        objectName: "openingDuel"
+        session: window.session
+        effectResult: duelAnimations.gestureResult
+        opacity: (effectResult || effectPending) && duelAnimations.centerOccupied && !handlesRequest ? 0 : 1
+        x: workspace.fieldCenter.x-width/2
+        y: workspace.fieldCenter.y-height/2
+        z: 102
+    }
     ResponseDialog {
-        autoOpen: !duelInteraction.handlesRequest
+        autoOpen: !duelInteraction.handlesRequest && !openingDuel.handlesRequest
         id: responseDialog
         docked: false
         covered: duelInteraction.trayOpen

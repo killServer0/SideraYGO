@@ -52,7 +52,7 @@ AnimatedDialog {
     readonly property bool inlineQuestion: standardEffect || shortQuestion
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
     readonly property bool activation: request.activation===true
-    readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
+    readonly property bool imageChoice: request.mode === "position"
     readonly property bool turnOrderChoice: request.mode === "turnOrder"
     readonly property bool maskChoice: request.mode === "mask"
     readonly property bool counterChoice: request.mode === "counters"
@@ -276,22 +276,15 @@ AnimatedDialog {
                     Accessible.name: modelData.label
                     focusPolicy: Qt.NoFocus
                     background: DockFace {
-                        ink: dialog.request.mode==="position" && !(imageOption.modelData.position & 12) ? Theme.gold : Theme.own
+                        ink: !(imageOption.modelData.position & 12) ? Theme.gold : Theme.own
                     }
                     contentItem: Column {
                         spacing: dialog.docked ? 3 : 8
                         Item {
                             width: parent.width; height: dialog.docked ? 88 : 128
-                            HandGesture {
-                                objectName: "gestureImage-" + imageOption.index
-                                anchors.centerIn: parent; width: dialog.docked ? 84 : 116; height: width
-                                gesture: imageOption.index + 1
-                                visible: dialog.request.mode === "rps"
-                            }
                             CardTile {
                                 objectName: "positionCard-" + imageOption.index
                                 anchors.centerIn: parent; width: dialog.docked ? 60 : 82; height: width*254/177
-                                visible: dialog.request.mode === "position"
                                 compact: true; enabled: false
                                 rotation: (imageOption.modelData.position & 12) ? -90 : 0
                                 cardData: (imageOption.modelData.position & 10)
