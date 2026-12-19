@@ -24,8 +24,8 @@ Item {
     y: center.y-height/2
     property real maximumWidth: parent.width-24
     property real maximumHeight: parent.height
-    width: Math.min(maximumWidth,phase ? announcement.implicitWidth : Math.max(300,heading.implicitWidth+(docked ? 280 : 164)))
-    height: Math.min(maximumHeight,phase ? announcement.implicitHeight : Math.max(62,words.height+18))
+    width: Math.min(maximumWidth,result ? 432 : phase ? announcement.implicitWidth : Math.max(300,heading.implicitWidth+(docked ? 280 : 164)))
+    height: Math.min(maximumHeight,result ? replayHeading.implicitHeight+44 : phase ? announcement.implicitHeight : Math.max(62,words.height+18))
     enabled: false
     visible: opacity>0
     opacity: 0
@@ -66,8 +66,12 @@ Item {
             if (occupied) return clear()
         } else {
             duration=event.duration ?? 500
-            if (result) accent=event.winner===2 ? Theme.own : event.winner===1 ? Theme.opponent : Theme.gold
-            else if (event.resetOverlays) accent=Theme.gold
+            if (result) {
+                replayHeading.outcome=event.winner
+                const split=text.indexOf("\n")
+                replayHeading.reason=split<0 ? "" : text.slice(split+1)
+                accent=replayHeading.accent
+            } else if (event.resetOverlays) accent=Theme.gold
         }
         timeline.start()
     }
@@ -82,7 +86,7 @@ Item {
         slide: notice.slide
     }
     DockAccent {
-        visible: !notice.phase && notice.docked
+        visible: !notice.phase && !notice.result && notice.docked
         anchors.centerIn: parent
         width: Math.max(heading.contentWidth,caption.contentWidth)+48
         ink: notice.accent
@@ -102,13 +106,22 @@ Item {
         }
     }
     ResultFrame {
-        visible: notice.result && !notice.docked
+        visible: notice.result
         anchors.fill: parent
         accent: notice.accent
     }
+    ResultHeading {
+        id: replayHeading
+        objectName: "replayResultHeading"
+        visible: notice.result
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width-48)
+        outcome: -1
+        reason: ""
+    }
     Column {
         id: words
-        visible: !notice.phase
+        visible: !notice.phase && !notice.result
         anchors.centerIn: parent
         width: Math.max(0,parent.width-(notice.docked ? 90 : 160))
         spacing: notice.docked ? 5 : 1
@@ -116,7 +129,7 @@ Item {
             id: heading
             objectName: "duelBannerTitle"
             width: parent.width
-            text: notice.text
+            text: notice.result ? "" : notice.text
             textFormat: Text.PlainText
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: notice.docked ? (notice.light ? 34 : notice.subtitle ? 44 : 32)

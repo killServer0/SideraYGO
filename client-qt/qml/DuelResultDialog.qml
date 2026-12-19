@@ -24,16 +24,8 @@ AnimatedDialog {
             return info.ownWins === info.opponentWins ? 2 : info.ownWins > info.opponentWins ? 0 : 1
         return info.winner
     }
-    readonly property color accent: outcome < 0 || outcome === 2 ? Theme.own
-        : session.observer || outcome === 0 ? "#ffda91" : "#ffa6b1"
-    title: {
-        if (outcome < 0) return "对局结束"
-        if (outcome === 2) return finalMatch ? "比赛平局" : "平局"
-        if (session.observer) return (outcome === 0 ? leftName : rightName) + " 获胜"
-        if (finalMatch) return outcome === 0 ? "比赛胜利" : "比赛失利"
-        if (roundOnly) return outcome === 0 ? "本局胜利" : "本局失利"
-        return outcome === 0 ? "我方胜利" : "对方胜利"
-    }
+    readonly property color accent: resultHeading.accent
+    title: resultHeading.title
     Binding {
         target: dialog
         property: "finalMatch"
@@ -49,7 +41,7 @@ AnimatedDialog {
     header: null
     width: Math.min(finalMatch ? 516 : 432, parent.width - 32)
     padding: 24
-    topPadding: finalMatch ? 39 : 22
+    topPadding: finalMatch ? 26 : 22
     bottomPadding: 0
     background: ResultFrame { accent: dialog.accent; finale: dialog.finalMatch }
 
@@ -69,30 +61,14 @@ AnimatedDialog {
             }
             Rectangle { width: 34; height: 1; anchors.verticalCenter: parent.verticalCenter; color: Qt.alpha(dialog.accent,0.47) }
         }
-        Text {
-            objectName: "duelResultTitle"
+        ResultHeading {
+            id: resultHeading
             Layout.fillWidth: true
-            text: dialog.title
-            textFormat: Text.PlainText
-            horizontalAlignment: Text.AlignHCenter
-            color: dialog.accent
-            font.pixelSize: dialog.finalMatch ? 42 : 33
-            font.letterSpacing: dialog.session.observer ? 0 : 4
-            font.bold: true
-            fontSizeMode: Text.HorizontalFit
-            minimumPixelSize: 17
-            elide: Text.ElideMiddle
-        }
-        Text {
-            objectName: "duelResultReason"
-            Layout.fillWidth: true
-            visible: !!text
-            text: dialog.info.finished ? client.victoryReason(dialog.info.winReason) : ""
-            textFormat: Text.PlainText
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 15
-            color: Theme.secondary
-            wrapMode: Text.Wrap
+            outcome: dialog.outcome
+            finalMatch: dialog.finalMatch
+            roundOnly: dialog.roundOnly
+            winnerName: dialog.session.observer ? (outcome === 0 ? dialog.leftName : dialog.rightName) : ""
+            reason: dialog.info.finished ? client.victoryReason(dialog.info.winReason) : ""
         }
         Rectangle {
             visible: dialog.showScore

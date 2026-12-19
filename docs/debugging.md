@@ -47,7 +47,7 @@ Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行�
 
 ## 程序自身截图
 
-结算用 `DuelResult` 检查小局到整场的切换、含平局的比分和确认操作。界面按 `DuelSession.finalResultPending` 区分整场与小局，整场才显示徽记。实战和练习沿用结算框，胜负横幅只清除残留演出，不占用消息队列。录像回放和导出保留按倍速播放的横幅。用 `PracticeHome::test_confirmResultWhileRoomStillConnected` 检查服务器结束通知和 D.P 返回，用 `PublicCards::test_sideCollection` 核对局间收牌和换备等待的渐隐背景。
+结算用 `DuelResult` 检查小局到整场的切换、含平局的比分和确认操作。界面按 `DuelSession.finalResultPending` 区分整场与小局，整场的标题和比分更大，顶光略亮。实战和练习沿用结算框，胜负横幅只清除残留演出，不占用消息队列。录像回放和导出共用单局结算的 ResultFrame 和 ResultHeading，按倍速自动退场。用 `PracticeHome::test_confirmResultWhileRoomStillConnected` 检查服务器结束通知和 D.P 返回，用 `PublicCards::test_sideCollection` 核对局间收牌和换备等待的渐隐背景。
 
 客户端在 `client-qt/src/main.cpp` 提供：
 
@@ -137,7 +137,7 @@ F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 �
 - `test_editorFilterByDeckName` 检查清空、上下键预选和回车换组，`test_statRangeRecovery` 覆盖重复点击大类和攻守区间冲突。搜索框共用 `SearchInput.qml`。组卡清除关键词时保留类型、系列和进阶条件。
 - `test_roomDraftsStayWithLocation` 和 `test_joinFeedbackOnlyForCurrentAttempt` 检查入房与两种建房参数、端口和错误焦点。`test_loginErrorEndsWithAttempt`、`test_failedLoginKeepsPasswordForRetry` 分别检查重开清除错误和原窗口重试。
 - 聊天、侧栏和展开记录使用 `HistoryList.qml`。对局记录按事件序号增删行，结算与公开卡片原位更新。用 `DuelJournal::test_readingDuringAppend` 检查追加时可见行和卡图实例、行内偏移、旧记录淘汰和录像回跳，对照 `history-reading.png` 与 `history-narrow.png`。聊天按累计淘汰数和邻行内容恢复位置，用 `test_chatReadingPositionAndLatest`、`test_historyReadingWhileOldRowsExpire` 检查长消息和首行淘汰。
-- `test_confirmResultWhileRoomStillConnected` 检查结算原因与底栏互斥。原因读取当前卡库的 `!victory` 文本，未收到胜负时不填原因。回放没有确认框，仍用底栏。用 `test_localReplayLibrary`、`test_zzzReplayScrub` 复核筛空恢复、拖动与播完重播，`test_zzzReplayPanelLayout` 检查 5、12、20、40 张手牌与回放控制互不遮挡。
+- `test_confirmResultWhileRoomStillConnected` 检查结算原因与底栏互斥。原因读取当前卡库的 `!victory` 文本，未收到胜负时不填原因。回放在场地中央自动展示，无确认按钮。用 `test_localReplayLibrary`、`test_zzzReplayScrub` 复核筛空恢复、拖动与播完重播，`test_zzzReplayPanelLayout` 检查 5、12、20、40 张手牌与回放控制互不遮挡。
 
 首页展开 MyCard 账号时，月度统计与最近战绩分别请求公开竞技历史。右侧从十场开始加载，左侧默认本月，按北京时间的开局月份筛选，排除 PT 无变化的场次。切月时按需从官方接口每页读取 1000 场，直到覆盖目标月。翻页时若总场次变化，从头重读一次。切月复用已读取的记录，重新打开账号页或换号时清空缓存。历史月份显示该月最后一场计分对局的赛后 PT 和官方结算排名，右侧近期战绩不随月份变化。胜率用胜场除以计分场次。曲线从月初重置分开始，后续按结算时间逐场绘制。季度首月从 1000 起算，其他月份只将上月结算分超出 1000 的部分减半。明确没有上月快照时按 1000 处理，请求失败时保留场次和胜率，允许单独重试。
 
