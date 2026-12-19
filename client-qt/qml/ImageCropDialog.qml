@@ -2,14 +2,22 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
+import "ImageCrop.js" as Crop
 
 AnimatedDialog {
     id: dialog
-    objectName: "backCropDialog"
+    required property string prefix
+    required property real aspectRatio
+    property real maxFrameWidth: 356
+    property color previewColor: Theme.canvas
+    property real previewOpacity: 1
+    property string sourcePrefix: ""
+    readonly property real frameHeight: Math.min(406, Math.max(200, (parent?.height ?? 760) - 216),
+                                                 maxFrameWidth / aspectRatio)
+    objectName: prefix + "Dialog"
     parent: Overlay.overlay
     modal: true
-    title: "调整卡背"
-    width: 388
+    width: Math.max(388, frameHeight * aspectRatio + leftPadding + rightPadding)
     rightClickEnabled: true
     onRightClicked: reject()
     onClosed: path = ""
@@ -19,26 +27,18 @@ AnimatedDialog {
     property real panX: 0.5
     property real panY: 0.5
     readonly property color accent: Theme.accent(parent?.Window.window)
-    readonly property bool ready: photo.status === Image.Ready
+    readonly property bool ready: preview.status === Image.Ready
+    readonly property Image photo: preview.image
 
-    // 取景参数随本地 URL 一起保存，旧版仅有路径时使用居中铺满。
-    function edit(key) {
-        const parts = key.split("?crop=")
-        const values = (parts[1] || "").split(",").map(Number)
-        path = parts[0]
-        resetCrop()
-        if (values.length === 3 && values[0] >= 1 && values[0] <= 4
-                && values[1] >= 0 && values[1] <= 1 && values[2] >= 0 && values[2] <= 1) {
-            zoom = values[0]
-            panX = values[1]
-            panY = values[2]
-        }
+    function edit(file, current) {
+        const view = Crop.parse(file === Crop.parse(current).path ? current : file)
+        path = view.path
+        zoom = view.zoom
+        panX = view.panX
+        panY = view.panY
         if (!visible) open()
     }
-    function resultPath() {
-        if (zoom === 1 && panX === 0.5 && panY === 0.5) return path
-        return path + "?crop=" + [zoom, panX, panY].join(",")
-    }
+    function resultPath() { return Crop.encode(dialog) }
     function resetCrop() {
         zoom = 1
         panX = panY = 0.5
@@ -49,7 +49,7 @@ AnimatedDialog {
     function zoomAt(value, x, y) {
         const next = Math.max(1, Math.min(4, value))
         if (next === zoom) return
-        // 滚轮以指针为中心，滑杆以卡背中心为准。
+        // 滚轮以指针为中心，滑杆以取景框中心为准。
         const ratio = next / zoom
         const u = fraction((x - photo.x) * ratio - x, photo.width * ratio - frame.width)
         const v = fraction((y - photo.y) * ratio - y, photo.height * ratio - frame.height)
@@ -64,32 +64,28 @@ AnimatedDialog {
         Rectangle {
             id: frame
             Layout.alignment: Qt.AlignHCenter
-            implicitHeight: Math.min(406, Math.max(200, (dialog.parent?.height ?? 760) - 216))
-            implicitWidth: implicitHeight * 354 / 508
-            clip: true
-            color: Theme.canvas
-            Image {
-                id: photo
-                source: dialog.path ? "image://cardtone/back-edit/" + encodeURIComponent(dialog.path) : ""
-                asynchronous: true
-                cache: false
-                mipmap: true
-                readonly property real factor: dialog.ready
-                    ? Math.max(frame.width / sourceSize.width, frame.height / sourceSize.height) * dialog.zoom : 1
-                width: sourceSize.width * factor
-                height: sourceSize.height * factor
-                x: (frame.width - width) * dialog.panX
-                y: (frame.height - height) * dialog.panY
+            implicitHeight: dialog.frameHeight
+            implicitWidth: implicitHeight * dialog.aspectRatio
+            color: dialog.previewColor
+            CroppedImage {
+                id: preview
+                anchors.fill: parent
+                view: dialog
+                source: !dialog.path ? "" : dialog.sourcePrefix
+                    ? dialog.sourcePrefix + encodeURIComponent(dialog.path) : dialog.path
+                cache: !dialog.sourcePrefix
+                mipmap: !!dialog.sourcePrefix
+                opacity: dialog.previewOpacity
             }
             Label {
-                objectName: "backCropError"
+                objectName: dialog.prefix + "Error"
                 anchors.centerIn: parent
                 visible: photo.status === Image.Error
                 text: "无法读取图片，请换一张"
                 color: Theme.secondary
             }
             MouseArea {
-                objectName: "backCropArea"
+                objectName: dialog.prefix + "Area"
                 anchors.fill: parent
                 enabled: dialog.ready
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -111,8 +107,8 @@ AnimatedDialog {
             Label { text: "缩放"; color: Theme.secondary }
             Slider {
                 id: slider
-                objectName: "backCropZoom"
-                Accessible.name: "卡背缩放"
+                objectName: dialog.prefix + "Zoom"
+                Accessible.name: "缩放"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
                 from: 1; to: 4; value: dialog.zoom
@@ -139,7 +135,7 @@ AnimatedDialog {
                 text: Math.round(dialog.zoom * 100) + "%"; color: dialog.accent
             }
             IconAction {
-                objectName: "backCropReset"
+                objectName: dialog.prefix + "Reset"
                 symbol: "reset"; text: "重置取景"
                 onClicked: dialog.resetCrop()
             }
@@ -152,12 +148,12 @@ AnimatedDialog {
             }
             Item { Layout.fillWidth: true }
             IconAction {
-                objectName: "backCropCancel"
+                objectName: dialog.prefix + "Cancel"
                 symbol: "close"; caption: true; text: "取消"
                 onClicked: dialog.reject()
             }
             IconAction {
-                objectName: "backCropApply"
+                objectName: dialog.prefix + "Apply"
                 symbol: "confirm"; caption: true; text: "应用"; primary: true
                 enabled: dialog.ready
                 onClicked: dialog.accept()

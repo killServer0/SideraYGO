@@ -4,6 +4,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtCore
 import "Theme.js" as Theme
+import "ImageCrop.js" as Crop
 
 Item {
     id: sky
@@ -11,15 +12,20 @@ Item {
     required property bool editing
     property int variant: 0
     property bool stars: true
-    property string backgroundFile: ""
+    property string backgroundKey: ""
+    readonly property var backgroundView: Crop.parse(backgroundKey)
+    readonly property string backgroundFile: backgroundView.path
+    readonly property real backgroundAspect: width > 0 && height > 0 ? width / height : 16 / 9
+    readonly property real backgroundOpacity: editing ? 0.31 : (home ? 0.94 : 0.44) * (variant === 0 ? 1 : 0.64)
     property int fieldTransparency: Theme.defaultFieldTransparency
     property int sidebarTransparency: Theme.defaultSidebarTransparency
     readonly property real sidebarOpacity: 1 - sidebarTransparency / 100
     readonly property bool customBackground: wallpaper.status === Image.Ready
     function chooseBackground(file) {
-        backgroundFile = file.toString()
+        backgroundKey = file.toString()
         stars = true
     }
+    function editBackground(file) { backgroundCrop.edit(file.toString(), backgroundKey) }
     property bool glass: true
     property bool light: true
     readonly property var styles: [
@@ -63,21 +69,19 @@ Item {
         }
         onLoaded: {
             sky.variant=item.theme;sky.stars=item.stars;sky.glass=item.glass;sky.light=item.light
-            sky.backgroundFile=item.backgroundFile
+            sky.backgroundKey=item.backgroundFile
             sky.fieldTransparency=Math.max(0, Math.min(100, item.fieldTransparency))
             sky.sidebarTransparency=Math.max(0, Math.min(100, item.sidebarTransparency))
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
     Rectangle {anchors.fill:parent;color:sky.current.tint}
-    Image {
+    CroppedImage {
         id: wallpaper
         objectName: "customWallpaper"
         anchors.fill: parent
         source: sky.backgroundFile.startsWith("file:") ? sky.backgroundFile : ""
-        asynchronous: true
-        autoTransform: true
-        fillMode: Image.PreserveAspectCrop
+        view: sky.backgroundView
         opacity: field.opacity
     }
     Image {
@@ -85,7 +89,7 @@ Item {
         objectName: "defaultStarfield"
         visible: !sky.customBackground
         anchors.fill:parent;source:"art/astral.jpg";fillMode:Image.PreserveAspectCrop
-        opacity: !sky.stars ? 0 : sky.editing ? 0.31 : (sky.home ? 0.94 : 0.44)*(sky.variant===0?1:0.64)
+        opacity: sky.stars ? sky.backgroundOpacity : 0
         Behavior on opacity {NumberAnimation {duration:220}}
         // 坐标取自原图的亮星，随居中裁切一起缩放。
         readonly property real unit: Math.max(width / 1600, height / 960)
@@ -134,7 +138,18 @@ Item {
         id: backgroundDialog
         title: "选择背景图片"
         nameFilters: ["图片 (*.jpg *.jpeg *.png *.webp)"]
-        onAccepted: sky.chooseBackground(selectedFile)
+        onAccepted: sky.editBackground(selectedFile)
+    }
+    ImageCropDialog {
+        id: backgroundCrop
+        title: "调整背景"
+        prefix: "backgroundCrop"
+        aspectRatio: sky.backgroundAspect
+        maxFrameWidth: Math.min(800, (parent?.width ?? 1100) - 64)
+        previewColor: sky.current.tint
+        previewOpacity: sky.backgroundOpacity
+        onChangeFile: backgroundDialog.open()
+        onAccepted: sky.chooseBackground(resultPath())
     }
     component TransparencyRow: RowLayout {
         id: row
@@ -200,13 +215,14 @@ Item {
         function save() {
             if(!storage.item)return
             storage.item.theme=sky.variant;storage.item.stars=sky.stars
-            storage.item.backgroundFile=sky.backgroundFile
+            storage.item.backgroundFile=sky.backgroundKey
             storage.item.fieldTransparency=sky.fieldTransparency
             storage.item.sidebarTransparency=sky.sidebarTransparency
             storage.item.glass=sky.glass;storage.item.light=sky.light
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
         }
+        onAboutToHide: if (backgroundCrop.visible) backgroundCrop.reject()
         onClosed:save()
         ColumnLayout {
             width:parent.width;spacing:12
@@ -260,12 +276,13 @@ Item {
                                     radius:5;color:choice.modelData.tint
                                     border.width:choice.checked?2:1
                                     border.color:choice.hovered || choice.checked?choice.modelData.accent:Theme.border
-                                    Image {
-                                        anchors.fill:parent;anchors.margins:5
+                                    CroppedImage {
+                                        objectName: "backgroundPreview-" + choice.index
+                                        anchors.centerIn: parent
+                                        width: sky.customBackground ? Math.min(parent.width - 10, (parent.height - 10) * sky.backgroundAspect) : parent.width - 10
+                                        height: sky.customBackground ? width / sky.backgroundAspect : parent.height - 10
                                         source: sky.customBackground ? wallpaper.source : field.source
-                                        autoTransform: sky.customBackground
-                                        asynchronous: true
-                                        fillMode: Image.PreserveAspectCrop
+                                        view: sky.customBackground ? sky.backgroundView : null
                                         opacity:!sky.stars?0:choice.index===0?0.94:0.6
                                     }
                                     Rectangle {
@@ -317,7 +334,7 @@ Item {
                         IconAction {
                             objectName: "chooseBackground"
                             symbol: "import"; caption: true; text: "自定义背景"
-                            onClicked: backgroundDialog.open()
+                            onClicked: sky.customBackground ? sky.editBackground(sky.backgroundFile) : backgroundDialog.open()
                         }
                     }
                     TransparencyRow {

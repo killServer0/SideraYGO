@@ -16,7 +16,7 @@ ColumnLayout {
     property var choices: defaults
     readonly property string selected: choices.every(value => value === choices[0]) ? choices[0] : ""
     function choose(key) { choices = [key, key, key, key] }
-    function editLocal(path) { crop.edit(path === selected.split("?")[0] ? selected : path) }
+    function editLocal(path) { crop.edit(path, selected) }
     onVisibleChanged: if (!visible && crop.visible) crop.reject()
     function pathFor(key, index = 0) {
         if (key === "stardust") return stardustFor(index)
@@ -124,8 +124,12 @@ ColumnLayout {
         nameFilters: ["图片 (*.png *.jpg *.jpeg)"]
         onAccepted: picker.editLocal(selectedFile.toString())
     }
-    CardBackCrop {
+    ImageCropDialog {
         id: crop
+        title: "调整卡背"
+        prefix: "backCrop"
+        aspectRatio: 354 / 508
+        sourcePrefix: "image://cardtone/back-edit/"
         onChangeFile: file.open()
         onAccepted: picker.choose(resultPath())
     }
