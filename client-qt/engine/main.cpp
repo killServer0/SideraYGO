@@ -14,6 +14,7 @@ int main(int argc,char** argv) {
     const auto args=app.arguments();
     auto option=[&](const QString& flag){const int i=args.indexOf(flag);return i>=0?args.value(i+1):QString();};
     try {
+        if(args.contains("--check-engine"))return sidera::engine::checkEngine()?0:2;
         sidera::engine::loadContent(option("--data"),option("--super-pre"),
             option("--replay-scripts"),args.contains("--formal"));
         if(args.contains("--synchro-probe")){sidera::engine::probeSynchro();return 0;}

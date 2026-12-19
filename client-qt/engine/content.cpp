@@ -1,6 +1,7 @@
 #include "config.h"
 #include "data_manager.h"
 #include "content.h"
+#include "../../ocgcore/ocgapi.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -12,6 +13,11 @@ namespace {
 QString contentRoot, failure;
 QStringList scriptRoots;
 QHash<QString,QByteArray> scripts;
+QByteArray cardTypeSupport() {
+    QFile compat(":/engine/card_type.lua");
+    if(!compat.open(QIODevice::ReadOnly))return {};
+    return compat.readAll();
+}
 }
 namespace ygo {
 DataManager dataManager;
@@ -58,12 +64,34 @@ unsigned char* DataManager::ScriptReaderEx(const char* name,int* size) {
                 failure=QStringLiteral("缺少脚本 %1").arg(relative);
             return nullptr;
         }
+        // Install missing Card methods once per Lua state, before any card scripts run.
+        if(relative=="script/utility.lua") {
+            const auto compat=cardTypeSupport();
+            if(compat.isEmpty()){failure=QStringLiteral("无法加载卡片种类兼容脚本");return nullptr;}
+            bytes += '\n';
+            bytes += compat;
+        }
         scripts.insert(relative,bytes);
     }
     auto& bytes=scripts[relative];*size=int(bytes.size());return reinterpret_cast<unsigned char*>(bytes.data());
 }
 }
 namespace sidera::engine {
+// The updater runs this in a fresh staged process without a player directory or card pack.
+bool checkEngine() {
+    const auto compat=cardTypeSupport();
+    if(compat.isEmpty() || !QSqlDatabase::isDriverAvailable("QSQLITE"))return false;
+    scripts.insert("script/constant.lua","\n");
+    scripts.insert("script/utility.lua",compat);
+    scripts.insert("script/procedure.lua","\n");
+    scripts.insert("check.lua","assert(Card.GetCardType and Card.IsCardType and Card.IsAllCardTypes)");
+    set_script_reader(ygo::DataManager::ScriptReaderEx);
+    const auto duel=create_duel(1);
+    if(!duel)return false;
+    const bool ok=preload_script(duel,"check.lua")==OPERATION_SUCCESS && failure.isEmpty();
+    end_duel(duel);
+    return ok;
+}
 QString contentError(){return failure;}
 void loadContent(const QString& root,const QString& superPre,const QString& legacy,bool formal) {
     contentRoot=QFileInfo(root).canonicalFilePath();

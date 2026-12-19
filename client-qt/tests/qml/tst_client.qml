@@ -7841,6 +7841,8 @@ Item {
                 const detail=findChild(failure.contentItem,"replayFailureDetail")
                 verify(!!detail.text && !detail.visible)
                 verify(failure.explain("CallCardFunction: 卡库缺少卡片 101307067").includes("缺少"))
+                verify(failure.explain("attempt to call a nil value (method 'IsCardType')").includes("程序更新"))
+                verify(!failure.explain("attempt to call a nil value (global 'helper')").includes("程序更新"))
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-error.png")
                 mouseClick(findChild(failure.contentItem,"replayFailureToggle"))
                 tryCompare(detail,"visible",true)

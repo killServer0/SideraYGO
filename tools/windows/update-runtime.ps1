@@ -50,6 +50,21 @@ function Test-ReleaseStartup([string]$Program) {
     foreach ($name in @('QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','QML_IMPORT_PATH','QML2_IMPORT_PATH')) {
         $probe.EnvironmentVariables.Remove($name)
     }
+    # 主窗口能启动并不能证明引擎、Lua 和 SQLite 驱动可用。
+    $engine = [Diagnostics.ProcessStartInfo]::new()
+    $engine.FileName = "$Program\SideraEngine.exe"
+    $engine.WorkingDirectory = $Program
+    $engine.Arguments = '--check-engine'
+    $engine.UseShellExecute = $false
+    $engine.CreateNoWindow = $true
+    $engine.WindowStyle = 'Hidden'
+    $engine.EnvironmentVariables['PATH'] = $probe.EnvironmentVariables['PATH']
+    $engine.EnvironmentVariables.Remove('QT_PLUGIN_PATH')
+    $process = [Diagnostics.Process]::Start($engine)
+    try {
+        if (-not $process.WaitForExit(15000)) { $process.Kill(); throw '新引擎启动超时' }
+        if ($process.ExitCode -ne 0) { throw '新引擎启动验证失败' }
+    } finally { $process.Dispose() }
     $process = [Diagnostics.Process]::Start($probe)
     try {
         $log = $process.StandardError.ReadToEndAsync()

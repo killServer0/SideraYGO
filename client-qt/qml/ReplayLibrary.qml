@@ -135,6 +135,8 @@ AnimatedDialog {
             if (/卡库缺少卡片/.test(message)) return "当前卡库缺少录像中使用的卡片，请更新卡库后再试。"
             if (/超时/.test(message)) return "还原录像超时，请稍后再试。"
             if (/无法启动本机引擎/.test(message)) return "回放引擎未能启动，请检查客户端是否完整。"
+            if (/attempt to call a nil value \(method '[^']+'\)/.test(message))
+                return "回放引擎可能不支持这版卡片脚本，请检查 Sidera 程序更新。"
             if (/不支持此录像格式|扩展头不受支持/.test(message)) return "暂不支持这种录像格式。"
             if (/解压|读取录像|读取不完整|数据不足|数据截断|数据越界|数据不完整/.test(message))
                 return "无法读取录像，请检查文件是否完整。"

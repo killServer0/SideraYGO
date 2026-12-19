@@ -1,0 +1,11 @@
+version: 2
+updates:
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "0 5 * * *"
+      timezone: "Asia/Tokyo"
+    allow:
+      - dependency-name: "ocgcore"
+    open-pull-requests-limit: 1

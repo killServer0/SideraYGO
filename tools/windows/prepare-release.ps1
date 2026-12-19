@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$BuildNumber,
     [Parameter(Mandatory)][Security.Cryptography.RSA]$SigningKey,
+    [string]$EnginePath,
     [string]$Launcher = (Join-Path $PSScriptRoot '../../SideraYGO.exe')
 )
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,13 @@ foreach ($item in Get-ChildItem -LiteralPath $package -Recurse -Force) {
         $path -match '(^|/)(resources|user|deck|replay|\.env)(/|$)|\.(ydk|yrp|cdb|key|pem|pfx|ini)$') { throw "运行包中存在未确认的文件或目录 $path" }
     if ($item.PSIsContainer) { [IO.Directory]::CreateDirectory("$program\$path") | Out-Null }
     elseif ($path -ne 'deployment-smoke.log') { [IO.File]::Copy($item.FullName,"$program\$path") }
+}
+# 可复用上一版的干净 Package，仅替换发行副本中的引擎。CI 产物不写回开发目录。
+if ($EnginePath) {
+    $engine = Get-Item -LiteralPath $EnginePath
+    if ($engine.PSIsContainer -or $engine.Name -cne 'SideraEngine.exe' -or
+        ($engine.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '需要经过验证的 SideraEngine.exe' }
+    [IO.File]::Copy($engine.FullName,"$program\SideraEngine.exe",$true)
 }
 # Windows PowerShell 5.1 读取带 BOM 的 UTF-8 脚本。
 foreach ($script in @('update-runtime.ps1','publish-runtime.ps1','cleanup-runtime.ps1')) {

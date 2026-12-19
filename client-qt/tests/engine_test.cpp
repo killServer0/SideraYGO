@@ -1118,6 +1118,74 @@ end
         }
         a.leave();
     }
+    void cardTypeScriptCompatibility() {
+        // Run on core update PRs too, without a downloaded card pack or player replay.
+        QTemporaryDir pack;
+        QVERIFY(pack.isValid() && QDir(pack.path()).mkpath("script"));
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","card-type-fixture");
+            db.setDatabaseName(pack.filePath("cards.cdb"));QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec("CREATE TABLE datas(id,ot,alias,setcode,type,atk,def,level,race,attribute,category)"));
+            QVERIFY(query.exec("INSERT INTO datas VALUES(14558127,3,0,0,33,0,0,3,1,1,0),"
+                               "(89631155,3,0,0,17,0,0,8,1,1,0),(23995346,3,0,0,81,0,0,12,1,1,0)"));
+        }
+        QSqlDatabase::removeDatabase("card-type-fixture");
+        for(const auto name:{"utility.lua","procedure.lua"}) {
+            QFile file(pack.filePath(QStringLiteral("script/")+name));
+            QVERIFY(file.open(QIODevice::WriteOnly));file.write("\n");
+        }
+        QFile constants(pack.filePath("script/constant.lua"));
+        QVERIFY(constants.open(QIODevice::WriteOnly));
+        constants.write("TYPE_MONSTER=1 TYPE_SPELL=2 TYPE_FUSION=64 EFFECT_TYPE_SINGLE=1\n"
+                        "EFFECT_FLAG_INITIAL=1 EFFECT_FLAG_SINGLE_RANGE=0x20000 EFFECT_CHANGE_TYPE=117\n"
+                        "EFFECT_ADD_CARD_TYPE=377 EFFECT_REMOVE_CARD_TYPE=378 EFFECT_CHANGE_CARD_TYPE=379\n");
+        constants.close();
+        QFile script(pack.filePath("script/c14558127.lua"));
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        // The previous copy has a controller by now, so its single effects are active.
+        script.write(R"lua(
+local previous
+function c14558127.initial_effect(c)
+    if previous then
+        assert(previous:IsAllCardTypes(TYPE_MONSTER+TYPE_FUSION))
+        assert(not previous:IsCardType(TYPE_SPELL))
+    end
+    previous=c
+    assert(c:IsCardType(TYPE_MONSTER+TYPE_SPELL))
+    assert(not c:IsAllCardTypes(TYPE_MONSTER+TYPE_SPELL))
+    local function apply(code,value)
+        local e=Effect.CreateEffect(c)
+        e:SetType(EFFECT_TYPE_SINGLE)
+        e:SetCode(code)
+        e:SetValue(value)
+        c:RegisterEffect(e)
+    end
+    apply(EFFECT_CHANGE_TYPE,TYPE_SPELL)
+    apply(EFFECT_CHANGE_CARD_TYPE,TYPE_MONSTER)
+    apply(EFFECT_ADD_CARD_TYPE,TYPE_FUSION)
+    apply(EFFECT_REMOVE_CARD_TYPE,TYPE_MONSTER)
+    apply(EFFECT_ADD_CARD_TYPE,function(e,tc)
+        assert(tc:GetCardType()==TYPE_FUSION)
+        return TYPE_MONSTER
+    end)
+end
+)lua");
+        script.close();
+        DuelSession session;EngineService service(session);
+        service.setDataRoot(pack.path());
+        DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(14558127);
+        QVERIFY(service.startPractice(deck.data()));
+        QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QVERIFY2(!session.request().isEmpty(),qPrintable(service.error()));
+        const auto replay=QUrl::fromLocalFile(pack.filePath("compat.yrp"));
+        QVERIFY(service.savePracticeReplay(replay));
+        service.stopPractice();
+        QSignalSpy failed(&service,&EngineService::replayFailed);
+        QVERIFY(service.openReplay(replay));
+        QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QVERIFY2(session.replayMode(),failed.isEmpty()?"Replay failed":qPrintable(failed.first().first().toString()));
+    }
     void replayRetriesWithIsolatedScripts() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));

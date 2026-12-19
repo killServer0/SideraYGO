@@ -105,6 +105,23 @@ Install-ClientRelease $program
 if ($requests.Count -ne 1 -or (Get-TestVersion) -ne $new) { throw '已是最新或已退出使用的包重复下载' }
 Write-Output 'PASS: current version skips downloads and old version cannot overwrite it'
 
+# 模拟上个构建与当前构建只有决斗引擎不同。复用临时安装，不读取真实用户资源。
+$program = "$install\versions\$new"
+$engineHash = (Get-FileHash -LiteralPath "$program\SideraEngine.exe").Hash
+$clientHash = (Get-FileHash -LiteralPath "$program\SideraYGO.exe").Hash
+[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
+[IO.File]::WriteAllText("$program\SideraEngine.exe",'old engine')
+$requests.Clear()
+Install-ClientRelease $program
+$engineVersion = Get-TestVersion
+$updated = "$install\versions\$engineVersion"
+if ($engineVersion -eq $new -or [IO.File]::ReadAllText("$install\.previous-$engineVersion").Trim() -ne $new -or
+    [IO.File]::ReadAllText("$program\SideraEngine.exe") -ne 'old engine' -or
+    (Get-FileHash -LiteralPath "$updated\SideraEngine.exe").Hash -ne $engineHash -or
+    (Get-FileHash -LiteralPath "$updated\SideraYGO.exe").Hash -ne $clientHash -or
+    ($requests -join ',') -cne 'sidera-win-x64.json,win-2/engine.zip') { throw '引擎单独更新或版本切换失败' }
+Write-Output 'PASS: only engine.zip downloaded, client unchanged, old engine retained'
+
 # 用同一份发行材料里的另一份安装，验证只有维护脚本变更时无需下载运行库。
 $install = "$fixture\portable\build\sideraygo-portable"
 $program = "$install\versions\$(Get-TestVersion)"

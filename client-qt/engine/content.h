@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 namespace sidera::engine {
+bool checkEngine();
 void loadContent(const QString& root,const QString& superPre,const QString& legacy,bool formal);
 QString contentError();
 void probeSynchro();
