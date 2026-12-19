@@ -448,6 +448,7 @@ end
         session.setChainMode(1);session.setPresentationEnabled(true);
         DeckList deck;for(int i=0;i<40;++i)deck.zones[0].append(89631139);
         QList<int> phases,durations,bannerDurations;QList<qint64> times,bannerTimes;QStringList bannerTexts;QElapsedTimer clock;clock.start();
+        QList<int> openingTurns,openingPlayers;
         QList<qint64> firstDrawTimes[2];QList<int> openingDrawDelays[2];
         connect(&session,&DuelSession::animationRequested,this,[&](const QVariantMap& event){
             const auto from=event["from"].toMap(),to=event["to"].toMap();
@@ -456,6 +457,10 @@ end
             }
             if(event["kind"]=="banner") {bannerDurations.append(event["duration"].toInt());bannerTimes.append(clock.elapsed());bannerTexts.append(event["text"].toString());}
             if(event["kind"]=="banner" && session.state().phase && event["text"]==session.info()["phaseName"]){
+                if(event.value("previousPhase",-1).toInt()==0) {
+                    openingTurns.append(event.value("turn",-1).toInt());
+                    openingPlayers.append(event.value("turnPlayer",-1).toInt());
+                }
                 phases.append(session.state().phase);durations.append(event["duration"].toInt());times.append(clock.elapsed());
             }
         });
@@ -473,7 +478,10 @@ end
         for(int i=0;i<options.size();++i)if(options[i].toMap()["label"].toString().contains(QStringLiteral("结束回合"))){action=i;break;}
         QVERIFY(action>=0);QVERIFY(session.answer(request["serial"].toInt(),{action}));
         QTRY_VERIFY_WITH_TIMEOUT(session.state().turn>=2 && session.state().phase==4 && !session.request().isEmpty(),15000);
-        QVERIFY(bannerTexts.contains(QStringLiteral("第 2 回合")));
+        // 对手自动跳过操作，再次轮到我方时已是第三回合。每回合只在首个阶段带上归属。
+        QCOMPARE(openingTurns,QList<int>({1,2,3}));
+        QCOMPARE(openingPlayers,QList<int>({0,1,0}));
+        QVERIFY(!bannerTexts.contains(QStringLiteral("第 2 回合")));
         for(int i=0;i<bannerDurations.size();++i) {
             QVERIFY2(QList<int>({160,320,500}).contains(bannerDurations[i]),qPrintable(bannerTexts[i]));
             if(i)QVERIFY2(bannerTimes[i]-bannerTimes[i-1]>=bannerDurations[i-1]-10,qPrintable(bannerTexts[i-1]+" -> "+bannerTexts[i]));

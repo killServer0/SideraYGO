@@ -2531,6 +2531,27 @@ private slots:
         QTRY_COMPARE(s.state().phase,4);
         QVERIFY(s.active());
     }
+    void firstPhaseCarriesTurnWithoutHoldingRequests() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        peer->write(wire::packet(1,QByteArray::fromHex("2801"))
+                    +wire::packet(1,QByteArray::fromHex("290200"))
+                    +wire::packet(1,QByteArray::fromHex("290400")));
+        QTRY_COMPARE(s.state().phase,4);
+        QCOMPARE(events.size(),2);
+        const auto first=events[0][0].toMap(),second=events[1][0].toMap();
+        QCOMPARE(first["style"].toString(),QStringLiteral("phase"));
+        QCOMPARE(first["turn"].toInt(),1);
+        QCOMPARE(first["turnPlayer"].toInt(),1);
+        QCOMPARE(first["previousPhase"].toInt(),0);
+        QCOMPARE(first["phase"].toInt(),2);
+        QCOMPARE(second["previousPhase"].toInt(),2);
+        QCOMPARE(first.value("hold",-1).toInt(),0);
+        QCOMPARE(second.value("hold",-1).toInt(),0);
+    }
     void visualEventsKeepHiddenDrawsPrivate() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));

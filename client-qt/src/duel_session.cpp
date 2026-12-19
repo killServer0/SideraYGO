@@ -798,16 +798,14 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8(),npos=r.u8();
         events.append(QVariantMap{{"kind","position"},{"duration",260},{"from",location(p,l,s,pos)},{"to",location(p,l,s,npos)},
             {"card",cardAt(state_,p,l,s,npos)},{"fromCard",cardAt(before,p,l,s,pos)}});
-    } else if(msg==41 || msg==40) {
+    } else if(msg==41) {
+        // 新回合只更新状态。首个实际阶段携带回合信息，跳过抽卡时也不虚构阶段。
+        // 视角随消息固化，避免动画先于界面属性刷新时读到上一回合。
         const auto info=state_.info();
-        QVariantMap banner{{"kind","banner"},{"style",msg==41?"phase":"turn"},{"duration",msg==41?160:320},
-            {"text",msg==41?info.value("phaseName").toString():QStringLiteral("第 %1 回合").arg(state_.turn)}};
-        if(msg==41) {
-            // 动画先于界面属性刷新发出。随消息带上阶段，避免读取上一帧或依赖本地化名称。
-            banner["phase"]=state_.phase;
-            banner["previousPhase"]=before.phase;
-        }
-        events.append(banner);
+        // 本地练习的快速开局保留原步距，联机不能让播报占用玩家计时。
+        events.append(QVariantMap{{"kind","banner"},{"style","phase"},{"duration",160},{"hold",practiceMode_ ? 160 : 0},
+            {"phase",state_.phase},{"previousPhase",before.phase},{"text",info.value("phaseName")},
+            {"turn",state_.turn},{"turnPlayer",info.value("turnPlayer")}});
     } else if(msg==110 || msg==111) {
         // 宣言后可能无效、回卷或更换对象。只按伤害计算帧中的双方位置演出碰撞。
         const int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();

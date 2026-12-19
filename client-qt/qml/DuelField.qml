@@ -5,17 +5,15 @@ import "CardGeometry.js" as Geometry
 
 Item {
     id: field
-    FontLoader { id: numberFont; source: "art/Oxanium.ttf" }
     property var scene: ({})
     property var interaction: null
     property int phase: 0
     readonly property alias countdown: countdown
-    function showPhase(duration,tint) {
-        phaseLight.color=tint
-        phasePulse.duration=duration
-        phasePulse.restart()
-    }
-    function clearPhase() {phasePulse.stop();phaseLight.opacity=0}
+    property int turnPlayer: 0
+    property bool phaseCovered: false
+    signal phasePointed()
+    // 跨请求保留，第一次单击立即提交，仅拦住紧跟着落在同一格的第二击。
+    property double battleClickTime: 0
     property int gameNumber: 1
     property int turn: 0
     property bool live: false
@@ -211,6 +209,11 @@ Item {
     readonly property real projectedHeight: 720 * tiltSine / (1 + depthRatio)
     readonly property real fitScale: Math.min(width / 1000, height / projectedHeight)
     function depthScale(y) { return 1 / (1 + perspective * (1 - y / 720)) }
+    // 抵消场心左右两格的透视斜切，保留牌桌的定位和缩放。
+    function upright(offset,centerY) {
+        const shear = -offset * perspective * depthScale(360) / 720
+        return Qt.matrix4x4(1,shear,0,-shear*centerY, 0,1,0,0, 0,0,1,0, 0,0,0,1)
+    }
     // 列表卡面保持正向，宽度采用对应场上卡堆中心处的投影比例。
     function zoneCardHeight(player, location) {
         const centerY = location === 16 ? (player === 0 ? 488 : 232) : 360
@@ -496,71 +499,98 @@ Item {
                         }
                     }
                 }
-                Label {
+                Item {
                     id: phaseIndicator
                     objectName: "currentPhaseIndicator"
-                    opacity: field.entryProgress
+                    readonly property alias text: phaseName.text
+                    readonly property alias truncated: phaseName.truncated
+                    readonly property color owner: field.turnPlayer === 1 ? "#ff9fb8" : "#96e7ff"
+                    readonly property int step: ["DP","SP","M1","BP","M2","EP"].indexOf(field.phaseLabel(field.phase))
                     visible: field.live && text.length > 0
-                    x: 180 + (128 - width) / 2; y: 296 + (128 - height) / 2
-                    width: 100; height: 68; topPadding: 26
-                    text: field.interaction?.classic ? field.interaction.phaseName : field.phaseLabel(field.phase)
-                    font.pixelSize: field.interaction?.classic ? 20 : 29; font.weight: Font.Bold
-                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 13
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    color: Theme.number; font.family: field.interaction?.classic ? Qt.application.font.family : numberFont.name
-                    background: Rectangle {
-                        color: Theme.badge; border.color: Theme.badgeBorder; radius: 5
-                        Rectangle {
-                            id:phaseLight;objectName:"phaseLight"
-                            anchors.fill:parent;radius:5;opacity:0
-                            color:Theme.own
-                            NumberAnimation {id:phasePulse;target:phaseLight;property:"opacity";from:0.45;to:0;easing.type:Easing.OutQuad}
+                    opacity: field.phaseCovered ? 0 : field.entryProgress
+                    x: 244-width/2; y: 360-height/2
+                    width: 124; height: 80
+                    transform: Matrix4x4 { matrix: field.upright(-256,phaseIndicator.height/2) }
+                    Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合"+ownerLabel.text+"，"+text
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 2; height: 27
+                        Text {
+                            objectName: "currentGameTurn"
+                            width: Math.min(70,implicitWidth); height: parent.height
+                            verticalAlignment: Text.AlignVCenter
+                            textFormat: Text.StyledText
+                            text: "第 <font size='+1'><b><i>"+field.turn+"</i></b></font> 回合"
+                            font.pixelSize: 15; font.weight: Font.Medium
+                            fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
+                            color: phaseIndicator.owner
+                        }
+                        Text {
+                            id: ownerLabel
+                            objectName: "phaseOwner"
+                            height: parent.height; verticalAlignment: Text.AlignVCenter
+                            text: field.turnPlayer === 1 ? " · 对方" : " · 我方"
+                            color: phaseIndicator.owner; font.pixelSize: 15
                         }
                     }
-                    Accessible.name: "第 "+field.gameNumber+" 局，第 "+field.turn+" 回合，当前阶段 " + text
                     Text {
-                        objectName: "currentGameTurn"
-                        anchors.top: parent.top; anchors.topMargin: 7; anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - 12; horizontalAlignment: Text.AlignHCenter
-                        text: field.interaction?.classic ? "第 "+field.turn+" 回合" : "G"+field.gameNumber+" · T"+field.turn
-                        font.pixelSize: 18; font.family: numberFont.name; font.weight: Font.DemiBold
-                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 11
-                        color: "#acd9ff"
+                        id: phaseName
+                        y: 32; width: parent.width; height: 34
+                        text: field.interaction?.classic ? field.interaction.phaseName : field.phaseLabel(field.phase)
+                        font.pixelSize: 21; font.weight: Font.Bold
+                        fontSizeMode: Text.HorizontalFit; minimumPixelSize: 15
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        color: phaseIndicator.step === 3 ? "#ffda94" : "#f1f7ff"
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1,-0.105,0,1.8, 0,1,0,0, 0,0,1,0, 0,0,0,1) }
                     }
-                    Rectangle {
-                        y: 27; height: 1; width: 80; anchors.horizontalCenter: parent.horizontalCenter
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0; color: "transparent" }
-                            GradientStop { position: 0.5; color: "#a48acbff" }
-                            GradientStop { position: 1; color: "transparent" }
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 74; spacing: 3
+                        transform: Matrix4x4 { matrix: Qt.matrix4x4(1,-0.466,0,1, 0,1,0,0, 0,0,1,0, 0,0,0,1) }
+                        Repeater {
+                            model: 6
+                            Rectangle {
+                                required property int index
+                                readonly property bool current: index === phaseIndicator.step
+                                width: current ? 23 : 12; height: 3.5
+                                color: current ? (phaseIndicator.step === 3 ? "#ffca79" : phaseIndicator.owner)
+                                    : index < phaseIndicator.step ? Qt.alpha(phaseIndicator.owner,0.5) : "#52617fa2"
+                                Rectangle {
+                                    visible: parent.current
+                                    anchors.centerIn: parent
+                                    width: parent.width+3; height: 10; radius: 4
+                                    gradient: Gradient {
+                                        GradientStop { position: 0; color: "transparent" }
+                                        GradientStop { position: 0.5; color: Qt.alpha(phaseIndicator.step === 3 ? "#ffca79" : phaseIndicator.owner,0.45) }
+                                        GradientStop { position: 1; color: "transparent" }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 Repeater {
                     model: field.interaction ? field.interaction.phaseOptions : []
-                    delegate: UiButton {
+                    delegate: PhaseAction {
                         id: phaseButton
                         required property var modelData
                         objectName: "phaseAction-" + modelData.index
-                        opacity: field.entryProgress
-                        // EP 始终占右格，BP/M2 占中格；可选项数量和顺序不改变按钮位置。
-                        x: (modelData.phase === 512 ? 692 : 436) + (128 - width) / 2
-                        y: 296 + (128 - height) / 2 + (field.interaction?.classic && modelData.phase===512 ? 20 : 0)
-                        width: 100; height: 43
-                        text: field.phaseLabel(modelData.phase)
-                        font: phaseIndicator.font
-                        topPadding: 2; bottomPadding: 0
-                        background: Rectangle {
-                            radius: 6
-                            border.color: phaseButton.activeFocus || phaseButton.hovered ? Theme.own : "#658fbd"
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: phaseButton.down ? "#132440" : phaseButton.hovered ? "#40668e" : "#29476d" }
-                                GradientStop { position: 1; color: phaseButton.down ? "#233d5a" : phaseButton.hovered ? "#213e65" : "#142746" }
-                            }
+                        phase: modelData.phase
+                        text: field.interaction?.classic ? (phase === 8 ? "战斗" : phase === 256 ? "主要 2" : "结束")
+                                                         : field.phaseLabel(phase)
+                        Accessible.name: modelData.label
+                        opacity: field.phaseCovered ? 0 : field.entryProgress
+                        x: (phase === 512 ? 756 : 500) - width/2
+                        y: 360-height/2
+                        transform: Matrix4x4 { matrix: field.upright(phaseButton.phase === 512 ? 256 : 0,phaseButton.height/2) }
+                        onPointed: field.phasePointed()
+                        onClicked: {
+                            // QML Timer 随渲染帧推进，掉帧时不能拖长防双击窗口。
+                            const now=Date.now()
+                            if (phase === 256 && now>=field.battleClickTime && now-field.battleClickTime<300) return
+                            if (phase === 8) field.battleClickTime=now
+                            field.interaction.send(modelData.index,field.interaction.request.serial)
                         }
-                        ToolTip.visible: hovered; ToolTip.text: modelData.label
-                        onClicked: field.interaction.send(modelData.index, field.interaction.request.serial)
                     }
                 }
                 Repeater {

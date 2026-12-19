@@ -57,6 +57,7 @@ qt_add_qml_module(SideraYGO
     qml/AstralBackdrop.qml qml/CardBackPicker.qml qml/StardustGlints.qml qml/DuelResultDialog.qml qml/HistoryList.qml qml/SearchInput.qml qml/PublicCardGrid.qml
     qml/DuelPromptGlass.qml qml/DuelPromptButton.qml
     qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/DockAccent.qml qml/DockFace.qml qml/WaitHeading.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
+    qml/PhaseAction.qml qml/PhaseAnnouncement.qml
     qml/ChainMarkers.qml qml/ChatEmotes.js qml/DuelClock.qml qml/FieldCountdown.qml
     RESOURCES qml/art/rps-scissors.svg qml/art/rps-rock.svg qml/art/rps-paper.svg
     qml/art/emotes/laugh.png qml/art/emotes/ridiculous.png qml/art/emotes/stick_tongue.png qml/art/emotes/reluctant.png

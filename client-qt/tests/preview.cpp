@@ -6,6 +6,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlPropertyMap>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -52,6 +53,7 @@ int main(int argc, char **argv) {
     QQuickStyle::setStyle("Basic");
 
     const bool home = args[2] == "home";
+    const bool phase = args[2] == "phase";
     const auto code = args[3].toUInt();
     sidera::ClientController client;
     if (!client.loadData(QUrl::fromLocalFile(args[1]))) return 2;
@@ -70,6 +72,23 @@ int main(int argc, char **argv) {
     if (!window || window->isVisible()) {
         qWarning() << component.errors();
         return 3;
+    }
+    if (phase) {
+        auto *field = window->findChild<QQuickItem *>("duelField");
+        auto *control = window->findChild<QQuickItem *>("duelInteraction");
+        if (!field || !control) return 3;
+        field->setProperty("live", true);
+        field->setProperty("turn", 4);
+        field->setProperty("phase", 4);
+        control->setProperty("phaseName", QStringLiteral("主要阶段 1"));
+        const QVariantList options{QVariantMap{{"index",0},{"phase",8},{"label",QStringLiteral("进入战斗阶段")}},
+                                   QVariantMap{{"index",1},{"phase",512},{"label",QStringLiteral("结束回合")}}};
+        const QVariantMap request{{"serial",1},{"message",11},{"options",options}};
+        auto *session = new QQmlPropertyMap(control);
+        session->insert("request",request);
+        session->insert("info",QVariantMap{});
+        session->insert("error",QString{});
+        control->setProperty("session",QVariant::fromValue(session));
     }
     auto *screen = app.primaryScreen();
     window->setScreen(screen);
@@ -91,10 +110,29 @@ int main(int argc, char **argv) {
             return;
         }
         QDir out("build/preview");
-        const auto base = out.absoluteFilePath(home ? QStringLiteral("home") : QStringLiteral("duel-%1").arg(code));
+        const auto base = out.absoluteFilePath(home ? QStringLiteral("home") : phase ? QStringLiteral("phase") : QStringLiteral("duel-%1").arg(code));
         bool ok = out.mkpath(".") && frame.save(base + ".png");
         qInfo().noquote() << "D3D11" << window->size() << "DPR" << ratio << frame.size() << base + ".png";
         if (!home) {
+            if (phase) {
+                auto *field = window->findChild<QQuickItem *>("duelField");
+                const auto rect = field->mapRectToScene(field->boundingRect());
+                const auto strip = QRectF(rect.left(),rect.center().y()-rect.height()*0.18,
+                                          rect.width(),rect.height()*0.28).toAlignedRect();
+                ok = ok && frame.copy(strip).save(base + "-strip.png");
+                // 隐藏窗口没有持续渲染的动画帧，逐个送入真实播报并定格在入场结束处。
+                auto *banner = window->findChild<QQuickItem *>("duelBanner");
+                if (!banner) { app.exit(4); return; }
+                for (int p : {1,4,8}) {
+                    const QVariantMap event{{"kind","banner"},{"style","phase"},{"phase",p},{"turn",4},
+                        {"turnPlayer",p==1 ? 1 : 0},{"previousPhase",p==1 ? 0 : 2},
+                        {"text",p==1 ? QStringLiteral("抽卡阶段") : QStringLiteral("主要阶段 1")}};
+                    ok = ok && QMetaObject::invokeMethod(banner,"play",Q_ARG(QVariant,QVariant(event)));
+                    banner->setProperty("slide",0);
+                    banner->setOpacity(1);
+                    ok = ok && window->grabWindow().copy(strip).save(base + QStringLiteral("-%1.png").arg(p));
+                }
+            }
             auto *panel = window->findChild<QQuickItem *>("cardInformationPanel");
             if (!panel || !panel->isVisible()) {
                 app.exit(4);

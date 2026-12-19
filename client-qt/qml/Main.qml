@@ -80,7 +80,6 @@ ApplicationWindow {
             window.pinnedDetail=null
             duelInteraction.browser.close()
             client.hoveredInstance=0
-            duelField.clearPhase()
             duelAnimations.clear()
             duelAnimations.collectSide(window.scene,openingScene)
         }
@@ -665,6 +664,9 @@ ApplicationWindow {
                             interaction: duelInteraction
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
+                            turnPlayer: window.session.info.turnPlayer ?? 0
+                            phaseCovered: duelAnimations.phaseVisible
+                            onPhasePointed: duelAnimations.dismissPhase()
                             gameNumber: window.session.info.gameNumber || 1
                             countdown.info: fieldStatus.info
                             countdown.playing: window.networkDuel && !window.session.observer && !window.session.reconnecting
@@ -1052,7 +1054,7 @@ ApplicationWindow {
         noticeHost: null
         centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
-        onPhaseStarted: (duration,tint) => duelField.showPhase(duration,tint)
+        phaseUnit: duelInteraction.cellWidth / 92
         onPracticeCollected:homeTransition.finishPractice()
         onSideCollected:{
             // 换备时若离房，回程镜头也从已经收好的牌桌开始。
@@ -1114,7 +1116,6 @@ ApplicationWindow {
             }
             function resetPresentation() {
                 window.pinnedDetail=null
-                duelField.clearPhase()
                 fieldStatus.resetLife()
                 duelAnimations.clear()
             }

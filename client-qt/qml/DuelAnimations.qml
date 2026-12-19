@@ -58,7 +58,9 @@ Item {
     signal practiceCollected()
     signal sideCollected()
     property bool centerOccupied: false
-    signal phaseStarted(int duration, color tint)
+    property real phaseUnit: 1
+    readonly property bool phaseVisible: banner.phase && banner.visible
+    function dismissPhase() { if (banner.phase) banner.clear() }
     property double hintedZones: 0
     Timer {id: zoneHintTimer;interval: 667;onTriggered: animationSurface.hintedZones=0}
     readonly property int activeCount: flights.length
@@ -973,6 +975,6 @@ Item {
         maximumHeight: animationSurface.noticeHost ? parent.height-12 : animationSurface.height
         visible: opacity>0 && !occupied
         occupied: animationSurface.centerOccupied
-        onPhaseStarted: (duration,tint) => animationSurface.phaseStarted(duration,tint)
+        phaseUnit: animationSurface.phaseUnit
     }
 }

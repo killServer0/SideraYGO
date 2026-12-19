@@ -3828,9 +3828,9 @@ Item {
                     text:"阶段",playbackRate:rate,duration:Math.round(160/rate)})
             }
             phase(1,0)
-            compare(ribbon.duration,460)
+            compare(ribbon.duration,820)
             phase(4,2)
-            compare(ribbon.duration,800)
+            compare(ribbon.duration,735)
             compare(ribbon.subtitle,"MAIN PHASE 1")
             phase(8,4,2)
             compare(ribbon.duration,400)
@@ -3848,7 +3848,7 @@ Item {
             phase(256,128)
             compare(ribbon.subtitle,"MAIN PHASE 2")
             phase(512,256,4)
-            compare(ribbon.duration,200)
+            compare(ribbon.duration,158)
             tryVerify(()=>ribbon.opacity>0)
             tryCompare(ribbon,"opacity",0)
             phase(4,2)
@@ -3857,7 +3857,6 @@ Item {
         }
         function test_duelBannerContentFits() {
             const animation=item("duelAnimations"), ribbon=item("duelBanner")
-            const label=findChild(ribbon,"duelBannerTitle")
             try {
                 for(const [phase,text,tag] of [[1,"抽卡阶段","draw"],[2,"准备阶段","standby"],
                         [4,"主要阶段 1","main1"],[8,"战斗开始","battle"],[256,"主要阶段 2","main2"],
@@ -3865,8 +3864,11 @@ Item {
                     animation.play({kind:"banner",style:phase ? "phase" : "",phase,text,duration:667})
                     tryCompare(ribbon,"opacity",1)
                     verifyFieldCenter(ribbon)
+                    const label=findChild(ribbon,phase ? "phaseTitle" : "duelBannerTitle")
+                    verify(label.visible)
                     compare(label.lineCount,1)
                     verify(label.contentWidth<=label.width)
+                    if(phase) verify(label.parent.width<ribbon.width && label.parent.height<=ribbon.height)
                     compare(animation.transitionBusy,!phase)
                     if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/notice-"+tag+".png")
                 }
@@ -3998,9 +4000,15 @@ Item {
         function test_duelBannerFollowsDock() {
             const animation = item("duelAnimations"), banner = item("duelBanner")
             try {
-                animation.play({kind:"banner", style:"turn", text:"第 3 回合", duration:5000})
+                animation.play({kind:"banner",style:"phase",phase:1,previousPhase:0,turn:3,turnPlayer:1,
+                                text:"抽卡阶段",playbackRate:0.25})
                 tryCompare(banner, "opacity", 1)
                 tryCompare(banner, "slide", 0)
+                const line=findChild(banner,"phaseTurnLine")
+                verify(line.visible)
+                compare(line.text,"第 3 回合 · 对方")
+                compare(banner.text,"抽卡阶段")
+                verify(!animation.transitionBusy)
                 for(const size of test_layout_data()) {
                     ui.width = size.w
                     ui.height = size.h
@@ -4009,6 +4017,16 @@ Item {
                     if(captureDirectory && size.tag === "standard")
                         grabImage(ui.contentItem).save(captureDirectory + "/field-turn.png")
                 }
+                animation.play({kind:"banner",style:"phase",phase:2,previousPhase:0,turn:4,turnPlayer:0,text:"准备阶段"})
+                tryCompare(banner,"opacity",1)
+                compare(line.text,"第 4 回合 · 我方")
+                verify(line.visible)
+                compare(banner.duration,570)
+                animation.play({kind:"banner",style:"phase",phase:4,previousPhase:2,turn:4,turnPlayer:0,text:"主要阶段 1"})
+                tryCompare(banner,"opacity",1)
+                verify(!line.visible)
+                animation.dismissPhase()
+                compare(banner.opacity,0)
             } finally {
                 animation.clear()
             }
@@ -5321,6 +5339,44 @@ Item {
             const button = findChild(board.field, "phaseAction-4")
             verify(button !== null);compare(button.text, "BP")
             mouseClick(button);compare(testSession.answeredChoices, [4])
+        }
+        function test_phaseTouchReleaseAndDoubleClick() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.control.browserHost=board
+            board.control.phaseName="主要阶段 1"
+            board.field.phase=4
+            board.field.live=true
+            testSession.request={serial:86,message:11,options:[
+                {index:9,phase:8,label:"进入战斗阶段"},{index:7,phase:512,label:"结束回合"}]}
+            waitForRendering(board)
+            const action=findChild(board.field,"phaseAction-9"),end=findChild(board.field,"phaseAction-7")
+            compare(action.text,"战斗");compare(end.text,"结束")
+            const plane=findChild(board.field,"duelPlane")
+            for(const b of [action,end]){
+                const center=b.mapToItem(plane,b.width/2,b.height/2)
+                fuzzyCompare(center.y,360,0.01)
+                fuzzyCompare(center.x,b===end?756:500,0.01)
+                const strip=findChild(b,"phaseStrip")
+                mouseMove(b,b.width/2,b.height/2)
+                tryVerify(()=>strip.width>100)
+                mousePress(b,b.width/2,b.height/2)
+                tryVerify(()=>strip.width<80)
+                mouseMove(b,-20,b.height/2)
+                mouseRelease(b,-20,b.height/2)
+                compare(testSession.answerCount,0)
+            }
+            mouseClick(action,9,10)
+            compare(testSession.answeredChoices,[9])
+            testSession.request={serial:87,message:10,options:[
+                {index:5,phase:256,label:"进入主要阶段 2"},{index:3,phase:512,label:"结束回合"}]}
+            const next=findChild(board.field,"phaseAction-5")
+            compare(next.text,"主要 2")
+            mouseClick(next,9,10)
+            compare(testSession.answerCount,1,"双击不能跳过战斗阶段")
+            wait(320)
+            mouseClick(next)
+            compare(testSession.answeredChoices,[5])
+            compare(testSession.answeredSerial,87)
         }
         function test_phaseButtonsHaveFixedCells_data() {
             return [
@@ -8399,7 +8455,8 @@ Item {
                 verify(item("firstBadge-0").visible)
                 verify(item("playerFrame-0").current)
                 verify(!item("playerFrame-1").current)
-                compare(gameTurn.text,"第 1 回合")
+                compare(gameTurn.text.replace(/<[^>]*>/g,""),"第 1 回合")
+                compare(findChild(phase,"phaseOwner").text," · 我方")
                 compare(client.scene.opponentGrave.length, 6)
                 if(captureDirectory && (data.tag === "minimum" || data.tag === "standard" || data.tag === "maximized")) {
                     wait(750)

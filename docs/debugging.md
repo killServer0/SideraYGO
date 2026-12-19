@@ -36,11 +36,14 @@ $env:QT_QUICK_BACKEND = 'software'
 ```powershell
 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -CardCode 14558127
 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -Scene Home
+pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action Preview -Scene Phase
 ```
 
 输出在 `build/preview/`，同场景同卡号再次出图会覆盖上次预览。对局使用本地示例牌桌，输出 `duel-卡号.png` 和同帧裁出的 `duel-卡号-detail.png`，首页输出 `home.png`。使用主屏可用区域扣除标题栏估算最大化内容区，按主屏实际缩放绘制。对照字重请打开 PNG 原图，聊天缩略图会再次缩放。
 
 Preview 单独构建 `sidera_preview`，不加入常规构建、测试和发行包。在正常的 Windows 开发环境单独调用，若当前环境强制离屏平台或软件后端，工具会拒绝输出。可在调用进程中设置 `QSG_INFO=1` 核对图形设备。升级 Qt 后复核高 DPI 下画面四边和详情裁剪。特殊交互仍用下方的软件离屏测试验证，交付此类截图时注明渲染差异。
+
+阶段预览使用实际对局组件和示例指令。`phase.png` 和 `phase-strip.png` 用于对照常驻信息、阶段操作区及其与格线的对齐。`phase-1.png`、`phase-4.png`、`phase-8.png` 分别定格对方新回合、我方主要阶段和战斗阶段。动画时序和指令提交另由 `test_phaseRibbonYieldsAndFollowsReplaySpeed`、`test_phaseTouchReleaseAndDoubleClick` 和 `firstPhaseCarriesTurnWithoutHoldingRequests` 验证。
 
 ## 程序自身截图
 
