@@ -42,6 +42,7 @@ Item {
     readonly property real matOpacity: (5 - Math.sqrt(1 + 24 * fieldTransparency / 100)) / 4
     property alias tableSurface: plane
     property var movingInstances: []
+    property var revealedDeck: []
     property var fieldHints: []
     property var attackMotion:null
     property var activationCues:[]
@@ -647,6 +648,8 @@ Item {
                             ? cards.filter(c=>!arrivals.some(f=>f.instance===c.instance)) : cards
                         readonly property var collection:field.collectionCounts.find(c=>c.player===modelData.player && c.location===modelData.location)
                         readonly property int displayedCount:collection?collection.count:countedCards.length+pending
+                            - (modelData.location===1 && field.revealedDeck.length
+                                ? countedCards.filter(c=>field.revealedDeck.includes(c.instance)).length : 0)
                         readonly property var shuffleMotion:field.pileShuffles.find(s=>matches(s))
                         readonly property real shuffleOffset:shuffleMotion?shuffleMotion.offset:0
                         // 连抽从第一张起飞到最后一张离开只淡出一次。练习结束保留收牌计数。

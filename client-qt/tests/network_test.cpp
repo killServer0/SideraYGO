@@ -166,6 +166,49 @@ private slots:
         QCOMPARE(durations,QList<int>(3,qRound(167.0/4)));
         for(int i=1;i<times.size();++i){QVERIFY(times[i]-times[i-1]>=durations[i-1]-5);QVERIFY2(times[i]-times[i-1]<=durations[i-1]+45,"短动画结束后不能仍按固定 160 ms 留空等待");}
     }
+    void simultaneousDeckRevealKeepsOrderAndFacing() {
+        for(bool reversed:{false,true}) {
+            QList<QByteArray> frames{start()};
+            if(reversed)frames.append(QByteArray::fromHex("25"));
+            // 中间一张与卡组整体相反。其余卡号从本次公开消息取得。
+            QByteArray top=QByteArray::fromHex("260101");wire::u32(top,0x80000065u);
+            QByteArray show=QByteArray::fromHex("1e0103");
+            for(int i=0;i<3;++i) {
+                wire::u32(show,100+i);wire::u8(show,1);wire::u8(show,1);wire::u8(show,39-i);
+            }
+            frames<<top<<show;
+            for(int i=0;i<3;++i)frames<<move(1,1,39-i,1,1,39-i,8,0);
+            for(int i=0;i<3;++i)frames<<move(1,1,39,1,1,0,8,0);
+            DuelSession s;s.setReplaySpeed(2);
+            QVERIFY(s.loadReplay(replayCache(frames)));
+            s.playReplay(false);
+            if(reversed)s.stepReplay();
+            s.stepReplay();
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            s.stepReplay();
+            QCOMPARE(events.size(),1);
+            const auto event=events.first()[0].toMap();
+            QCOMPARE(event["kind"].toString(),QStringLiteral("deckReveal"));
+            QCOMPARE(event["player"].toInt(),1);
+            QCOMPARE(event["duration"].toInt(),(event["open"].toInt()+650)/2);
+            const auto cards=event["cards"].toList();
+            QCOMPARE(cards.size(),3);
+            for(int i=0;i<3;++i) {
+                const auto c=cards[i].toMap();
+                QCOMPARE(c["code"].toInt(),100+i);
+                QCOMPARE(c["faceDown"].toBool(),reversed==(i==1));
+                QCOMPARE(c["instance"].toInt(),s.state().instanceAt(1,1,39-i));
+            }
+            for(int i=0;i<6;++i)s.stepReplay();
+            QCOMPARE(events.size(),2);
+            QCOMPARE(events.last()[0].toMap()["kind"].toString(),QStringLiteral("deckReturn"));
+            QCOMPARE(events.last()[0].toMap()["duration"].toInt(),285);
+            QCOMPARE(s.replayPosition(),s.replayLength());
+            s.seekReplay(frames.size()-6);
+            events.clear();s.stepReplay();
+            QCOMPARE(events.first()[0].toMap()["kind"].toString(),QStringLiteral("peek"));
+        }
+    }
     void batchMillKeepsReplayStepsAndOrder() {
         QList<QByteArray> frames{start()};
         for(int i=0;i<20;++i)frames.append(move(0,1,39-i,0,16,i,1,100+i));

@@ -249,6 +249,9 @@ private:
     void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});
     QMap<int,QVariantMap> pendingOverlayMoves_;
+    // 只合并这批公开卡的回收演出，移动消息仍逐条更新场面。
+    QSet<int> revealedDeckCards_;
+    bool returningDeckCards_=false;
     QTcpSocket* socket_=new QTcpSocket(this);
     void bindSocket();
     QByteArray handshake() const;

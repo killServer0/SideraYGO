@@ -50,6 +50,7 @@ qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
     QML_FILES qml/CardImage.qml qml/CardDisplaySettings.qml qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
+    qml/DeckReveal.qml
     qml/StartupLogo.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml
     qml/OpeningDuel.qml qml/OpeningCard.qml qml/OpeningArt.js
@@ -119,8 +120,11 @@ if(BUILD_TESTING)
     set_tests_properties(sidera_client_ui PROPERTIES TIMEOUT 480 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     add_test(NAME sidera_client_practice_ui COMMAND sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/practice-qml" -o "${CMAKE_CURRENT_BINARY_DIR}/practice-ui-test-results.txt,txt")
     set_tests_properties(sidera_client_practice_ui PROPERTIES TIMEOUT 300 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+    # 翻牌用例打开真实引擎的动画计时，单独运行以免改变其他练习用例的默认时序。
+    add_test(NAME sidera_deck_reveal_ui COMMAND sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/deck-reveal-qml")
+    set_tests_properties(sidera_deck_reveal_ui PROPERTIES TIMEOUT 90 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     if(WIN32)
-        set_property(TEST sidera_client_ui sidera_client_practice_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+        set_property(TEST sidera_client_ui sidera_client_practice_ui sidera_deck_reveal_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
     endif()
 endif()
 add_subdirectory(engine)

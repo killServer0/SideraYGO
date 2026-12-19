@@ -739,9 +739,10 @@ ApplicationWindow {
                             activationCues:duelAnimations.activationCues
                             pileShuffles:duelAnimations.pileShuffles
                             pileMoves:duelAnimations.pileMoves
+                            revealedDeck:deckWave.instances
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                             // 中央选卡时数字留在牌桌上，避免浮动计数层越过选卡条。镜头移动时同样跟随牌堆。
-                            counterLayer: deckEditorDialog.visible || homeTransition.moving || duelInteraction.trayOpen
+                            counterLayer: deckEditorDialog.visible || homeTransition.moving || duelInteraction.trayOpen || deckWave.active
                                 ? null : counterSurface
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
@@ -869,7 +870,7 @@ ApplicationWindow {
                     x: (parent.width-width)/2
                     y: duelInteraction.cueCenter.y-height/2
                     AstralGlass {
-                        visible: duelInteraction.trayOpen
+                        visible: duelInteraction.trayOpen && !deckWave.choosing
                         anchors.fill: parent
                         floating: true
                         tintOpacity: 0.88
@@ -1107,8 +1108,18 @@ ApplicationWindow {
 
     }
 
+    DeckReveal {
+        id: deckWave
+        objectName: "deckReveal"
+        anchors.fill: parent
+        z: duelAnimations.z-1
+        controller: duelInteraction
+        locate: duelAnimations.locate
+        unit: duelStage.sceneScale
+    }
     DuelAnimations {
         id: duelAnimations; objectName: "duelAnimations"
+        deckReveal: deckWave
         attackDeclaration: window.session.active && !intermission.idle ? window.session.info.attackDeclaration || null : null
         entryProgress: homeTransition.retracting ? 0 : homeTransition.entryProgress
         opacity: homeTransition.hands
@@ -1494,6 +1505,7 @@ ApplicationWindow {
     DuelInteraction {
         opacity: homeTransition.hands
         id: duelInteraction; objectName: "duelInteraction"; anchors.fill: parent; z: 100
+        deckChoices: deckWave.choosing
         sizes: window.sizes
         playField:duelField
         stage:promptStage

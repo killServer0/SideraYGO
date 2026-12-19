@@ -26,11 +26,12 @@ Item {
         : replyWait.visible ? Math.ceil(replyWait.width*replyWait.scale) : turnSignal.responseWidth
     property real chainInset: 0
     property var targetHints: []
+    property bool deckChoices: false
     readonly property bool trayOpen: cardGallery.opened || pileTray.opened
     // 只标出眼前要回答的询问。自由行动、临时翻看卡堆和展开连锁都不催促玩家。
     readonly property bool dockNeedsInput: request.serial !== undefined && !commandRequest
         && (positions.visible || turnSignal.dockPromptVisible
-            || (cardGallery.visible && gallerySerial === request.serial)
+            || ((deckChoices || cardGallery.visible) && gallerySerial === request.serial)
             || (pileTray.visible && pileTray.requestSerial === request.serial && chainRequest && pileTray.choices.length > 0))
     readonly property bool revealRequest: request.localOnly === true && !!request.revealedCards?.length
     required property real handCardHeight
@@ -141,7 +142,7 @@ Item {
     readonly property alias pileView: pileTray
     // 常驻的阶段切换按钮在场上，不会占用底栏。
     readonly property bool promptRequested: replyWait.visible || (request.serial !== undefined && !commandRequest)
-    readonly property bool promptOpen: cardGallery.visible || cardMenu.visible || effectPicker.visible || pileTray.visible
+    readonly property bool promptOpen: deckChoices || cardGallery.visible || cardMenu.visible || effectPicker.visible || pileTray.visible
 
     function selectionNeedsGallery() {
         if(request.message === 25) return true
@@ -530,7 +531,7 @@ Item {
     BottomTray {
         id: cardGallery
         objectName: "cardChoiceGallery"
-        visible: opened && !pileTray.opened && !interaction.chainExpanded
+        visible: opened && !interaction.deckChoices && !pileTray.opened && !interaction.chainExpanded
     }
     UiButton {
         objectName: "operationEffectsButton"

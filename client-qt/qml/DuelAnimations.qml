@@ -9,6 +9,7 @@ Item {
     id: animationSurface
     enabled: false
     property var locate: function(location) { return null }
+    property DeckReveal deckReveal
     property real entryProgress: 1
     // mapToItem 不跟踪祖先的镜头变换。进场抽牌在每一帧按当前牌堆和手牌栏重新投影。
     function entryPoint(location, initial) {
@@ -67,11 +68,11 @@ Item {
     readonly property int activeCount: flights.length
     property bool lifeBusy: false
     // 原地光效可以和新指令并行，不能压住操作提示或禁用练习按钮。
-    readonly property bool presentationBusy: lifeBusy || flights.some(f=>f.motion!=="localCue") || banner.blocking
+    readonly property bool presentationBusy: lifeBusy || !!deckReveal?.moving || flights.some(f=>f.motion!=="localCue") || banner.blocking
     // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
-    readonly property bool transitionBusy: lifeBusy || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || banner.blocking
+    readonly property bool transitionBusy: lifeBusy || !!deckReveal?.moving || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || banner.blocking
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
-    readonly property var movingInstances: heldInstances.concat(flights
+    readonly property var movingInstances: heldInstances.concat(deckReveal?.instances || [],flights
         .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue"
             && !(f.motion==="reveal" && f.waitingInPile))
         .map(f => f.instance).filter(id => id > 0))
@@ -180,6 +181,7 @@ Item {
         flight.destroy()
     }
     function clear() {
+        deckReveal?.clear()
         if(residue)residue.destroy()
         collectTimer.stop();collectionShuffle.stop();exitingPractice=false;collectingSide=false;heldInstances=[];collectionProgress=0
         const previous = flights
@@ -191,10 +193,14 @@ Item {
     function play(event) {
         // 事件时长已经缩放。循环次数按原时长计算，局部动画也跟随录像倍速。
         const rate = event.playbackRate || 1
+        if(event.kind==="deckReveal") { deckReveal?.open(event); return }
+        if(event.kind==="deckReturn") { deckReveal?.collect(event.duration); return }
+        if(event.kind==="deckClear") { deckReveal?.clear(); return }
         if(event.kind==="shuffle" && event.from && [1,64].indexOf(event.from.location)>=0){
             // 协议逐张通知洗牌，显示层合并成整叠运动；卡牌仍留在原区域维持厚度。
             if(pileShuffles.some(f=>f.player===event.from.player && f.location===event.from.location))return
-            const motion=pileShuffleComponent.createObject(animationSurface,{player:event.from.player,location:event.from.location,duration:event.duration || 500})
+            const motion=pileShuffleComponent.createObject(animationSurface,{player:event.from.player,location:event.from.location,
+                duration:event.duration || 500,delay:event.delay || 0})
             if(motion)flights=flights.concat([motion])
             return
         }
@@ -239,7 +245,11 @@ Item {
             if(result)flights=flights.concat([result])
             return
         }
-        const start = locate(event.from), end = locate(event.to,event.kind)
+        // 只接管仍在展示的同一实例。加手、送墓等去向继续使用正式飞牌逻辑。
+        const shown=event.from?.location===1 && ["move","disappear"].includes(event.kind)
+            ? deckReveal?.take(event.fromCard?.instance) : null
+        if(shown)event=Object.assign({},event,{fromCard:shown.card})
+        const start = shown?.pose || locate(event.from), end = locate(event.to,event.kind)
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
         if(!from || !to) return
         if(event.kind === "attack") {
@@ -402,6 +412,7 @@ Item {
         id:pileShuffleComponent
         Item {
             id:shuffle
+            property int delay:0
             property string motion:"shufflePile"
             property int instance:0
             property int player:0
@@ -411,8 +422,10 @@ Item {
             // 两叠先分离、在最大间距交换上下，再推齐。
             readonly property real cut:Math.pow(Math.sin(progress*Math.PI),1.6)
             readonly property real offset:(player===0?1:-1)*(location===1?1:-1)*cut*12
-            NumberAnimation on progress {
-                from:0;to:1;duration:shuffle.duration
+            SequentialAnimation {
+                running:true
+                PauseAnimation {duration:shuffle.delay}
+                NumberAnimation {target:shuffle;property:"progress";from:0;to:1;duration:shuffle.duration}
                 onFinished:animationSurface.finish(shuffle)
             }
         }
