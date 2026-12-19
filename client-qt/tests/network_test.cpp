@@ -2022,6 +2022,40 @@ private slots:
         QTRY_COMPARE(s.request()["title"].toString(),QStringLiteral("选择猜拳"));
         QCOMPARE(sent.size(),0);
     }
+    void openingCountsAndPersistentHints() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));ClientController client;auto& s=client.duelSession();
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray counts;for(int n:{42,14,12,60,15,0})wire::u16(counts,n);
+        peer->write(room(1)+wire::packet(0x15,{})+wire::packet(9,counts)+wire::packet(3,{}));
+        QTRY_COMPARE(s.info()["openingDeckCounts"].toList().size(),2);
+        const auto decks=s.info()["openingDeckCounts"].toList();
+        QCOMPARE(decks[0].toMap()["main"].toInt(),42);QCOMPARE(decks[0].toMap()["side"].toInt(),12);
+        QCOMPARE(decks[1].toMap()["extra"].toInt(),15);QCOMPARE(decks[1].toMap()["side"].toInt(),0);
+        s.description=[](quint32 id){return id==789?QStringLiteral("持续提示"):QString{};};
+        const auto add=wire::packet(1,QByteArray::fromHex("a50106")+wire::integer(789));
+        const auto remove=wire::packet(1,QByteArray::fromHex("a50107")+wire::integer(789));
+        peer->write(wire::packet(1,start(1))+add+add);
+        QTRY_COMPARE(s.info()["ownHints"].toString(),QStringLiteral("持续提示 ×2"));
+        QVERIFY(!s.info().contains("openingDeckCounts"));QVERIFY(!s.info().contains("opponentHints"));
+        peer->write(remove);QTRY_COMPARE(s.info()["ownHints"].toString(),QStringLiteral("持续提示"));
+        peer->write(remove);QTRY_VERIFY(!s.info().contains("ownHints"));
+        auto query=QByteArray::fromHex("07001000");
+        wire::u32(query,16);wire::u32(query,0x80008);wire::u32(query,0x4000001);wire::u32(query,8);
+        peer->write(wire::packet(1,move(0,0,0,0,16,0,1,100))+wire::packet(1,query));
+        QTRY_VERIFY(s.state().instanceAt(0,16,0)>0);
+        const int id=s.state().instanceAt(0,16,0);
+        QTRY_COMPARE(client.instanceHints(id,100),QStringLiteral("已用正规方法特殊召唤"));
+        QVERIFY(client.instanceHints(id,101).isEmpty());
+        const auto number=wire::packet(1,QByteArray::fromHex("a00104000005")+wire::integer(7));
+        peer->write(wire::packet(1,move(1,0,0,1,4,0,1,123))+number);
+        QTRY_VERIFY(s.state().instanceAt(1,4,0)>0);
+        const int monster=s.state().instanceAt(1,4,0);
+        QTRY_COMPARE(client.instanceHints(monster,123),QStringLiteral("宣言数字：7"));
+        peer->write(wire::packet(1,move(1,4,0,1,16,0,1,123)));
+        QTRY_VERIFY(client.instanceHints(monster,123).isEmpty());
+        peer->write(wire::packet(1,QByteArray::fromHex("a50106")+wire::integer(38723936)));
+        QTRY_VERIFY(client.instanceHints(id,100).isEmpty());
+    }
     void revealCounterHintsAndGraveRestriction() {
         DuelState s;s.apply(start());s.apply(move(0,0,0,0,16,0,1,100));
         const int id=s.instanceAt(0,16,0);

@@ -319,6 +319,28 @@ Item {
             else cardMenu.open()
         } else toggle(choices[0].index,anchor)
     }
+    function browseMaterials(instance, player) {
+        if (!instance || suspended) return
+        if (pileTray.opened && pileTray.overlay && pileTray.hostInstance === instance) {
+            pileTray.close()
+            return
+        }
+        closeActions()
+        chainExpanded = false
+        pileTray.player = player
+        pileTray.hostInstance = instance
+        pileTray.location = 128
+        pileTray.open(0)
+    }
+    function hostMaterials(instance) {
+        const scene = playField?.scene
+        if (!scene || !instance) return []
+        for (const key of ["ownMonsters","opponentMonsters","extraMonsters","ownSpells","opponentSpells","ownSpecialSpells","opponentSpecialSpells"]) {
+            const host = scene[key]?.find(c => c.instance === instance)
+            if (host) return host.overlayCards || []
+        }
+        return []
+    }
     function pileCards(player, location) {
         if (![16,32,64].includes(location)) return []
         if (!player && location === 64) return ownExtraCards

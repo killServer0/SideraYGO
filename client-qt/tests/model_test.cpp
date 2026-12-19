@@ -910,6 +910,32 @@ private slots:
         QCOMPARE(doc.data()["side"].toList().size(),15);QVERIFY(!doc.duplicateCard(2,13));
         QVERIFY(doc.undo());QCOMPARE(doc.data()["side"].toList().size(),14);
     }
+    void deckSearchKeywordsLimitsAndArrows() {
+        QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","search-combined");db.setDatabaseName(path);QVERIFY(db.open());QSqlQuery q(db);
+            QVERIFY(q.exec("ALTER TABLE datas ADD alias INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("ALTER TABLE datas ADD setcode INTEGER DEFAULT 0"));
+            QVERIFY(q.exec("INSERT INTO datas(id,type,def,alias) VALUES(1,67108897,0x141,0),(2,67108897,0x40,1),(3,33,0x141,0)"));
+            QVERIFY(q.exec("INSERT INTO texts VALUES(1,'星-龙','抽卡 魔法'),(2,'星-龙异画','抽卡 陷阱'),(3,'星龙','抽卡 魔法')"));
+            QVERIFY(q.exec("WITH RECURSIVE seq(x) AS (SELECT 100 UNION ALL SELECT x+1 FROM seq WHERE x<320) INSERT INTO datas(id,type) SELECT x,2 FROM seq"));
+            QVERIFY(q.exec("INSERT INTO texts SELECT id,'星龙支援','星龙' FROM datas WHERE id BETWEEN 100 AND 320"));
+        }
+        QSqlDatabase::removeDatabase("search-combined");
+        CardCatalog c;QString error;QVERIFY(c.load(dir.path(),&error));
+        const QVariantMap effects{{"effects",true}},limits{{"1",0},{"3",1},{"89631139",2}};
+        QCOMPARE(c.deckSearch("星-龙 抽卡 -陷阱",effects).size(),1);
+        QCOMPARE(c.deckSearch("星+抽卡+-陷阱",effects).size(),2);
+        QCOMPARE(c.deckSearch("\"抽卡 魔法\"",effects).size(),2);
+        QCOMPARE(c.deckSearch("星龙",effects).first().toMap().value("code").toUInt(),3u);
+        QCOMPARE(c.deckSearch("星龙",effects).size(),200);
+        QCOMPARE(c.deckSearch("",{{"linkMarkers",0x40}}).size(),2);
+        QCOMPARE(c.deckSearch("",{{"linkMarkers",0x140}}).size(),1);
+        QCOMPARE(c.deckSearch("",{{"limitMask",1}},limits).size(),2);
+        QCOMPARE(c.deckSearch("",{{"limitMask",6}},limits).size(),2);
+        QCOMPARE(c.deckSearch("",{{"limitMask",1},{"linkMarkers",0x101}},limits).size(),1);
+        QVERIFY(c.deckSearch("",{{"limitMask",1}}).isEmpty());
+    }
     void deckSearchMatchesSubtypeWithinCategory() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);
         {

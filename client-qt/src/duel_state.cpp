@@ -654,6 +654,8 @@ void DuelState::parse(Reader& r) {
         if(l!=nl)c.summonKind=0;
         c.fromFaceUpExtra=l==64 && (pos&5);
         c.position = npos;
+        c.values.remove("hintType");
+        c.values.remove("hintValue");
         if(l!=nl || set) c.values.remove("currentNameCode");
         if(l!=nl) {clearRelations(c.id);c.values.remove("equipped");if(l&12)c.values.remove("counters");}
         // 素材的 npos 表示叠放序号，不能按表里侧判定。
@@ -900,6 +902,7 @@ void DuelState::parse(Reader& r) {
     }
     case 162: {
         resetTurnUses();
+        for(auto& hints:playerHints)hints.clear();
         zones_.clear(); started=true; rule=r.u8(); chainCount=0;chainCards_.clear();activeEffect_=0;resolvingEffect_=false;
         chainLinks_.clear();chainTargets_.clear();cardTargets_.clear();equipTargets_.clear();deckReversed=false;disabledField=0;cannotCheckGrave_[0]=cannotCheckGrave_[1]=false;
         for(int p=0;p<2;++p) {
@@ -973,7 +976,12 @@ void DuelState::parse(Reader& r) {
     }
     case 165: {
         const int p=r.u8(),type=r.u8();const auto value=r.u32();key(p,1);
-        if(value==38723936 && (type==6 || type==7))cannotCheckGrave_[p]=type==6;
+        if(type!=6 && type!=7)break;
+        auto& hints=playerHints[p];
+        const int count=hints.value(value)+(type==6?1:-1);
+        if(count>0)hints.insert(value,count);
+        else hints.remove(value);
+        if(value==38723936)cannotCheckGrave_[p]=count>0;
         break;
     }
     case 81: { r.u8(); int n=r.u8(); r.skip(n*4); break; }

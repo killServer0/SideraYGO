@@ -306,11 +306,43 @@ QVariantList ClientController::declarationFlags(bool race) const {
     for(int i=0;i<(race?26:7);++i){const quint32 flag=1u<<i;const auto name=race?catalog_.raceName(flag):catalog_.attributeName(flag);if(!name.isEmpty())result.append(QVariantMap{{"name",name},{"value",flag}});}
     return result;
 }
+QString ClientController::instanceHints(int instance,quint32 code) const {
+    const auto raw=session_.state().card(instance);
+    if(!instance || !code || raw.value("code").toUInt()!=code)return {};
+    return enrich(raw).value("hintText").toString();
+}
+
 QVariantMap ClientController::enrich(QVariantMap raw) const {
     const auto code=raw.value("code").toUInt();
     QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});
     for(auto i=raw.begin();i!=raw.end();++i) result.insert(i.key(),i.value());
     if(code && result.value("known").toBool()) {
+        const auto zone=raw.value("location").toInt();
+        if(zone && zone!=1 && !raw.value("inferred").toBool() && !raw.value("viewLocked").toBool()) {
+            QStringList hints;
+            // STATUS_PROC_COMPLETE 只说明正规手续已完成，不代表当前一定可以苏生。
+            constexpr auto specialTypes=0x80|0x40|0x2000|0x800000|0x4000000|0x2000000;
+            if((raw.value("status").toUInt()&0x8) && (result.value("type").toUInt()&specialTypes))
+                hints.append(QStringLiteral("已用正规方法特殊召唤"));
+            const auto value=raw.value("hintValue").toUInt();
+            if((zone==4 || zone==8) && !raw.value("faceDown").toBool()) {
+                switch(raw.value("hintType").toInt()) {
+                case 1: if(value)hints.append(QStringLiteral("回合计数：%1").arg(value));break;
+                case 2: if(value)hints.append(QStringLiteral("宣言卡名：%1").arg(catalog_.cardName(value)));break;
+                case 3: if(value)hints.append(QStringLiteral("宣言种族：%1").arg(catalog_.raceName(value)));break;
+                case 4: if(value)hints.append(QStringLiteral("宣言属性：%1").arg(catalog_.attributeName(value)));break;
+                case 5: hints.append(QStringLiteral("宣言数字：%1").arg(qint32(value)));break;
+                }
+            }
+            const auto descriptions=raw.value("descriptionHints").toMap();
+            for(auto it=descriptions.cbegin();it!=descriptions.cend();++it) {
+                auto label=catalog_.description(it.key().toUInt());
+                if(label.isEmpty())label=QStringLiteral("描述未收录");
+                if(it.value().toInt()>1)label+=QStringLiteral(" ×%1").arg(it.value().toInt());
+                hints.append(label);
+            }
+            if(!hints.isEmpty())result.insert("hintText",hints.join("\n"));
+        }
         const auto currentNameCode=raw.value("currentNameCode").toUInt();
         if(currentNameCode && currentNameCode!=code && currentNameCode!=result.value("alias").toUInt()
            && !raw.value("faceDown").toBool()) {
@@ -524,7 +556,15 @@ QVariantMap ClientController::scene() const {
         const auto raw=session_.state().scene();
         for(auto i=raw.begin();i!=raw.end();++i) {
             QVariantList cards;
-            for(const auto& card:i.value().toList()) cards.append(enrich(card.toMap()));
+            for(const auto& card:i.value().toList()) {
+                auto item=enrich(card.toMap());
+                if(item.value("overlayCount").toInt()) {
+                    QVariantList materials;
+                    for(const auto& material:item.value("overlayCards").toList())materials.append(enrich(material.toMap()));
+                    item["overlayCards"]=materials;
+                }
+                cards.append(item);
+            }
             result.insert(i.key(),cards);
         }
         return result;

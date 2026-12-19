@@ -483,8 +483,10 @@ FocusScope {
                         Layout.fillWidth: true
                         Layout.fillHeight: false
                         resultCount: dialog.matches.length
+                        readonly property int selectedList: dialog.editor.banlistIndex
+                        onSelectedListChanged: if (dialog.visible && limitMask) search()
                         onSearchRequested: (text, options) => {
-                            dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options)
+                            dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options, dialog.editor)
                             results.positionViewAtBeginning()
                             if (dialog.matches.length && !options.series) dialog.preview = dialog.matches[0]
                         }

@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE void resetSide();
     Q_INVOKABLE int cardLimit(quint32 code) const;
     void setBanlists(const QVariantList& lists);
+    const QVariantMap& limits() const {return limits_;}
     QVariantList banlists() const {return banlists_;}
     int banlistIndex() const {return banlistIndex_;}
     void setBanlistIndex(int index);

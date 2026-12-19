@@ -4,6 +4,7 @@ import QtQuick
 Item {
     id: cardStatus
     property var cardData: ({})
+    signal materialsRequested()
     property bool monsterZone: true
     property bool opponent: false
     property int pendulumSide: -1
@@ -112,12 +113,13 @@ Item {
     MetricBadge {
         id: materials
         readonly property int count: cardStatus.cardData.overlayCount || 0
-        visible: cardStatus.visibleStatus && count > 0
+        // 里侧宿主的身份可能未知，已公开的叠放素材仍可查看。
+        visible: count > 0 && (cardStatus.visibleStatus || !!cardStatus.cardData.overlayCards?.length)
         x: cardStatus.along(parent.width - width, width)
         y: cardStatus.fromTitle(seal.visible || newName.visible ? 25 : 0, height)
         textSize: 15
         horizontalPadding: 6
-        border.color: "#6095cfff"
+        border.color: materialButton.containsMouse ? "#bdeaff" : "#6095cfff"
         Row {
             spacing: 4
             Item {
@@ -145,6 +147,17 @@ Item {
                 Accessible.name: "超量素材 " + text
             }
         }
+    }
+    MouseArea {
+        id: materialButton
+        objectName: "viewMaterials-" + (cardStatus.cardData.instance || 0)
+        anchors.fill: materials
+        visible: materials.visible && !!cardStatus.cardData.overlayCards?.length
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        Accessible.role: Accessible.Button
+        Accessible.name: "查看超量素材 " + materials.count + " 张"
+        onClicked: cardStatus.materialsRequested()
     }
     Loader {
         id: seal

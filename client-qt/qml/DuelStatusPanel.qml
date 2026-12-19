@@ -82,7 +82,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: status.lifeTop * status.hudScale; height: 39 * status.hudScale
-            visible: status.timed || !status.showSurrender
+            visible: !status.info.openingDeckCounts && (status.timed || !status.showSurrender)
             text: "LP"; color: Theme.secondary
             font.family: numberFont.name; font.weight: Font.DemiBold
             font.pixelSize: 14 * status.hudScale; verticalAlignment: Text.AlignVCenter
@@ -241,7 +241,25 @@ Item {
                 font.pixelSize: 14 * player.unit; fontSizeMode: Text.Fit; minimumPixelSize: 1
                 horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
+            readonly property var deckCounts: status.info.openingDeckCounts?.[player.relativePlayer]
+            Column {
+                objectName: "openingDeckCounts-" + player.relativePlayer
+                visible: !!score.deckCounts
+                y: status.lifeTop * player.unit
+                width: parent.width - 24 * player.unit; x: score.center - width / 2
+                Text {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter
+                    text: "主卡 " + (score.deckCounts?.main ?? 0)
+                    color: player.accent; font.pixelSize: 17 * player.unit; font.bold: true
+                }
+                Text {
+                    width: parent.width; horizontalAlignment: Text.AlignHCenter
+                    text: "额外 " + (score.deckCounts?.extra ?? 0) + "  ·  副卡 " + (score.deckCounts?.side ?? 0)
+                    color: Theme.text; font.pixelSize: 13 * player.unit; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8
+                }
+            }
             Item {
+                visible: !score.deckCounts
                 objectName: "playerLifeArea-" + player.relativePlayer
                 y: status.lifeTop * player.unit; height: 39 * player.unit
                 width: parent.width - 32 * player.unit; x: score.center-width/2
@@ -272,6 +290,7 @@ Item {
             }
             Rectangle {
                 id: lifeTrack
+                visible: !score.deckCounts
                 x: player.opponent ? 4 * player.unit : 12 * player.unit
                 y: (status.lifeTop + 39) * player.unit; width: parent.width - 16 * player.unit
                 height: 5 * player.unit; color: Qt.alpha(player.accent, 0.16); radius: height/2
@@ -346,11 +365,21 @@ Item {
             cursorShape:enabled?Qt.PointingHandCursor:Qt.ArrowCursor
             onClicked:status.accountClicked()
         }
-        ToolTip.visible: playerHover.hovered && !flag.hovered
-        ToolTip.text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+playerName : "登录 MyCard") : (opponent ? "对方 · " : "我方 · ") + playerName
-            + (first ? " · 先攻" : "")
-            + (current ? " · 当前回合" : "")
-            + (status.match ? " · 小局 " + wins + " 胜" : "")
+        readonly property string activeHints: status.homeProfile ? "" : (opponent ? status.info.opponentHints : status.info.ownHints) || ""
+        ToolTip {
+            id: playerTip
+            objectName: "playerHints-" + player.relativePlayer
+            visible: playerHover.hovered && !flag.hovered
+            text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+player.playerName : "登录 MyCard")
+                : (player.opponent ? "对方 · " : "我方 · ") + player.playerName
+                  + (player.first ? " · 先攻" : "")
+                  + (player.current ? " · 当前回合" : "")
+                  + (status.match ? " · 小局 " + player.wins + " 胜" : "")
+                  + (player.activeHints ? "\n" + player.activeHints : "")
+            width: Math.min(340,implicitWidth)
+            contentItem: Text { text: playerTip.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13 }
+            background: Rectangle { color: Theme.panelRaised; border.color: Theme.borderSoft; radius: 4 }
+        }
         Accessible.name: status.homeProfile ? playerName : playerName + (first ? "，先攻" : "") + "，LP " + Math.round(displayedLife)
             + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
             + (status.match ? "，小局 " + wins + " 胜" : "")

@@ -54,6 +54,7 @@ public:
     std::function<quint32(quint32)> cardType;
     bool rememberOpponentHand = false; // 仅在实战开局后启用，录像按原始帧重建。
     void setHandInference(bool enabled);
+    QMap<quint32,int> playerHints[2]; // 按核心玩家编号计数，同一描述可由多个效果同时维持。
     QList<quint32> publicCodes[2]; // 按引擎玩家编号保存，随录像跳转、练习撤销重建。
     DuelState replayHistoryView() const;
     bool seesPrivateCards(int player) const {return !spectator_ && (sharedHistory_ || player==perspectivePlayer);}

@@ -277,6 +277,7 @@ private:
     QTimer replyTimer_;
     int replyWaitSeconds_=-1; // 未提交或尚在半秒内，不显示提示
     int timeLimit_=0, timePlayer_=-1, timeLeft_[2]={0,0};
+    QVariantList openingDeckCounts_;
     int gameNumber_=0;
     int matchWins_[2]={0,0},matchDraws_=0;
     bool siding_=false,sideSubmitted_=false;

@@ -522,6 +522,7 @@ Item {
                                 }
                                 CardStatus {
                                     id: fieldStatus
+                                    onMaterialsRequested: field.interaction?.browseMaterials(cardData.instance,opponent ? 1 : 0)
                                     opacity: fieldCard.charging ? 1-fieldCard.strike.lean : Math.max(0,1-fieldCard.impact/12)
                                     z: 1 // 冲刺卡重新挂回格子后，攻守数值仍在卡面上方。
                                     visible: field.movingInstances.indexOf(modelData.instance) < 0
@@ -827,6 +828,7 @@ Item {
                         }
                         CardStatus {
                             id: spellStatus
+                            onMaterialsRequested: field.interaction?.browseMaterials(cardData.instance,opponent ? 1 : 0)
                             anchors.fill: parent
                             cardData: parent.slotCard
                             monsterZone: false

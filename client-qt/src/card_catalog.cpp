@@ -380,8 +380,21 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
     }
     return result;
 }
-QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters) const {
-    QVariantList result;const auto needle=text.trimmed();
+QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits) const {
+    struct Term {QString word;bool exclude;};
+    QList<Term> terms;
+    static const QRegularExpression token(QStringLiteral(R"term((-?)"([^"]+)"|(-?)([^\s+]+))term"));
+    const auto query=text.trimmed();
+    auto matches=token.globalMatch(query);
+    while(matches.hasNext()) {
+        const auto match=matches.next();
+        const int group=match.hasCaptured(2)?2:4;
+        terms.append({match.captured(group),!match.captured(group-1).isEmpty()});
+    }
+    const bool effects=filters.value("effects").toBool();
+    const int arrows=filters.value("linkMarkers").toInt();
+    const int limitMask=filters.value("limitMask").toInt();
+    QList<quint32> exact,other;
     const auto series = filters.value("series").toString();
     const auto sets = seriesCodes_.values(series);
     if(!series.isEmpty() && sets.isEmpty()) return {};
@@ -414,6 +427,11 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     for(auto id:candidates) {
         const auto& c=cards_[id];
         if(c.type&TYPE_TOKEN || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)))continue;
+        if(arrows && (!(c.type&TYPE_LINK) || (c.defense&arrows)!=arrows))continue;
+        if(limitMask) {
+            const int limit=limits.value(QString::number(c.alias?c.alias:id),3).toInt();
+            if(limit<0 || limit>2 || !(limitMask&(1<<limit)))continue;
+        }
         if(!sets.isEmpty() && std::none_of(sets.cbegin(), sets.cend(), [&](quint16 set) {
             for(auto bits = c.setcode; bits; bits >>= 16)
                 if(check_setcode(quint16(bits), set)) return true;
@@ -431,10 +449,29 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
         if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;
         if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
-        if(!needle.isEmpty() && QString::number(id)!=needle && !nameMatch(id,needle)
-           && !(filters.value("effects").toBool() && (c.text.contains(needle,Qt::CaseInsensitive)
-                || display_.value(id).text.contains(needle,Qt::CaseInsensitive))))continue;
-        result.append(sets.isEmpty() ? card(id) : cardDetails(id));
+        // 先判断全部条件，再截取候选。完整卡名不能被前 200 条卡文命中挤掉。
+        // 带空格、加号或连字符的完整卡名也可直接粘贴搜索。
+        const bool literal=terms.size()>1 && nameMatch(id,query)==2;
+        bool accepted=true,fullName=literal;
+        for(const auto& term:terms) {
+            if(literal)break;
+            const int name=nameMatch(id,term.word);
+            const auto translated=display_.constFind(id);
+            const bool hit=name || QString::number(id)==term.word || (effects &&
+                (c.text.contains(term.word,Qt::CaseInsensitive) ||
+                 (translated!=display_.cend() && translated->text.contains(term.word,Qt::CaseInsensitive))));
+            if(hit==term.exclude) {accepted=false;break;}
+            if(name==2 && !term.exclude)fullName=true;
+        }
+        if(!accepted)continue;
+        if(fullName)exact.append(id);
+        else if(!sets.isEmpty() || other.size()<200)other.append(id);
+        if(sets.isEmpty() && (exact.size()==200 || (terms.isEmpty() && other.size()==200)))break;
+    }
+    exact.append(other);
+    QVariantList result;
+    for(auto id:exact) {
+        result.append(sets.isEmpty()?card(id):cardDetails(id));
         if(sets.isEmpty() && result.size()==200)break;
     }
     return result;

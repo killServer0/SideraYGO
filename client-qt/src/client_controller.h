@@ -81,7 +81,9 @@ public:
     Q_INVOKABLE QObject* openReplayDeck(int row,int seat);
     Q_INVOKABLE QVariantList previewDeck(const QUrl& file) const;
     Q_INVOKABLE QVariantList banlists() const;
-    Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters) const {return catalog_.deckSearch(text,filters);}
+    Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters,DeckDocument* editor=nullptr) const {
+        return catalog_.deckSearch(text,filters,editor?editor->limits():deckEditor_.limits());
+    }
     Q_INVOKABLE QVariantList declarationFlags(bool race) const;
     Q_INVOKABLE QString victoryReason(quint32 code) const { return catalog_.victoryReason(code); }
     DuelSession& duelSession() { return session_; }
@@ -92,6 +94,7 @@ public:
     void setHoveredInstance(int instance);
     QVariantMap hoveredCard() const {return enrich(session_.state().card(hoveredInstance_));}
     QVariantMap hoveredPosition() const {return session_.state().locationOf(hoveredInstance_);}
+    Q_INVOKABLE QString instanceHints(int instance,quint32 code) const;
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE QVariantMap cardDetails(quint32 code) const { return catalog_.cardDetails(code); }
     Q_INVOKABLE QVariantMap effectContext(quint32 code, quint32 description) const;

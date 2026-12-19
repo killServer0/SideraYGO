@@ -20,8 +20,14 @@ Control {
     readonly property bool mainDeck: browsing && opened && player === 0 && location === 1
     readonly property var remaining: mainDeck ? client.remainingDeck : ({})
     readonly property bool newestFirst: browsing && (location === 16 || location === 32)
-    readonly property var cards: browsing && opened ? controller.pileCards(player, location) : []
-    readonly property var choices: browsing && !mainDeck && controller.actionRequest && !controller.gallery.opened
+    property int hostInstance: 0
+    readonly property bool overlay: browsing && location === 128
+    readonly property var cards: !browsing || !opened ? [] : overlay
+        ? controller.hostMaterials(hostInstance) : controller.pileCards(player, location)
+    onCardsChanged: if (overlay && opened && !cards.length) Qt.callLater(() => {
+        if (overlay && opened && !cards.length) close()
+    })
+    readonly property var choices: browsing && !overlay && !mainDeck && controller.actionRequest && !controller.gallery.opened
         ? controller.options.filter(o => !o.decline && !o.operationEffect
             && o.relativePlayer === player && o.location === location) : []
     readonly property var pileEntries: {
@@ -50,6 +56,8 @@ Control {
     readonly property var entries: {
         if(!opened)return []
         if(mainDeck)return remaining.cards || []
+        // 只读，按宿主上的素材顺序显示，不能借浏览提交当前选卡。
+        if(overlay)return cards.map((card,sequence)=>({card,sequence,actions:[],group:2}))
         if(browsing)return pileEntries
         const list=controller.galleryOptions
         // 只折叠我方主卡组中位置明确且不重复的普通检索候选。保留每一张的原始响应序号。
@@ -104,7 +112,7 @@ Control {
         return (first.relativePlayer ? "对方" : "我方") + name
     }
     readonly property string title: mainDeck ? "我方主卡组" : browsing
-        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
+        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",128:"超量素材",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
     readonly property int chosenCount: iterative ? (materialLayout?.count || 0) : controller.selected.length
@@ -229,7 +237,7 @@ Control {
     }
     onIdentityChanged: if (opened && browsing) Qt.callLater(position, 0)
     function activate(entry, anchor) {
-        if (requestSerial !== request.serial || !visible || reveal || mainDeck) return
+        if (requestSerial !== request.serial || !visible || reveal || mainDeck || overlay) return
         if(entry.copies) {
             const next=entry.copies.find(i=>!controller.selected.includes(i))
             if(next!==undefined)controller.toggle(next,anchor)
@@ -407,7 +415,7 @@ Control {
                         function choiceBounds(host) {
                             return rail.contentItem.mapToItem(host,Qt.rect(slot.x+x,slot.y+y,width,height))
                         }
-                        objectName: tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
+                        objectName: tray.overlay ? "overlayCard-" + slot.entry.card.instance : tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
                         width: tray.tileWidth; height: tray.tileHeight
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -427,6 +435,8 @@ Control {
                         previewContext: tray.extra || tray.mainDeck ? {player:tray.player, instance:cardData.instance || 0}
                             : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
                             ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null
+                        hintText: tray.browsing ? cardData.hintText || "" : hovered && slot.entry.instance && slot.entry.code
+                            ? client.instanceHints(slot.entry.instance,slot.entry.code) : ""
                         ToolTip.text: (slot.entry.description || slot.entry.label || cardData.name || "")
                             + (slot.entry.copies ? "\n可选 "+slot.entry.copies.length+" 张，已选 "+slot.picked+" 张" : "")
                         containmentMask: QtObject {

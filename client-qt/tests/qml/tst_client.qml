@@ -890,6 +890,38 @@ Item {
             mouseClick(advanced);tryCompare(input,"visible",false)
             dialog.close();tryCompare(dialog,"visible",false)
         }
+        function test_editorLimitsAndMarkerFilters() {
+            client.deckEditor.clear()
+            client.deckEditor.banlistIndex=0
+            const dialog=item("deckEditorDialog")
+            dialog.open()
+            tryCompare(dialog,"opened",true)
+            const results=item("deckSearchResults")
+            mouseClick(item("resetDeckFilters"))
+            mouseClick(item("deckLimitFilter-0"))
+            tryCompare(results,"count",1)
+            mouseClick(item("deckLimitFilter-1"))
+            tryCompare(results,"count",2)
+            client.deckEditor.banlistIndex=1
+            tryCompare(results,"count",0)
+            client.deckEditor.banlistIndex=0
+            mouseClick(item("resetDeckFilters"))
+            mouseClick(item("deckLinkPicker"))
+            const popup=item("deckLinkPopup")
+            tryCompare(popup,"opened",true)
+            const arrow=findChild(popup.contentItem,"deckLinkMarker-64")
+            mouseClick(arrow)
+            verify(arrow.selected)
+            verify(item("deckLinkPicker").selected)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/marker-filters.png")
+            mouseClick(findChild(popup.contentItem,"deckLinkMarker-0"))
+            verify(!arrow.selected)
+            mouseClick(findChild(popup.contentItem,"deckLinkDone"))
+            tryCompare(popup,"opened",false)
+            mouseClick(item("resetDeckFilters"))
+            dialog.close()
+            tryCompare(dialog,"visible",false)
+        }
         function test_editorLimitBadgesFollowSelectedList() {
             client.deckEditor.clear();client.deckEditor.banlistIndex=0;client.deckEditor.add(10045474)
             const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
@@ -3780,6 +3812,70 @@ Item {
             field.fieldHints=[]
             field.chainLinks=[]
             verify(!current(991).active)
+        }
+        function test_viewOverlayFromCount() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const scene=Object.assign({},client.scene)
+            scene.ownMonsters=[{code:89631139,instance:990,known:true,overlayCount:1,
+                overlayCards:[{code:10045474,instance:993,known:true,location:128}]},
+                {empty:true},{empty:true},{empty:true},{empty:true}]
+            board.field.scene=scene
+            testSession.request={serial:9890,message:15,min:1,max:2,mode:"cards",options:[
+                {index:0,instance:993,code:10045474,relativePlayer:0,location:128,label:"候选一"},
+                {index:1,instance:701,code:46986414,relativePlayer:0,location:16,label:"候选二"}]}
+            tryCompare(board.control.gallery,"opened",true)
+            mouseClick(findChild(board.control.gallery.contentItem,"galleryCard-1"))
+            compare(board.control.selected,[1])
+            const badge=findChild(board.field,"viewMaterials-990")
+            verify(badge.visible)
+            waitForRendering(badge)
+            const answers=testSession.answerCount
+            mouseClick(badge)
+            const tray=board.control.pileView
+            tryCompare(tray,"visible",true)
+            compare(tray.entries.length,1)
+            compare(tray.entries[0].card.code,10045474)
+            const tile=findChild(tray,"overlayCard-993")
+            waitForRendering(tile)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/overlay-view.png")
+            mouseClick(tile)
+            compare(testSession.answerCount,answers)
+            verify(tray.opened)
+            board.control.cancelOrFinish()
+            tryCompare(tray,"opened",false)
+            verify(board.control.gallery.visible)
+            compare(board.control.selected,[1])
+            mouseClick(badge)
+            tryCompare(tray,"opened",true)
+            board.field.scene=Object.assign({},scene,{ownMonsters:[]})
+            tryCompare(tray,"opened",false)
+            const hidden={instance:991,faceDown:true,known:false,overlayCount:1,
+                overlayCards:[{code:10045474,instance:994,known:true,location:128}]}
+            board.field.scene=Object.assign({},scene,{ownMonsters:[],opponentMonsters:[hidden,{empty:true},{empty:true},{empty:true},{empty:true}]})
+            const other=findChild(board.field,"viewMaterials-991")
+            waitForRendering(other)
+            mouseClick(other)
+            tryCompare(tray,"opened",true)
+            compare(tray.player,1)
+            compare(tray.entries[0].card.instance,994)
+            mouseClick(other)
+            tryCompare(tray,"opened",false)
+            compare(testSession.answerCount,answers)
+        }
+        function test_openingCountsAndHints() {
+            const hud=createTemporaryObject(playerHudComponent,ui.contentItem,{live:true,info:{
+                ownName:"我方",opponentName:"对方",opponentHints:"持续效果",
+                openingDeckCounts:[{main:42,extra:14,side:15},{main:60,extra:15,side:8}]}})
+            const own=findChild(hud,"openingDeckCounts-0")
+            const other=findChild(hud,"openingDeckCounts-1")
+            verify(own.visible && other.visible)
+            if(captureDirectory){ waitForRendering(hud);grabImage(hud).save(captureDirectory+"/opening-counts.png") }
+            compare(own.children[0].text,"主卡 42")
+            verify(other.children[1].text.includes("副卡 8"))
+            verify(findChild(hud,"playerHints-1").text.includes("持续效果"))
+            hud.info={started:true,ownLP:8000,opponentLP:8000}
+            verify(!own.visible && !other.visible)
+            verify(!findChild(hud,"playerHints-1").text.includes("持续效果"))
         }
         function test_disabledZoneAndHoverRelations() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)

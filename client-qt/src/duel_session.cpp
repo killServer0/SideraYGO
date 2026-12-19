@@ -171,6 +171,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); chatNotice_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
+    openingDeckCounts_.clear();
     gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
     resultPending_=duelEnded_=drainingDisconnect_=false;
     siding_=sideSubmitted_=false;deck_={};matchDeck_={};pendingDeck_={};createPacket_.clear();
@@ -407,6 +408,18 @@ QList<quint32> DuelSession::distinctCards(const QList<quint32>& codes,int limit)
 QVariantMap DuelSession::info() const {
     auto data=state_.info();
     data.insert("gameNumber",gameNumber_);
+    if(inDuel_ && !replayMode_ && !practiceMode_ && !openingDeckCounts_.isEmpty())
+        data.insert("openingDeckCounts",openingDeckCounts_);
+    for(int side:{0,1}) {
+        const auto& hints=state_.playerHints[state_.perspectivePlayer^side];
+        QStringList lines;
+        for(auto it=hints.cbegin();it!=hints.cend();++it) {
+            const auto id=it.key();
+            const auto label=id==38723936?QStringLiteral("不能查看墓地"):desc(id);
+            lines.append(it.value()>1?QStringLiteral("%1 ×%2").arg(label).arg(it.value()):label);
+        }
+        if(!lines.isEmpty())data.insert(side?"opponentHints":"ownHints",lines.join("\n"));
+    }
     data.insert("match",roomMode_==1);data.insert("ownWins",matchWins_[0]);data.insert("opponentWins",matchWins_[1]);data.insert("draws",matchDraws_);
     // 先后攻会交换 core 玩家编号；房间昵称仍按入房座位排列。
     // 观战 MSG_START 的 0x10/0x11 已将场面转为房间 0 号玩家的视角。
@@ -525,7 +538,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         break;
     }
     case 0x22: watchers_=r.u16(); r.end(); break;
-    case 0x15: r.end(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; resultPending_=duelEnded_=false; error_.clear(); status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
+    case 0x15: r.end(); openingDeckCounts_.clear(); if(siding_ && sideSubmitted_)deck_=pendingDeck_;siding_=sideSubmitted_=false; inDuel_=true; ready_=false; resultPending_=duelEnded_=false; error_.clear(); status_=observer()?QStringLiteral("正在观战"):QStringLiteral("对战进行中"); clearRequest(); break;
     case 0x16:
         r.end();
         if(inDuel_ && state_.winner<0)resultPending_=true;
@@ -590,6 +603,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             if(msg==4) {
+                openingDeckCounts_.clear();
                 // 先后攻可能互换，合并时必须用上一局自己的视角。
                 if(gameNumber_>0)
                     earlierOpponentCards_=distinctCards(before.publicCodes[before.perspectivePlayer^1]+earlierOpponentCards_);
@@ -664,7 +678,16 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
         break;
     }
     case 6: case 0x11: case 0x14: case 0x30: break;
-    case 9: r.skip(12); r.end(); break;
+    case 9: { // STOC_DECK_COUNT 已按收件人排成我方、对方，和先后攻无关。
+        QVariantList counts;
+        for(int side=0;side<2;++side) {
+            const int main=r.u16(),extra=r.u16(),reserve=r.u16();
+            counts.append(QVariantMap{{"main",main},{"extra",extra},{"side",reserve}});
+        }
+        r.end();
+        openingDeckCounts_=counts;
+        break;
+    }
     default: throw Error("收到未知服务器消息，连接已停止");
     }
     emit changed();

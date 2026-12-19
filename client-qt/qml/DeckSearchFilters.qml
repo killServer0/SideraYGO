@@ -15,6 +15,10 @@ ColumnLayout {
     readonly property int category: currentType.value
     property var subtypes: []
     property int requiredTraits: 0
+    property int linkMarkers: 0
+    property int limitMask: 0
+    readonly property var directions: ["↖","↑","↗","←","","→","↙","↓","↘"]
+    readonly property var markers: [64,128,256,8,0,32,1,2,4]
     property int minLevel: -1
     property int maxLevel: -1
     property int attribute: 0
@@ -44,7 +48,7 @@ ColumnLayout {
         delay.stop()
         const options = {type: category, subtypes, requiredTraits, attribute, race, series,
                          levelMin: minLevel, levelMax: maxLevel,
-                         scale: scaleFilter.value, effects: true}
+                         scale: scaleFilter.value, effects: true, linkMarkers, limitMask}
         for (const [key, field] of [["attackMin", attackMin], ["attackMax", attackMax],
                                     ["defenseMin", defenseMin], ["defenseMax", defenseMax]]) {
             if (field.text === "?") options[key.startsWith("attack") ? "attackUnknown" : "defenseUnknown"] = true
@@ -53,7 +57,7 @@ ColumnLayout {
         searchRequested(query.text, options)
     }
     function clearMonster() {
-        attribute = race = 0
+        attribute = race = linkMarkers = 0
         minLevel = maxLevel = scaleFilter.value = -1
         for (const field of [attackMin, attackMax, defenseMin, defenseMax]) field.clear()
     }
@@ -69,6 +73,7 @@ ColumnLayout {
         search()
     }
     function reset(name = "") {
+        limitMask = 0
         series = name
         query.clear()
         currentType = types[0]
@@ -244,12 +249,79 @@ ColumnLayout {
         clearName: "clearDeckQuery"
         Layout.fillWidth: true
         Layout.preferredHeight: 32
-        placeholderText: "卡名或卡文"
+        placeholderText: "卡名或卡文 · 空格分词，- 排除"
         onTextChanged: delay.restart()
         onCleared: filters.search()
         onAccepted: filters.search()
     }
 
+    RowLayout {
+        id: limitRow
+        Layout.fillWidth: true
+        spacing: 4
+        Repeater {
+            model: ["禁止", "限制", "准限制"]
+            delegate: Option {
+                required property int index
+                required property string modelData
+                objectName: "deckLimitFilter-" + index
+                text: modelData
+                selected: !!(filters.limitMask & (1 << index))
+                onClicked: { filters.limitMask ^= 1 << index; filters.search() }
+            }
+        }
+        Option {
+            id: markerButton
+            objectName: "deckLinkPicker"
+            visible: filters.category === 0 || filters.category === 1
+            Layout.preferredWidth: 1.5
+            text: selected ? filters.markers.filter(m => m & filters.linkMarkers).map(m => filters.directions[filters.markers.indexOf(m)]).join("") : "连接箭头"
+            selected: !!filters.linkMarkers
+            Accessible.name: "连接箭头 " + (selected ? text : "")
+            contentItem: Text {
+                text: markerButton.text; font.pixelSize: 13; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                color: markerButton.selected ? markerButton.accent : Theme.text
+            }
+            onClicked: markerPopup.open()
+        }
+    }
+    Popup {
+        id: markerPopup
+        objectName: "deckLinkPopup"
+        x: filters.width - width; y: limitRow.y + markerButton.height + 4
+        width: 172; padding: 10; modal: true; dim: false; focus: true
+        background: AstralGlass { floating: true; tintOpacity: 0.94 }
+        contentItem: ColumnLayout {
+            spacing: 6
+            Label { text: "同时包含所选箭头"; color: Theme.secondary; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter }
+            GridLayout {
+                columns: 3; rowSpacing: 2; columnSpacing: 2; Layout.fillWidth: true
+                Repeater {
+                    model: filters.markers
+                    delegate: Option {
+                        required property int index
+                        required property int modelData
+                        id: directionButton
+                        objectName: "deckLinkMarker-" + modelData
+                        Layout.preferredHeight: 36
+                        text: modelData ? filters.directions[index] : "清空"
+                        selected: !!(filters.linkMarkers & modelData)
+                        contentItem: Text {
+                            text: directionButton.text; font.pixelSize: directionButton.modelData ? 21 : 12
+                            color: directionButton.selected ? directionButton.accent : directionButton.modelData ? Theme.text : Theme.secondary
+                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        }
+                        onClicked: {
+                            filters.linkMarkers = modelData ? filters.linkMarkers ^ modelData : 0
+                            filters.search()
+                        }
+                    }
+                }
+            }
+            Option { text: "完成"; objectName: "deckLinkDone"; onClicked: markerPopup.close() }
+        }
+    }
     RowLayout {
         Layout.fillWidth: true
         spacing: 5

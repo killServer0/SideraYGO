@@ -106,6 +106,7 @@ AbstractButton {
         }
         return lines.join("\n")
     }
+    property string hintText: cardData.hintText || ""
     ToolTip.text: (!concealed && cardData.changedName
         ? "现名：" + cardData.changedName + "\n原名：" + cardData.name : (cardData.name || ""))
         + (!concealed && cardData.stats ? "\n" + cardData.stats : "")
@@ -120,7 +121,7 @@ AbstractButton {
         visible: (tile.hovered || tile.counterHovered) && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
         delay: tile.counterHovered || tile.targetText ? 100 : 450
         text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || ""
-            : [tile.ToolTip.text, tile.targetText].filter(Boolean).join("\n")
+            : [tile.ToolTip.text, tile.concealed ? "" : tile.hintText, tile.targetText].filter(Boolean).join("\n")
         width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
         contentItem: Text {text: cardTip.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13}
         background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
