@@ -4,6 +4,7 @@
 #include <QPainter>
 #include <QQuickImageProvider>
 #include <QUrl>
+#include <QUrlQuery>
 #include <algorithm>
 #include <cmath>
 
@@ -19,8 +20,9 @@ public:
         if (split < 0) return {};
         const auto mode = id.left(split);
         const QUrl source(QUrl::fromPercentEncoding(id.mid(split + 1).toUtf8()));
-        if (mode == "back" || mode == "cover") {
-            auto image = readBack(source);
+        if (mode == "back" || mode == "cover" || mode == "back-edit") {
+            auto image = readBackSource(source);
+            if (!image.isNull() && mode != "back-edit") image = cropBack(image, source);
             if (size) *size = image.size();
             if (!image.isNull() && mode == "cover") applyCoverMask(image);
             return image;
@@ -73,7 +75,7 @@ private:
         }
     }
 
-    static QImage readBack(const QUrl& source) {
+    static QImage readBackSource(const QUrl& source) {
         QString path;
         if (source.scheme() == "qrc") path = ":" + source.path();
         else if (source.isLocalFile()) path = source.toLocalFile();
@@ -81,23 +83,36 @@ private:
         QImageReader reader(path);
         const auto format = reader.format();
         if (format != "jpeg" && format != "png") return {};
-        const QSize target(354, 508);
         const auto original = reader.size();
         if (original.isEmpty()) return {};
         reader.setAutoTransform(true);
-        // 大图先按比例降采样，避免超宽图片按短边放大后耗尽内存。
-        if (original.width() > 1024 || original.height() > 1024)
-            reader.setScaledSize(original.scaled(1024, 1024, Qt::KeepAspectRatio));
-        const auto sourceImage = reader.read();
-        if (sourceImage.isNull()) return {};
+        // 取景与生成卡背按相同的方向和尺寸解码，给放大取景保留细节。
+        if (original.width() > 2048 || original.height() > 2048)
+            reader.setScaledSize(original.scaled(2048, 2048, Qt::KeepAspectRatio).expandedTo(QSize(1, 1)));
+        return reader.read();
+    }
+
+    static QImage cropBack(const QImage& sourceImage, const QUrl& source) {
+        const QSize target(354, 508);
+        double zoom = 1, x = 0.5, y = 0.5;
+        const auto crop = QUrlQuery(source).queryItemValue("crop").split(',');
+        if (crop.size() == 3) {
+            const double z = crop[0].toDouble(), u = crop[1].toDouble(), v = crop[2].toDouble();
+            if (z >= 1 && z <= 4 && u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+                zoom = z;
+                x = u;
+                y = v;
+            }
+        }
         // 完整卡背与已知盖卡共用同一裁切。透明图片先铺深色底，避免透出下面的牌。
         QImage back(target, QImage::Format_ARGB32);
         back.fill(QColor("#070e22"));
         QPainter painter(&back);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        QRect area(QPoint(), sourceImage.size().scaled(target, Qt::KeepAspectRatioByExpanding));
-        area.moveCenter(back.rect().center());
-        painter.drawImage(area, sourceImage);
+        // x、y 是超出取景框部分的分配比例，和编辑窗口的尺寸无关。
+        const QSizeF scaled = QSizeF(sourceImage.size()).scaled(target, Qt::KeepAspectRatioByExpanding) * zoom;
+        const QPointF offset((target.width() - scaled.width()) * x, (target.height() - scaled.height()) * y);
+        painter.drawImage(QRectF(offset, scaled), sourceImage);
         painter.end();
         return back;
     }

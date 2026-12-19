@@ -16,6 +16,8 @@ ColumnLayout {
     property var choices: defaults
     readonly property string selected: choices.every(value => value === choices[0]) ? choices[0] : ""
     function choose(key) { choices = [key, key, key, key] }
+    function editLocal(path) { crop.edit(path === selected.split("?")[0] ? selected : path) }
+    onVisibleChanged: if (!visible && crop.visible) crop.reject()
     function pathFor(key, index = 0) {
         if (key === "stardust") return stardustFor(index)
         if (key === "classic") return client.assets.cover || ""
@@ -68,7 +70,11 @@ ColumnLayout {
                 opacity: enabled ? 1 : 0.45
                 Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 108
                 hoverEnabled: true
-                onClicked: if(local) file.open(); else picker.choose(modelData)
+                onClicked: {
+                    if (!local) picker.choose(modelData)
+                    else if (selected && previews.itemAt(0)?.ready) picker.editLocal(picker.selected)
+                    else file.open()
+                }
                 background: Rectangle {
                     color: option.hovered || option.visualFocus ? Theme.buttonHover : "transparent"
                     Rectangle {
@@ -94,11 +100,13 @@ ColumnLayout {
                         }
                         Image {
                             id: art
+                            objectName: "backPreview-" + option.modelData
                             anchors.left: parent.left; anchors.bottom: parent.bottom
                             width: option.modelData === "stardust" ? 43 : parent.width
                             height: option.modelData === "stardust" ? 62 : parent.height
-                            source: option.local ? (option.selected ? picker.sourceFor(0) : "") : picker.pathFor(option.modelData)
-                            sourceSize: Qt.size(168,240); mipmap: true
+                            source: option.local ? (option.selected ? Theme.backSource(picker.sourceFor(0)) : "") : picker.pathFor(option.modelData)
+                            sourceSize: option.local ? Qt.size(354,508) : Qt.size(168,240)
+                            asynchronous: option.local; mipmap: true
                         }
                         ControlIcon {
                             anchors.centerIn: parent; width: 28; height: width; kind: "import"; ink: Theme.secondary
@@ -114,6 +122,11 @@ ColumnLayout {
         id: file
         title: "选择卡背图片"
         nameFilters: ["图片 (*.png *.jpg *.jpeg)"]
-        onAccepted: picker.choose(selectedFile.toString())
+        onAccepted: picker.editLocal(selectedFile.toString())
+    }
+    CardBackCrop {
+        id: crop
+        onChangeFile: file.open()
+        onAccepted: picker.choose(resultPath())
     }
 }
