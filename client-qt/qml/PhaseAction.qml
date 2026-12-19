@@ -12,17 +12,30 @@ Button {
     hoverEnabled: true
     readonly property color ink: phase === 8 ? "#e8c385" : phase === 512 ? "#b1c5dc" : "#afd5ec"
     readonly property color rim: phase === 8 ? "#e8af60" : phase === 512 ? "#a4bad3" : "#7dc5ec"
-    readonly property real cursorX: Math.max(12,Math.min(width-12,probe.point.position.x))
     readonly property bool lit: hovered || down
+    property real lightX: width/2
     onPressed: pointed()
     HoverHandler {
-        id: probe
         cursorShape: Qt.PointingHandCursor
-        onPointChanged: if (hovered) action.pointed()
+        // 进入时直接在落点亮起。离开后不再读取悬停坐标，余光原地消退。
+        onHoveredChanged: {
+            follow.stop()
+            if (hovered) action.lightX = point.position.x
+        }
+        onPointChanged: {
+            if (!hovered) return
+            action.pointed()
+            const x = Math.max(0, Math.min(action.width, point.position.x))
+            // 同一落点可能连续收到悬停事件，避免每帧重启跟随动画。
+            if (follow.running && follow.to === x) return
+            follow.to = x
+            follow.restart()
+        }
     }
-    onHoveredChanged: {
-        if (hovered) sweep.restart()
-        else sweep.stop()
+    NumberAnimation {
+        id: follow
+        target: action; property: "lightX"
+        duration: 65; easing.type: Easing.OutQuad
     }
     contentItem: Text {
         text: action.text
@@ -39,9 +52,10 @@ Button {
         Canvas {
             id: haze
             width: 102; height: 58
-            x: Math.max(0,Math.min(parent.width-width,action.cursorX-width/2))
+            x: Math.max(0,Math.min(parent.width-width,(action.lit ? action.lightX : action.width/2)-width/2))
+            Behavior on x { NumberAnimation { duration: 80 } }
             anchors.bottom: strip.bottom
-            opacity: action.lit ? 0.15 : action.phase === 512 ? 0.055 : 0.085
+            opacity: action.lit ? 0.18 : action.phase === 512 ? 0.08 : 0.115
             Behavior on opacity { NumberAnimation { duration: 170 } }
             readonly property color tint: action.rim
             onTintChanged: requestPaint()
@@ -62,7 +76,7 @@ Button {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 96; height: 2.2
             width: action.down ? 70 : action.lit ? 116 : 96
-            opacity: action.lit ? 0.65 : action.phase === 512 ? 0.45 : 0.55
+            opacity: action.lit ? 0.86 : action.phase === 512 ? 0.66 : 0.75
             Behavior on width { NumberAnimation { duration: action.down ? 55 : 200; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: 150 } }
             gradient: Gradient {
@@ -74,11 +88,11 @@ Button {
             }
             Rectangle {
                 id: highlight
-                readonly property real travel: parent.width-width
-                property real progress: 0
+                objectName: "phaseHighlight"
                 width: 34; height: 3
                 anchors.verticalCenter: parent.verticalCenter
-                x: sweep.running ? progress*travel : Math.min(travel,Math.max(0,action.cursorX-action.width/2+travel/2))
+                // 光点相对整格定位，底线伸缩和按压不会带着它横移。
+                x: (parent.width-action.width)/2 + Math.max(0,Math.min(action.width-width,action.lightX-width/2))
                 opacity: action.lit ? 0.6 : 0
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
@@ -86,11 +100,7 @@ Button {
                     GradientStop { position: 0.5; color: action.ink }
                     GradientStop { position: 1; color: Qt.alpha(action.ink,0) }
                 }
-                NumberAnimation on progress {
-                    id: sweep
-                    running: false; from: 0; to: 1; duration: 430
-                    easing.type: Easing.OutQuad
-                }
+                Behavior on opacity { NumberAnimation { duration: 100 } }
             }
         }
     }

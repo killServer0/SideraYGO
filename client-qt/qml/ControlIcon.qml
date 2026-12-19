@@ -167,10 +167,18 @@ Canvas {
             stroke(11,5,7,5,7,19,11,19)
             ctx.strokeRect(12,5,10,14)
         } else if(kind==="shuffle") {
-            // 展开的手牌与整理方向。
-            stroke(6,19,2,7,6,6);stroke(18,19,22,7,18,6)
-            ctx.strokeRect(8,3,8,12)
-            stroke(8,20,16,20,13,17)
+            ctx.lineWidth=1.42
+            ctx.fillStyle="#0d1c35"
+            for (const [x,y,angle] of [[6.5,8.65,-0.42],[17.5,8.65,0.42],[12,6.4,0]]) {
+                ctx.save()
+                ctx.translate(x,y); ctx.rotate(angle)
+                ctx.beginPath(); ctx.roundedRect(-3.9,-5.6,7.8,11.2,1,1)
+                ctx.fill(); ctx.stroke(); ctx.restore()
+            }
+            ctx.beginPath(); ctx.moveTo(4.7,19.1)
+            ctx.bezierCurveTo(8.3,22.8,15.7,22.8,19.3,19.1)
+            ctx.stroke()
+            stroke(15.65,18.85,19.3,19.1,18.7,22.7)
         } else if(kind==="available") {
             ctx.beginPath();ctx.moveTo(14,3);ctx.lineTo(5,14);ctx.lineTo(11,14)
             ctx.lineTo(10,21);ctx.lineTo(19,10);ctx.lineTo(13,10);ctx.closePath();ctx.fill()

@@ -11,22 +11,20 @@ UiButton {
     focusPolicy: Qt.NoFocus
     leftPadding: 6
     rightPadding: 6
-    background: Rectangle {
+    property real beamInset: 3
+    background: ActionBeam {
         visible: button.showFace
-        radius: 8
-        border.color: button.hovered ? "#b5eaff" : button.primary ? "#8cd8efff" : "#5596c2e0"
-        gradient: Gradient {
-            GradientStop { position: 0; color: button.primary ? (button.hovered ? "#dcf7ff" : "#beecff")
-                : button.hovered || button.highlighted ? "#415f80" : "#342d5375" }
-            GradientStop { position: 1; color: button.primary ? "#89cfe9" : "#550a1f36" }
-        }
-        opacity: button.down ? 0.78 : 1
+        inset: button.beamInset
+        tone: button.primary || button.highlighted || button.hovered ? "#83ddff" : "#bbd5ed"
+        opacity: !button.enabled ? 0.18 : button.down ? 0.45
+            : button.primary || button.highlighted || button.hovered ? 1 : 0.6
     }
     contentItem: Text {
         text: button.text
         textFormat: Text.PlainText
         font: button.font
-        color: button.primary ? "#102d43" : Theme.text
+        color: !button.enabled ? Theme.disabledText : button.hovered || button.down ? "#ffffff"
+            : button.primary || button.highlighted ? "#9ce6ff" : "#cadcee"
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         wrapMode: Text.Wrap

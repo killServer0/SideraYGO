@@ -47,6 +47,10 @@ Item {
     property bool showSignal:true
     property point cueCenter:presentationCenter
     property real cellWidth:120
+    // 回合牌右沿在中点左侧约 1.5 格，过宽的询问临时让它隐去，避免只露半个阶段名。
+    readonly property bool coversPhase: turnSignal.coversPhase
+        || (positions.visible && positions.width > 3 * cellWidth)
+        || (effectPicker.visible && effectPicker.width > 3 * cellWidth)
     property bool extraOccupied:false
     readonly property bool narrowCue:extraOccupied || (placeRequest && options.some(o=>o.location===4 && o.sequence>=5))
     property string phaseName:""
@@ -657,7 +661,7 @@ Item {
                     Text {
                         x: 74; width: parent.width-x-8; height: parent.height
                         text: positionOption.text
-                        color: Theme.text
+                        color: positionOption.hovered ? Theme.own : Theme.text
                         font.pixelSize: 17; font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
@@ -717,7 +721,7 @@ Item {
         width:Math.min(interaction.width-16,268,Math.max(interaction.menuOptions.length>1 ? 174 : 136,...interaction.menuOptions.map(o=>
             Math.ceil(Math.max(actionFont.advanceWidth(o.action || o.label || ""),
                                detailFont.advanceWidth(o.description || "")))+56)))
-        background: DuelPromptGlass { radius: 11 }
+        background: DuelPromptGlass { dense: true }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
         y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight-10))
         closePolicy: Popup.CloseOnPressOutside
@@ -746,7 +750,6 @@ Item {
                     Accessible.name:actionText
                     Accessible.description:modelData.description || ""
                     background:Rectangle {
-                        radius:8
                         color:menuOption.down ? "#704588a5" : menuOption.lit ? "#403e87ad" : "transparent"
                         Canvas {
                             x:13;anchors.verticalCenter:parent.verticalCenter

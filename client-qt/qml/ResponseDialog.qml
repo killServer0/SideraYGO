@@ -6,7 +6,7 @@ import QtQuick.Layouts
 AnimatedDialog {
     id: dialog
     duelPanel:true
-    background: DuelPromptGlass { visible: !dialog.docked }
+    background: DuelPromptGlass { visible: !dialog.docked; dense: !dialog.effectQuestion && !dialog.horizontalChoices }
     property bool blockOutside: false
     MouseArea {
         parent: dialog.parent
@@ -28,8 +28,8 @@ AnimatedDialog {
     readonly property real dockHeight: docked ? parent.height-12 : 0
     leftPadding: docked ? 0 : imageChoice ? 14 : 20
     rightPadding: leftPadding
-    topPadding: docked ? 0 : standardEffect ? 0 : 2
-    bottomPadding: standardEffect ? 10 : 18
+    topPadding: docked || inlineQuestion ? 0 : 2
+    bottomPadding: inlineQuestion ? 10 : 18
     enter.enabled: !docked
     exit.enabled: !docked
     property var incomingRequest: session.request
@@ -43,6 +43,13 @@ AnimatedDialog {
     inlineHeading: docked || effectQuestion || maskChoice || optionChoice || counterChoice
     readonly property bool standardEffect: request.message===12
         && (request.effectDescription===0 || request.effectDescription===221) && !!request.effectName
+    // 仅由实测字宽决定短问题能否同行，保留原始文案与选项顺序。
+    FontMetrics { id: promptFont; font.pixelSize: 20; font.weight: Font.DemiBold }
+    readonly property real shortWidth: Math.ceil(promptFont.advanceWidth(request.title || "")) + 232
+    readonly property bool shortQuestion: !docked && effectQuestion && !standardEffect && optionCount===2
+        && !/[\r\n]/.test(request.title || "") && shortWidth <= Math.min(560,availableSpace)
+        && request.options.every(o=>promptFont.advanceWidth(o.label || "") <= 60)
+    readonly property bool inlineQuestion: standardEffect || shortQuestion
     readonly property bool triggerEffect: standardEffect && request.effectDescription===221
     readonly property bool activation: request.activation===true
     readonly property bool imageChoice: request.mode === "rps" || request.mode === "position"
@@ -74,8 +81,11 @@ AnimatedDialog {
     readonly property bool horizontalChoices:optionChoice && !activation && optionCount>0 && optionCount<=4 && rowWidth<=Math.min(docked ? 760 : 510,availableSpace-headingSpace-32)
         && !request.options.some(o=>o.description || /[\r\n]/.test(o.label))
     readonly property real availableSpace:docked ? dockWidth : (parent?.width || 800)-32
+    FontMetrics { id: listFont; font.pixelSize: 17 }
+    readonly property real optionListWidth: !optionChoice || horizontalChoices ? 0
+        : Math.ceil(Math.max(0,...(request.options || []).map(o=>listFont.advanceWidth(o.label || "")))) + 110
     readonly property real panelWidth:maskChoice ? columns*(attributes ? maskHeight : 108)+(columns-1)*maskGap+40
-        : horizontalChoices ? rowWidth+32 : activation ? Math.min(650,Math.max(460,widest+112)) : Math.min(650,Math.max(312,widest+90))
+        : horizontalChoices ? rowWidth+32 : Math.min(650,Math.max(activation ? 460 : 312,optionListWidth))
     readonly property string choiceTitle:request.title==="选择效果或选项" ? "选择一项" : request.title || "请选择"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
@@ -93,11 +103,12 @@ AnimatedDialog {
     width: docked ? Math.min(dockWidth, headingSpace + (maskChoice ? panelWidth
         : effectQuestion ? 604 : turnOrderChoice ? 352 : imageChoice ? optionCount*146+28
         : horizontalChoices ? panelWidth : declarationChoice ? 860 : 670))
+        : shortQuestion ? Math.max(320,shortWidth)
         : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+60)))
         : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : standardEffect ? Math.min(availableSpace,Math.max(432,Math.min(600,questionText.implicitWidth+282)))
         : counterChoice ? Math.min(availableSpace,458) : Math.min(availableSpace,580)
     height: docked ? dockHeight
-        : standardEffect ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
+        : inlineQuestion ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
         : maskChoice || optionChoice || counterChoice || effectQuestion ? 40 + choiceHeading.implicitHeight
             + (choiceSubtitle.visible ? choiceSubtitle.implicitHeight+10 : 0)
             + (maskChoice ? maskGrid.implicitHeight
@@ -187,7 +198,7 @@ AnimatedDialog {
         spacing: dialog.docked ? 6 : 10
         RowLayout {
             id:choiceHeading
-            visible: !dialog.docked && dialog.inlineHeading && !dialog.standardEffect
+            visible: !dialog.docked && dialog.inlineHeading && !dialog.inlineQuestion
             Layout.fillWidth:true;spacing:10
             Text {
                 Layout.fillWidth:true
@@ -314,7 +325,7 @@ AnimatedDialog {
             visible: dialog.effectQuestion
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: dialog.standardEffect ? 2 : 1
+            columns: dialog.inlineQuestion ? 2 : 1
             columnSpacing: 14; rowSpacing: 12
             Flickable {
                 id: questionScroll
@@ -348,8 +359,8 @@ AnimatedDialog {
                         text: dialog.standardEffect ? (dialog.request.effectName || "") : dialog.request.title || ""
                         width: parent.width
                         wrapMode: Text.Wrap; color: Theme.text
-                        font.weight: dialog.standardEffect ? Font.DemiBold : Font.Normal
-                        font.pixelSize: dialog.standardEffect ? 20 : 18
+                        font.weight: dialog.inlineQuestion ? Font.DemiBold : Font.Normal
+                        font.pixelSize: dialog.inlineQuestion ? 20 : 18
                         lineHeight: dialog.standardEffect ? 1.06 : 1.22
                         textFormat: Text.PlainText
                     }
@@ -364,7 +375,9 @@ AnimatedDialog {
                         required property var modelData
                         required property int index
                         objectName: "effectAnswer-"+index
-                        Layout.preferredWidth: dialog.standardEffect ? 100 : Math.min(216,(dialog.availableWidth-10)/2)
+                        beamInset: dialog.inlineQuestion ? -3 : 3
+                        font.pixelSize: dialog.shortQuestion ? 20 : 18
+                        Layout.preferredWidth: dialog.standardEffect ? 100 : dialog.shortQuestion ? 76 : Math.min(216,(dialog.availableWidth-10)/2)
                         Layout.preferredHeight: 46
                         primary: index===0
                         text: dialog.standardEffect ? (index===0 ? "发动效果" : "不发动") : modelData.label
@@ -524,9 +537,18 @@ AnimatedDialog {
                 hoverEnabled:true
                 readonly property bool lit:hovered || activeFocus || highlighted
                 background: Rectangle {
-                    radius: 8
-                    color: choice.down ? "#734d819b" : choice.lit ? "#97365778" : "#75071c32"
-                    border.color: choice.lit ? "#8aaee3ff" : "#39afdfff"
+                    color: choice.down ? "#734d819b" : choice.lit ? "#66365778" : "transparent"
+                    ActionBeam {
+                        visible: dialog.horizontalChoices
+                        anchors.fill: parent
+                        opacity: choice.lit ? 1 : 0.55
+                    }
+                    Rectangle {
+                        visible: !dialog.horizontalChoices
+                        anchors.bottom: parent.bottom
+                        width: parent.width; height: 1
+                        color: choice.lit ? "#75bdeaff" : "#36afdfff"
+                    }
                     Text {
                         visible: dialog.optionChoice && !dialog.horizontalChoices
                         text: String(choice.index+1).padStart(2,"0")

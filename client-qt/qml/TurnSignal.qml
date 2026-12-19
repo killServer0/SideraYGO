@@ -8,6 +8,8 @@ Item {
     id: signalBar
     required property var controller
     property bool waiting: false
+    readonly property bool coversPhase: chainQuestion.visible
+        && chainQuestion.width/2 - chainQuestion.shift > 1.5 * controller.cellWidth
     readonly property bool responding: controller.chainRequest
     readonly property bool dockPromptVisible: cue.docked && cue.visible
     readonly property real responseWidth: dockPromptVisible ? Math.ceil(cue.width*cue.scale) : 0
@@ -163,7 +165,7 @@ Item {
         objectName:"timingClock"
         transformOrigin: Item.Center
         scale: controller.classic ? Math.min(1,controller.sizes.clock / 100) : controller.sizes.clock / 100
-        visible:signalBar.timing.length>0
+        visible:signalBar.timing.length>0 && !(chainQuestion.visible && question.contextual)
         x: controller.classic ? 8 : 14
         y: controller.classic ? controller.handCenterY-height/2 : parent.height-height-13
         width:controller.clockWidth
@@ -218,11 +220,15 @@ Item {
             : controlsWidth + (hasSource ? sourceWidth + 34 : 0)))
         height: Math.max(78, (stacked ? source.height + 10 + controls.height
             : Math.max(source.height, controls.height)) + 22)
-        x: controller.cueCenter.x - width/2
+        // 短询问在回合牌和右侧牌堆之间居中。长问题优先使用完整中线。
+        readonly property real shift: question.contextual || (hasSource && width <= 3.9 * controller.cellWidth)
+            ? Math.max(0, Math.min(controller.cellWidth * 0.48, controller.cellWidth * 2.46 - width/2, (limit-width)/2))
+            : 0
+        x: controller.cueCenter.x + shift - width/2
         y: controller.cueCenter.y - height/2
         MouseArea { anchors.fill: parent }
         TextMetrics { id: sourceMeasure; font: source.font; text: source.plain }
-        TextMetrics { id: questionMeasure; font: question.font; text: question.text }
+        TextMetrics { id: questionMeasure; font: question.font; text: question.plain }
         Text {
             id: source
             objectName: "chainQuestionSource"
@@ -257,8 +263,12 @@ Item {
                 objectName: "chainQuestionText"
                 width: Math.max(1,parent.width-chainButtons.width-12)
                 anchors.verticalCenter: parent.verticalCenter
-                text: signalBar.emptyResponse ? "无可发动" : signalBar.chain && !signalBar.trigger ? "是否连锁？" : signalBar.question
-                textFormat: Text.PlainText
+                readonly property bool contextual: signalBar.responding && !signalBar.emptyResponse && !signalBar.chain && !signalBar.trigger
+                readonly property string plain: signalBar.emptyResponse ? "无可发动"
+                    : signalBar.chain && !signalBar.trigger ? "是否连锁？" : signalBar.question
+                textFormat: contextual ? Text.StyledText : Text.PlainText
+                text: contextual ? '<font color="#ffdb9f">' + signalBar.timing.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+                    + '</font>' + plain.slice(signalBar.timing.length) : plain
                 wrapMode: Text.Wrap
                 font.pixelSize: 21; font.weight: Font.DemiBold; color: Theme.text
             }
@@ -272,6 +282,8 @@ Item {
                     visible: !signalBar.emptyResponse
                     text: "是"; primary: true
                     width: 76; height: 46
+                    font.pixelSize: 20
+                    beamInset: -3
                     property var serial
                     onPressed: serial = controller.request.serial
                     onClicked: controller.acceptChain(serial)
@@ -280,6 +292,8 @@ Item {
                     objectName: "chainDecline"
                     text: signalBar.emptyResponse ? "继续" : "否"
                     width: 76; height: 46
+                    font.pixelSize: 20
+                    beamInset: -3
                     property var serial
                     onPressed: serial = controller.request.serial
                     onClicked: if(serial === controller.request.serial) controller.declineChain()
@@ -343,7 +357,7 @@ Item {
             opacity:cue.dimmed ? 1/3 : 1
             Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
             anchors.centerIn:parent
-            fadeWidth:cue.response ? 48 : 0
+            fadeWidth:cue.response ? 48 : 24
             width:parent.width+(cue.response ? 2*fadeWidth-cue.side : 24)
             height:parent.height
             accent:cue.response ? Theme.gold : Theme.own

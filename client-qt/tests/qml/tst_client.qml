@@ -3898,7 +3898,16 @@ Item {
         function verifyFieldCenter(surface) {
             const center = item("duelPlane").mapToItem(ui.contentItem, 500, 360)
             const actual = surface.mapToItem(ui.contentItem, surface.width / 2, surface.height / 2)
-            verify(Math.abs(actual.x - center.x) < 1, "水平对齐中央格")
+            let expectedX=center.x
+            if (surface.objectName==="chainQuestion") {
+                const cell=item("duelInteraction").cellWidth
+                const quick=item("chainQuestionText").contextual
+                const offset=quick || (surface.hasSource && surface.width<=3.9*cell)
+                    ? Math.max(0,Math.min(0.48*cell,2.46*cell-surface.width/2,(surface.parent.width-24-surface.width)/2)) : 0
+                expectedX+=surface.mapToItem(ui.contentItem,offset,0).x-surface.mapToItem(ui.contentItem,0,0).x
+                if(quick)verify(!item("timingClock").visible,"中央已经显示时点，手牌旁不重复显示")
+            }
+            verify(Math.abs(actual.x - expectedX) < 1, "询问应避开阶段栏，其余提示水平对齐中央格")
             verify(Math.abs(actual.y - center.y) < 1, "垂直对齐中央格")
         }
         function test_phaseRibbonYieldsAndFollowsReplaySpeed() {
@@ -5071,7 +5080,7 @@ Item {
                 compare(item("chatInput").font.pixelSize,body.font.pixelSize)
                 override(item("cardInformationPanel"),"card",client.cardInfo(89631139))
                 const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
-                    item("chatSystemText"),item("chatEmoteButton"),item("chainQuestion"),item("chainYes"),item("timingEvent"),item("cardEffectText"),
+                    item("chatSystemText"),item("chatEmoteButton"),item("chainQuestion"),item("chainYes"),item("chainQuestionText"),item("cardEffectText"),
                     item("detailArtwork"),item("detailLevel"),item("detailType"),item("detailATK"),item("detailDEF"),
                     item("playerFrame-0"),item("centerOverlay")]
                 // 低于下限时重排，放大后再缩回也应恢复每个控件的原始位置和尺寸。
@@ -5174,8 +5183,10 @@ Item {
                 verify(Math.abs(end.y-(stage.height-8))<0.01,"文字固定底边距")
                 verify(controlEnd.x<=stage.width && controlEnd.y<=stage.height)
                 verify(controlStart.x>stage.width/2 && end.x<stage.width/2)
-                fuzzyCompare(stage.height-controlEnd.y,12,0.5,"玻璃操作栏固定在牌桌底部")
-                verify(findChild(controls,"handControlGlass").visible)
+                fuzzyCompare(stage.height-controlEnd.y,12,0.5,"浮字操作栏固定在牌桌底部")
+                verify(!findChild(controls,"handControlGlass"))
+                fuzzyCompare(stage.width-controlEnd.x,Math.min(12,(stage.handControlSpace-controls.width)/2),0.5)
+                fuzzyCompare(controls.width,Math.min(stage.handControlSpace-16,176*stage.handControlScale),0.01)
                 verify(controlStart.y+controls.height/2>hand.mapToItem(stage,0,hand.height/2).y)
                 verify(controlStart.x>=hand.mapToItem(stage,hand.width-hand.rightInset,0).x,"时点按钮在手牌右侧")
                 verify(!findChild(ui.contentItem,"spreadToggle"))
@@ -5188,16 +5199,22 @@ Item {
                 compare(flag.ToolTip.text,"投降")
                 const buttons=[findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
-                    compare(buttons[i].width,buttons[i].height,"时点按钮保持正方形")
+                    fuzzyCompare(buttons[i].width,(i===0 ? 37 : 139/3)*controls.unit,0.01)
+                    compare(buttons[i].height,controls.buttonHeight,"文字收小后保留整行点击高度")
                     compare(buttons[i].y,buttons[0].y,"对局按钮横向排列")
-                    if(i>0)verify(buttons[i].x>=buttons[i-1].x+buttons[i-1].width+4)
+                    if(i>0)fuzzyCompare(buttons[i].x,buttons[i-1].x+buttons[i-1].width,0.01)
                     compare(buttons[i].text,"")
                     if(i>=1) {
                         const caption=findChild(buttons[i],"timingCaption-"+i)
                         verify(caption.visible && caption.implicitWidth<=buttons[i].width)
                         compare(caption.text,["忽略","全部","可用"][i-1])
                     }
-                    compare(findChild(buttons[i],"controlIcon-"+["shuffle",1,2,3][i]).kind,["shuffle","ignore","all","available"][i])
+                    if(i===0)verify(findChild(buttons[i],"controlIcon-shuffle").visible)
+                    else {
+                        verify(!findChild(buttons[i],"controlIcon-"+i))
+                        const beam=findChild(buttons[i],"timingBeam-"+i)
+                        verify(beam && beam.width===buttons[i].width)
+                    }
                     compare(buttons[i].ToolTip.text,["整理手牌","忽略时点","全部时点","可用时点"][i])
                 }
                 compare(prompt.maximumLineCount,1)
@@ -5440,6 +5457,13 @@ Item {
                 const strip=findChild(b,"phaseStrip")
                 mouseMove(b,b.width/2,b.height/2)
                 tryVerify(()=>strip.width>100)
+                const spot=findChild(strip,"phaseHighlight")
+                mouseMove(b,30,b.height/2)
+                tryVerify(()=>Math.abs(spot.mapToItem(b,spot.width/2,0).x-30)<3)
+                wait(230)
+                fuzzyCompare(spot.mapToItem(b,spot.width/2,0).x,30,3,"鼠标不动时高光不能自行横扫")
+                mouseMove(b,86,b.height/2)
+                tryVerify(()=>Math.abs(spot.mapToItem(b,spot.width/2,0).x-86)<3)
                 mousePress(b,b.width/2,b.height/2)
                 tryVerify(()=>strip.width<80)
                 mouseMove(b,-20,b.height/2)
@@ -5904,7 +5928,11 @@ Item {
             testSession.request={serial:1081,message:12,title:"是否发动这张卡的效果？",min:1,max:1,options:[{label:"是"},{label:"否"}]}
             tryCompare(dialog,"opened",true)
             const oldHeight=dialog.height
+            compare(oldHeight,78,"短问题和答案共用一行")
+            verify(!dialog.background.framed,"矮询问用无框光带")
             const yes=findChild(dialog.contentItem,"effectAnswer-0")
+            const prompt=findChild(dialog.contentItem,"effectQuestionText")
+            verify(yes.mapToItem(prompt,0,0).x>=prompt.width && prompt.lineCount===1)
             const position=boundsOf(yes,dialog.contentItem)
             try {
                 testSession.error="操作未成功，请重试。".repeat(12)
@@ -5920,6 +5948,7 @@ Item {
                 min:1,max:1,options:[{label:"是"},{label:"否"}]}
             tryCompare(dialog,"opened",true)
             const scroll=findChild(dialog.contentItem,"effectQuestionScroll")
+            verify(dialog.background.framed,"高询问保留圆角玻璃底板")
             verify(dialog.height>oldHeight && scroll.contentHeight>scroll.height,
                    [dialog.height,oldHeight,scroll.contentHeight,scroll.height].join(","))
             const action=findChild(dialog.contentItem,"effectAnswer-0")
@@ -8304,7 +8333,8 @@ Item {
             testDriver.sendFixtureMessage("290200")
             testDriver.sendFixtureMessage(response+"a3a957050002000000000000")
             tryCompare(decline,"visible",true)
-            compare(question.text,"自由时点，是否发动效果？")
+            compare(question.plain,"自由时点，是否发动效果？")
+            verify(question.text.includes("自由时点</font>，是否发动效果？"))
             compare(decline.text,"否")
             compare(control.phaseName,"准备阶段")
             compare(item("currentPhaseIndicator").text,"准备阶段")
@@ -8358,6 +8388,7 @@ Item {
             waitForRendering(stage)
             mouseClick(item("chainYes"))
             tryCompare(cue,"visible",false)
+            verify(clock.visible,"进入选卡后恢复手牌旁的时点")
             const serial=client.session.request.serial
             mouseClick(findChild(item("ownHandRow"),"card-"+client.scene.ownHand[0].instance))
             compare(client.session.request.serial,serial)
@@ -8412,7 +8443,8 @@ Item {
             tryCompare(popup,"visible",false)
             testDriver.sendFixtureMessage(response+"224899000010000000000000")
             tryCompare(decline,"visible",true)
-            compare(question.text,"特殊召唤成功时，是否发动效果？")
+            compare(question.plain,"特殊召唤成功时，是否发动效果？")
+            verify(question.text.includes("特殊召唤成功时</font>，是否发动效果？"))
             verifyFieldCenter(cue)
             verify(control.zoneActivatable(0,16))
             verify(!control.zoneActivatable(0,64))
@@ -8872,7 +8904,9 @@ Item {
             compare(item("chainQuestionText").text,"是否连锁？")
             compare(item("chainQuestionSource").plain,"「"+client.cardInfo(46986414).name+"」的效果发动")
             compare(item("timingEvent").text,"连锁响应")
-            verify(Math.abs(cue.x+cue.width/2-cue.parent.width/2)<1)
+            verify(Math.abs(cue.x+cue.width/2-cue.shift-cue.parent.width/2)<1)
+            const indicator=item("currentPhaseIndicator")
+            verify(!indicator.opacity || indicator.mapToItem(cue,indicator.width,0).x<=0,"不能只露出半个阶段名")
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/field-chain.png")
             mouseClick(decline,decline.width/2,decline.height/2,Qt.RightButton)
             tryVerify(()=>{const card=findChild(ui.contentItem,"card-"+availableId);return card && !card.activatable})

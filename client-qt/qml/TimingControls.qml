@@ -1,90 +1,91 @@
 import QtQuick
 import QtQuick.Controls
-import "Theme.js" as Theme
 
 Item {
     id: controls
     property var session: client.session
     property bool compact: false
     property bool vertical: false
-    property bool squareButtons: false
+    property bool handDock: false
     property var shuffleOption
-    readonly property int buttonCount: squareButtons ? 4 : 3
+    readonly property int buttonCount: handDock ? 4 : 3
     signal shuffleRequested(int index, int serial)
     property real buttonHeight: 30
     property real textSize: compact ? 11 : 13
     property real spacing: 5
     implicitWidth: grid.implicitWidth
     implicitHeight: grid.implicitHeight
-    AstralGlass {
-        objectName: "handControlGlass"
-        visible: controls.squareButtons
-        anchors.fill: parent
-        tintOpacity: Theme.glassControlOpacity
-        radius: controls.buttonHeight * 0.16
-        Rectangle {
-            x: controls.buttonHeight + controls.spacing / 2
-            width: 1; height: parent.height * 0.58
-            anchors.verticalCenter: parent.verticalCenter
-            color: Theme.glassLine
+    readonly property real unit: handDock ? width / 176 : 1
+    Rectangle {
+        visible: controls.handDock
+        x: 37 * controls.unit
+        width: Math.max(0.75, 0.65 * controls.unit)
+        height: 15 * controls.unit
+        y: parent.height - 23 * controls.unit
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#0087abc9" }
+            GradientStop { position: 0.5; color: "#b087abc9" }
+            GradientStop { position: 1; color: "#0087abc9" }
         }
     }
     Grid {
         id: grid
         columns: controls.vertical ? 1 : controls.buttonCount
-        spacing: controls.spacing
+        spacing: controls.handDock ? 0 : controls.spacing
         Repeater {
-            model: (controls.squareButtons ? [{mode: "shuffle", label: "整理手牌", icon: "shuffle"}] : []).concat([
-                {mode: 1, label: "忽略时点", icon: "ignore"},
-                {mode: 2, label: "全部时点", icon: "all"},
-                {mode: 3, label: "可用时点", icon: "available"}])
-            delegate: UiButton {
+            model: (controls.handDock ? [{mode: "shuffle", label: "整理手牌"}] : []).concat([
+                {mode: 1, label: "忽略时点"},
+                {mode: 2, label: "全部时点"},
+                {mode: 3, label: "可用时点"}])
+            delegate: Button {
                 id: button
                 required property var modelData
                 readonly property bool shuffle: modelData.mode === "shuffle"
                 property int pressedSerial: -1
                 objectName: shuffle ? "shuffleHandButton" : "timingMode-" + modelData.mode
-                text: controls.squareButtons ? "" : modelData.label
+                text: controls.handDock ? "" : modelData.label
                 Accessible.name: modelData.label
                 implicitHeight: controls.buttonHeight
-                width: controls.squareButtons ? controls.buttonHeight : controls.vertical ? controls.width : controls.compact ? (controls.width - controls.spacing * (controls.buttonCount-1)) / controls.buttonCount : implicitWidth
-                topPadding: 0; bottomPadding: 0
-                leftPadding: controls.compact ? 2 : 12
-                rightPadding: leftPadding
+                width: controls.handDock ? (shuffle ? 37 : (176-37)/3) * controls.unit
+                    : controls.vertical ? controls.width : controls.compact ? (controls.width - controls.spacing * (controls.buttonCount-1)) / controls.buttonCount : implicitWidth
+                padding: 0
+                focusPolicy: Qt.NoFocus
                 font.pixelSize: controls.textSize
-                font.weight: controls.squareButtons ? Font.DemiBold : Font.Normal
+                font.letterSpacing: controls.handDock ? 0.5 * controls.unit : 0
+                font.weight: highlighted ? Font.DemiBold : Font.Medium
+                hoverEnabled: true
                 highlighted: controls.session.chainMode === modelData.mode
                 enabled: !shuffle || !!controls.shuffleOption
-                readonly property bool timing: controls.squareButtons && !shuffle
-                integrated: controls.squareButtons
-                readonly property color controlInk: highlighted ? Theme.accent(Window.window) : hovered && enabled ? Theme.text : Theme.secondary
+                readonly property color controlInk: down ? "#ffffff" : highlighted ? "#9ce5ff"
+                    : hovered ? "#ecf8ff" : shuffle ? "#bdd5ed" : "#b5c7dd"
+                background: ActionBeam {
+                    objectName: "timingBeam-" + button.modelData.mode
+                    unit: controls.unit
+                    opacity: !button.enabled ? 0 : button.down || button.highlighted ? 1 : button.hovered ? 0.55 : 0
+                }
                 contentItem: Item {
-                    implicitWidth: caption.implicitWidth; implicitHeight: caption.implicitHeight
+                    implicitWidth: caption.implicitWidth + 24
+                    readonly property real center: controls.handDock ? height - 15.5 * controls.unit : height / 2
                     Text {
                         id: caption
-                        anchors.fill: parent; visible: !controls.squareButtons
-                        text: button.text; font: button.font
-                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        color: !button.enabled ? Theme.disabledText : button.highlighted ? Theme.primaryInk : Theme.text
-                    }
-                    Text {
                         objectName: "timingCaption-" + button.modelData.mode
-                        visible: button.timing
-                        anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom
-                        anchors.bottomMargin: controls.buttonHeight * 0.07
-                        text: button.modelData.label.slice(0, 2)
-                        font.pixelSize: Math.round(controls.buttonHeight * 0.30)
-                        font.weight: Font.Medium
+                        visible: !button.shuffle
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: parent.center - height/2
+                        text: controls.handDock ? button.modelData.label.slice(0, 2) : button.text
+                        font: button.font
                         color: button.controlInk
                     }
                     ControlIcon {
-                        objectName: "controlIcon-" + button.modelData.mode
-                        anchors.centerIn: parent; visible: controls.squareButtons
-                        anchors.verticalCenterOffset: button.timing ? -controls.buttonHeight * 0.19 : 0
-                        width: controls.buttonHeight * (button.timing ? 0.94 : 1.24); height: width; scale: 0.5
-                        kind: button.modelData.icon
+                        objectName: "controlIcon-shuffle"
+                        visible: button.shuffle
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: parent.center - height/2
+                        width: button.shuffle ? 67.5 * controls.unit : 0
+                        height: width; scale: 1/3
+                        kind: "shuffle"
                         ink: button.controlInk
-                        opacity: button.enabled ? 1 : 0.45
+                        opacity: button.enabled ? 1 : 0.38
                     }
                 }
                 onPressed: if(shuffle) pressedSerial = controls.session.request.serial

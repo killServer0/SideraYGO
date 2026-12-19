@@ -666,7 +666,8 @@ ApplicationWindow {
                             phase: window.preparingPractice ? 0 : window.session.info.phase || 0
                             turn: window.preparingPractice ? 0 : window.session.info.turn || 0
                             turnPlayer: window.session.info.turnPlayer ?? 0
-                            phaseCovered: duelAnimations.phaseVisible
+                            phaseCovered: duelAnimations.phaseVisible || duelInteraction.coversPhase
+                                || (responseDialog.visible && responseDialog.width > 3 * duelInteraction.cellWidth)
                             onPhasePointed: duelAnimations.dismissPhase()
                             gameNumber: window.session.info.gameNumber || 1
                             countdown.info: fieldStatus.info
@@ -757,17 +758,17 @@ ApplicationWindow {
                             id: handTimingControls
                             objectName: "handTimingControls"
                             parent: duelStage
-                            squareButtons: true; compact: true
+                            handDock: true
                             shuffleOption: duelInteraction.shuffleOption
                             onShuffleRequested: (index, serial) => duelInteraction.send(index, serial)
-                            width: buttonCount * buttonHeight + (buttonCount-1) * spacing
+                            width: Math.min(duelStage.handControlSpace - 16, 176 * duelStage.handControlScale)
                             anchors.right: parent.right
-                            anchors.rightMargin: (duelStage.handControlSpace - width) / 2
+                            anchors.rightMargin: Math.min(12, (duelStage.handControlSpace - width) / 2)
                             anchors.bottom: parent.bottom
                             anchors.bottomMargin: Theme.handDockInset
                             spacing: Math.max(5, 8 * duelStage.buttonScale)
                             buttonHeight: Math.min(42 * duelStage.buttonScale, (duelStage.handControlSpace - 16 - (buttonCount-1)*spacing)/buttonCount)
-                            textSize: 16 * duelStage.buttonScale
+                            textSize: Math.round(12.7 * unit)
                             z: 5
                             visible: !intermission.idle && !duelAnimations.collectingSide && !window.preparingPractice && !window.replayLayout && (!client.liveMode || !window.session.observer) && (client.liveMode || client.cardCount > 0)
                             enabled: !client.liveMode || window.session.inDuel
