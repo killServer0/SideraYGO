@@ -28,15 +28,6 @@ static QVariantMap loadedVersions(const QString& base, const QString& extra) {
     return {{"base", state["version"].toString()}, {"superPre", state["superPreVersion"].toString()}};
 }
 
-QString ClientController::fieldTexture(quint32 code) const {
-    if(!code)return {};
-    for(const auto& folder:{(superPreRoot_.isEmpty()?root_:superPreRoot_)+"/expansions",root_})for(const auto& suffix:{".png",".jpg"}) {
-        const auto path=QDir(folder).filePath("pics/field/"+QString::number(code)+suffix);
-        if(QFileInfo(path).isFile())return QUrl::fromLocalFile(path).toString();
-    }
-    return {};
-}
-
 ClientController::ClientController(QObject* parent):QObject(parent),session_(this) {
     connect(&display_,&CardDisplay::changed,this,[this] {
         applyDisplay();
@@ -384,7 +375,6 @@ bool ClientController::applyResourceUpdate() {
     preferExpansionScript_=true;
     session_.quickAnimation=true;
     session_.drawSingleChain=false;
-    drawFieldSpell_=true;
     error_.clear();
     replayIndex_.clear();
     detail_.clear();
@@ -410,7 +400,7 @@ bool ClientController::loadResources(const QUrl& directory,const QString& superP
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPre,replayScripts);
     session_.setProbeDataRoot(root_,superPre);
-    session_.quickAnimation=true;session_.drawSingleChain=false;drawFieldSpell_=true;preferExpansionScript_=false;
+    session_.quickAnimation=true;session_.drawSingleChain=false;preferExpansionScript_=false;
     QFile config(QDir(root_).filePath("system.conf"));
     if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
         QTextStream stream(&config);
@@ -419,7 +409,6 @@ bool ClientController::loadResources(const QUrl& directory,const QString& superP
             const auto key=parts[0].trimmed();bool ok=false;const int value=parts[1].trimmed().toInt(&ok);if(!ok)continue;
             // 新客户端固定使用快速节奏，不沿用旧客户端的慢速动画设置。
             if(key=="draw_single_chain")session_.drawSingleChain=value!=0;
-            else if(key=="draw_field_spell")drawFieldSpell_=value!=0;
             else if(key=="prefer_expansion_script")preferExpansionScript_=value==1;
         }
     }

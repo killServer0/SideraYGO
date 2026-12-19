@@ -87,7 +87,6 @@ public:
     int hoveredInstance() const {return hoveredInstance_;}
     void setHoveredInstance(int instance);
     QVariantMap hoveredCard() const {return enrich(session_.state().card(hoveredInstance_));}
-    Q_INVOKABLE QString fieldTexture(quint32 code) const;
     QVariantMap hoveredPosition() const {return session_.state().locationOf(hoveredInstance_);}
     Q_INVOKABLE QVariantMap cardInfo(quint32 code) const { return catalog_.card(code); }
     Q_INVOKABLE QVariantMap cardDetails(quint32 code) const { return catalog_.cardDetails(code); }
@@ -113,7 +112,7 @@ public:
     int cardCount() const { return catalog_.size(); }
     QVariantMap resourceVersions() const { return resourceVersions_; }
     QString dataRoot() const { return root_; }
-    QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")},{"drawFieldSpell",drawFieldSpell_},
+    QVariantMap assets() const { return {{"cover", catalog_.texture("cover.jpg")}, {"background", catalog_.texture("bg.jpg")},
         {"hand1",catalog_.texture("f1.jpg")},{"hand2",catalog_.texture("f2.jpg")},{"hand3",catalog_.texture("f3.jpg")}}; }
     QString error() const { return error_; }
     QVariantMap detail() const;
@@ -163,7 +162,6 @@ private:
     bool liveMode_ = false;
     bool homeEnabled_ = false;
     int hoveredInstance_ = 0;
-    bool drawFieldSpell_ = true;
     bool preferExpansionScript_ = false;
 };
 

@@ -263,29 +263,16 @@ Item {
                     x: 7; y: 10; width: 986; height: 700
                     radius: 18; color: Theme.field; border.color: Theme.fieldBorder; border.width: 2
                 }
-                Item {
-                    id: fieldArtwork
-                    opacity: field.duelCardOpacity
-                    x: 7;y: 10;width: 986;height: 700;clip: true
-                    visible: !countdown.active && client.assets.drawFieldSpell !== false
-                    readonly property var own: (field.scene.ownSpecialSpells || [])[0] || ({})
-                    readonly property var opponent: (field.scene.opponentSpecialSpells || [])[0] || ({})
-                    readonly property string ownImage: !own.faceDown && own.code ? client.fieldTexture(own.code) : ""
-                    readonly property string opponentImage: !opponent.faceDown && opponent.code ? client.fieldTexture(opponent.code) : ""
-                    readonly property bool split: ownImage.length>0 && opponentImage.length>0 && ownImage!==opponentImage
-                    Image {width: parent.width;height: parent.split?parent.height/2:parent.height;source: parent.split?parent.opponentImage:(parent.ownImage || parent.opponentImage);fillMode: Image.Stretch;opacity: 0.65}
-                    Image {visible: parent.split;y: parent.height/2;width: parent.width;height: parent.height/2;source: parent.ownImage;fillMode: Image.Stretch;opacity: 0.65}
-                }
                 FieldCountdown {
                     id: countdown
-                    anchors.fill: fieldArtwork
+                    x: 7; y: 10; width: 986; height: 700
                     opacity: field.duelCardOpacity
                 }
                 FieldGrid {
                     anchors.fill: parent
                     cornerOpacity: field.homeMode ? 0.22 : 1
                     extraMonsters: field.scene.extraMonsters || []
-                    cellOpacity: countdown.active || (fieldArtwork.visible && (fieldArtwork.ownImage || fieldArtwork.opponentImage)) ? 0.32 : 1
+                    cellOpacity: countdown.active ? 0.32 : 1
                 }
                 Repeater {
                     id:zoneRows
