@@ -738,7 +738,7 @@ Item {
         width:Math.min(interaction.width-16,268,Math.max(interaction.menuOptions.length>1 ? 174 : 136,...interaction.menuOptions.map(o=>
             Math.ceil(Math.max(actionFont.advanceWidth(o.action || o.label || ""),
                                detailFont.advanceWidth(o.description || "")))+56)))
-        background: DuelPromptGlass { dense: true }
+        background: DuelPromptGlass { id: menuGlass; dense: true }
         x: Math.max(8, Math.min(interaction.width-width-8, interaction.menuOrigin.x-width/2))
         y: Math.max(8, Math.min(interaction.height-implicitHeight-8, interaction.menuOrigin.y-implicitHeight-10))
         closePolicy: Popup.CloseOnPressOutside
@@ -762,19 +762,39 @@ Item {
                     leftPadding:43;rightPadding:10;topPadding:(height-menuLabel.implicitHeight)/2;bottomPadding:topPadding
                     hoverEnabled:true
                     readonly property string actionText:modelData.action || modelData.label || ""
-                    readonly property bool lit:hovered || activeFocus
+                    readonly property bool lit: hovered || activeFocus || down
                     readonly property bool activation: !!modelData.effects || actionText==="适用效果"
                     Accessible.name:actionText
                     Accessible.description:modelData.description || ""
-                    background:Rectangle {
-                        color:menuOption.down ? "#704588a5" : menuOption.lit ? "#403e87ad" : "transparent"
+                    background: Item {
+                        // 只延展光带，点击范围仍是菜单项本身。
+                        Rectangle {
+                            id: rowLight
+                            anchors.fill: parent
+                            anchors.leftMargin: -cardMenu.leftPadding - (menuGlass.framed ? 0 : menuGlass.reach)
+                            anchors.rightMargin: -cardMenu.rightPadding - (menuGlass.framed ? 0 : menuGlass.reach)
+                            readonly property color tint: menuOption.down ? "#205477" : "#4c9bcc"
+                            opacity: menuOption.down ? 0.52 : menuOption.lit ? 0.31 : 0
+                            Behavior on opacity { NumberAnimation { duration: menuOption.down ? 0 : 80 } }
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Qt.alpha(rowLight.tint, 0) }
+                                GradientStop { position: 0.22; color: rowLight.tint }
+                                GradientStop { position: 0.78; color: rowLight.tint }
+                                GradientStop { position: 1; color: Qt.alpha(rowLight.tint, 0) }
+                            }
+                        }
                         Canvas {
                             x:13;anchors.verticalCenter:parent.verticalCenter
                             width:18;height:18
+                            readonly property color ink: menuOption.activation
+                                ? (menuOption.lit ? "#ffe9b9" : "#ffda95")
+                                : (menuOption.lit ? "#dcf9ff" : "#a8e6fa")
+                            onInkChanged: requestPaint()
                             onPaint:{
                                 const c=getContext("2d")
                                 c.reset();c.translate(9,9)
-                                c.strokeStyle=menuOption.activation ? "#ffda95" : "#a8e6fa"
+                                c.strokeStyle=ink
                                 c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
                                 c.beginPath()
                                 if(menuOption.activation){
@@ -801,14 +821,16 @@ Item {
                         Text {
                             width:parent.width
                             text:menuOption.actionText
-                            font:actionFont.font;color:menuOption.activation ? "#ffda95" : Theme.text
+                            font:actionFont.font
+                            color:menuOption.activation ? (menuOption.lit ? "#ffe9b9" : "#ffda95")
+                                : (menuOption.lit ? "#ffffff" : Theme.text)
                             wrapMode:Text.Wrap
                         }
                         Text {
                             width:parent.width
                             text:menuOption.modelData.description || ""
                             visible:text.length>0
-                            font:detailFont.font;color:"#bed9ed"
+                            font:detailFont.font;color:menuOption.lit ? "#daeeff" : "#bed9ed"
                             wrapMode:Text.Wrap
                         }
                     }
