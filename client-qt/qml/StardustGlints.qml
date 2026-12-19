@@ -8,7 +8,7 @@ Canvas {
     antialiasing: true
     onAngleChanged: requestPaint()
     onLiftChanged: requestPaint()
-    // 与 416 × 596 材质中亮星的位置对应，第三列是接光角（百分之一弧度）。
+    // 前两列是以 416 × 596 为基准的反光位置，第三列是接光角（百分之一弧度）。
     readonly property var stars: [
         [370,263,38], [13,337,2], [353,172,-18], [273,483,-27],
         [143,467,-49], [363,311,38], [95,423,-19], [182,481,-25],

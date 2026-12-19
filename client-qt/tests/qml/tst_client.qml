@@ -16,6 +16,7 @@ Item {
     Component { id: playerHudComponent; App.DuelStatusPanel { width: 280; avatarLookupEnabled: false } }
     Component { id: playerHudBackdrop; Rectangle { color: Theme.canvas; z: 300 } }
     Component { id: responseComponent; App.ResponseDialog {} }
+    Component { id: pileBadge; App.MetricBadge { onSleeve:true; textObjectName:"total" } }
     Component { id: avatarComponent; App.AccountAvatar { width: 58; height: 58 } }
     Component { id: ratingComponent; App.AccountRating {} }
     QtObject {
@@ -1705,6 +1706,18 @@ Item {
             remote.imageSource=""
             tryCompare(fallback,"visible",true)
         }
+        function test_sleeveExtraCount() {
+            const badge=createTemporaryObject(pileBadge,ui.contentItem,{faceUpCount:3,text:"15 (3)"})
+            const total=findChild(badge,"total")
+            verify(badge.stacked)
+            compare(total.text,"15")
+            verify(total.anchors.verticalCenterOffset<0)
+            badge.faceUpCount=0
+            badge.text="15"
+            verify(!badge.stacked)
+            compare(total.anchors.verticalCenterOffset,0)
+            compare(total.text,"15")
+        }
         function test_cardBackChoices() {
             tryCompare(item("homeLogo"),"status",Image.Ready)
             const backs=ui.appearance.cardBacks
@@ -1723,7 +1736,7 @@ Item {
                     const slot=findChild(dialog.contentItem,"backSlot-"+i)
                     slots.push(slot)
                     tryCompare(slot,"ready",true)
-                    verify(slot.path.endsWith("/art/stardust.png"))
+                    verify(slot.path.endsWith(i < 2 ? "/art/stardust.png" : "/art/stardust-violet.png"))
                     const pile=item("cardPile-"+(i>>1)+"-"+(i%2?64:1))
                     compare(pile.pileBackIndex,i)
                     const top=findChild(pile,pile.back?"card-0":"card-"+pile.topCard.instance)
@@ -1749,7 +1762,7 @@ Item {
                 verify(!hidden.stardustBack)
                 for (let i=0;i<4;i++) tryVerify(()=>backs.sourceFor(i)===client.assets.cover)
                 mouseClick(findChild(dialog.contentItem,"backChoice-stardust"))
-                tryCompare(hidden,"backPath",backs.stardust)
+                tryCompare(hidden,"backPath",backs.opponentStardust)
                 const local=client.assets.cover.replace("textures/cover.jpg",encodeURIComponent("卡背 #1.png"))
                 backs.choose(local)
                 tryCompare(hidden,"backPath",local)
@@ -1768,8 +1781,9 @@ Item {
                 compare(overlay.source.toString(),Theme.backSource(local,true))
                 compare(backs.choices,[local,local,local,local])
                 backs.choose("invalid")
-                tryCompare(slots[2],"failed",true)
-                tryCompare(hidden,"backPath",backs.stardust)
+                for (let i=0;i<4;i++) tryCompare(slots[i],"failed",true)
+                for (let i=0;i<4;i++) compare(backs.sourceFor(i),i < 2 ? backs.stardust : backs.opponentStardust)
+                tryCompare(hidden,"backPath",backs.opponentStardust)
                 mouseClick(findChild(dialog.contentItem,"appearanceReset"))
                 compare(backs.choices,initial)
                 compare(Theme.backIndex(1,32,{kind:"hidden",known:false,type:0x40}),2)
@@ -4503,12 +4517,13 @@ Item {
             const source=findChild(field,"pileCountBadge-0-16"), target=findChild(field,"pileCountBadge-0-64")
             flight.progress=0
             tryCompare(source,"opacity",0)
-            compare(source.text,"1");compare(target.text,"1 (0)");compare(target.opacity,1)
+            compare(source.text,"1");compare(target.text,"1");compare(target.opacity,1)
+            compare(target.faceUpCount,0);verify(!target.stacked)
             flight.progress=0.5
             tryCompare(source,"opacity",1);compare(target.opacity,1)
             flight.progress=0.95
             tryCompare(target,"opacity",0)
-            compare(target.text,"1 (0)","飞入的表侧卡尚未计入额外")
+            compare(target.text,"1","飞入的表侧卡尚未计入额外")
             animation.finish(flight)
             compare(target.text,"2 (1)");tryCompare(target,"opacity",1)
         }

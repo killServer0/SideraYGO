@@ -772,7 +772,7 @@ Item {
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
                             textObjectName: "pileCount-" + modelData.player + "-" + modelData.location
-                            text: String(total) + (modelData.location === 64 ? " (" + faceUp + ")" : "")
+                            text: String(total) + (faceUpCount > 0 ? " (" + faceUpCount + ")" : "")
                             onSleeve: zonePile.stardustBack
                             faceUpCount: modelData.location === 64 ? faceUp : -1
                             ink: Theme.gold; textSize: 22

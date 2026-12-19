@@ -24,7 +24,7 @@ AbstractButton {
     property int backIndex: Theme.backIndex(cardData.relativePlayer, cardData.location, cardData)
     readonly property string backPath: (concealed || backOpacity > 0)
         ? (Window.window?.appearance?.cardBacks?.sourceFor(backIndex) || "") : ""
-    readonly property bool stardustBack: concealed && backPath === Window.window?.appearance?.cardBacks?.stardust
+    readonly property bool stardustBack: concealed && backPath === Window.window?.appearance?.cardBacks?.stardustFor(backIndex)
     function menuPoint(target) { return tile.mapToItem(target, width/2, 0) }
     readonly property bool selectingCandidate: selectable && !chosen && [15,20,23,25,26].indexOf(client.session.request.message) >= 0
     property var fieldHint: null

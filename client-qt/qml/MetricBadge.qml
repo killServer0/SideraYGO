@@ -11,7 +11,7 @@ Rectangle {
     property bool animateChanges:false
     property bool onSleeve: false
     property int faceUpCount: -1
-    readonly property bool stacked: onSleeve && faceUpCount >= 0
+    readonly property bool stacked: onSleeve && faceUpCount > 0
     onTextChanged:if(animateChanges)digitShift.restart()
     property alias textObjectName: caption.objectName
     readonly property string numberFamily: digits.name

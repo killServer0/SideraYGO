@@ -10,12 +10,14 @@ ColumnLayout {
     spacing: 10
     readonly property var defaults: ["stardust", "stardust", "stardust", "stardust"]
     readonly property string stardust: Qt.resolvedUrl("art/stardust.png").toString()
+    readonly property string opponentStardust: Qt.resolvedUrl("art/stardust-violet.png").toString()
+    function stardustFor(index) { return index >= 2 ? opponentStardust : stardust }
     // 兼容旧配置的四个键，主动选择后统一写入。
     property var choices: defaults
     readonly property string selected: choices.every(value => value === choices[0]) ? choices[0] : ""
     function choose(key) { choices = [key, key, key, key] }
-    function pathFor(key) {
-        if (key === "stardust") return stardust
+    function pathFor(key, index = 0) {
+        if (key === "stardust") return stardustFor(index)
         if (key === "classic") return client.assets.cover || ""
         return key.startsWith("file:") ? key : ""
     }
@@ -25,7 +27,7 @@ ColumnLayout {
     // 未读完或原图失效时，完整背面和透视叠层一起回退到该位置的内置图。
     function sourceFor(index) {
         const slot = previews.count === 4 ? previews.itemAt(index) : null
-        return slot?.ready ? slot.path : stardust
+        return slot?.ready ? slot.path : stardustFor(index)
     }
     Repeater {
         id: previews
@@ -34,7 +36,7 @@ ColumnLayout {
             required property int index
             objectName: "backSlot-" + index
             visible: false
-            readonly property string path: picker.pathFor(picker.choices[index])
+            readonly property string path: picker.pathFor(picker.choices[index], index)
             readonly property bool ready: status === Image.Ready
             readonly property bool failed: !path || status === Image.Error
             source: Theme.backSource(path)
@@ -84,7 +86,17 @@ ColumnLayout {
                     Item {
                         width: 56; height: 80; anchors.verticalCenter: parent.verticalCenter
                         Image {
-                            id: art; anchors.fill: parent
+                            anchors.right: parent.right
+                            visible: option.modelData === "stardust"
+                            width: 43; height: 62
+                            source: visible ? picker.opponentStardust : ""
+                            sourceSize: Qt.size(168,240); mipmap: true
+                        }
+                        Image {
+                            id: art
+                            anchors.left: parent.left; anchors.bottom: parent.bottom
+                            width: option.modelData === "stardust" ? 43 : parent.width
+                            height: option.modelData === "stardust" ? 62 : parent.height
                             source: option.local ? (option.selected ? picker.sourceFor(0) : "") : picker.pathFor(option.modelData)
                             sourceSize: Qt.size(168,240); mipmap: true
                         }
