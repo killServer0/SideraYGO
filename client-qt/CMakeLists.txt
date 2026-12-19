@@ -64,6 +64,7 @@ qt_add_qml_module(SideraYGO
     qml/PhaseAction.qml qml/PhaseAnnouncement.qml
     qml/ChainMarkers.qml qml/ChainBadge.qml qml/ChainAurora.qml qml/ChatEmotes.js qml/DuelClock.qml qml/FieldCountdown.qml
     RESOURCES
+    qml/art/forbidden.svg qml/art/limited.svg qml/art/semi-limited.svg
     qml/art/emotes/laugh.png qml/art/emotes/ridiculous.png qml/art/emotes/stick_tongue.png qml/art/emotes/reluctant.png
     qml/art/emotes/sweat.png qml/art/emotes/confused.png qml/art/emotes/surprised.png qml/art/emotes/bawl.png
     qml/art/emotes/angry.png qml/art/emotes/rage.png qml/art/emotes/sneaky.png qml/art/emotes/obedient.png

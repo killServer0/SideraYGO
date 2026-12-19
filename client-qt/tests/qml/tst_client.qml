@@ -923,15 +923,29 @@ Item {
             tryCompare(dialog,"visible",false)
         }
         function test_editorLimitBadgesFollowSelectedList() {
-            client.deckEditor.clear();client.deckEditor.banlistIndex=0;client.deckEditor.add(10045474)
+            client.deckEditor.clear();client.deckEditor.banlistIndex=0
+            const codes=[10045474,89631139,14558127]
+            for(const code of codes) client.deckEditor.add(code)
             const dialog=item("deckEditorDialog");dialog.open();tryCompare(dialog,"opened",true)
-            let badge=findChild(dialog.contentItem,"deckLimit-0-0")
-            tryCompare(badge,"limit",0);verify(badge.visible)
-            const searchBadge=item("searchLimit-10045474")
-            tryCompare(searchBadge,"limit",0)
+            const sources=new Set()
+            for(let i=0;i<codes.length;++i) {
+                const badge=findChild(dialog.contentItem,"deckLimit-0-"+i)
+                const searchBadge=item("searchLimit-"+codes[i])
+                tryCompare(badge,"limit",i);verify(badge.visible)
+                tryCompare(searchBadge,"limit",i)
+                tryCompare(badge,"status",Image.Ready)
+                tryCompare(searchBadge,"status",Image.Ready)
+                compare(badge.source,searchBadge.source)
+                sources.add(String(badge.source))
+            }
+            compare(sources.size,3)
             client.deckEditor.banlistIndex=1
-            tryCompare(searchBadge,"limit",3);verify(!searchBadge.visible)
-            badge=findChild(dialog.contentItem,"deckLimit-0-0");tryCompare(badge,"limit",3)
+            for(let i=0;i<codes.length;++i) {
+                const searchBadge=item("searchLimit-"+codes[i])
+                tryCompare(searchBadge,"limit",3);verify(!searchBadge.visible)
+                const badge=findChild(dialog.contentItem,"deckLimit-0-"+i)
+                tryCompare(badge,"limit",3);verify(!badge.visible)
+            }
             client.deckEditor.banlistIndex=0;dialog.close();tryCompare(dialog,"visible",false);client.deckEditor.clear()
         }
         function test_editorDeckSelectionOpensImmediately() {

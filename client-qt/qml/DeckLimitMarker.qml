@@ -1,19 +1,11 @@
 import QtQuick
-import "Theme.js" as Theme
 
-Rectangle {
+Image {
     property int limit: 3
-    visible: limit < 3
+    visible: limit >= 0 && limit < 3
     width: Math.min(21, Math.max(15, Math.round(parent.width * 0.34)))
     height: width
-    radius: width / 2
-    color: limit === 0 ? Theme.error : Theme.gold
-    border.color: Theme.input
-    Text {
-        anchors.centerIn: parent
-        text: parent.limit === 0 ? "⊘" : String(parent.limit)
-        color: Theme.primaryInk
-        font.pixelSize: Math.round(parent.width * 0.7)
-        font.bold: true
-    }
+    source: visible ? Qt.resolvedUrl(["art/forbidden.svg", "art/limited.svg", "art/semi-limited.svg"][limit]) : ""
+    sourceSize: Qt.size(width, height)
+    Accessible.name: visible ? ["禁止", "限制", "准限制"][limit] : ""
 }
