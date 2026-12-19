@@ -255,7 +255,9 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 连锁卡的 `choiceText` 与卡文定位用的 `selectedOption` 分开。发动手续期间记录发动方的选择，逆序处理期间记录正在处理的那一环的选择，环间提示不关联。用 `chainChoicesFollowDeclarationAndResolution` 检查多个选择、宣言卡名、录像回退和切换视角。用 `test_chainChoiceHover` 对照 `chain-choice-hover.png` 检查单行省略、悬停全文和原对象离场时的排版。
 
-攻击怪兽时，短弧和前探都朝向受击卡。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。两种攻击都在光迹抵达时闪光，落点不画光圈。用 `test_strikeFollowsCurveToTarget` 核对受击卡的投影中心，用 `test_directAttackHitsPlayerCenter` 核对双方直击。对照 `attack-arc.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
+用 `test_negatedMonsterAndAttackGlow` 核对可攻击光丝与卡面无效效果。宣言时，只有攻击卡的光丝向前缘汇合。流星持续指向受击卡中心或桌沿中点，前探结束后仍可响应。用 `test_attackArcStaysOverTargetLine` 核对双方五个主怪兽区出发的路径，俯视时主光束沿两端连线前进，最高点在路程中点。
+
+用 `test_strikeFollowsCurveToTarget` 检查宣言、取消和伤害计算。命中后光屑独立淡出，不延长动作等待。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_directAttackHitsPlayerCenter` 核对双方直击及手牌遮挡。对照 `attack-arc.png`、`attack-rush.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 
 `CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌和场上共用这套波纹。主动打开我方额外卡组时，卡片上下齐平，可操作卡的金光只画在露出的上下沿，侧边向中段渐隐。表侧和里侧分组内各自优先排列可操作卡，在可操作状态变化处留出间距。窄窗优先保留每张卡的点击范围。用 `test_extraDeckStaticRimAndGroupHitArea` 对照 `extra-deck-rim.png`，检查静态边缘、组间点击范围和悬停位置。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对多操作、仅查看和实际提交的索引。
 

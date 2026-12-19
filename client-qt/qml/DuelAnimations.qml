@@ -179,6 +179,7 @@ Item {
         flight.destroy()
     }
     function clear() {
+        if(residue)residue.destroy()
         collectTimer.stop();collectionShuffle.stop();exitingPractice=false;collectingSide=false;heldInstances=[];collectionProgress=0
         const previous = flights
         flights = []
@@ -862,20 +863,21 @@ Item {
             NumberAnimation on progress {from: 0;to: 1;duration: result.duration;onFinished: animationSurface.finish(result)}
         }
     }
-    // 宣言关系随对局状态保持，独立于前探动画，不占用操作和录像推进的等待队列。
-    Canvas {
+    // 指向关系独立于前探时间。等待响应时持续流动，进入冲刺后使用伤害计算的实际坐标。
+    Item {
         id: direction
         objectName: "attackDirection"
         z: -1
+        readonly property var motion: animationSurface.attackMotion
+        readonly property var rush: motion?.collision ? motion : null
         readonly property var route: animationSurface.attackDeclaration
         function project(spot) {
-            // mapToItem 不跟踪祖先的窗口缩放。
             if(!spot || !animationSurface.width || !animationSurface.height)return null
             const pose=animationSurface.locate(spot,"attack")
             return pose ? Geometry.normalized(pose) : null
         }
-        readonly property var sourcePose: project(route?.from)
-        readonly property var targetPose: project(route?.to)
+        readonly property var sourcePose: rush ? rush.from : project(route?.from)
+        readonly property var targetPose: rush ? rush.to : project(route?.to)
         readonly property real dx: sourcePose && targetPose ? targetPose.center.x-sourcePose.center.x : 0
         readonly property real dy: sourcePose && targetPose ? targetPose.center.y-sourcePose.center.y : 0
         readonly property real span: Math.hypot(dx,dy)
@@ -883,24 +885,44 @@ Item {
             const p=sourcePose?.corners
             return p ? Math.hypot(p[0].x-p[3].x,p[0].y-p[3].y)/116 : 0
         }
-        readonly property bool direct: route?.to?.location===2
-        visible: span>0 && unit>0 && !animationSurface.attackMotion?.collision && !animationSurface.collecting
-        opacity: animationSurface.attackMotion ? Math.min(1,animationSurface.attackMotion.flow*4) : 1
+        readonly property bool direct: rush ? !rush.defender : route?.to?.location===2
+        readonly property real pull: Math.max(0,-(rush?.reach || 0))
+        readonly property var arc: visible ? AttackEffects.spatial(sourcePose,targetPose,unit,rotation,direct,pull) : null
+        visible: span>0 && unit>0 && (!rush || rush.flow<0.5) && !animationSurface.collecting
+        opacity: rush ? 1-animationSurface.smooth((rush.flow-.14)/.35) : motion ? Math.min(1,motion.flow*4) : 1
         x: sourcePose?.center.x || 0
         y: (sourcePose?.center.y || 0)-height/2
-        width: Math.ceil(span)
-        height: Math.ceil(136*unit)
+        width: span
+        height: 280*unit
         transformOrigin: Item.Left
         rotation: Math.atan2(dy,dx)*180/Math.PI
-        onVisibleChanged: if(visible)requestPaint()
-        onRouteChanged: requestPaint()
-        onPaint: {
-            const c=getContext("2d")
-            c.reset()
-            if(!visible)return
-            c.translate(0,height/2)
-            c.scale(unit,unit)
-            AttackEffects.declaration(c,span/unit,direct)
+        property real pass: 0
+        NumberAnimation on pass {
+            objectName: "declarationStream"
+            from: 0; to: 1; duration: 2000
+            running: direction.visible
+            loops: Animation.Infinite
+        }
+        onPassChanged: if(visible)stream.requestPaint()
+        onArcChanged: if(arc)stream.requestPaint()
+        Canvas {
+            id: stream
+            readonly property real margin: 94*direction.unit
+            x: -margin
+            width: visible ? Math.ceil(parent.width+2*margin) : 0
+            height: visible ? Math.ceil(parent.height) : 0
+            onPaint: {
+                const c=getContext("2d")
+                c.reset()
+                if(!direction.arc)return
+                c.translate(margin,height/2)
+                c.scale(direction.unit,direction.unit)
+                AttackEffects.declaration(c,direction.span/direction.unit,direction.direct,
+                                          direction.rotation,direction.pass,direction.arc)
+                if(direction.motion && !direction.rush)
+                    AttackEffects.gather(c,direction.sourcePose,direction.arc,direction.unit,
+                                         direction.rotation,direction.motion.flow,direction.span)
+            }
         }
     }
     Component {
@@ -925,12 +947,18 @@ Item {
             readonly property real halfEdge: (from.rotation%180 ? from.slot?.width : from.slot?.height)/2 || 58
             readonly property real distance: Math.max(0,Math.hypot(dx,dy)-halfEdge*1.05)
             // 先向后压，再加速撞上目标。命中时卡片急停，碎光继续飞出，不移动牌桌。
-            readonly property real windup: collision ? Math.sin(Math.PI*Math.min(1,flow/0.32))**2 : 0
-            readonly property real drive: flow<0.5 ? Math.pow(Math.max(0,(flow-0.16)/0.34),2)
-                : 1-animationSurface.smooth((flow-0.68)/0.32)
-            readonly property real reach: collision ? distance*drive-17*windup
-                : 9*Math.sin(flow*Math.PI)
+            readonly property real release: Math.min(1,Math.max(0,(flow-0.245)/0.255))
+            readonly property real speedIn: Math.pow(release,1.69)
+            readonly property real settle: Math.max(0,(flow-0.66)/0.34)
+            readonly property real windup: collision ? animationSurface.smooth(flow/0.205)*(1-speedIn) : 0
+            readonly property real drive: flow<0.5 ? speedIn : (1-settle)**2*(1+1.55*settle)
+            readonly property real lean: animationSurface.smooth(flow/0.225)*(1-animationSurface.smooth(settle))
+            readonly property real bank: turn*lean-Math.min(1,Math.abs(turn)/22)*(turn<0?-1:1)*8*windup
             readonly property real impact: collision && flow>0.5 ? (flow-0.5)*2 : 0
+            readonly property real push: impact<0.19 ? 1-(1-impact/0.19)**2 : 1-animationSurface.smooth((impact-0.19)/0.72)
+            readonly property real punch: push*42
+            readonly property real reach: collision ? distance*drive-56*windup
+                : 9*Math.sin(flow*Math.PI)
             x:from.center.x; y:from.center.y
             rotation:Math.atan2(to.center.y-from.center.y,to.center.x-from.center.x)*180/Math.PI
             transformOrigin:Item.TopLeft
@@ -944,28 +972,50 @@ Item {
                 const corners=defender ? to.corners : from.corners
                 return Math.hypot(corners[0].x-corners[3].x,corners[0].y-corners[3].y)/116
             }
-            Canvas {
-                id:trail
-                visible: arrow.collision
-                readonly property real margin: (arrow.defender ? 216 : 320)*arrow.unit
-                x: arrow.span-margin
-                y: -margin
-                width: visible ? 2*margin : 0
-                height: width
-                Connections {
-                    target:arrow
-                    function onFlowChanged(){if(arrow.impact>0)trail.requestPaint()}
-                }
-                onPaint:{
-                    const c=getContext("2d")
-                    c.reset()
-                    c.translate(margin,margin)
-                    c.scale(arrow.unit,arrow.unit)
-                    AttackEffects.impact(c,arrow.impact,arrow.rotation,!arrow.defender)
+            property bool burstStarted: false
+            onFlowChanged: {
+                if(collision && flow>0.5 && !burstStarted){
+                    burstStarted=true
+                    if(animationSurface.residue)animationSurface.residue.destroy()
+                    animationSurface.residue=meteorBurst.createObject(animationSurface,{cx:to.center.x,cy:to.center.y,
+                        unit:unit,heading:rotation,direct:!defender,duration:duration*1.2})
                 }
             }
         }
     }
+    // 命中后光屑自行消散，不延长消息队列的等待时间。
+    property Item residue: null
+    Component {
+        id: meteorBurst
+        Canvas {
+            id: blastCanvas
+            required property real cx
+            required property real cy
+            required property real unit
+            required property real heading
+            required property bool direct
+            required property int duration
+            readonly property real extent: (direct?332:265)*unit
+            property real time: 0
+            x:cx-extent; y:cy-extent
+            width:2*extent; height:width
+            onTimeChanged: requestPaint()
+            onPaint:{
+                const c=getContext("2d")
+                c.reset()
+                c.translate(extent,extent)
+                c.scale(unit,unit)
+                c.rotate(heading*Math.PI/180)
+                AttackEffects.impact(c,time,heading,direct)
+            }
+            NumberAnimation on time {
+                objectName:"afterglow"
+                from:0;to:1;duration:blastCanvas.duration
+                onFinished:blastCanvas.destroy()
+            }
+        }
+    }
+
     DuelRibbon {
         id: banner
         objectName: "duelBanner"

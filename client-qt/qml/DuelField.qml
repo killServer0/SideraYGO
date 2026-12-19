@@ -1,6 +1,7 @@
 import "Theme.js" as Theme
 import QtQuick
 import QtQuick.Controls
+import "AttackEffects.js" as AttackEffects
 import "CardGeometry.js" as Geometry
 
 Item {
@@ -162,7 +163,11 @@ Item {
         }
         if(!isPile && !overlay) {
             // 翻开时在桌面坐标里转向。相机相对卡心的位置换算到 177 × 254 的卡图单位。
-            result.table = {project:project, camera:cameraAt(cx,cy,h)}
+            result.table = {project:project, camera:cameraAt(cx,cy,h),
+                elevated:(px,py,pz)=>{
+                    const a=Geometry.stackLift(pz,px,py,tiltDegrees,cameraDistance)
+                    return plane.mapToItem(target,px+a.x,py+a.y)
+                }}
         }
         if(!overlay) {
             // 保留桌面上的原始位置和堆高，避免在已经投影的坐标上二次抬升。
@@ -377,7 +382,7 @@ Item {
                                 }
                                 Item {
                                     readonly property bool floating: fieldCard.charging && !!field.strikeLayer
-                                        && fieldCard.strike.drive>0.06
+                                        && (fieldCard.strike.lean>0.03 || fieldCard.strike.drive>0.01)
                                     parent: floating ? strikePlane.surface : slotCell
                                     x: floating ? slotCell.x : 0
                                     y: floating ? zoneRow.y : 0
@@ -387,7 +392,7 @@ Item {
                                         model: fieldCard.charging ? 3 : 0
                                         delegate: Rectangle {
                                             required property int index
-                                            readonly property real lift: Math.sin(Math.PI*(fieldCard.strike?.drive || 0))
+                                            readonly property real lift: fieldCard.strike?.lean || 0
                                             anchors.centerIn: parent
                                             anchors.horizontalCenterOffset: fieldCard.advanceX+2+lift*5
                                             anchors.verticalCenterOffset: fieldCard.advance+3+lift*9
@@ -399,6 +404,27 @@ Item {
                                             opacity: (0.30-index*0.09)*(1-0.42*lift)
                                         }
                                     }
+                                    Canvas {
+                                        readonly property var strike: fieldCard.strike
+                                        readonly property real progress: fieldCard.charging ? (strike?.flow || 0) : 0
+                                        readonly property real travel: Math.min(350, (strike?.distance || 0)+60)
+                                        anchors.centerIn: parent
+                                        anchors.horizontalCenterOffset: fieldCard.advanceX-(width*.5-122)*Math.cos(strike?.heading || 0)
+                                        anchors.verticalCenterOffset: fieldCard.advance-(width*.5-122)*Math.sin(strike?.heading || 0)
+                                        rotation: (strike?.heading || 0)*180/Math.PI
+                                        width: visible ? travel+122 : 0
+                                        height: visible ? 174 : 0
+                                        visible: progress>.245 && progress<.69
+                                        opacity: Math.min(1,(strike?.drive || 0)*3.6)*Math.max(0,1-(progress-.5)/.19)
+                                        onProgressChanged: if(visible)requestPaint()
+                                        onPaint: {
+                                            const c=getContext("2d")
+                                            c.reset()
+                                            c.translate(width-122,height/2)
+                                            if(strike && visible)AttackEffects.wake(c,travel,strike.drive,progress)
+                                        }
+                                    }
+
                                     // 残影只在去程出现，接触后迅速收干净。
                                     Repeater {
                                         model: fieldCard.charging ? 2 : 0
@@ -406,13 +432,13 @@ Item {
                                             required property int index
                                             objectName: "strikeEcho-"+index
                                             readonly property var strike: fieldCard.strike
-                                            readonly property real lag: (2-index)*Math.min(21,(strike?.distance || 0)*0.12)
+                                            readonly property real lag: (2-index)*Math.min(42,(strike?.distance || 0)*0.17)*Math.min(1,(strike?.drive || 0)*3)
                                             anchors.centerIn: parent
                                             width: fieldCard.width; height: fieldCard.height
                                             rotation: fieldCard.rotation; scale: fieldCard.scale
                                             cardData: fieldCard.cardData; compact: true; enabled: false
-                                            opacity: strike ? (0.055+index*0.10)*Math.min(1,strike.drive*4)
-                                                *Math.max(0,Math.min(1,(0.54-strike.flow)/0.07)) : 0
+                                            opacity: strike ? (0.085+index*0.105)*Math.min(1,strike.drive*4)
+                                                *Math.max(0,Math.min(1,(0.56-strike.flow)/0.07)) : 0
                                             transform: Translate {
                                                 x: fieldCard.advanceX-lag*Math.cos(strike?.heading || 0)
                                                 y: fieldCard.advance-lag*Math.sin(strike?.heading || 0)
@@ -436,8 +462,8 @@ Item {
                                         readonly property real advance:attacking ? strike.reach*Math.sin(strike.heading) : 0
                                         readonly property real advanceX:attacking ? strike.reach*Math.cos(strike.heading) : 0
                                         readonly property real impact:strike && strike.defender===cardData.instance && strike.impact
-                                            ? Math.sin(strike.impact*Math.PI*3.5)*(1-strike.impact)**3*23 : 0
-                                        scale:charging ? 1+0.05*strike.drive+0.08*Math.sin(Math.PI*strike.drive)
+                                            ? strike.punch : 0
+                                        scale:charging ? 1+0.05*strike.drive+0.115*strike.windup+0.042*Math.sin(Math.PI*strike.drive)
                                             : lift?1+0.045*Math.sin(Math.PI*lift.progress):1
                                         transform:Translate {
                                             x:fieldCard.advanceX+(fieldCard.impact ? fieldCard.impact*Math.cos(fieldCard.strike.heading) : 0)
@@ -453,7 +479,7 @@ Item {
                                         counterHovered: fieldStatus.counterHovered
                                         rotation: ((zoneRow.modelData.opponent || (zoneRow.modelData.extra && slotCell.modelData.relativePlayer === 1)) ? 180 : 0)
                                             - (zoneRow.modelData.location === 4 && slotCell.modelData.defensePosition ? 90 : 0)
-                                            + (charging ? strike.turn*strike.drive : attacking ? strike.turn*0.14*Math.sin(Math.PI*strike.flow) : 0)
+                                            + (charging ? strike.bank : attacking ? strike.turn*0.14*Math.sin(Math.PI*strike.flow) : impact*0.18)
                                         compact: true
                                         chosen: !!field.interaction && field.interaction.chosen(slotCell.modelData.instance)
                                         selectable: !!field.interaction && field.interaction.selectable(slotCell.modelData.instance)
@@ -466,7 +492,11 @@ Item {
                                         anchors.leftMargin: -4
                                         anchors.rightMargin: -4
                                         rotation: fieldCard.rotation
-                                        active: fieldCard.visible && !!field.interaction && field.interaction.attackable(slotCell.modelData.instance)
+                                        readonly property bool declaring: fieldCard.attacking && !fieldCard.charging
+                                        active: fieldCard.visible && (declaring || (!field.attackMotion && !!field.interaction
+                                            && field.interaction.attackable(slotCell.modelData.instance)))
+                                        opacity: declaring ? Math.max(0,1-1.6*fieldCard.strike.flow) : 1
+                                        transform: Translate { x: fieldCard.advanceX; y: fieldCard.advance }
                                         sourceComponent: AttackGlow {}
                                     }
                                 }
@@ -477,6 +507,7 @@ Item {
                                 }
                                 CardStatus {
                                     id: fieldStatus
+                                    opacity: fieldCard.charging ? 1-fieldCard.strike.lean : Math.max(0,1-fieldCard.impact/12)
                                     z: 1 // 冲刺卡重新挂回格子后，攻守数值仍在卡面上方。
                                     visible: field.movingInstances.indexOf(modelData.instance) < 0
                                     anchors.fill: parent; cardData: modelData; monsterZone: zoneRow.modelData.location === 4

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtTest
 import "../../qml" as App
 import "../../qml/CardGeometry.js" as Geometry
+import "../../qml/AttackEffects.js" as AttackEffects
 import "../../qml/PileLayout.js" as Piles
 import "../../qml/Theme.js" as Theme
 import "../../qml/EffectText.js" as EffectText
@@ -1845,6 +1846,22 @@ Item {
             timeline.resume()
             tryCompare(a,"activeCount",0)
         }
+        function test_attackArcStaysOverTargetLine() {
+            // 正交俯视下所有落点都在两端的连线上，最高点只改变离桌高度。
+            for(const own of [true,false])for(let i=0;i<5;i++)for(let j=0;j<=5;j++) {
+                const direct=j===5
+                const from={x:244+i*128,y:own ? 488 : 232}
+                const to=direct ? {x:500,y:own ? 6 : 694} : {x:244+j*128,y:own ? 232 : 488}
+                const dx=to.x-from.x,dy=to.y-from.y
+                const table={elevated:(x,y,z)=>({x,y})}
+                const path=AttackEffects.spatial({slot:from,center:from,table},
+                    {slot:to,center:to},1,Math.atan2(dy,dx)*180/Math.PI,direct)
+                compare(path[0].lift,0)
+                compare(path[path.length-1].lift,0)
+                fuzzyCompare(path[Math.floor(path.length/2)].lift,1,0.001)
+                verify(path.every((p,k)=>Math.abs(p.y)<0.001 && (!k || p.x>path[k-1].x)))
+            }
+        }
         function test_strikeFollowsCurveToTarget() {
             const a=item("duelAnimations")
             const source=client.scene.ownMonsters.findIndex(c=>c.instance && !c.empty)
@@ -1867,6 +1884,9 @@ Item {
             verify(!item("card-"+attacker).charging && strike.impact===0)
             verify(item("card-"+attacker).advanceX*(strike.to.center.x-strike.from.center.x)>0)
             verify(direction.visible && direction.opacity===1 && !direction.direct)
+            const glow=item("attackAvailable-"+attacker)
+            verify(glow.declaring && glow.opacity>0 && glow.opacity<1)
+            verify(!item("attackAvailable-"+defender).active)
             const origin=direction.mapToItem(a,0,direction.height/2)
             verify(Math.hypot(origin.x-strike.from.center.x,origin.y-strike.from.center.y)<0.01)
             if(captureDirectory) {
@@ -1885,10 +1905,15 @@ Item {
             findChild(strike,"strikeTimeline").resume()
             tryCompare(a,"activeCount",0)
             verify(direction.visible && direction.opacity===1 && !a.transitionBusy,"前探结束后保持指向，不阻塞操作")
+            const stream=findChild(direction,"declarationStream")
+            const phase=direction.pass
+            tryVerify(()=>stream.running && direction.pass!==phase)
+            verify(!glow.declaring)
             const held=direction.mapToItem(a,direction.span,direction.height/2)
             verify(Math.hypot(held.x-point.x,held.y-point.y)<0.01)
             declaration.value=null
             verify(!direction.visible,"攻击无效后立即收起指向")
+            verify(!stream.running)
             a.play({kind:"attack",collision:true,duration:360,attacker,defender,
                 from:{player:0,location:4,sequence:source,position:1},
                 to:{player:1,location:4,sequence:target,position:1}})
@@ -1898,6 +1923,7 @@ Item {
             const fixed=table.mapToItem(ui.contentItem,500,360)
             hitMotion.flow=0.16
             verify(hitMotion.reach<0,"冲刺前向后蓄力")
+            verify(direction.pull>0 && direction.arc[0].x<0)
             hitMotion.flow=0.46
             verify(card.charging && card.scale>1 && hitMotion.reach>60)
             if(captureDirectory) {
@@ -1905,6 +1931,7 @@ Item {
                 grabImage(ui.contentItem).save(captureDirectory+"/attack-rush.png")
             }
             hitMotion.flow=0.55
+            verify(!direction.visible && a.residue && !a.residue.direct)
             verify(victim.impact>8)
             compare(table.mapToItem(ui.contentItem,500,360),fixed)
             verifyStrikeContact(card,hitMotion)
@@ -1969,6 +1996,7 @@ Item {
                     "直攻卡应在双方手牌上方")
                 mask.destroy()
                 strike.flow=0.55
+                verify(a.residue && a.residue.direct)
                 verifyStrikeContact(card,strike)
                 verify(player ? card.advance>0 : card.advance<0)
                 strike.flow=0.68
