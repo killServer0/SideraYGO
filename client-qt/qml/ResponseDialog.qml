@@ -7,93 +7,31 @@ AnimatedDialog {
     id: dialog
     duelPanel:true
     background: DuelPromptGlass { visible: !dialog.docked }
-    // 查看场地只暂停显示。保留同一份请求、选择和列表位置，收到新请求立即退出。
     property bool blockOutside: false
-    property bool peeking: false
-    property bool holdingSpace: false
-    property Item previousFocus
-    readonly property bool canPeek: !docked && (effectQuestion || optionChoice || maskChoice || counterChoice)
-    function peek(held) {
-        if(!opened || !canPeek || requestSerial!==incomingRequest.serial)return
-        previousFocus=held ? parent.Window.window.activeFocusItem : null
-        holdingSpace=held
-        peeking=true
-        close()
-        if(held)peekLayer.forceActiveFocus()
-    }
-    function resume() {
-        if(!peeking)return
-        holdingSpace=false
-        peekLayer.focus=false
-        syncVisibility()
-        peeking=false
-        if(previousFocus?.visible && previousFocus.enabled)previousFocus.forceActiveFocus()
-        previousFocus=null
-    }
-    Shortcut {
-        sequence: "Space"
-        autoRepeat: false
-        enabled: dialog.opened && dialog.canPeek && !dialog.parent?.Window.window?.activeFocusItem?.activeFocusOnPress
-        onActivated: dialog.peek(true)
-    }
-    Item {
-        id: peekLayer
-        objectName: "fieldPeekLayer"
+    MouseArea {
         parent: dialog.parent
         anchors.fill: parent
         z: 150
-        visible: dialog.peeking || (dialog.blockOutside && dialog.visible)
-        Keys.onReleased: event => {
-            if(event.key===Qt.Key_Space && !event.isAutoRepeat && dialog.holdingSpace) {
-                dialog.resume()
-                event.accepted=true
-            }
+        visible: dialog.blockOutside && dialog.visible
+        acceptedButtons: Qt.AllButtons
+        onClicked: event => {
+            if(event.button===Qt.RightButton && dialog.rightClickEnabled)dialog.rightClicked()
         }
-        onActiveFocusChanged: if(!activeFocus && dialog.holdingSpace)dialog.resume()
-        MouseArea {
-            anchors.fill: parent
-            acceptedButtons: Qt.AllButtons
-            onClicked: event => {
-                if(event.button!==Qt.RightButton)return
-                if(dialog.peeking)dialog.resume()
-                else if(dialog.rightClickEnabled)dialog.rightClicked()
-            }
-        }
-        DuelPromptGlass {
-            objectName: "fieldReturnHint"
-            visible: dialog.peeking && !dialog.holdingSpace
-            width: 126; height: 36; radius: 10
-            x: dialog.presentationCenter.x - width/2
-            y: 16
-            DuelActionLabel {
-                anchors.centerIn: parent
-                text: "右键返回"
-                color: Theme.text; mouseColor: Theme.own
-            }
-        }
-    }
-    component ViewFieldButton: UiButton {
-        objectName: visible ? "viewFieldButton" : ""
-        text: "查看场地"
-        font.pixelSize: 14
-        flat: true; focusPolicy: Qt.NoFocus
-        leftPadding: 7; rightPadding: 7
-        implicitHeight: 40
-        onClicked: dialog.peek(false)
     }
     objectName: "responseDialog"
     property var session: client.session
     property bool autoOpen: true
     property bool docked: false
     property bool covered: false
+    property real coveredQuestionY: -1
     property real dockWidth: 0
     readonly property real dockHeight: docked ? parent.height-12 : 0
     leftPadding: docked ? 0 : imageChoice ? 14 : 20
     rightPadding: leftPadding
     topPadding: docked ? 0 : standardEffect ? 0 : 2
     bottomPadding: standardEffect ? 10 : 18
-    enter.enabled: !docked && !peeking
-    exit.enabled: !docked && !peeking
+    enter.enabled: !docked
+    exit.enabled: !docked
     property var incomingRequest: session.request
     // 本地效果选择复用选项弹窗，展示顺序与服务器响应序号可能不同。
     property var submitOption: (serial, index) => session.answer(serial, [index])
@@ -141,7 +79,7 @@ AnimatedDialog {
     readonly property string choiceTitle:request.title==="选择效果或选项" ? "选择一项" : request.title || "请选择"
     title: effectQuestion ? "效果确认" : (request.title || "等待操作")
     modal: false
-    onAboutToShow: if(!peeking)client.playUiSound(request.localOnly ? "info" : "question")
+    onAboutToShow: client.playUiSound(request.localOnly ? "info" : "question")
     closePolicy: Popup.NoAutoClose
     rightClickEnabled: requestSerial >= 0 && requestSerial === incomingRequest.serial
         && (effectQuestion || counterPicks.length>0 || selected.length>0 || request.cancelable === true)
@@ -155,8 +93,8 @@ AnimatedDialog {
     width: docked ? Math.min(dockWidth, headingSpace + (maskChoice ? panelWidth
         : effectQuestion ? 604 : turnOrderChoice ? 352 : imageChoice ? optionCount*146+28
         : horizontalChoices ? panelWidth : declarationChoice ? 860 : 670))
-        : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+120)))
-        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : standardEffect ? Math.min(availableSpace,Math.max(520,Math.min(690,questionText.implicitWidth+374)))
+        : maskChoice || optionChoice ? Math.min(availableSpace,Math.max(218,panelWidth,Math.min(480,optionFont.advanceWidth(choiceTitle)+60)))
+        : turnOrderChoice ? 420 : imageChoice ? Math.max(330, (request.options || []).length * 146 + 28) : standardEffect ? Math.min(availableSpace,Math.max(432,Math.min(600,questionText.implicitWidth+282)))
         : counterChoice ? Math.min(availableSpace,458) : Math.min(availableSpace,580)
     height: docked ? dockHeight
         : standardEffect ? Math.max(78,Math.min(192,questionBody.implicitHeight+22))
@@ -170,10 +108,7 @@ AnimatedDialog {
         : immediateChoice ? Math.min(470, Math.max(220, (request.options || []).length * 64 + 120)) : 470
     function syncRequest() {
         selected = []
-        peeking=false
-        holdingSpace=false
-        previousFocus=null
-        peekLayer.focus=false
+        coveredQuestionY=-1
         counterPicks=[]
         counterList.positionViewAtBeginning()
         requestSerial = incomingRequest.serial === undefined ? -1 : incomingRequest.serial
@@ -192,7 +127,17 @@ AnimatedDialog {
             open()
         else close()
     }
-    onCoveredChanged: if(!peeking)Qt.callLater(syncVisibility)
+    onCoveredChanged: {
+        // 收起时布局会短暂变高，Flickable 会把末尾的阅读位置向前推。
+        if(covered && visible && effectQuestion)coveredQuestionY=questionScroll.contentY
+        Qt.callLater(syncVisibility)
+    }
+    onOpened: {
+        if(coveredQuestionY>=0 && effectQuestion && !covered) {
+            questionScroll.contentY=coveredQuestionY
+            coveredQuestionY=-1
+        }
+    }
     onIncomingRequestChanged: Qt.callLater(syncRequest)
     onAutoOpenChanged: Qt.callLater(syncRequest)
     RowLayout {
@@ -242,7 +187,7 @@ AnimatedDialog {
         spacing: dialog.docked ? 6 : 10
         RowLayout {
             id:choiceHeading
-            visible: dialog.canPeek && !dialog.standardEffect
+            visible: !dialog.docked && dialog.inlineHeading && !dialog.standardEffect
             Layout.fillWidth:true;spacing:10
             Text {
                 Layout.fillWidth:true
@@ -261,7 +206,6 @@ AnimatedDialog {
                 color:"#a2e5f1";font.pixelSize:15;font.weight:Font.DemiBold
                 Layout.rightMargin:3
             }
-            ViewFieldButton { visible: choiceHeading.visible }
         }
         Text {
             id: choiceSubtitle
@@ -370,7 +314,7 @@ AnimatedDialog {
             visible: dialog.effectQuestion
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: dialog.standardEffect ? 3 : 1
+            columns: dialog.standardEffect ? 2 : 1
             columnSpacing: 14; rowSpacing: 12
             Flickable {
                 id: questionScroll
@@ -431,7 +375,6 @@ AnimatedDialog {
                     }
                 }
             }
-            ViewFieldButton { visible: dialog.standardEffect && dialog.canPeek }
         }
         Label {
             id: selectionProgress

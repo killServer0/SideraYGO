@@ -367,7 +367,6 @@ Item {
         return ""
     }
     function cancelOrFinish() {
-        if(effectPicker.peeking) {effectPicker.resume();return}
         if(effectPicker.visible) {effectPicker.reject();return}
         if(cardMenu.visible) {cardMenu.close();return}
         if(chainExpanded) { chainExpanded=false; return }
@@ -706,7 +705,7 @@ Item {
             if(interaction.menuSerial===interaction.request.serial && interaction.menuSourcePresent)
                 cardMenu.open()
         }
-        onAboutToHide: if(!peeking)pending=null
+        onAboutToHide: pending=null
     }
     Popup {
         id: cardMenu
