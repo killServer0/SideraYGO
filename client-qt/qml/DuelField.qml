@@ -42,6 +42,7 @@ Item {
     property var attackMotion:null
     property var activationCues:[]
     property var chainLinks: []
+    property var markedLinks: []
     // 一次发动被无效只影响该环处理期间的原卡，持续无效由场上查询状态决定。
     function isNegated(card) {
         if (!card.code || card.empty || card.known === false || card.faceDown) return false
@@ -735,6 +736,7 @@ Item {
                             readonly property int faceUp: parent.countedCards.filter(c=>c.faceDown===false).length
                                 + parent.waiting.filter(f=>f.initialCard.faceDown===false).length
                             visible: !pileSlot.spreading && total > 0 && (!field.collecting || !!pileSlot.collection)
+                                && !field.markedLinks.some(link => link.traceZone && pileSlot.matches(link.traceZone))
                             readonly property bool floating:!!field.counterLayer
                             property real fade: parent.hideCount ? 0 : 1
                             Behavior on fade {
@@ -745,11 +747,7 @@ Item {
                             }
                             opacity:floating?0:fade
                             animateChanges:field.collecting
-                            // 环号占用中央时，数量移到牌堆外侧，避开相邻格和编号。
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
-                                + (numbered ? (modelData.x<500 ? -1 : 1)*(48+width/2) : 0)
-                            readonly property bool numbered: field.chainLinks.some(link => !link.solved && !link.negated
-                                && link.traceZone && pileSlot.matches(link.traceZone))
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
                             textObjectName: "pileCount-" + modelData.player + "-" + modelData.location
                             text: String(total) + (modelData.location === 64 ? " (" + faceUp + ")" : "")

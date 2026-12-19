@@ -658,6 +658,7 @@ ApplicationWindow {
                             y: opponentHand.height - 10 * duelStage.sceneScale
                             scene: window.scene
                             chainLinks: window.chainLinks
+                            markedLinks: chainStrip.visible ? chainStrip.active : []
                             homeMode: window.preparingPractice
                             entryProgress: homeTransition.hands
                             duelCardOpacity: homeTransition.ease(0.32, 0.70)

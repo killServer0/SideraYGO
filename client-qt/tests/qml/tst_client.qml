@@ -149,6 +149,29 @@ Item {
             ui.height = 760
             waitForRendering(ui.contentItem)
         }
+        function test_chainMarkersReplaceOnlyTheirPileCount() {
+            const markers=item("chainMarkers")
+            const grave=item("pileCountBadge-0-16"), floating=item("pileFloatingCount-0-16")
+            const banished=item("pileCountBadge-0-32"), other=item("pileCountBadge-1-16")
+            tryVerify(()=>grave.visible && floating.visible && banished.visible && other.visible)
+            const center=grave.x
+            const first={number:1,player:0,traceZone:{player:0,location:16,sequence:0}}
+            const second={number:2,player:0,traceZone:{player:0,location:16,sequence:1}}
+            const binding=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:markers,property:"links",value:[first,second]})
+            try {
+                tryVerify(()=>!grave.visible && !floating.visible)
+                verify(banished.visible && other.visible)
+                binding.value=[first,Object.assign({},second,{solved:true})]
+                verify(!grave.visible && !floating.visible)
+                const moved={number:1,player:0,traceZone:{player:0,location:32,sequence:0},resolving:true}
+                binding.value=[moved]
+                tryVerify(()=>grave.visible && floating.visible && !banished.visible)
+                compare(grave.x,center)
+                binding.value=[Object.assign({},moved,{negated:true})]
+                tryCompare(banished,"visible",true)
+            } finally { binding.when=false }
+        }
         function test_classicBoard() {
             ui.width=1600; ui.height=900
             waitForRendering(ui.contentItem)
