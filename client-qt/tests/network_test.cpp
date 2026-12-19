@@ -2372,8 +2372,8 @@ private slots:
         peer->write(room(seat)+wire::packet(0x20,a)+wire::packet(0x20,b));QTRY_VERIFY(s.joined());
         s.setPresentationEnabled(true);
         const int perspective=(seat==1?1:0)^int(swapped);
-        // 猜拳演出尚未结束：开局消息排队，但聊天必须立即以新的编号显示。
-        peer->write(wire::packet(5,QByteArray::fromHex("0102"))+chat(0)+chat(1)
+        // 用局内猜拳演出模拟队列积压，开局消息排队时聊天必须立即以新的编号显示。
+        peer->write(wire::packet(1,QByteArray::fromHex("8509"))+chat(0)+chat(1)
             +wire::packet(1,start((seat==7?0x10:0)|perspective))+chat(0)+chat(1));
         QTRY_COMPARE(s.chatEntries().size(),4);
         QVERIFY(!s.state().started);
