@@ -60,6 +60,7 @@ private:
     QHash<quint32,Translation> display_;
     QHash<QString,quint32> displayCodes_;
     int nameMatch(quint32 code,const QString& needle) const;
+    bool textMatch(const CardRecord& card,const QString& needle) const;
     bool readDatabase(const QString& path, QString* error);
     QString flags(quint64 value, int firstString) const;
     QString imagePath(quint32 code) const;

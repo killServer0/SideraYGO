@@ -8515,6 +8515,9 @@ Item {
                 verify(!input.inputMethodComposing)
                 compare(input.text,"")
             }
+            input.text = "神艺"
+            compare(dialog.rows.map(c=>c.code),[53129443])
+            verify(dialog.rows[0].textMatch && !dialog.rows[0].mentioned)
             input.text = "测试卡 4"
             compare(dialog.rows.map(c=>c.code),Array.from(client.deckEditor.sortedCodes([44508094,46986414])))
             input.clear()

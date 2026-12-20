@@ -240,6 +240,12 @@ int CardCatalog::nameMatch(quint32 code,const QString& needle) const {
     return partial?1:0;
 }
 
+bool CardCatalog::textMatch(const CardRecord& card,const QString& needle) const {
+    if(card.text.contains(needle,Qt::CaseInsensitive)) return true;
+    const auto translated=display_.constFind(card.code);
+    return translated!=display_.cend() && translated->text.contains(needle,Qt::CaseInsensitive);
+}
+
 QVariantMap CardCatalog::cardDetails(quint32 code) const {
     auto data = card(code);
     addDetailLinks(data);
@@ -456,10 +462,7 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         for(const auto& term:terms) {
             if(literal)break;
             const int name=nameMatch(id,term.word);
-            const auto translated=display_.constFind(id);
-            const bool hit=name || QString::number(id)==term.word || (effects &&
-                (c.text.contains(term.word,Qt::CaseInsensitive) ||
-                 (translated!=display_.cend() && translated->text.contains(term.word,Qt::CaseInsensitive))));
+            const bool hit=name || QString::number(id)==term.word || (effects && textMatch(c,term.word));
             if(hit==term.exclude) {accepted=false;break;}
             if(name==2 && !term.exclude)fullName=true;
         }
@@ -487,11 +490,11 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
     const QString needle = text.trimmed();
     if(limit <= 0) return result;
     QSet<quint32> seen;
-    const auto append = [&](quint32 id, bool mentioned = false) {
+    const auto append = [&](quint32 id, const char* matchFlag = nullptr) {
         if(!id || seen.contains(id) || result.size() >= limit) return;
         seen.insert(id);
         auto row = cardDetails(id);
-        if(mentioned) row.insert("mentioned",true);
+        if(matchFlag) row.insert(matchFlag,true);
         result.append(row);
     };
     bool isCode = false;
@@ -520,12 +523,18 @@ QVariantList CardCatalog::search(const QString& text, int limit) const {
         if(mentions.isEmpty()) return;
         for(auto id : searchOrder_) {
             if(result.size() >= limit) break;
-            if(mentions.contains(id)) append(id,true);
+            if(mentions.contains(id)) append(id,"mentioned");
         }
     };
     appendMentions(exactMentions);
     for(auto id : partialNames) append(id);
     appendMentions(partialMentions);
+    // 系列名、灵摆效果等普通卡文命中只补足剩余位置，保留卡名与记述的优先级。
+    for(auto id : searchOrder_) {
+        if(result.size() >= limit) break;
+        if(!seen.contains(id) && textMatch(cards_.constFind(id).value(),needle))
+            append(id,"textMatch");
+    }
     return result;
 }
 

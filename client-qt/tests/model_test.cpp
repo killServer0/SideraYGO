@@ -55,9 +55,13 @@ private slots:
         QCOMPARE(catalog.search("青眼白龙").size(),1);
         QCOMPARE(catalog.declarationSearch("ブルーアイズ",{1}).size(),1);
         QCOMPARE(catalog.deckSearch("白龍の",{{"effects",true}}).size(),1);
+        QCOMPARE(catalog.search("白龍の").size(),1);
+        QCOMPARE(catalog.search("先。").size(),1);
+        QCOMPARE(catalog.search("中文效果").size(),1);
         catalog.setDisplay("en_name",names,effects);
         QCOMPARE(catalog.cardName(89631139),QStringLiteral("Blue-Eyes White Dragon"));
         QVERIFY(catalog.card(89631139)["text"].toString().contains("Pendulum."));
+        QCOMPARE(catalog.search("pendulum.").size(),1);
         QVERIFY(!catalog.card(89631139).contains("ruby"));
         catalog.setDisplay("local",names,effects);
         QCOMPARE(catalog.cardName(89631139),QStringLiteral("青眼白龙"));
@@ -1082,7 +1086,9 @@ private slots:
             for(const auto& row : rows) ids.append(row.toMap().value("code").toUInt());
             return ids;
         };
-        QCOMPARE(codes(c.search("融合")),QList<quint32>({2,1,89631139,3,5}));
+        QCOMPARE(codes(c.search("融合")),QList<quint32>({2,1,89631139,3,5,4}));
+        QCOMPARE(codes(c.search("魔法卡")),QList<quint32>({4}));
+        QCOMPARE(codes(c.search("未收录")),QList<quint32>({89631139}));
         QCOMPARE(codes(c.search("原卡")),QList<quint32>({89631139,2}));
         QCOMPARE(codes(c.cardsMentioning(1)),QList<quint32>({89631139,3}));
         QCOMPARE(codes(c.cardsMentioning(2)),codes(c.cardsMentioning(1)));
@@ -1090,6 +1096,7 @@ private slots:
         QString error;
         QVERIFY(catalog.load(dir.path(),&error));
         QCOMPARE(codes(catalog.search("融合",1)),QList<quint32>({2}));
+        QCOMPARE(codes(catalog.search("融合",5)),QList<quint32>({2,1,89631139,3,5}));
         QCOMPARE(codes(catalog.search("融",3)),QList<quint32>({1,2,3}));
         QCOMPARE(codes(catalog.search("融",4)),QList<quint32>({1,2,3,89631139}));
         QCOMPARE(codes(catalog.search("",1)),QList<quint32>({89631139}));

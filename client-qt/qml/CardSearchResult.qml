@@ -14,12 +14,13 @@ AbstractButton {
     }
     property bool selected: false
     width: ListView.view ? ListView.view.width - 12 : implicitWidth
-    property bool groupStart: false
+    property string groupTitle: ""
+    readonly property bool groupStart: groupTitle.length > 0
     implicitHeight: groupStart ? 104 : 76
     topPadding: groupStart ? 34 : 6
     Label {
         visible:result.groupStart
-        x:6; y:4; text:"记述卡名"
+        x:6; y:4; text:result.groupTitle
         color:"#ffbf9f";font.pixelSize:13
     }
     padding: 6
