@@ -939,6 +939,12 @@ private slots:
         QCOMPARE(c.deckSearch("",{{"limitMask",6}},limits).size(),2);
         QCOMPARE(c.deckSearch("",{{"limitMask",1},{"linkMarkers",0x101}},limits).size(),1);
         QVERIFY(c.deckSearch("",{{"limitMask",1}}).isEmpty());
+        // 同名异画沿用原卡限制。未列入禁限表的卡和明确允许三张的卡都属于无限制。
+        QVERIFY(c.deckSearch("星-龙",{{"limitMask",8}},limits).isEmpty());
+        QCOMPARE(c.deckSearch("星-龙",{{"limitMask",8}}).size(),2);
+        QCOMPARE(c.deckSearch("星-龙",{{"limitMask",8}},{{"1",3}}).size(),2);
+        QCOMPARE(c.deckSearch("星-龙",{{"limitMask",9}},limits).size(),2);
+        QCOMPARE(c.deckSearch("星龙支援",{{"limitMask",8}},limits).size(),200);
     }
     void deckSearchMatchesSubtypeWithinCategory() {
         QTemporaryDir dir;const auto path=dir.filePath("cards.cdb");makeDatabase(path);

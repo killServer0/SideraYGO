@@ -1,6 +1,27 @@
 .pragma library
 .import "Theme.js" as Theme
 
+// 卡片详情和检索共用同一套 30 × 30 坐标。四角直角朝外，四边用扁三角。
+function drawLinkMarkers(c, size, markers, hovered = 0) {
+    c.reset()
+    c.translate(size / 2, size / 2)
+    c.scale(size / 30, size / 30)
+    function triangle(bit, x, y, u, v, a, b) {
+        const lit = markers & bit
+        c.beginPath()
+        c.moveTo(x,y); c.lineTo(u,v); c.lineTo(a,b); c.closePath()
+        c.fillStyle = lit ? "#ff7966" : hovered === bit ? "#94cfff" : "#344561"
+        c.strokeStyle = hovered === bit ? "#e5f6ff" : lit ? "#ffb49b" : "#647794"
+        c.lineWidth = 0.85
+        c.fill(); c.stroke()
+    }
+    for (const [corner,edge] of [[64,128],[256,32],[4,2],[1,8]]) {
+        triangle(corner,-13,-13, -6,-13, -13,-6)
+        triangle(edge,0,-14, 5.5,-8, -5.5,-8)
+        c.rotate(Math.PI/2)
+    }
+}
+
 var types = [
     {name: "全部", value: 0, accent: Theme.own, columns: 1, options: []},
     {name: "怪兽", value: 1, accent: "#f4c48c", columns: 4, options: [

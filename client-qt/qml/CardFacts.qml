@@ -183,25 +183,7 @@ ColumnLayout {
                     onMarkersChanged: requestPaint()
                     onVisibleChanged: if (visible) requestPaint()
                     onPaint: {
-                        const c = getContext("2d")
-                        c.reset()
-                        c.translate(45,45)
-                        c.scale(3,3)
-                        const triangle = (bit,x,y,u,v,a,b) => {
-                            const lit = markers & bit
-                            c.beginPath()
-                            c.moveTo(x,y); c.lineTo(u,v); c.lineTo(a,b); c.closePath()
-                            c.fillStyle = lit ? "#ff7966" : "#344561"
-                            c.strokeStyle = lit ? "#ffb49b" : "#647794"
-                            c.lineWidth = 0.85
-                            c.fill(); c.stroke()
-                        }
-                        // 左上角的直角贴住外框，上边用扁三角。每转 90° 画下一对。
-                        for (const [corner,edge] of [[64,128],[256,32],[4,2],[1,8]]) {
-                            triangle(corner,-13,-13, -6,-13, -13,-6)
-                            triangle(edge,0,-14, 5.5,-8, -5.5,-8)
-                            c.rotate(Math.PI/2)
-                        }
+                        CardTypes.drawLinkMarkers(getContext("2d"), width, markers)
                     }
                 }
             }

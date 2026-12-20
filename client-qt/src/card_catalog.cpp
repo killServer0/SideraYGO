@@ -436,7 +436,7 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         if(arrows && (!(c.type&TYPE_LINK) || (c.defense&arrows)!=arrows))continue;
         if(limitMask) {
             const int limit=limits.value(QString::number(c.alias?c.alias:id),3).toInt();
-            if(limit<0 || limit>2 || !(limitMask&(1<<limit)))continue;
+            if(limit<0 || limit>3 || !(limitMask&(1<<limit)))continue;
         }
         if(!sets.isEmpty() && std::none_of(sets.cbegin(), sets.cend(), [&](quint16 set) {
             for(auto bits = c.setcode; bits; bits >>= 16)

@@ -884,6 +884,7 @@ Item {
             tryCompare(scale,"visible",true)
             waitForRendering(scale)
             compare(scale.displayText,"全部")
+            verify(scale.width <= 110 && scale.contentItem.width >= 32)
             mouseClick(scale.up.indicator); compare(scale.value,0)
             mouseClick(scale.down.indicator); compare(scale.displayText,"全部")
             mouseClick(scale.up.indicator)
@@ -917,6 +918,17 @@ Item {
             tryCompare(results,"count",1)
             mouseClick(item("deckLimitFilter-1"))
             tryCompare(results,"count",2)
+            const free=item("deckLimitFilter-3")
+            mouseClick(free)
+            verify(free.selected && results.count > 2)
+            const combined=results.count
+            mouseClick(item("deckLimitFilter-1"))
+            mouseClick(item("deckLimitFilter-0"))
+            tryCompare(results,"count",combined-2)
+            mouseClick(item("deckLimitFilter-0"))
+            mouseClick(item("deckLimitFilter-1"))
+            mouseClick(free)
+            tryCompare(results,"count",2)
             client.deckEditor.banlistIndex=1
             tryCompare(results,"count",0)
             client.deckEditor.banlistIndex=0
@@ -930,6 +942,15 @@ Item {
             tryCompare(item("deckLinkPicker"),"visible",true)
             const arrow=item("deckLinkMarker-64")
             waitForRendering(arrow)
+            verify(item("deckLinkPicker").width <= 85)
+            for (const bit of [64,128,256,8,32,1,2,4]) {
+                const direction=item("deckLinkMarker-"+bit)
+                verify(direction.width >= 24 && direction.height >= 24)
+                mouseClick(direction)
+                verify(direction.selected)
+                mouseClick(direction)
+                verify(!direction.selected)
+            }
             mouseClick(arrow)
             mouseClick(item("deckLinkMarker-4"))
             verify(arrow.selected && item("deckLinkMarker-4").selected)

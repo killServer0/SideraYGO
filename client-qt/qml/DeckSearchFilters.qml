@@ -183,15 +183,6 @@ ColumnLayout {
         validator: RegularExpressionValidator { regularExpression: /\?|\d{0,7}/ }
         onTextChanged: delay.restart()
     }
-    component NumberFilter: NumberStepper {
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        Layout.preferredWidth: 100
-        Layout.preferredHeight: 32
-        from: -1
-        value: -1
-        textFromValue: value => value < 0 ? "全部" : String(value)
-    }
     component Caption: Label {
         color: Theme.secondary
         font.pixelSize: 13
@@ -356,147 +347,115 @@ ColumnLayout {
             }
         }
     }
-    RowLayout {
-        visible: filters.pendulum
-        Layout.fillWidth: true
-        spacing: 12
-        Caption { text: "灵摆刻度"; color: "#77e3be" }
-        NumberFilter {
-            id: scaleFilter
-            objectName: "scaleFilter"
-            to: 255
-            onValueModified: filters.search()
-        }
-    }
-    RowLayout {
-        id: linkRow
-        objectName: "deckLinkPicker"
-        visible: filters.link
-        Layout.fillWidth: true
-        spacing: 8
-        Column {
-            Layout.fillWidth: true
-            spacing: 5
-            Label { text: "连接箭头"; color: "#92c5ff"; font.pixelSize: 14; font.bold: true }
-            Caption {
-                text: filters.linkMarkers ? "同时包含 " + filters.markers.filter(m => m & filters.linkMarkers).length + " 个方向" : "点选方向，可多选"
-                font.pixelSize: 12
-            }
-            IconAction {
-                objectName: "clearLinkMarkers"
-                visible: !!filters.linkMarkers
-                height: 24; iconSize: 13; font.pixelSize: 12
-                text: "清除"; hint: "清除连接箭头"
-                symbol: "close"; iconAfter: true; caption: true; compactCaption: true
-                onClicked: { filters.linkMarkers = 0; filters.search() }
-            }
-        }
-        Item {
-            Layout.preferredWidth: 110; Layout.preferredHeight: 96
-            Layout.rightMargin: 8
-            // 方向按卡面排布，整块热区均可点击。
-            Rectangle {
-                anchors.centerIn: parent
-                width: 34; height: 42; radius: 2
-                border.color: filters.linkMarkers ? "#7bb8ff" : "#55759c"
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "#224775" }
-                    GradientStop { position: 1; color: "#102544" }
-                }
-                Rectangle {
-                    anchors.centerIn: parent
-                    width: 13; height: 13; rotation: 45
-                    color: "#4070bcff"; border.color: "#92caff"
-                    Rectangle { anchors.centerIn: parent; width: 5; height: 5; color: "#c6eaff" }
-                }
-            }
-            Repeater {
-                model: filters.markers
-                delegate: AbstractButton {
-                    id: marker
-                    required property int modelData
-                    required property int index
-                    objectName: "deckLinkMarker-" + modelData
-                    readonly property bool selected: !!(filters.linkMarkers & modelData)
-                    readonly property int dx: index % 3 - 1
-                    readonly property int dy: Math.floor(index / 3) - 1
-                    visible: modelData !== 0
-                    width: 36; height: 32
-                    x: (parent.width - width) / 2 + dx * 36
-                    y: (parent.height - height) / 2 + dy * 32
-                    hoverEnabled: true
-                    Accessible.name: filters.directions[index] + "连接箭头"
-                    Accessible.checkable: true; Accessible.checked: selected
-                    background: Rectangle {
-                        radius: 5
-                        color: marker.hovered ? "#263586c9" : "transparent"
-                    }
-                    contentItem: Item {
-                        Canvas {
-                            width: 48; height: 44; scale: 0.5
-                            anchors.centerIn: parent
-                            rotation: Math.atan2(marker.dx, -marker.dy) * 180 / Math.PI
-                            readonly property color ink: marker.selected ? "#ff7467" : marker.hovered ? "#daefff" : "#7894b4"
-                            onInkChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d")
-                                ctx.clearRect(0,0,width,height)
-                                ctx.beginPath()
-                                ctx.moveTo(24,6); ctx.lineTo(44,36); ctx.lineTo(24,28); ctx.lineTo(4,36)
-                                ctx.closePath()
-                                ctx.fillStyle = ink
-                                ctx.fill()
-                            }
-                        }
-                    }
-                    onClicked: { filters.linkMarkers ^= modelData; filters.search() }
-                }
-            }
-        }
-    }
     Rectangle { visible: filters.category === 1; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
     RowLayout {
-        visible: filters.category === 1 && filters.attributes.length > 0
-        Layout.fillWidth: true
-        spacing: 3
-        Caption { text: "属性"; Layout.rightMargin: 6 }
-        Repeater {
-            model: filters.attributes
-            delegate: Option {
-                id: orb
-                required property var modelData
-                objectName: "deckAttribute-" + modelData.value
-                Layout.preferredHeight: 36
-                text: modelData.name
-                selected: !!(filters.attribute & modelData.value)
-                background: null
-                contentItem: AttributeBadge {
-                    attribute: orb.modelData.value
-                    label: orb.text
-                    selected: orb.selected
-                    hovered: orb.hovered || orb.visualFocus
-                }
-                onClicked: { filters.attribute ^= modelData.value; filters.search() }
-            }
-        }
-    }
-    DeckLevelRange {
         visible: filters.category === 1
         Layout.fillWidth: true
-        caption: filters.subtypes.length === 1 && filters.subtypes[0] === 0x4000000 ? "LINK"
-               : filters.subtypes.length === 1 && filters.subtypes[0] === 0x800000 ? "阶级" : "等级"
-        lower: minLevel
-        upper: maxLevel
-        onChosen: (first, last) => filters.selectLevels(first, last)
+        spacing: 12
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: filters.spacing
+            RowLayout {
+                visible: filters.attributes.length > 0
+                Layout.fillWidth: true
+                spacing: 3
+                Caption { text: "属性"; Layout.rightMargin: 6 }
+                Repeater {
+                    model: filters.attributes
+                    delegate: Option {
+                        id: orb
+                        required property var modelData
+                        objectName: "deckAttribute-" + modelData.value
+                        Layout.preferredHeight: 36
+                        text: modelData.name
+                        selected: !!(filters.attribute & modelData.value)
+                        background: null
+                        contentItem: AttributeBadge {
+                            attribute: orb.modelData.value
+                            label: orb.text
+                            selected: orb.selected
+                            hovered: orb.hovered || orb.visualFocus
+                        }
+                        onClicked: { filters.attribute ^= modelData.value; filters.search() }
+                    }
+                }
+            }
+            DeckLevelRange {
+                Layout.fillWidth: true
+                caption: filters.subtypes.length === 1 && filters.subtypes[0] === 0x4000000 ? "LINK"
+                       : filters.subtypes.length === 1 && filters.subtypes[0] === 0x800000 ? "阶级" : "等级"
+                lower: minLevel
+                upper: maxLevel
+                onChosen: (first, last) => filters.selectLevels(first, last)
+            }
+        }
+        Column {
+            objectName: "deckLinkPicker"
+            visible: filters.link
+            spacing: 3
+            Caption {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "连接箭头"
+            }
+            Item {
+                id: compass
+                width: 78; height: width
+                property int hoveredBit: 0
+                Canvas {
+                    anchors.centerIn: parent
+                    width: compass.width * 3; height: width; scale: 1 / 3
+                    readonly property int markers: filters.linkMarkers
+                    readonly property int hovered: compass.hoveredBit
+                    onMarkersChanged: requestPaint()
+                    onHoveredChanged: requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    onPaint: CardTypes.drawLinkMarkers(getContext("2d"), width, markers, hovered)
+                }
+                // 每个方向占一个完整的点击格，中间留给清除。
+                Repeater {
+                    model: filters.markers
+                    delegate: AbstractButton {
+                        required property int modelData
+                        required property int index
+                        objectName: "deckLinkMarker-" + modelData
+                        readonly property bool selected: !!(filters.linkMarkers & modelData)
+                        visible: modelData !== 0
+                        width: compass.width / 3; height: width
+                        x: (index % 3) * width
+                        y: Math.floor(index / 3) * height
+                        hoverEnabled: true
+                        Accessible.name: filters.directions[index] + "连接箭头"
+                        Accessible.checkable: true; Accessible.checked: selected
+                        background: null
+                        contentItem: Item {}
+                        onHoveredChanged: {
+                            if (hovered) compass.hoveredBit = modelData
+                            else if (compass.hoveredBit === modelData) compass.hoveredBit = 0
+                        }
+                        onClicked: { filters.linkMarkers ^= modelData; filters.search() }
+                    }
+                }
+                IconAction {
+                    objectName: "clearLinkMarkers"
+                    anchors.centerIn: parent
+                    visible: !!filters.linkMarkers
+                    width: compass.width / 3; height: width
+                    text: "清除连接箭头"; symbol: "close"; iconSize: 14
+                    onClicked: { filters.linkMarkers = 0; filters.search() }
+                }
+            }
+        }
     }
     RowLayout {
         id: raceRow
         Layout.fillWidth: true
-        visible: filters.category === 1 && filters.races.length > 0
+        visible: filters.category === 1 && (filters.races.length > 0 || filters.pendulum)
         spacing: 8
-        Caption { text: "种族" }
+        Caption { visible: raceButton.visible; text: "种族" }
         Option {
             id: raceButton
+            visible: filters.races.length > 0
             objectName: "deckRacePicker"
             Layout.preferredHeight: 32
             readonly property var names: filters.races.filter(r => filters.race & r.value).map(r => r.name)
@@ -523,6 +482,18 @@ ColumnLayout {
             Layout.preferredHeight: 32
             text: "清除种族"; symbol: "close"; iconSize: 15
             onClicked: { filters.race = 0; filters.search() }
+        }
+        Caption { visible: filters.pendulum; text: "灵摆刻度"; Layout.leftMargin: 5 }
+        NumberStepper {
+            id: scaleFilter
+            objectName: "scaleFilter"
+            visible: filters.pendulum
+            Layout.fillWidth: false
+            Layout.preferredWidth: 106
+            Layout.preferredHeight: 32
+            from: -1; to: 255; value: -1
+            textFromValue: value => value < 0 ? "全部" : String(value)
+            onValueModified: filters.search()
         }
     }
     Popup {
@@ -573,14 +544,14 @@ ColumnLayout {
         spacing: 6
         Caption { text: "禁限"; Layout.rightMargin: 4 }
         Repeater {
-            model: ["禁止","限制","准限制"]
+            model: ["禁止","限制","准限制","无限制"]
             delegate: Option {
                 id: restriction
                 required property int index
                 required property string modelData
                 objectName: "deckLimitFilter-" + index
                 text: modelData
-                Layout.preferredWidth: index === 2 ? 1.18 : 1
+                Layout.preferredWidth: index === 2 ? 1.2 : 1
                 selected: !!(filters.limitMask & (1 << index))
                 contentItem: Item {
                     Row {
