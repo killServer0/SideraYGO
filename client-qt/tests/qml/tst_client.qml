@@ -4588,6 +4588,12 @@ Item {
             compare(values,[40,39,38,37,36,35]);compare(badge.opacity,0)
             verify(faded);tryCompare(floating,"opacity",1)
             verify(floating.visible);compare(floating.text,"35");verify(floating.z>0)
+            try {
+                ui.appearance.showPileCounts=false
+                verify(!badge.visible && !floating.visible && pile.visible)
+                compare(pile.count,35)
+            } finally { ui.appearance.showPileCounts=true }
+            verify(badge.visible && floating.visible)
         }
         function test_batchMillCountsAndLanding() {
             const view=createTemporaryObject(openingFixture,ui.contentItem,{width:1000,height:340})
@@ -7989,6 +7995,57 @@ Item {
             field.scene={ownGrave:[other]}
             tryCompare(menu,"visible",false)
             compare(testSession.answerCount,3)
+        }
+        Component { id: otherWindow; Window { width: 32; height: 32 } }
+        function test_tabTemporarilyShowsPileCounts() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
+            const field=item("duelField"), input=item("chatInput"), draft=input.text
+            // 离线示例牌桌尚未加入房间，临时启用真实聊天框验证焦点和草稿。
+            const chatEnabled=createTemporaryObject(temporaryBinding,ui.contentItem,{
+                target:input,property:"enabled",value:true})
+            const badges=[]
+            for (const p of [0,1]) for (const l of [1,64,16,32]) {
+                const badge=item("pileFloatingCount-"+p+"-"+l)
+                if (badge.visible) badges.push(badge)
+            }
+            compare(badges.length,8)
+            const totals=badges.map(b=>b.text)
+            try {
+                ui.appearance.showPileCounts=false
+                verify(badges.every(b=>!b.visible))
+                input.text="保留草稿"
+                input.forceActiveFocus()
+                tryCompare(input,"activeFocus",true)
+                testDriver.holdTab(input,true)
+                tryVerify(()=>badges.every(b=>b.visible && b.opacity===1))
+                compare(badges.map(b=>b.text),totals)
+                verify(input.activeFocus && !field.showPiles && !ui.appearance.showPileCounts)
+                compare(field.spreadProgress,0)
+                if(captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/pile-count-tab.png")
+                testDriver.holdTab(input,false)
+                tryVerify(()=>badges.every(b=>!b.visible))
+                compare(input.text,"保留草稿")
+                verify(input.activeFocus && !ui.appearance.showPileCounts)
+                if(captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/pile-count-hidden.png")
+                testDriver.holdTab(input,true)
+                tryVerify(()=>badges.every(b=>b.visible))
+                const other=createTemporaryObject(otherWindow,null)
+                other.show()
+                other.requestActivate()
+                tryCompare(ui,"active",false)
+                tryCompare(ui,"tabHeld",false)
+                other.close()
+                ui.requestActivate()
+                tryCompare(ui,"active",true)
+                tryVerify(()=>badges.every(b=>!b.visible))
+            } finally {
+                testDriver.holdTab(input,false)
+                ui.appearance.showPileCounts=true
+                input.text=draft
+                chatEnabled.when=false
+            }
+            verify(badges.every(b=>b.visible))
         }
         function test_tabKeepsPilesStacked() {
             ui.requestActivate()

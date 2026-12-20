@@ -26,6 +26,8 @@ ApplicationWindow {
     }
     color: Theme.canvas
     readonly property alias appearance: sky
+    property bool tabHeld: false
+    onActiveChanged: if (!active) tabHeld = false
     readonly property alias dialogBackdrop: workspace
     background: AstralBackdrop {
         id: sky
@@ -719,6 +721,7 @@ ApplicationWindow {
                             chainLinks: window.chainLinks
                             markedLinks: chainStrip.visible ? chainStrip.active : []
                             homeMode: window.preparingPractice
+                            peekPileCounts: window.tabHeld && !homeMode && !window.videoRendering
                             // 实体桌面随进退场镜头逐渐透出背景。外观页直接预览对局设置。
                             fieldTransparency: sky.fieldTransparency * (sky.previewingField ? 1 : homeMode ? 0 : homeTransition.camera)
                             entryProgress: homeTransition.hands

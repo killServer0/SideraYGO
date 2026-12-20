@@ -19,6 +19,10 @@ Item {
     property int turn: 0
     property bool live: false
     property bool homeMode: false
+    property bool peekPileCounts: false
+    property real peekOpacity: peekPileCounts ? 1 : 0
+    Behavior on peekOpacity { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
+    readonly property real countOpacity: Window.window?.appearance?.showPileCounts === false ? peekOpacity : 1
     property bool spreadHeld: false
     readonly property bool showPiles: spreadHeld && !homeMode && !collectingPractice
     property real spreadProgress: 0
@@ -760,7 +764,8 @@ Item {
                             readonly property int total: parent.displayedCount
                             readonly property int faceUp: parent.countedCards.filter(c=>c.faceDown===false).length
                                 + parent.waiting.filter(f=>f.initialCard.faceDown===false).length
-                            visible: !pileSlot.spreading && total > 0 && (!field.collecting || !!pileSlot.collection)
+                            visible: field.countOpacity > 0
+                                && !pileSlot.spreading && total > 0 && (!field.collecting || !!pileSlot.collection)
                                 && !field.markedLinks.some(link => link.traceZone && pileSlot.matches(link.traceZone))
                             readonly property bool floating:!!field.counterLayer
                             property real fade: parent.hideCount ? 0 : 1
@@ -770,7 +775,7 @@ Item {
                                     easing.type: Easing.OutQuad
                                 }
                             }
-                            opacity:floating?0:fade
+                            opacity: floating ? 0 : fade * field.countOpacity
                             animateChanges:field.collecting
                             x: zonePile.x + zonePile.width / 2 + zonePile.topLift.x - width / 2
                             y: zonePile.y + zonePile.height / 2 + zonePile.topLift.y - height / 2
@@ -785,7 +790,7 @@ Item {
                             objectName:"pileFloatingCount-"+modelData.player+"-"+modelData.location
                             parent:counterPlane.surface
                             z:20;visible:pileCounter.visible && pileCounter.floating
-                            opacity:pileCounter.fade
+                            opacity: pileCounter.fade * field.countOpacity
                             onSleeve:pileCounter.onSleeve
                             faceUpCount:pileCounter.faceUpCount
                             text:pileCounter.text;ink:Theme.gold;textSize:22;animateChanges:field.collecting

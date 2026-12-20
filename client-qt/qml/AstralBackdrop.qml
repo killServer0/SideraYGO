@@ -28,6 +28,7 @@ Item {
     function editBackground(file) { backgroundCrop.edit(file.toString(), backgroundKey) }
     property bool glass: true
     property bool light: true
+    property bool showPileCounts: true
     readonly property var styles: [
         {name:"星海", title:"ASTRAL", accent:"#9deafa", panel:"#16223e", tint:"#070e22"},
         {name:"静夜", title:"NOCTURNE", accent:"#a4e6cb", panel:"#142f34", tint:"#052124"},
@@ -63,6 +64,7 @@ Item {
             property int sidebarTransparency: Theme.defaultSidebarTransparency
             property bool glass: true
             property bool light: true
+            property bool showPileCounts: true
             property string ownMain: "stardust"
             property string ownExtra: "stardust"
             property string opponentMain: "stardust"
@@ -73,6 +75,7 @@ Item {
             sky.backgroundKey=item.backgroundFile
             sky.fieldTransparency=Math.max(0, Math.min(100, item.fieldTransparency))
             sky.sidebarTransparency=Math.max(0, Math.min(100, item.sidebarTransparency))
+            sky.showPileCounts=item.showPileCounts
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
@@ -220,6 +223,7 @@ Item {
             storage.item.fieldTransparency=sky.fieldTransparency
             storage.item.sidebarTransparency=sky.sidebarTransparency
             storage.item.glass=sky.glass;storage.item.light=sky.light
+            storage.item.showPileCounts=sky.showPileCounts
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
         }
@@ -488,6 +492,40 @@ Item {
                     spacing: 12
                     Label {objectName:"assistanceTitle";text:"辅助功能";font.pixelSize:15;font.bold:true}
                     OptionSwitch {
+                        id: pileCounts
+                        objectName: "showPileCounts"
+                        text: "始终显示牌堆张数"
+                        checked: sky.showPileCounts
+                        onToggled: sky.showPileCounts = checked
+                        implicitHeight: 58
+                        Accessible.description: "关闭后，可按住 Tab 临时查看牌堆张数。"
+                        contentItem: Column {
+                            spacing: 4
+                            Label { text: pileCounts.text; color: Theme.text; font.pixelSize: 14 }
+                            Row {
+                                spacing: 4
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "关闭后，可按住"; color: Theme.secondary; font.pixelSize: 13
+                                }
+                                Rectangle {
+                                    width: tabLabel.implicitWidth + 12; height: 20; radius: 4
+                                    color: Theme.input; border.color: Theme.border
+                                    Label {
+                                        id: tabLabel
+                                        objectName: "pileCountTabKey"
+                                        anchors.centerIn: parent
+                                        text: "Tab"; color: Theme.secondary; font.pixelSize: 12
+                                    }
+                                }
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "临时查看牌堆张数。"; color: Theme.secondary; font.pixelSize: 13
+                                }
+                            }
+                        }
+                    }
+                    OptionSwitch {
                         objectName: "handMemory"
                         text: "明牌记录"
                         checked: client.session.handMemory
@@ -516,8 +554,10 @@ Item {
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
                     text: "恢复辅助功能默认值"
-                    enabled: client.session.handMemory
-                    onClicked: client.session.handMemory = false
+                    enabled: !sky.showPileCounts || client.session.handMemory
+                    onClicked: {
+                        sky.showPileCounts = true; client.session.handMemory = false
+                    }
                 }
                 Item {Layout.fillWidth:true}
 
