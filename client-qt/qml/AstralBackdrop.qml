@@ -45,6 +45,7 @@ Item {
     signal resourceFolderRequested()
     signal importRequested()
     readonly property bool settingsOpen: settings.visible
+    readonly property bool previewingField: settingsOpen && pages.currentIndex === 0
     function configureResources() { pages.currentIndex=1;settings.open() }
     function configure() { pages.currentIndex=0; settings.open() }
     function closeSettings() { settings.close() }
@@ -338,7 +339,7 @@ Item {
                         }
                     }
                     TransparencyRow {
-                        title: "场地透明度"; accent: sky.accent
+                        title: "对局场地透明度"; accent: sky.accent
                         sliderName: "fieldTransparency"; resetName: "resetFieldTransparency"
                         percent: sky.fieldTransparency; defaultPercent: Theme.defaultFieldTransparency
                         onEdited: percent => sky.fieldTransparency = percent

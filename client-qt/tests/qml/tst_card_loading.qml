@@ -45,13 +45,21 @@ Item {
             fuzzyCompare(first.parent.width, tile(1).x - tile(0).x, 0.01)
             compare(last.width, first.width)
             verify(!last.parent.clip, "末排最后一张保留完整卡图")
+            const base = findChild(home, "projectionBase")
+            function checkOpaque(hovered) {
+                tryCompare(home, "inspecting", hovered)
+                tryCompare(home, "hoverLift", hovered ? 3 : 0)
+                compare(base.color.a, 1)
+                compare(findChild(home, "projectedSection-0").parent.color.a, 1)
+                compare(first.opacity, 1)
+                compare(last.opacity, 1)
+            }
             mouseMove(scene, 135, 190)
-            tryCompare(first, "opacity", 0.7)
+            checkOpaque(false)
             mouseMove(home, home.width / 2, home.height / 2)
-            tryCompare(first, "opacity", 1)
-            compare(last.opacity, 1)
+            checkOpaque(true)
             mouseMove(scene, 135, 190)
-            tryCompare(last, "opacity", 0.7)
+            checkOpaque(false)
         }
 
         function test_reuseProjection() {

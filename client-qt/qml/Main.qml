@@ -719,6 +719,8 @@ ApplicationWindow {
                             chainLinks: window.chainLinks
                             markedLinks: chainStrip.visible ? chainStrip.active : []
                             homeMode: window.preparingPractice
+                            // 实体桌面随进退场镜头逐渐透出背景。外观页直接预览对局设置。
+                            fieldTransparency: sky.fieldTransparency * (sky.previewingField ? 1 : homeMode ? 0 : homeTransition.camera)
                             entryProgress: homeTransition.hands
                             duelCardOpacity: homeTransition.ease(0.32, 0.70)
                             interaction: duelInteraction

@@ -53,8 +53,6 @@ Item {
     signal importRequested()
     signal editRequested()
     readonly property bool inspecting:pointer.containsMouse
-    property real cardOpacity: inspecting ? 1 : 0.70
-    Behavior on cardOpacity {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
     property real hoverLift:projection.inspecting?3:0
     Behavior on hoverLift {NumberAnimation {duration:160;easing.type:Easing.OutCubic}}
     MouseArea {id:pointer;objectName:"deckProjectionPointer";enabled:projection.sectionCount>0;anchors.fill:parent;z:5;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:projection.editRequested()}
@@ -84,7 +82,8 @@ Item {
         }
     }
     Rectangle {
-        anchors.fill:parent;radius:8;color:projection.sectionCount===0?"#e718263f":projection.inspecting?"#99213b59":"#66152643"
+        objectName:"projectionBase"
+        anchors.fill:parent;radius:8;color:projection.sectionCount===0?"#18263f":projection.inspecting?"#213b59":"#152643"
         border.color:projection.inspecting?"#e0c8f6ff":"#ac92ddff"
         Behavior on color {ColorAnimation {duration:160}}
         Behavior on border.color {ColorAnimation {duration:160}}
@@ -135,7 +134,7 @@ Item {
                         anchors.right:parent.left;anchors.rightMargin:4
                         anchors.verticalCenter:parent.verticalCenter
                         width:Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
-                        height:Math.min(25,section.height);radius:4;color:"#8518263f"
+                        height:Math.min(25,section.height);radius:4;color:"#18263f"
                         Text {
                             objectName:(table.front?"projectedSection-":"loadingSection-")+section.index
                             anchors.fill:parent;anchors.margins:1
@@ -161,7 +160,7 @@ Item {
                             y:Math.floor(index/section.columns)*height
                             z:index
                             width:projection.unit;height:width*254/177
-                            // 只裁掉被下一张盖住的部分，避免半透明卡面互相透叠。行尾保留整张。
+                            // 叠放处只绘制露出的部分，行尾保留整张。
                             Rectangle {
                                 readonly property bool hasNext:(tile.index+1)%section.columns!==0
                                     && tile.index+1<section.modelData.cards.length
@@ -172,7 +171,6 @@ Item {
                                 CardImage {
                                     id:art;objectName:"projectedArtwork"
                                     x:0.5;y:0.5;width:tile.width-1;height:tile.height-1
-                                    opacity:projection.cardOpacity
                                     record:tile.cardData
                                     // 与组卡和对局共用解码缓存，打开当前卡组无需再读一遍。
                                     asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(354,508)

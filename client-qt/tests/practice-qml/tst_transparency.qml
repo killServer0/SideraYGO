@@ -12,6 +12,7 @@ Item {
             const item = name => findChild(ui.contentItem, name)
             const dialog = findChild(ui, "appearanceDialog")
             const control = name => findChild(dialog.contentItem, name)
+            compare(item("fieldBase").color.a, 1)
             mouseClick(item("homeSettings"))
             tryCompare(dialog, "opened", true)
             verify(dialog.y >= 0 && dialog.y + dialog.height <= dialog.parent.height)
@@ -30,6 +31,10 @@ Item {
                     compare(pane.opacity, 1)
                 }
             }
+            check(50, 50)
+            mouseClick(control("settingsTab-1"))
+            compare(item("fieldBase").color.a, 1)
+            mouseClick(control("settingsTab-0"))
             check(50, 50)
             verify(!control("resetFieldTransparency").enabled && !control("resetSidebarTransparency").enabled)
             if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/transparency.png")
@@ -55,6 +60,8 @@ Item {
             check(50, 50)
             dialog.close()
             tryCompare(dialog, "visible", false)
+            compare(item("fieldBase").color.a, 1)
+            compare(ui.appearance.fieldTransparency, 50)
         }
     }
 }

@@ -38,7 +38,7 @@ Item {
     property real entryProgress: 1
     property real duelCardOpacity: 1
     // 格子填色保持底板不透明度的 2/3。反解 (1-a)(1-2a/3)，让滑条直接表示两层叠加后的透出比例。
-    readonly property real fieldTransparency: Window.window?.appearance?.fieldTransparency ?? Theme.defaultFieldTransparency
+    property real fieldTransparency: homeMode ? 0 : Theme.defaultFieldTransparency
     readonly property real matOpacity: (5 - Math.sqrt(1 + 24 * fieldTransparency / 100)) / 4
     property alias tableSurface: plane
     property var movingInstances: []

@@ -115,6 +115,12 @@ Item {
             client.enableHome()
             ui.width=1440;ui.height=940
             const plane=item("duelPlane"),box=item("practiceChangeDeck"),transition=item("homeTransition")
+            function transparency(){
+                return (1-item("fieldBase").color.a)*(1-item("fieldGrid").cellOpacity)
+            }
+            const configured=ui.appearance.fieldTransparency/100
+            verify(configured>0)
+            compare(transparency(),0)
             function point(x,y){return plane.mapToItem(ui.contentItem,x,y)}
             function capture(name){if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/entry-"+name+".png")}
             tryVerify(()=>!item("homeDeckProjection").loading)
@@ -151,8 +157,11 @@ Item {
             verify(!ui.preparingPractice)
             verify(box.visible && box.opacity>0)
             capture("handoff")
+            compare(transparency(),0)
             transition.entryProgress=0.64
             wait(60)
+            const midwayTransparency=transparency()
+            verify(midwayTransparency>0 && midwayTransparency<configured)
             const midway=point(500,360)
             verify(!box.visible)
             verify(item("centerOverlay").opacity>0 && item("centerOverlay").opacity<1)
@@ -168,6 +177,7 @@ Item {
             compare(item("centerOverlay").opacity,1)
             verify(item("duelStage").clip && item("pileCounterLayer").clip,"进入牌局后恢复中栏裁剪")
             capture("duel")
+            fuzzyCompare(transparency(),configured,0.003)
             const duelCenter=point(500,360)
             mouseClick(item("homeRestart"))
             tryVerify(()=>!client.session.active && transition.departing)
@@ -184,6 +194,7 @@ Item {
             verify((duelCenter.y-point(500,360).y)*(start.y-point(500,360).y)<0)
             verify(!box.visible && !ui.preparingPractice)
             capture("return-middle")
+            fuzzyCompare(transparency(),midwayTransparency,0.003)
             transition.progress=0.725
             wait(60)
             verify(box.visible && !ui.preparingPractice)
@@ -202,6 +213,7 @@ Item {
             tryCompare(projection,"opacity",1)
             waitForRendering(ui.contentItem)
             capture("returned")
+            compare(transparency(),0)
             fuzzyCompare(point(500,360).x,ui.contentItem.width/2,1,"回到首页时牌桌保持水平居中")
             checkSource()
         }
