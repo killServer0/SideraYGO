@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Theme.js" as Theme
 import "CardGeometry.js" as Geometry
+import "CardRim.js" as Rim
 
 // 浏览和响应各保留一份滚动位置。临时看牌时不改动正在等待提交的候选和顺序。
 Control {
@@ -470,19 +471,22 @@ Control {
                                 return point.x>=0 && point.y>=0 && point.y<tile.height && point.x<slot.exposedWidth
                             }
                         }
-                        Label {
+                        Loader {
                             objectName: "extraFaceUp"
-                            visible: tray.extra && tile.cardData.faceDown === false
+                            active: tray.extra && tile.cardData.faceDown === false
+                            visible: active
                             enabled: false
-                            x: 2; y: 2; z: 2
-                            width: Math.max(12, tile.width * 0.25); height: width
-                            text: "表"
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: Math.round(width * 0.76)
-                            font.bold: true
-                            color: "#102336"
-                            background: Rectangle { radius: 2; color: "#92edff" }
+                            anchors.fill: parent
+                            z: 1
+                            sourceComponent: Canvas {
+                                antialiasing: true
+                                onPaint: {
+                                    const ctx = getContext("2d")
+                                    ctx.reset()
+                                    if (width <= 0 || height <= 0) return
+                                    Rim.faceUpExtra(ctx, width, height)
+                                }
+                            }
                         }
                         property var pressedEntry
                         onPressed: pressedEntry = slot.entry

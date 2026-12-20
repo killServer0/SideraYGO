@@ -28,6 +28,34 @@ function operable(ctx, w, h, gold) {
     frame(ctx, w, h, 1.02, "#fff4b0", 0.56, 0.896)
 }
 
+function faceUpExtra(ctx, width, height) {
+    ctx.scale(width / 100, height / 144)
+    // 沿灵摆卡的绿色内框提亮，向插画渐隐，外沿留给可操作波纹。
+    ctx.lineJoin = "round"
+    const jade = ctx.createLinearGradient(0, 64, 0, 144)
+    jade.addColorStop(0, "rgba(0,190,128,0)")
+    jade.addColorStop(0.31, "rgba(0,216,139,0.62)")
+    jade.addColorStop(0.82, "#00d28c")
+    jade.addColorStop(1, "#04cc83")
+    ctx.strokeStyle = jade
+    ctx.lineWidth = 4.4
+    ctx.strokeRect(3.3, 60, 93.4, 80.7)
+    const light = ctx.createLinearGradient(0, 79, 0, 144)
+    light.addColorStop(0, "rgba(98,255,183,0)")
+    light.addColorStop(0.6, "#46ffac")
+    light.addColorStop(1, "#64ffbb")
+    ctx.strokeStyle = light
+    ctx.lineWidth = 1.9
+    ctx.strokeRect(2.7, 60, 94.6, 81.3)
+    const shine = ctx.createLinearGradient(0, 0, 100, 0)
+    shine.addColorStop(0, "#eafffe")
+    shine.addColorStop(0.38, "rgba(0,180,128,0.55)")
+    shine.addColorStop(0.62, "rgba(0,180,128,0.55)")
+    shine.addColorStop(1, "#eafffe")
+    ctx.fillStyle = shine
+    ctx.fillRect(2, 140.4, 96, 1.8)
+}
+
 function question(ctx, w, h) {
     const d = 1.7
     halo(ctx, w, h, 1.75, "#0ceaca", 7.8, 0.56)

@@ -7377,7 +7377,7 @@ Item {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             board.control.handCardHeight=116
             const cards=Array.from({length:15},(_,i)=>Object.assign({},client.cardInfo(89631139),
-                {instance:600+i,known:true,faceDown:true}))
+                {instance:600+i,known:true,faceDown:i!==0 && i!==8}))
             board.field.scene={ownExtra:cards}
             testSession.request={serial:78,message:11,options:Array.from({length:8},(_,i)=>
                 ({index:40+i,instance:600+i,relativePlayer:0,location:64,sequence:i,
@@ -7423,7 +7423,20 @@ Item {
                 }
                 return false
             }
+            function greenRim(image,card,level) {
+                for(const d of [2,3,4]) {
+                    const c=pixel(image,card,card.width*d/100,card.height*level)
+                    if(c.g>0.6 && c.g-c.r>0.28 && c.g-c.b>0.08)return true
+                }
+                return false
+            }
             const later=waveFrame(0.25)
+            for(const card of [tile(0),tile(7),tile(8),tile(9)]) {
+                for(const image of [frame,later]) {
+                    compare(greenRim(image,card,0.85),!card.cardData.faceDown,"绿框只表示表侧，独立于可操作状态")
+                    verify(!greenRim(image,card,0.16),"卡名两侧保留原始卡框")
+                }
+            }
             for(const card of [tile(0),tile(7),tile(8)]) {
                 for(const y of [0,card.height]) {
                     compare(gold(frame,card,y),card.activatable)

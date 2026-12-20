@@ -264,7 +264,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_strikeFollowsCurveToTarget` 检查宣言、取消和伤害计算。命中后光屑独立淡出，不延长动作等待。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_directAttackHitsPlayerCenter` 核对双方直击及手牌遮挡。对照 `attack-arc.png`、`attack-rush.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 
-`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上、墓地、除外和额外卡组共用这套波纹。浏览额外卡组时每排十张，卡距固定，超过三排时在卡片区纵向滚动。我方表侧额外卡左上角显示「表」，能特殊召唤或发动的卡独立显示金色波纹。用 `test_extraDeckOverflow` 核对换行和末张定位，用 `test_extraDeckWavesAndGroupHitArea` 对照 `extra-deck-waves.png`，检查扩散波纹和卡片点击区域。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对多操作、仅查看和实际提交的索引。
+`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上、墓地、除外和额外卡组共用这套波纹。浏览额外卡组时每排十张，卡距固定，超过三排时在卡片区纵向滚动。我方额外按每张卡的实际朝向区分表里，表侧卡下半部用静态绿色内框，向上渐隐，能特殊召唤或发动的卡独立显示金色波纹。用 `test_extraDeckOverflow` 核对换行和末张定位，用 `test_extraDeckWavesAndGroupHitArea` 对照 `extra-deck-waves.png`，检查扩散波纹和卡片点击区域。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对多操作、仅查看和实际提交的索引。
 
 中央选卡时，场地计数改用牌堆自身的数字，防止动画层的浮动数字挡住选卡条。用 `test_centerTrayCoversPileCounts` 检查展开和收起，用 `test_passingCardCoversPileCount` 检查平时飞牌遮挡顺序。
 
