@@ -893,7 +893,7 @@ ApplicationWindow {
                     visible: !window.preparingPractice && !window.videoRendering
                     width: Math.max(0, parent.width - 32)
                     height: duelInteraction.pileView.mainDeck ? Math.max(180,duelInteraction.pileView.deckHeight)
-                        : Math.max(212, window.reserveHeight)
+                        : Math.max(212, window.reserveHeight, duelInteraction.pileView.extraHeight)
                     x: (parent.width-width)/2
                     y: duelInteraction.cueCenter.y-height/2
                     AstralGlass {

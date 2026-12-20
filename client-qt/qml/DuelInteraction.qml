@@ -520,7 +520,7 @@ Item {
         x: interaction.chainInset
         width: parent.width - x
         anchors.bottom: parent.bottom
-        height: parent === interaction ? 178 : parent.height
+        height: parent === interaction ? Math.max(178, extraHeight) : parent.height
     }
     BottomTray {
         id: pileTray

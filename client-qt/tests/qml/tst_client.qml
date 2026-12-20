@@ -7168,6 +7168,50 @@ Item {
                 verify(p.x+card.width<=rail.width,"第 "+(i+1)+" 张额外卡不能超过底栏右边界")
             }
         }
+        function verifyExtraGrid(tray) {
+            const rail=findChild(tray,"galleryGrid")
+            compare(rail.contentX,0)
+            compare(rail.contentWidth,rail.width)
+            if(tray.entries.length<=30)fuzzyCompare(rail.contentHeight,rail.height,0.01)
+            const tile=i=>findChild(tray,"extraDeckCard-"+tray.entries[i].sequence)
+            const first=tile(0), gap=first.width*18/80
+            const origin=first.mapToItem(rail,0,0)
+            verify(origin.x>=0 && origin.y>=0)
+            for(let i=0;i<tray.entries.length;++i) {
+                const card=tile(i), p=card.mapToItem(rail,0,0)
+                verify(card.visible && card.width>0)
+                fuzzyCompare(card.width/card.height,177/254,0.001)
+                fuzzyCompare(p.x,origin.x+(i%10)*(first.width+gap),0.01)
+                fuzzyCompare(p.y,origin.y+Math.floor(i/10)*(first.height+gap),0.01)
+                verify(p.x+card.width<=rail.width && p.y+card.height<=rail.contentHeight)
+                verify(card.containmentMask.contains(Qt.point(card.width-1,card.height/2)))
+                verify(!card.containmentMask.contains(Qt.point(card.width+1,card.height/2)))
+                compare(findChild(card,"extraFaceUp").visible,card.cardData.faceDown===false)
+            }
+        }
+        function test_extraDeckOverflow() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            board.control.handCardHeight=116
+            const tray=board.control.pileView, rail=findChild(tray,"galleryGrid")
+            for(const count of [10,11,18,20,21,31]) {
+                const cards=Array.from({length:count},(_,i)=>Object.assign({},client.cardInfo(89631139),
+                    {instance:600+i,sequence:i,known:true,faceDown:i<15,location:64,relativePlayer:0}))
+                board.field.scene={ownExtra:cards}
+                board.control.activateZone(0,64)
+                tryCompare(tray,"opened",true)
+                waitForRendering(board)
+                compare(tray.entries.length,count)
+                verifyExtraGrid(tray)
+                compare(tray.entries[0].sequence,count>15 ? 15 : 0)
+                if(count>30) {
+                    verify(rail.contentHeight>rail.height)
+                    tray.position(614)
+                    const last=findChild(tray,"extraDeckCard-14")
+                    verify(rail.contentY>0 && last.mapToItem(rail,0,last.height).y<=rail.height)
+                }
+                tray.close()
+            }
+        }
         function test_extraDeckFitsWithChain() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const ctl=board.control
@@ -7177,20 +7221,16 @@ Item {
             ctl.handCardHeight=116
             ctl.activateZone(0,64)
             tryCompare(ctl.pileView,"opened",true)
-            const h=ctl.pileView.height
             for(const width of [1100,820,680,1100]) {
                 board.width=width
                 ctl.chainInset=width===1100 ? 0 : 164
                 waitForRendering(board)
-                verifyExtraRow(ctl.pileView,"extraDeckCard-")
-                compare(ctl.pileView.height,h)
-                compare(ctl.pileView.tileHeight,ctl.handCardHeight)
-                verify(ctl.pileView.stride<ctl.pileView.tileWidth)
-                const mid=findChild(ctl.pileView,"extraDeckCard-7")
-                const next=findChild(ctl.pileView,"extraDeckCard-8")
-                mouseMove(mid,ctl.pileView.stride/2,mid.height/2)
+                verifyExtraGrid(ctl.pileView)
+                const mid=findChild(ctl.pileView,"extraDeckCard-9")
+                const next=findChild(ctl.pileView,"extraDeckCard-10")
+                mouseMove(mid,mid.width/2,mid.height/2)
                 tryVerify(()=>mid.hovered && mid.parent.z>next.parent.z)
-                mouseMove(next,ctl.pileView.stride/2,next.height/2)
+                mouseMove(next,next.width/2,next.height/2)
                 tryVerify(()=>next.hovered && !mid.hovered && next.parent.z>mid.parent.z)
             }
             ctl.pileView.close()
@@ -7200,8 +7240,8 @@ Item {
             tryCompare(ctl.gallery,"opened",true)
             waitForRendering(board)
             verifyExtraRow(ctl.gallery,"galleryCard-")
-            compare(ctl.gallery.height,h)
-            compare(ctl.gallery.tileHeight,h-40)
+            compare(ctl.gallery.height,178)
+            compare(ctl.gallery.tileHeight,ctl.gallery.height-40)
             verify(ctl.gallery.stride<ctl.gallery.tileWidth)
             mouseClick(findChild(ctl.gallery,"galleryCard-14"))
             compare(testSession.answeredChoices,[14])
@@ -7219,22 +7259,22 @@ Item {
                 value:[{number:1,traceInstance:612,instance:612,player:0,code:cards[2].code,targets:[611]}]})
             try {
                 testSession.request={serial:668,message:11,options:[{index:26,instance:619,relativePlayer:0,
-                    location:64,sequence:9,action:"特殊召唤"}]}
+                    location:64,sequence:9,action:"特殊召唤"},
+                    {index:17,instance:611,relativePlayer:0,location:64,sequence:1,action:"发动效果"}]}
                 waitForRendering(board)
                 mouseClick(findChild(board,"pile-0-64"))
                 tryCompare(tray,"visible",true)
                 compare(tray.entries.slice(0,4).map(e=>e.sequence),[1,2,9,0])
-                compare(tray.splits,[2,3])
-                const rail=findChild(tray,"galleryGrid")
+                compare(tray.entries.slice(0,4).map(e=>e.group),[0,0,1,2])
                 for(const w of [1100,820,680,1100]) {
                     board.width=w
                     ctl.chainInset=w===1100 ? 0 : 164
                     waitForRendering(board)
-                    compare(rail.contentWidth,rail.width)
-                    verify(tray.stride>0 && tray.groupStep>tray.tileWidth,[w,rail.width,tray.groupStep,tray.tileWidth].join("/"))
-                    verify(findChild(tray,"trayChainDivider").visible && findChild(tray,"trayDivider").visible)
-                    const last=findChild(tray,"extraDeckCard-14")
-                    verify(last.mapToItem(rail,last.width,0).x<=rail.width+0.01)
+                    const first=findChild(tray,"extraDeckCard-1"), second=findChild(tray,"extraDeckCard-2")
+                    verify(first.activatable && !second.activatable)
+                    verify(second.parent.x>first.parent.x+first.width,"连锁组内也不遮挡可操作卡")
+                    verify(!findChild(tray,"trayChainDivider").visible && !findChild(tray,"trayDivider").visible)
+                    verifyExtraGrid(tray)
                 }
                 mouseClick(findChild(tray,"extraDeckCard-9"))
                 compare(testSession.answeredChoices,[26])
@@ -7260,26 +7300,23 @@ Item {
             const place=i=>tile(i).mapToItem(popup.contentItem,0,0)
             compare(popup.title,"我方额外卡组")
             compare(popup.entries.map(e=>e.sequence),[2,7,0,1,3,4,5,6,8,9,10,11,12,13,14])
-            compare(popup.splitAt,2)
+            verifyExtraGrid(popup)
             const divider=findChild(popup,"trayDivider")
-            verify(divider.visible && tile(7).parent.x+tile(7).width<divider.x && divider.x<tile(0).parent.x)
+            verify(!divider.visible)
             verify(place(2).x<place(0).x && place(7).y===place(0).y && place(7).x<place(3).x)
-            verify(place(14).y+tile(14).height<=popup.availableHeight,"十五张卡在底栏的同一行")
+            verify(place(14).y+tile(14).height<=popup.availableHeight,"十五张卡在两排内同时可见")
             verify(tile(2).enabled && tile(7).enabled && tile(2).activatable && tile(7).activatable)
             compare(tile(7).contentItem.opacity,1,"可操作的里侧卡也显示完整亮度")
             compare(tile(7).backOpacity,0)
             for (const card of [tile(2),tile(7)]) {
-                verify(card.extraRimWidth > 0)
-                verify(findChild(card,"cardRimLoader").active)
-                verify(!findChild(card,"cardActivityLoader").active,"可操作额外卡没有持续波纹")
+                verify(findChild(card,"cardActivityLoader").active)
+                verify(findChild(card,"waveTimeline").running)
             }
-            compare(tile(0).extraRimWidth,0)
-            const hand=item("ownHandRow")
-            const gap=hand.stepFor(2)-hand.heightFor(2)*177/254
-            fuzzyCompare(place(1).x-place(0).x-tile(0).width,gap,0.01,"组内保留正常手牌间距")
-            fuzzyCompare(place(0).x-place(7).x-tile(7).width,popup.groupGap,0.01)
-            compare(place(0).y,place(7).y,"分组不改变卡片高度")
-            verify(popup.groupGap>gap)
+            verify(!findChild(tile(0),"cardActivityLoader").active)
+            fuzzyCompare(place(7).x-place(2).x-tile(2).width,tile(2).width*18/80,0.01)
+            fuzzyCompare(place(0).x-place(7).x-tile(7).width,popup.extraGap,0.01)
+            mouseClick(popup.contentItem,place(2).x+tile(2).width+popup.extraGap/2,place(2).y+tile(2).height/2)
+            verify(!board.control.menu.opened && testSession.answerCount===0)
             verify(findChild(popup,"galleryGrid").clip && tile(2).containmentMask,"底栏统一裁剪，悬停不改变点击范围")
             verify(!tile(0).activatable && tile(0).opacity===1 && tile(0).contentItem.opacity===1 && !tile(0).effectActive && !tile(0).activatable)
             mouseClick(tile(0));compare(testSession.answerCount,0)
@@ -7296,7 +7333,7 @@ Item {
             tryCompare(popup,"visible",false)
             compare(testSession.answerCount,1)
         }
-        function test_extraDeckStaticRimAndGroupHitArea() {
+        function test_extraDeckWavesAndGroupHitArea() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             board.control.handCardHeight=116
             const cards=Array.from({length:15},(_,i)=>Object.assign({},client.cardInfo(89631139),
@@ -7312,31 +7349,28 @@ Item {
             const rail=findChild(popup,"galleryGrid")
             const pos=i=>tile(i).mapToItem(rail,0,0)
             tryVerify(()=>tile(0).artworkReady && tile(7).artworkReady && tile(8).artworkReady)
-            for(const width of [680,1100]) {
+            for(const width of [680,1280,1100]) {
                 board.width=width
                 board.control.chainInset=width===680 ? 164 : 0
                 waitForRendering(board)
-                compare(rail.contentWidth,rail.width)
-                verify(pos(14).x+tile(14).width<=rail.width)
-                const divider=findChild(popup,"trayDivider")
-                verify(divider.visible && pos(7).x+tile(7).width<divider.x && divider.x<pos(8).x)
-                for(let i=0;i<15;++i) {
-                    fuzzyCompare(pos(i).y,pos(0).y,0.01)
-                    if(i)verify(pos(i).x>pos(i-1).x)
-                    const exposed=i===14 ? tile(i).width : Math.min(tile(i).width,pos(i+1).x-pos(i).x)
-                    verify(tile(i).containmentMask.contains(Qt.point(exposed-1,30)))
-                    verify(!tile(i).containmentMask.contains(Qt.point(exposed+1,30)))
-                    fuzzyCompare(tile(i).extraRimWidth,i<8 ? exposed : 0,0.01)
-                }
+                verifyExtraGrid(popup)
+                for(let i=0;i<15;++i)compare(findChild(tile(i),"cardActivityLoader").active,i<8)
             }
-            fuzzyCompare(pos(8).x-pos(7).x-tile(7).width,popup.groupGap,0.01)
             // 固定透明边缘背后的底色，避免手牌动画影响像素对照。
             popup.background=Qt.createQmlObject('import QtQuick; Rectangle { color: "#14213a" }',popup)
             mouseMove(board,20,20)
             tryVerify(()=>[0,7,8].every(i=>!tile(i).hovered && tile(i).artworkReady))
-            waitForRendering(ui.contentItem)
-            const frame=grabImage(ui.contentItem)
-            if(captureDirectory)frame.save(captureDirectory+"/extra-deck-rim.png")
+            function waveFrame(progress) {
+                for(const i of [0,7]) {
+                    const activity=findChild(tile(i),"cardActivityLoader").item
+                    findChild(activity,"waveTimeline").stop()
+                    activity.waveProgress=progress
+                }
+                waitForRendering(ui.contentItem)
+                return grabImage(ui.contentItem)
+            }
+            const frame=waveFrame(0)
+            if(captureDirectory)frame.save(captureDirectory+"/extra-deck-waves.png")
             const scale=ui.screen.devicePixelRatio
             function pixel(image,card,x,y) {
                 const p=card.mapToItem(ui.contentItem,x,y)
@@ -7349,14 +7383,15 @@ Item {
                 }
                 return false
             }
-            wait(160)
-            const later=grabImage(ui.contentItem)
+            const later=waveFrame(0.25)
             for(const card of [tile(0),tile(7),tile(8)]) {
                 for(const y of [0,card.height]) {
                     compare(gold(frame,card,y),card.activatable)
                     compare(gold(later,card,y),card.activatable)
-                    for(const d of [-3,-1,1,3])
-                        compare(pixel(later,card,10,y+d),pixel(frame,card,10,y+d),card.objectName+" y="+(y+d))
+                    const outside=y===0 ? -1 : 1
+                    const changed=[4,5,6,7,8,9,10].some(d=>
+                        Math.abs(pixel(later,card,10,y+outside*d).r-pixel(frame,card,10,y+outside*d).r)>0.02)
+                    compare(changed,card.activatable,card.objectName+" 仅可操作卡有扩散波纹")
                 }
             }
             const y=pos(7).y
@@ -7811,7 +7846,6 @@ Item {
                 verify(findChild(tray,"trayDivider").visible)
                 compare(tray.cards.map(c=>c.instance),[9400,9401,9402,9403])
                 const active=findChild(tray,"card-9403"), other=findChild(tray,"card-9401")
-                verify(!active.extraRimWidth && !findChild(tray,"card-9400").extraRimWidth)
                 verify(findChild(active,"cardActivityLoader").active && findChild(other,"cardActivityLoader").active)
                 verify(!findChild(findChild(tray,"card-9400"),"cardActivityLoader").active)
                 const activeGap=other.parent.x-active.parent.x-active.width
@@ -9471,11 +9505,7 @@ Item {
             verify(!client.scene.opponentExtra[2].known && !client.scene.opponentExtra[2].faceDown)
             const extraCard=findChild(ownExtra.contentItem,"extraDeckCard-0")
             verify(extraCard!==null && !extraCard.concealed,"自己的里侧额外仍显示已知卡图")
-            const ownHand=item("ownHandRow")
-            const handCard=findChild(ownHand,"card-"+ownHand.cards[0].instance)
-            verifyExtraRow(ownExtra,"extraDeckCard-")
-            compare(extraCard.height,handCard.height)
-            compare(extraCard.width,handCard.width)
+            verifyExtraGrid(ownExtra)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/extra-full-row.png")
             verify(!extraCard.activatable && extraCard.opacity===1 && extraCard.contentItem.opacity===1)
             mouseMove(extraCard,extraCard.width/2,extraCard.height/2)

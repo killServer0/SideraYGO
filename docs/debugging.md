@@ -166,7 +166,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 墓地发动时，牌桌把发动卡移到当时的堆顶。每环的 `graveTop` 记录这个位置，原有卡离墓时下移，后来入墓的卡直接叠在上面。底栏和对局数据保留真实顺序。用 `graveTopTracksCardsPresentAtActivation` 检查各环位置，用 `test_graveArrivalDuringResolution` 和 `test_zGraveChainTrace` 检查新卡落下和移走后的堆顶及展开顺序。用 `test_graveChainDisplayOrder` 检查双方、多环、重复来源、逐环归位和离墓起点，用 `graveChainDoesNotPromoteReturningCard` 检查同一实例再入墓不继承旧环的置顶。
 
-`DuelInteraction` 分开管理底栏选卡和临时浏览，两者共用 `DuelTray`，只向服务器提交原始选项索引。`test_trayPreservesPendingChoices` 检查横向滚动、临时浏览后返回、移除指示物和公开确认。`test_extraDeckFitsWithChain` 检查预留连锁后额外 15 张仍按原尺寸叠放、可逐张悬停和点选。`test_zzSearchShowsSharedSummonUse` 在曲奇饼猫按①特殊召唤后检索双方同名卡，核对已用效果的归属和编号。
+`DuelInteraction` 分开管理底栏选卡和临时浏览，两者共用 `DuelTray`，只向服务器提交原始选项索引。`test_trayPreservesPendingChoices` 检查横向滚动、临时浏览后返回、移除指示物和公开确认。`test_extraDeckFitsWithChain` 检查预留连锁后额外 15 张仍分两排完整显示，效果选卡保留单行叠放。`test_zzSearchShowsSharedSummonUse` 在曲奇饼猫按①特殊召唤后检索双方同名卡，核对已用效果的归属和编号。
 
 固定窗口尺寸后，再切换对局状态比较各区边界。`test_zLiveLayoutAndGraveRefresh` 检查聊天区是否紧接对局记录，对照整理手牌启用前后和诱发效果询问弹出前后的布局，并验证整理手牌不会切换时点。对照 `trigger-effect.png` 确认底栏询问自动打开，顶部没有重复操作按钮。`test_duelDetailsKeepPositions` 对照不同种类和长度的卡片详情。`test_galleryRestoresChoicesAndKeepsOriginalIndex`、`test_effectQuestionKeepsLayoutWhileClosing` 和 `test_zzSideDeckingOpensAndRestoresDraft` 分别检查底栏选卡、回答按钮和换备区域。右下角的时点与练习按钮共用 `duelSizes.buttons`，不影响底栏时点询问的 `cue`。
 
@@ -264,7 +264,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_strikeFollowsCurveToTarget` 检查宣言、取消和伤害计算。命中后光屑独立淡出，不延长动作等待。直击消息里的手牌区代表受击方，落点取该侧桌沿中点。用 `test_directAttackHitsPlayerCenter` 核对双方直击及手牌遮挡。对照 `attack-arc.png`、`attack-rush.png`、`attack-landing.png`、`direct-0.png` 和 `direct-1.png`。
 
-`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌和场上共用这套波纹。主动打开我方额外卡组时，卡片上下齐平，可操作卡的金光只画在露出的上下沿，侧边向中段渐隐。表侧和里侧分组内各自优先排列可操作卡，在可操作状态变化处留出间距。窄窗优先保留每张卡的点击范围。用 `test_extraDeckStaticRimAndGroupHitArea` 对照 `extra-deck-rim.png`，检查静态边缘、组间点击范围和悬停位置。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对多操作、仅查看和实际提交的索引。
+`CardRim.js` 以卡宽 80 为基准。悬停白光和可操作金边采用 40% 柔光，叠加时白光靠内。单卡确认用青色长角。`CardActivity` 以 2.25 秒为周期显示蓝色双光点，黄色双波纹用 30% 柔光、完整行程和 85% 线宽，周期 1.8 秒。手牌、场上、墓地、除外和额外卡组共用这套波纹。浏览额外卡组时每排十张，卡距固定，超过三排时在卡片区纵向滚动。我方表侧额外卡左上角显示「表」，能特殊召唤或发动的卡独立显示金色波纹。用 `test_extraDeckOverflow` 核对换行和末张定位，用 `test_extraDeckWavesAndGroupHitArea` 对照 `extra-deck-waves.png`，检查扩散波纹和卡片点击区域。用 `test_extraDeckGroupsPrioritizeActions` 和 `test_extraDeckChainKeepsOriginalResponseIndex` 核对多操作、仅查看和实际提交的索引。
 
 中央选卡时，场地计数改用牌堆自身的数字，防止动画层的浮动数字挡住选卡条。用 `test_centerTrayCoversPileCounts` 检查展开和收起，用 `test_passingCardCoversPileCount` 检查平时飞牌遮挡顺序。
 

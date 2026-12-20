@@ -119,9 +119,26 @@ Control {
     readonly property int limit: request.max || 0
     readonly property color accent: browsing && player ? Theme.opponent : Theme.own
     readonly property bool pending: browsing && controller.gallery.opened
-    // 额外卡组保留原卡尺寸。先给末张留出整张宽度，其余牌只占各自露出的部分。
-    readonly property bool fitExtra: entries.length > 0 && entries.length <= 15
-        && (browsing ? location === 64 : !bothSides && entries.every(e => e.location === 64))
+    // 浏览额外固定十列，表侧卡加入后按实际张数换行。效果选卡仍沿用原来的单行布局。
+    readonly property bool extraGrid: browsing && opened && location === 64
+    readonly property int extraColumns: 10
+    readonly property real waveGapRatio: 18 / 80
+    readonly property int extraRows: extraGrid ? Math.ceil(entries.length / extraColumns) : 0
+    readonly property int visibleExtraRows: Math.min(3, extraRows)
+    readonly property real extraCardWidth: {
+        if (!visibleExtraRows) return 0
+        // 两侧给波纹留白，最多三排，更多表侧卡只滚动卡片区。
+        const span = width - prompt.width - actions.width - 50
+        const room = controller.stage.height * 0.66 - 48
+        return Math.max(1, Math.min(controller.handCardHeight * 177 / 254,
+            span / (extraColumns + (extraColumns - 1) * waveGapRatio),
+            room / (visibleExtraRows * 254/177 + (visibleExtraRows - 1) * waveGapRatio)))
+    }
+    readonly property real extraGap: extraCardWidth * waveGapRatio
+    readonly property real extraStepY: extraCardWidth * 254/177 + extraGap
+    readonly property real extraHeight: extraRows ? visibleExtraRows * extraStepY - extraGap + 48 : 0
+    readonly property bool fitExtra: !browsing && entries.length > 0 && entries.length <= 15
+        && !bothSides && entries.every(e => e.location === 64)
     readonly property real labelSpace: showSources ? 24 : 0
     // 主卡组同卡号合并，最多四排。整张展示，避免读数量时还要逐张移开叠牌。
     readonly property int deckColumns: Math.min(Math.max(1,entries.length),Math.max(10,Math.ceil(entries.length/4)))
@@ -131,9 +148,11 @@ Control {
         Math.floor(((width-prompt.width-actions.width-30+deckGap)/deckColumns-deckGap)*254/177),
         Math.floor((controller.stage.height*0.66-32+deckGap)/deckRows-deckGap)))
     readonly property real deckHeight: deckRows*(deckCardHeight+deckGap)-deckGap+32
-    readonly property real tileHeight: mainDeck ? deckCardHeight : browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
+    readonly property real tileHeight: mainDeck ? deckCardHeight : extraGrid ? extraCardWidth * 254/177
+        : browsing ? Math.min(controller.handCardHeight,height-32) : Math.max(48, height - 40 - labelSpace)
     readonly property real tileWidth: tileHeight * 177 / 254
     readonly property var splits: {
+        if (extraGrid) return []
         if (!browsing) {
             const count = materialLayout?.count || 0
             return count > 0 && count < entries.length ? [count] : []
@@ -160,7 +179,7 @@ Control {
             if (prev.group !== next.group)
                 gap = next.actions.length ? 2 * waveClearance + titleDivider.width : groupGap
             else if (prev.actions.length && next.actions.length)
-                gap = Math.max(cardGap, tileWidth * 18 / 80)
+                gap = Math.max(cardGap, tileWidth * waveGapRatio)
             offsets.push(offsets[i-1] + tileWidth + gap)
         }
         return offsets
@@ -191,6 +210,7 @@ Control {
     }
     readonly property real sourceStep: tileWidth + Math.max(14,cardGap)
     function offsetFor(index) {
+        if (extraGrid) return index % extraColumns * (tileWidth + extraGap)
         if (mainDeck) return index % deckColumns * (tileWidth + deckGap)
         if (newestFirst) return pileOffsets[index] || 0
         const passed = splits.reduce((n,at) => n + (index >= at ? 1 : 0), 0)
@@ -211,7 +231,8 @@ Control {
     padding: 0
     background: null
     // 以完全展开的牌宽决定留白，不依赖滚动区的实际步长。长列表自动用满整行。
-    readonly property real naturalWidth: mainDeck ? deckColumns * (tileWidth + deckGap) - deckGap : pileOffsets.length
+    readonly property real naturalWidth: extraGrid ? Math.min(extraColumns, entries.length) * (tileWidth + extraGap) - extraGap
+        : mainDeck ? deckColumns * (tileWidth + deckGap) - deckGap : pileOffsets.length
         ? pileOffsets[pileOffsets.length-1] + tileWidth + cardGap
         : entries.length * (tileWidth + cardGap) + splits.length * (groupGap - cardGap)
         + (sourceBreaks[entries.length-1] || 0) * (sourceStep - tileWidth - cardGap)
@@ -225,6 +246,7 @@ Control {
     function position(instance) {
         if (!opened) return
         rail.cancelFlick()
+        rail.contentY = 0
         // 分次选材重新发题后，完成按钮仍跟随刚选择的实例。
         if (iterative && controller.undoPick && request.finishable && requestSerial === request.serial) {
             const target = entries.findIndex(e => e.index === controller.undoPick.index)
@@ -232,6 +254,8 @@ Control {
         }
         const last = Math.max(0, rail.contentWidth - rail.width)
         const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
+        if (extraGrid && i >= 0)
+            rail.contentY = Math.max(0, Math.min(rail.contentHeight-rail.height, (Math.floor(i/extraColumns)+0.5)*extraStepY-rail.height/2))
         rail.contentX = i >= 0 ? Math.min(last, Math.max(0, offsetFor(i) + (tileWidth-rail.width)/2))
                               : 0
     }
@@ -259,7 +283,7 @@ Control {
     contentItem: Item {
         Column {
             id: prompt
-            width: tray.browsing && tray.fitExtra ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
+            width: tray.extraGrid ? 114 : Math.min(178, Math.max(114, tray.width * 0.108))
             x: tray.controller.chainInset ? 0 : tray.spare/2
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
@@ -339,15 +363,17 @@ Control {
             anchors.right: actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
-            contentWidth: tray.fitExtra || tray.mainDeck ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
-            contentHeight: height
+            contentWidth: tray.extraGrid || tray.fitExtra || tray.mainDeck ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
+            contentHeight: height + (tray.extraRows - tray.visibleExtraRows) * tray.extraStepY
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             onContentXChanged: if(tray.controller.pickedTile?.inChoiceTray)tray.controller.pickedTile=null
-            flickableDirection: Flickable.HorizontalFlick
+            flickableDirection: tray.extraGrid ? Flickable.VerticalFlick : Flickable.HorizontalFlick
+            ScrollBar.vertical: ScrollBar { policy: rail.contentHeight > rail.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             WheelHandler {
                 target: null
+                enabled: !tray.extraGrid
                 orientation: Qt.Vertical
                 onWheel: event => {
                     rail.cancelFlick()
@@ -368,7 +394,7 @@ Control {
             }
             GroupDivider { objectName: "trayDivider"; at: tray.splitAt }
             GroupDivider { objectName: "trayChainDivider"; at: tray.splits[1] || 0 }
-            Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.height }
+            Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.contentHeight }
             Repeater {
                 id: slots
                 model: tray.entries.length
@@ -379,12 +405,13 @@ Control {
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int position: tray.materialLayout?.positions[index] ?? index
-                    readonly property real exposedWidth: tray.mainDeck || position === tray.entries.length-1 ? tile.width
+                    readonly property real exposedWidth: tray.extraGrid || tray.mainDeck || position === tray.entries.length-1 ? tile.width
                         : Math.min(tile.width, tray.offsetFor(position+1) - tray.offsetFor(position))
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
                     x: rail.startX + tray.offsetFor(position)
                     y: tray.mainDeck ? (rail.height - tray.deckHeight + 32)/2 + Math.floor(position/tray.deckColumns)*(height+tray.deckGap)
+                        : tray.extraGrid ? (rail.contentHeight - tray.extraRows*tray.extraStepY + tray.extraGap)/2 + Math.floor(position/tray.extraColumns)*tray.extraStepY
                         : (rail.height - height - tray.labelSpace) / 2 - 2
                     width: tray.tileWidth
                     height: tray.tileHeight
@@ -428,7 +455,6 @@ Control {
                         knownBackAmount: tray.extra ? 0 : Theme.showsKnownBack(cardData,false) ? 1 : 0
                         chosen: tray.selecting && (slot.order >= 0 || slot.entry.alreadySelected === true)
                         activatable: slot.playable
-                        extraRimWidth: tray.location === 64 && slot.playable ? slot.exposedWidth : 0
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra || tray.mainDeck
@@ -443,6 +469,20 @@ Control {
                             function contains(point: point): bool {
                                 return point.x>=0 && point.y>=0 && point.y<tile.height && point.x<slot.exposedWidth
                             }
+                        }
+                        Label {
+                            objectName: "extraFaceUp"
+                            visible: tray.extra && tile.cardData.faceDown === false
+                            enabled: false
+                            x: 2; y: 2; z: 2
+                            width: Math.max(12, tile.width * 0.25); height: width
+                            text: "表"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: Math.round(width * 0.76)
+                            font.bold: true
+                            color: "#102336"
+                            background: Rectangle { radius: 2; color: "#92edff" }
                         }
                         property var pressedEntry
                         onPressed: pressedEntry = slot.entry
@@ -483,7 +523,7 @@ Control {
             id: actions
             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
             anchors.rightMargin: tray.controller.chainInset ? tray.spare : tray.spare/2
-            width: tray.browsing && tray.fitExtra && !tray.pending ? 76 : 116
+            width: tray.extraGrid && !tray.pending ? 76 : 116
             spacing: 7
             UiButton {
                 id: primaryAction
