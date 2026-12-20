@@ -392,11 +392,13 @@ ColumnLayout {
         }
         Column {
             objectName: "deckLinkPicker"
-            visible: filters.link
+            // 宽度够时和下一行的刻度框共用中线，小窗优先给等级数字留空间。
+            Layout.rightMargin: filters.width >= 360 ? (scaleFilter.Layout.preferredWidth - implicitWidth) / 2 : 0
             spacing: 3
             Caption {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "连接箭头"
+                color: filters.linkMarkers || filters.link ? "#92baff" : Theme.secondary
             }
             Item {
                 id: compass
@@ -450,7 +452,7 @@ ColumnLayout {
     RowLayout {
         id: raceRow
         Layout.fillWidth: true
-        visible: filters.category === 1 && (filters.races.length > 0 || filters.pendulum)
+        visible: filters.category === 1
         spacing: 8
         Caption { visible: raceButton.visible; text: "种族" }
         Option {
@@ -483,11 +485,15 @@ ColumnLayout {
             text: "清除种族"; symbol: "close"; iconSize: 15
             onClicked: { filters.race = 0; filters.search() }
         }
-        Caption { visible: filters.pendulum; text: "灵摆刻度"; Layout.leftMargin: 5 }
+        Item { visible: !raceButton.visible; Layout.fillWidth: true }
+        Caption {
+            text: "灵摆刻度"
+            Layout.leftMargin: 5
+            color: scaleFilter.value >= 0 || filters.pendulum ? "#77e3be" : Theme.secondary
+        }
         NumberStepper {
             id: scaleFilter
             objectName: "scaleFilter"
-            visible: filters.pendulum
             Layout.fillWidth: false
             Layout.preferredWidth: 106
             Layout.preferredHeight: 32
