@@ -3,7 +3,7 @@ import QtQuick
 Image {
     property int limit: 3
     visible: limit >= 0 && limit < 3
-    width: Math.min(21, Math.max(15, Math.round(parent.width * 0.34)))
+    width: Math.max(15, Math.round(parent.width * 0.37))
     height: width
     source: visible ? Qt.resolvedUrl(["art/forbidden.svg", "art/limited.svg", "art/semi-limited.svg"][limit]) : ""
     sourceSize: Qt.size(width, height)

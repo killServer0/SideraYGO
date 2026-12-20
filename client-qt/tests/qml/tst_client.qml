@@ -935,6 +935,10 @@ Item {
                 tryCompare(searchBadge,"limit",i)
                 tryCompare(badge,"status",Image.Ready)
                 tryCompare(searchBadge,"status",Image.Ready)
+                for(const marker of [badge,searchBadge]) {
+                    compare(marker.width,Math.max(15,Math.round(marker.parent.width*0.37)))
+                    compare(marker.height,marker.width)
+                }
                 compare(badge.source,searchBadge.source)
                 sources.add(String(badge.source))
             }
