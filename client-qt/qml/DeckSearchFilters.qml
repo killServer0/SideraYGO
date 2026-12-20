@@ -17,7 +17,9 @@ ColumnLayout {
     property int requiredTraits: 0
     property int linkMarkers: 0
     property int limitMask: 0
-    readonly property var directions: ["↖","↑","↗","←","","→","↙","↓","↘"]
+    readonly property bool pendulum: category === 1 && subtypes.includes(0x1000000)
+    readonly property bool link: category === 1 && subtypes.includes(0x4000000)
+    readonly property var directions: ["左上","上","右上","左","","右","左下","下","右下"]
     readonly property var markers: [64,128,256,8,0,32,1,2,4]
     property int minLevel: -1
     property int maxLevel: -1
@@ -42,6 +44,8 @@ ColumnLayout {
     }
     function chooseSubtype(value) {
         subtypes = subtypes.includes(value) ? subtypes.filter(bit => bit !== value) : subtypes.concat([value])
+        if (!pendulum) scaleFilter.value = -1
+        if (!link) linkMarkers = 0
         search()
     }
     function search() {
@@ -66,10 +70,7 @@ ColumnLayout {
         currentType = type
         subtypes = []
         requiredTraits = 0
-        if (category !== 1) {
-            clearMonster()
-            advanced.checked = false
-        }
+        if (category !== 1) clearMonster()
         search()
     }
     function reset(name = "") {
@@ -210,14 +211,13 @@ ColumnLayout {
             symbol: "filter"; caption: true; iconSize: 16; implicitWidth: 65
             id: advanced
             objectName: "advancedDeckFilters"
-            visible: filters.category === 0 || filters.category === 1
             checkable: true
             Layout.preferredHeight: 27
-            readonly property bool filtered: scaleFilter.value >= 0
+            readonly property bool filtered: !!filters.limitMask
                 || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text
             text: checked ? "收起" : "进阶"
             hint: checked ? "收起筛选" : "进阶筛选"
-            Rectangle { visible: advanced.filtered; width: 6; height: 6; radius: 3; color: Theme.gold; x: parent.width - 7; y: 2 }
+            Rectangle { visible: !advanced.checked && advanced.filtered; width: 6; height: 6; radius: 3; color: Theme.gold; x: parent.width - 7; y: 2 }
         }
         IconAction {
             symbol: "reset"; caption: true; iconSize: 16; implicitWidth: 65
@@ -255,73 +255,6 @@ ColumnLayout {
         onAccepted: filters.search()
     }
 
-    RowLayout {
-        id: limitRow
-        Layout.fillWidth: true
-        spacing: 4
-        Repeater {
-            model: ["禁止", "限制", "准限制"]
-            delegate: Option {
-                required property int index
-                required property string modelData
-                objectName: "deckLimitFilter-" + index
-                text: modelData
-                selected: !!(filters.limitMask & (1 << index))
-                onClicked: { filters.limitMask ^= 1 << index; filters.search() }
-            }
-        }
-        Option {
-            id: markerButton
-            objectName: "deckLinkPicker"
-            visible: filters.category === 0 || filters.category === 1
-            Layout.preferredWidth: 1.5
-            text: selected ? filters.markers.filter(m => m & filters.linkMarkers).map(m => filters.directions[filters.markers.indexOf(m)]).join("") : "连接箭头"
-            selected: !!filters.linkMarkers
-            Accessible.name: "连接箭头 " + (selected ? text : "")
-            contentItem: Text {
-                text: markerButton.text; font.pixelSize: 13; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 10
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                color: markerButton.selected ? markerButton.accent : Theme.text
-            }
-            onClicked: markerPopup.open()
-        }
-    }
-    Popup {
-        id: markerPopup
-        objectName: "deckLinkPopup"
-        x: filters.width - width; y: limitRow.y + markerButton.height + 4
-        width: 172; padding: 10; modal: true; dim: false; focus: true
-        background: AstralGlass { floating: true; tintOpacity: 0.94 }
-        contentItem: ColumnLayout {
-            spacing: 6
-            Label { text: "同时包含所选箭头"; color: Theme.secondary; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter }
-            GridLayout {
-                columns: 3; rowSpacing: 2; columnSpacing: 2; Layout.fillWidth: true
-                Repeater {
-                    model: filters.markers
-                    delegate: Option {
-                        required property int index
-                        required property int modelData
-                        id: directionButton
-                        objectName: "deckLinkMarker-" + modelData
-                        Layout.preferredHeight: 36
-                        text: modelData ? filters.directions[index] : "清空"
-                        selected: !!(filters.linkMarkers & modelData)
-                        contentItem: Text {
-                            text: directionButton.text; font.pixelSize: directionButton.modelData ? 21 : 12
-                            color: directionButton.selected ? directionButton.accent : directionButton.modelData ? Theme.text : Theme.secondary
-                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                        }
-                        onClicked: {
-                            filters.linkMarkers = modelData ? filters.linkMarkers ^ modelData : 0
-                            filters.search()
-                        }
-                    }
-                }
-            }
-            Option { text: "完成"; objectName: "deckLinkDone"; onClicked: markerPopup.close() }
-        }
-    }
     RowLayout {
         Layout.fillWidth: true
         spacing: 5
@@ -420,6 +353,104 @@ ColumnLayout {
                 ToolTip.delay: 500
                 ToolTip.text: "已选特性需同时满足"
                 onClicked: { filters.requiredTraits ^= modelData[1]; filters.search() }
+            }
+        }
+    }
+    RowLayout {
+        visible: filters.pendulum
+        Layout.fillWidth: true
+        spacing: 12
+        Caption { text: "灵摆刻度"; color: "#77e3be" }
+        NumberFilter {
+            id: scaleFilter
+            objectName: "scaleFilter"
+            to: 255
+            onValueModified: filters.search()
+        }
+    }
+    RowLayout {
+        id: linkRow
+        objectName: "deckLinkPicker"
+        visible: filters.link
+        Layout.fillWidth: true
+        spacing: 8
+        Column {
+            Layout.fillWidth: true
+            spacing: 5
+            Label { text: "连接箭头"; color: "#92c5ff"; font.pixelSize: 14; font.bold: true }
+            Caption {
+                text: filters.linkMarkers ? "同时包含 " + filters.markers.filter(m => m & filters.linkMarkers).length + " 个方向" : "点选方向，可多选"
+                font.pixelSize: 12
+            }
+            IconAction {
+                objectName: "clearLinkMarkers"
+                visible: !!filters.linkMarkers
+                height: 24; iconSize: 13; font.pixelSize: 12
+                text: "清除"; hint: "清除连接箭头"
+                symbol: "close"; iconAfter: true; caption: true; compactCaption: true
+                onClicked: { filters.linkMarkers = 0; filters.search() }
+            }
+        }
+        Item {
+            Layout.preferredWidth: 110; Layout.preferredHeight: 96
+            Layout.rightMargin: 8
+            // 方向按卡面排布，整块热区均可点击。
+            Rectangle {
+                anchors.centerIn: parent
+                width: 34; height: 42; radius: 2
+                border.color: filters.linkMarkers ? "#7bb8ff" : "#55759c"
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#224775" }
+                    GradientStop { position: 1; color: "#102544" }
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 13; height: 13; rotation: 45
+                    color: "#4070bcff"; border.color: "#92caff"
+                    Rectangle { anchors.centerIn: parent; width: 5; height: 5; color: "#c6eaff" }
+                }
+            }
+            Repeater {
+                model: filters.markers
+                delegate: AbstractButton {
+                    id: marker
+                    required property int modelData
+                    required property int index
+                    objectName: "deckLinkMarker-" + modelData
+                    readonly property bool selected: !!(filters.linkMarkers & modelData)
+                    readonly property int dx: index % 3 - 1
+                    readonly property int dy: Math.floor(index / 3) - 1
+                    visible: modelData !== 0
+                    width: 36; height: 32
+                    x: (parent.width - width) / 2 + dx * 36
+                    y: (parent.height - height) / 2 + dy * 32
+                    hoverEnabled: true
+                    Accessible.name: filters.directions[index] + "连接箭头"
+                    Accessible.checkable: true; Accessible.checked: selected
+                    background: Rectangle {
+                        radius: 5
+                        color: marker.hovered ? "#263586c9" : "transparent"
+                    }
+                    contentItem: Item {
+                        Canvas {
+                            width: 48; height: 44; scale: 0.5
+                            anchors.centerIn: parent
+                            rotation: Math.atan2(marker.dx, -marker.dy) * 180 / Math.PI
+                            readonly property color ink: marker.selected ? "#ff7467" : marker.hovered ? "#daefff" : "#7894b4"
+                            onInkChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.clearRect(0,0,width,height)
+                                ctx.beginPath()
+                                ctx.moveTo(24,6); ctx.lineTo(44,36); ctx.lineTo(24,28); ctx.lineTo(4,36)
+                                ctx.closePath()
+                                ctx.fillStyle = ink
+                                ctx.fill()
+                            }
+                        }
+                    }
+                    onClicked: { filters.linkMarkers ^= modelData; filters.search() }
+                }
             }
         }
     }
@@ -539,11 +570,41 @@ ColumnLayout {
     RowLayout {
         visible: advanced.checked
         Layout.fillWidth: true
-        Label { text: "灵摆刻度"; color: Theme.secondary }
-        NumberFilter { id: scaleFilter; objectName: "scaleFilter"; to: 255; onValueModified: filters.search() }
+        spacing: 6
+        Caption { text: "禁限"; Layout.rightMargin: 4 }
+        Repeater {
+            model: ["禁止","限制","准限制"]
+            delegate: Option {
+                id: restriction
+                required property int index
+                required property string modelData
+                objectName: "deckLimitFilter-" + index
+                text: modelData
+                Layout.preferredWidth: index === 2 ? 1.18 : 1
+                selected: !!(filters.limitMask & (1 << index))
+                contentItem: Item {
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 5
+                        DeckLimitMarker {
+                            limit: restriction.index
+                            width: 17
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            text: restriction.text
+                            font.pixelSize: 13
+                            color: restriction.selected ? restriction.accent : Theme.text
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+                onClicked: { filters.limitMask ^= 1 << index; filters.search() }
+            }
+        }
     }
     GridLayout {
-        visible: advanced.checked
+        visible: advanced.checked && filters.category <= 1
         Layout.fillWidth: true
         columns: 4
         Label { text: "ATK"; color: Theme.secondary }
