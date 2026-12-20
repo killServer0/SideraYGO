@@ -4321,9 +4321,7 @@ Item {
         }
         function test_dockChoicesAndResultFit() {
             const dialog=item("responseDialog"),animation=item("duelAnimations")
-            const fixture=createTemporaryObject(temporaryBinding,ui.contentItem,{
-                target:dialog,property:"session",value:testSession
-            })
+            bindDuelRequest()
             try {
                 for(const [message,mode,title,labels,prefix] of [
                     [14,"single","选择效果或选项",["加入手卡","特殊召唤"],"responseOption"],
@@ -4333,6 +4331,7 @@ Item {
                 ]) {
                     testSession.request={serial:8000+message,message,mode,title,min:1,max:1,
                         options:labels.map((label,i)=>({label,position:1<<i,code:89631139,attributeIndex:i}))}
+                    compare(dialog.incomingRequest.serial,8000+message,title)
                     tryCompare(dialog,"opened",true)
                     verify(dialog.visible && !dialog.docked)
                     verifyFieldCenter(dialog.background)
@@ -4352,7 +4351,6 @@ Item {
                     tryCompare(dialog,"visible",false)
                 }
                 const panel=item("openingDuel")
-                createTemporaryObject(temporaryBinding,ui.contentItem,{target:panel,property:"session",value:testSession})
                 testSession.request={serial:8132,message:132,mode:"rps",title:"选择猜拳",min:1,max:1,
                     options:["剪刀","石头","布"].map(label=>({label}))}
                 tryVerify(()=>panel.visible && panel.picking)
@@ -4374,7 +4372,6 @@ Item {
             } finally {
                 animation.clear()
                 testSession.request=({})
-                fixture.destroy()
             }
         }
         function test_selectionBannerKeepsChainStill_data() {
