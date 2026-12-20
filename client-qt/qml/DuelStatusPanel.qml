@@ -14,6 +14,7 @@ Item {
     property bool surrenderEnabled: false
     signal surrenderRequested()
     readonly property url ownAvatar: own.avatarSource
+    readonly property real homeAccountWidth: own.width
     readonly property url opponentAvatar: other.avatarSource
     readonly property real clockTop: lifeTop + 54
     readonly property real clockHeight: 33

@@ -147,6 +147,8 @@ ApplicationWindow {
     readonly property real homeOpacity: (1 - practiceDeckPicker.zoom) * (homeTransition.moving ? homeTransition.header : 1)
     readonly property bool homeInput: !practiceDeckPicker.visible && (!session.active || session.inLobby)
     readonly property bool deckLocked: session.inLobby && (session.ready || session.readyPending)
+    readonly property bool inRoom: session.inLobby
+    onInRoomChanged: if (!inRoom) practiceDeckPicker.close()
     readonly property bool deckAvailable: (!session.active || session.inLobby) && !deckLocked && !client.engine.busy && !client.mycard.busy
     readonly property bool networkDuel: session.inDuel && !session.practiceMode && !session.replayMode
     onNetworkDuelChanged: if (networkDuel) {
@@ -497,7 +499,12 @@ ApplicationWindow {
                     readonly property real heightScale: heightScaleFor(height)
                     function scaleFor(w, h) { return Math.min((w - 12) / 1000, heightScaleFor(h)) }
                     // 两侧信息栏独立占位，按卡垫的完整宽度和双方手牌的总高度取较小缩放。
-                    readonly property real sceneScale: scaleFor(width,height)
+                    // 房间栏只占首页空间。进场收回投影的同时把牌桌移回中央。
+                    property real roomSlide: window.inRoom ? 1 : 0
+                    Behavior on roomSlide { NumberAnimation { duration: 200; easing.type: Easing.InOutCubic } }
+                    readonly property real roomReserve: roomRail.width + 17
+                    readonly property real roomSpace: roomReserve * roomSlide
+                    readonly property real sceneScale: scaleFor(width-roomSpace,height)
                     // 首页整张牌桌使用同一相机，场地、卡堆、翻盖共用投影。
                     readonly property real playHeight:height-window.reserveHeight-10
                     readonly property real playScale:Math.min((width-2*window.sidePanelWidth-32)/1000,
@@ -558,16 +565,23 @@ ApplicationWindow {
                         }
                         readonly property real closedSourceY:tabletopRig.y+duelField.y+sourceDepth(480)*duelStage.sceneScale
                         readonly property real closedBottom:closedSourceY-Math.max(18,26*duelStage.sceneScale)
-                        readonly property real closedMaximum:Math.max(100,closedBottom-homeHeader.y-homeHeader.height-11)
+                        readonly property real headerBottom:homeHeader.y+homeHeader.height
+                        readonly property real closedWidth:Math.min(470,duelStage.width*0.46)
+                        readonly property real openWidth:Math.min(620,practiceDeckPicker.width*0.72)
+                        readonly property bool besideAccount:(duelStage.width-duelStage.roomReserve-closedWidth)/2
+                            >= fieldStatus.x+fieldStatus.homeAccountWidth+8
+                        readonly property real closedMaximum:Math.max(100,closedBottom-headerBottom-11
+                            -(besideAccount?0:duelStage.roomSlide*(fieldStatus.y+fieldStatus.height-headerBottom)))
                         property point lightSource:Qt.point(0,0)
                         beamLength:Math.max(0,lightSource.y-y-height)
                         sourceX:lightSource.x-x
                         maximumHeight:blend(closedMaximum,practiceDeckPicker.projectionSpace)
-                        maximumWidth:blend(Math.min(470,duelStage.width*0.46),Math.min(620,duelStage.width*0.72))
+                        maximumWidth:blend(closedWidth,openWidth)
                         // 先求两端尺寸再插值；逐帧对约束取最小值会换挡，导致顶部先上后下。
-                        unit:blend(unitForSize(Math.min(470,duelStage.width*0.46),closedMaximum),
-                                   unitForSize(Math.min(620,duelStage.width*0.72),practiceDeckPicker.projectionSpace))
+                        unit:blend(unitForSize(closedWidth,closedMaximum),
+                                   unitForSize(openWidth,practiceDeckPicker.projectionSpace))
                         anchors.horizontalCenter:parent.horizontalCenter
+                        anchors.horizontalCenterOffset:-duelStage.roomSpace/2
                         anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
@@ -601,13 +615,17 @@ ApplicationWindow {
                         }
                     }
                     HomeRoomBar {
+                        id: roomRail
                         session: window.session
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 26
-                        width: Math.min(1060, parent.width - 32); z: 6
-                        visible: window.session.inLobby && opacity > 0
-                        enabled: window.homeInput
-                        opacity: window.homeOpacity
+                        choosingDeck: practiceDeckPicker.visible
+                        anchors.right: parent.right; anchors.rightMargin: 24
+                        anchors.top: parent.top; anchors.topMargin: 92
+                        readonly property real bottomInset: 34
+                        height: tabletopRig.homeHeight - anchors.topMargin - bottomInset
+                        width: Math.max(360, Math.min(425, tabletopRig.homeWidth * 0.31)); z: 9
+                        visible: window.inRoom
+                        opacity: duelStage.roomSlide
+                        transform: Translate { x: 38 * (1 - duelStage.roomSlide) }
                     }
                     ColumnLayout {
                         transformOrigin: Item.Bottom
@@ -665,7 +683,8 @@ ApplicationWindow {
                         // 以当前窗口反算首页端点，局内调整窗口后返回也能对齐。首页四边各留 12。
                         readonly property real homeUi: Theme.windowScale(window.width,window.height,Theme.homeSizes)
                         readonly property real homeHeight: Math.round(window.height/homeUi)-24
-                        readonly property real homeScene: duelStage.scaleFor(Math.round(window.width/homeUi)-24,homeHeight)
+                        readonly property real homeWidth: Math.round(window.width/homeUi)-24
+                        readonly property real homeScene: duelStage.scaleFor(homeWidth,homeHeight)
                         readonly property real homeScale: homeUi*homeScene
                         // 盒身沿桌面向玩家移动 20，抵消出光点在 20° 透视下的纵向位移。
                         readonly property real homeLift: homeProjection.sourceDepth(practiceStorage.fieldY)-homeProjection.sourceDepth(480)
@@ -684,8 +703,9 @@ ApplicationWindow {
                         }
                         width: parent.width - 12; height: duelStage.sceneHeight * duelStage.sceneScale
                         anchors.centerIn: parent
+                        anchors.horizontalCenterOffset: -duelStage.roomSpace / 2
                         // 只平移对局端点，保留首页相机以及双方手牌相对场地的位置。
-                        anchors.verticalCenterOffset: duelStage.handTopSpace / 2 - (window.preparingPractice ? 0 : 12)
+                        anchors.verticalCenterOffset: duelStage.handTopSpace / 2 + (window.preparingPractice ? 37 * duelStage.roomSlide : -12)
                         FieldRow {
                             id: opponentHand; objectName: "opponentHandRow"
                             parent: window.practiceLayout ? practiceHands : tabletopRig
@@ -721,6 +741,7 @@ ApplicationWindow {
                             chainLinks: window.chainLinks
                             markedLinks: chainStrip.visible ? chainStrip.active : []
                             homeMode: window.preparingPractice
+                            homePileOpacity: 1 - duelStage.roomSlide * practiceDeckPicker.zoom
                             peekPileCounts: window.tabHeld && !homeMode && !window.videoRendering
                             // 实体桌面随进退场镜头逐渐透出背景。外观页直接预览对局设置。
                             fieldTransparency: sky.fieldTransparency * (sky.previewingField ? 1 : homeMode ? 0 : homeTransition.camera)
@@ -748,6 +769,7 @@ ApplicationWindow {
                             playbackRate:window.session.replayMode ? window.session.replaySpeed : 1
                             // 中央选卡时数字留在牌桌上，避免浮动计数层越过选卡条。镜头移动时同样跟随牌堆。
                             counterLayer: deckEditorDialog.visible || homeTransition.moving || duelInteraction.trayOpen || deckWave.active
+                                || (duelStage.roomSlide > 0 && practiceDeckPicker.visible)
                                 ? null : counterSurface
                             collectingPractice:duelAnimations.exitingPractice
                             collectionCounts:duelAnimations.collectionCounts
@@ -917,6 +939,25 @@ ApplicationWindow {
                         onPreviewKeyChanged: Qt.callLater(followEffect)
                     }
                 }
+            }
+            // 进场时两套布局的缩放和边距不同，聊天随镜头从房间栏收至记分牌下方。
+            Item {
+                id: chatHandoff
+                visible: window.networkDuel && homeTransition.entering && !window.videoRendering
+                z: 9
+                readonly property real ratio: tabletopRig.homeUi / window.uiScale
+                readonly property real progress: homeTransition.camera
+                function blend(home, duel) { return home * ratio * (1 - progress) + duel * progress }
+                function inset(margin) {
+                    const frame = workspaceLayout.frameInset
+                    return blend(frame + margin, frame) - frame
+                }
+                anchors.right: parent.right; anchors.bottom: parent.bottom
+                anchors.rightMargin: inset(roomRail.anchors.rightMargin + roomRail.chatArea.x)
+                anchors.bottomMargin: inset(roomRail.bottomInset + roomRail.height - roomRail.chatArea.y - roomRail.chatArea.height)
+                width: blend(roomRail.chatArea.width, communication.width)
+                height: blend(roomRail.chatArea.height, communication.height)
+                AstralGlass { anchors.fill: parent; opacity: 1 - homeTransition.panels; z: -1 }
             }
             Item {
                 id: activityPanel
@@ -1100,11 +1141,14 @@ ApplicationWindow {
                     }
                     ChatPanel {
                         objectName: "chatPanel"
+                        // 只切换挂载位置，进场时保留消息、滚动位置和输入草稿。
+                        parent: window.inRoom ? roomRail.chatArea : chatHandoff.visible ? chatHandoff : communication
                         ownAvatar: fieldStatus.ownAvatar
                         opponentAvatar: fieldStatus.opponentAvatar
                         anchors.fill: parent
                         visible: !window.replayLayout && !window.practiceLayout
-                        contentScale: window.sizes.chat / 100
+                        contentScale: window.inRoom ? 1.08 : chatHandoff.visible
+                            ? chatHandoff.blend(1.08, window.sizes.chat / 100) : window.sizes.chat / 100
                         session: window.session
                     }
                 }
@@ -1432,6 +1476,8 @@ ApplicationWindow {
     }
     DeckBoxPicker {
         id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage;projectionItem:homeProjection
+        anchors.rightMargin: duelStage.roomSpace
+        openWidthRatio: 0.76 - 0.11 * duelStage.roomSlide
         currentSections:client.deckEditor.sections
         onDeckChosen:file=>{practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
     }

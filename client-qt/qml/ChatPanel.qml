@@ -10,6 +10,8 @@ Item {
     property url opponentAvatar
     required property var session
     property real contentScale: 1
+    readonly property bool sessionActive: !!session?.active
+    onSessionActiveChanged: if (!sessionActive) chatInput.clear()
     property var entries: session.chatEntries
     property string notice: session.chatNotice
     Rectangle {

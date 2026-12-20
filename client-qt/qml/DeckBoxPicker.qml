@@ -8,7 +8,8 @@ Item {
     property var sourceBox
     property var projectionItem
     // 缩小开盒时的推近幅度，镜头和投影共用同一个盒身中心，给前沿留出桌面。
-    readonly property real openTableScale:sourceBox?Math.min(704,width*0.76)/sourceBox.width:1
+    property real openWidthRatio: 0.76
+    readonly property real openTableScale:sourceBox?Math.min(704,width*openWidthRatio)/sourceBox.width:1
     readonly property real openCenterY:height*0.77
     function finalPoint(v){
         const b=sourceBox,q=Geometry.stackLift(v.z,b.fieldX+v.x,b.fieldY+v.y,0,b.cameraDistance)

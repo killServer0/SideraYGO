@@ -19,6 +19,7 @@ Item {
     property int turn: 0
     property bool live: false
     property bool homeMode: false
+    property real homePileOpacity: 1
     property bool peekPileCounts: false
     property real peekOpacity: peekPileCounts ? 1 : 0
     Behavior on peekOpacity { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
@@ -664,7 +665,7 @@ Item {
                         x: modelData.x; y: modelData.y
                         width: 128; height: 128
                         objectName: "pile-" + modelData.player + "-" + modelData.location
-                        opacity: modelData.player === 0 && (modelData.location===1 || modelData.location===64) ? 1 : field.duelCardOpacity
+                        opacity: modelData.player === 0 && (modelData.location===1 || modelData.location===64) ? field.homePileOpacity : field.duelCardOpacity
                         visible: !(field.collectingPractice && modelData.player===1) && (!field.homeMode || modelData.player===0 || (modelData.location!==1 && modelData.location!==64))
                         // 飞入的卡尚未落到牌堆上，露出下面原有的顶牌，而不是隐藏整个牌面。
                         readonly property var restingCards: cards.filter(c => field.movingInstances.indexOf(c.instance)<0)

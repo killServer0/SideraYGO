@@ -150,9 +150,9 @@ F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 �
 
 MyCard 整场结算单独读取最近一条竞技战绩，核对双方昵称和结束时间，按自己的座次取赛后与赛前 PT 之差。战绩尚未更新时有限重试，确认后停止。首页分数仍在离房后独立刷新。用 `loginCancelAndJoin` 检查同一对手的旧战绩、不同对手、换备、断线、零变化和提前确认。用 `test_confirmResultWhileRoomStillConnected` 核对正负号、颜色、等待和缺失状态以及确认按钮位置，离屏截图为 `duel-rating-loss.png`。
 
-加入或创建房间成功后，联机弹窗收起，首页底部显示双方座位和房间操作。点「准备」依次发送当前卡盒的数据和准备请求，等待回执或已经准备时锁定卡盒和编辑入口。取消准备得到确认后可重新换组。单局与比赛房间由服务器分配空位，观战者在有空位时可转回决斗者。MyCard 竞技匹配保留自动准备，局间换备仍使用已提交的卡组。
+加入或创建房间成功后，联机弹窗和底部入口收起。牌桌左移，右侧显示房间信息、双方座位、房间操作和聊天。开盒期间可以聊天和离开，合盖后才能切换身份、准备或开局。点「准备」依次发送当前卡盒的数据和准备请求，等待回执或已经准备时锁定卡盒和编辑入口。取消准备得到确认后可重新换组。单局与比赛房间由服务器分配空位，观战者在有空位时可转回决斗者。MyCard 竞技匹配保留自动准备，局间换备仍使用已提交的卡组。
 
-用 `test_roomUsesHomeDeck` 在本地模拟房间检查开盒、准备、取消、校验失败、观战与离房，截图为 `room-home-1100.png`、`room-home-2560.png`、`room-box.png`、`room-ready.png` 和 `room-observer.png`。用 `test_roomObserverEntersWithBoxOpen` 检查满座时的观战与开盒中进场，用 `test_zzSideDeckingOpensAndRestoresDraft` 检查换备和草稿恢复。双客户端与本机引擎的观战人数、重新入座和准备回执由 `localMatchAndRecordedReplay` 验证。
+用 `test_roomUsesHomeDeck` 在本地模拟房间检查两种窗口尺寸下的布局、文字收发、开盒时发送表情、准备、取消、校验失败、观战与离房清空草稿，截图为 `room-home-1100.png`、`room-home-2560.png`、`room-box.png`、`room-ready.png` 和 `room-observer.png`。用 `test_roomObserverEntersWithBoxOpen` 检查满座时的观战、开盒中进场和聊天消息及草稿的延续，用 `test_zzSideDeckingOpensAndRestoresDraft` 检查换备和草稿恢复。双客户端与本机引擎的观战人数、重新入座和准备回执由 `localMatchAndRecordedReplay` 验证。
 
 客户端和预览工具共用 `Theme.js` 内的尺寸方案。以窗口内容区的 `min(宽 / 1280, 高 / 940)` 为基础倍率，乘以当前界面的全局比例，再应用 0.85 下限，并为布局留出至少 1100 × 760。以 2560 × 1377 为例，对局和录像约 1.17 倍，首页约 1.76 倍。全屏组卡沿用基础倍率，局间换备随牌桌。各组只在所属界面生效，首页的卡盒和玩家面板按首页空间排版。
 

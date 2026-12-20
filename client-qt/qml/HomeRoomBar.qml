@@ -7,127 +7,100 @@ Rectangle {
     id: room
     objectName: "roomLobbyControls"
     required property var session
+    required property bool choosingDeck
+    readonly property alias chatArea: chatHost
     readonly property var seats: session.players
     readonly property bool canStart: session.host && seats.length === 2 && seats.every(p => p.name && p.ready)
     readonly property bool full: seats.every(p => p.name)
     readonly property color warm: "#ffda95"
-    implicitHeight: 80
-    radius: Theme.glassRadius
-    border.color: "#38d8c3ac"
+    readonly property bool glass: Window.window?.appearance?.glass ?? true
+    radius: 12
+    border.color: "#589cc4ed"
     gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop { position: 0; color: "#f9483655" }
-        GradientStop { position: 0.24; color: "#f518203f" }
-        GradientStop { position: 0.67; color: "#f6151d38" }
-        GradientStop { position: 1; color: "#f2252948" }
+        GradientStop { position: 0; color: room.glass ? "#d42a355b" : "#2a355b" }
+        GradientStop { position: 0.23; color: room.glass ? "#e411223d" : "#11223d" }
+        GradientStop { position: 0.45; color: room.glass ? "#ed0c1c36" : "#0c1c36" }
+        GradientStop { position: 1; color: room.glass ? "#c913203d" : "#13203d" }
     }
     FontLoader { id: digits; source: "art/Oxanium.ttf" }
-    component Shine: Rectangle {
-        id: shine
-        required property color ink
-        height: 1
+    Rectangle {
+        x: 12; width: parent.width - 24; height: 1.5
         gradient: Gradient {
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: "transparent" }
-            GradientStop { position: 0.5; color: shine.ink }
+            GradientStop { position: 0.24; color: room.warm }
             GradientStop { position: 1; color: "transparent" }
         }
     }
-    Shine { x: 12; width: 265; ink: room.warm }
-    HomeIcon {
-        x: 17; width: 36; anchors.verticalCenter: parent.verticalCenter
-        glyph: 2; ink: room.warm
-    }
-    Column {
-        id: details
-        x: 64; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-        Row {
-            spacing: 10
-            Text {
-                text: "联机房间"; color: "#ffe2b0"
-                font.pixelSize: 19; font.letterSpacing: 1.5; font.bold: true
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: room.session.observer
-                text: room.session.host ? "房主 · 观战中" : "观战中"
-                font.pixelSize: 12; color: room.warm
-            }
-        }
+    RowLayout {
+        x: 21; y: 14; height: 42; width: parent.width - 38; spacing: 10
+        HomeIcon { glyph: 2; ink: room.warm; Layout.preferredWidth: 35; Layout.preferredHeight: 35 }
+        Text { text: "联机房间"; font.pixelSize: 24; font.bold: true; color: room.warm }
         Text {
-            text: (room.session.info.match ? "三局两胜" : "单局") + "  ·  "
-                  + (room.session.info.timeLimit ? room.session.info.timeLimit + " 秒" : "不限时")
-                  + "  ·  观战 " + room.session.info.watchers
-            font.pixelSize: 12; color: "#d5d8f0"
+            visible: room.session.observer
+            text: room.session.host ? "房主 · 观战中" : "观战中"
+            font.pixelSize: 13; color: room.warm
+        }
+        Item { Layout.fillWidth: true }
+        IconAction {
+            symbol: "exit-practice"
+            objectName: "roomLeave"; caption: true; text: "离开"; hint: "离开房间"
+            implicitHeight: 38; font.pixelSize: 15
+            onClicked: room.session.leave()
         }
     }
-    component Seat: Rectangle {
+    Text {
+        x: 25; y: 63; font.pixelSize: 15; color: "#dae4f6"
+        text: (room.session.info.match ? "三局两胜" : "单局") + "   ·   "
+              + (room.session.info.timeLimit ? room.session.info.timeLimit + " 秒" : "不限时")
+              + "   ·   观战 " + room.session.info.watchers
+    }
+    component Seat: Item {
         id: seat
         required property var player
         readonly property bool empty: !player.name
         readonly property bool second: player.seat === 1
-        // 按座号镜像排版，按实际归属配色。观战时以一号席为蓝方。
         readonly property bool blue: room.session.observer ? !second : player.self
-        readonly property color ink: empty ? "#c5cced" : blue ? "#8fe9ff" : "#ffabc5"
-        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.preferredHeight: 60
-        radius: Theme.actionRadius; border.color: Qt.alpha(ink, empty ? 0.32 : 0.6)
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop {
-                position: 0
-                color: seat.empty ? "#ce232840" : seat.blue ? "#fb163756" : "#fa713456"
-            }
-            GradientStop {
-                position: 1
-                color: seat.empty ? "#dc202539" : seat.blue ? "#fb216690" : "#f7472444"
-            }
-        }
-        Shine { x: 6; width: parent.width - 12; ink: seat.ink }
+        readonly property color ink: empty ? "#a5b2cc" : blue ? "#95e6ff" : "#ffb9d5"
+        readonly property color tint: empty ? "#362e3951" : blue ? "#c31b5e82" : "#b970345f"
+        x: second ? parent.width - width : 0
+        width: (parent.width - 50) / 2; height: parent.height
         Rectangle {
-            id: token
-            width: 36; height: width; radius: width / 2
-            x: seat.second ? seat.width - width - 13 : 13
-            anchors.verticalCenter: parent.verticalCenter
-            color: Qt.alpha(seat.ink, 0.10); border.color: Qt.alpha(seat.ink, 0.58)
-            Text {
-                anchors.centerIn: parent
-                text: "0" + (seat.player.seat + 1)
-                font.family: digits.name; font.pixelSize: 16; font.bold: true; color: seat.ink
+            width: parent.width; height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: seat.second ? "transparent" : seat.ink }
+                GradientStop { position: 1; color: seat.second ? seat.ink : "transparent" }
             }
         }
         Column {
-            id: seatInfo
-            width: seat.width - token.width - 32
-            x: seat.second ? 10 : token.x + token.width + 9
-            anchors.verticalCenter: parent.verticalCenter; spacing: 2
+            anchors.centerIn: parent; spacing: 5
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !seat.empty
+                text: room.session.observer ? "玩家 " + (seat.player.seat + 1)
+                      : !seat.player.self ? "对方" : room.session.host ? "我方  ·  房主" : "我方"
+                color: seat.ink; font.pixelSize: 13
+            }
             Row {
-                x: seat.second ? seatInfo.width - width : 0
-                layoutDirection: seat.second ? Qt.RightToLeft : Qt.LeftToRight
-                spacing: 6
+                anchors.horizontalCenter: parent.horizontalCenter; spacing: 5
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, Math.max(0, seatInfo.width - (hostTag.visible ? hostTag.width + 6
-                            : removePlayer.visible ? removePlayer.width + 6 : 0)))
+                    width: Math.min(implicitWidth, Math.max(0, seat.width - 10 - (removePlayer.visible ? 27 : 0)))
                     text: seat.player.name || "等待加入"
                     textFormat: Text.PlainText; elide: Text.ElideRight
-                    color: seat.empty ? "#ced7ee" : "white"
-                    font.pixelSize: seat.empty ? 16 : 18; font.weight: Font.DemiBold
+                    font.pixelSize: seat.empty ? 17 : 22; font.weight: Font.DemiBold
                     fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
+                    color: seat.empty ? seat.ink : "white"
                     HoverHandler { id: nameHover }
                     ToolTip.visible: truncated && nameHover.hovered
                     ToolTip.text: text
-                }
-                Text {
-                    id: hostTag
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !seat.empty && room.session.host && seat.player.self
-                    text: "房主"; font.pixelSize: 11; color: room.warm
                 }
                 IconAction {
                     id: removePlayer
                     anchors.verticalCenter: parent.verticalCenter
                     symbol: "remove-player"; iconSize: 15; dangerous: true
-                    implicitWidth: 22; implicitHeight: 22; idleInk: "#d5c6df"
+                    implicitWidth: 22; implicitHeight: 25; idleInk: "#d5c6df"
                     visible: !seat.empty && room.session.host && !seat.player.self
                     text: "移出"
                     onClicked: {
@@ -138,51 +111,56 @@ Rectangle {
                 }
             }
             Row {
-                x: seat.second ? seatInfo.width - width : 0
-                visible: !seat.empty; spacing: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: !seat.empty; spacing: 7
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 6; height: width; radius: 3
-                    color: seat.player.ready ? "#80ffd3" : "#b5bfd9"
+                    width: 7; height: 7; radius: 4
+                    color: seat.player.ready ? "#86ffca" : "#c4cfeb"
                 }
                 Text {
-                    text: (seat.player.self ? "我 · " : "") + (seat.player.ready ? "已准备" : "未准备")
-                    color: seat.player.ready ? "#a2ffe2" : "#e4e7f9"; font.pixelSize: 12
+                    text: seat.player.ready ? "已准备" : "未准备"
+                    color: seat.player.ready ? "#91ffd4" : "#dae4f8"; font.pixelSize: 14
                 }
             }
         }
     }
-    Item {
-        anchors.verticalCenter: parent.verticalCenter
-        x: Math.max(228, details.x + details.width + 10)
-        width: actions.x - x - 12; height: 60
-        RowLayout {
-            anchors.fill: parent; spacing: 32
-            Seat { player: room.seats[0] }
-            Seat { player: room.seats[1] }
+    Rectangle {
+        x: 11; y: 104; width: parent.width - 22; height: 103; radius: 5
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: first.tint }
+            GradientStop { position: 0.49; color: "#122641" }
+            GradientStop { position: 0.51; color: "#1e203d" }
+            GradientStop { position: 1; color: secondSeat.tint }
         }
-        Rectangle {
-            anchors.centerIn: parent; width: 42; height: 42; radius: 21
-            color: "#101830"; border.color: "#757a809b"
-            Text {
-                anchors.centerIn: parent; text: "VS"; font.family: digits.name
-                font.pixelSize: 18; font.bold: true; color: room.warm
-            }
+        Seat { id: first; player: room.seats[0] }
+        Seat { id: secondSeat; player: room.seats[1] }
+        Text {
+            anchors.centerIn: parent; text: "VS"; font.family: digits.name
+            font.pixelSize: 28; font.bold: true; font.italic: true; color: room.warm
         }
     }
     component RoomButton: UiButton {
         id: action
-        implicitWidth: 112; implicitHeight: 44; font.pixelSize: 16; font.bold: true
-        background: GlassAction {
-            control: action
-            primary: action.primary
-            tone: room.warm
-        }
+        Layout.fillWidth: true; Layout.preferredWidth: 120; Layout.preferredHeight: 45
+        font.pixelSize: 17; font.weight: Font.DemiBold
+        background: GlassAction { control: action; primary: action.primary; tone: room.warm }
     }
-    Row {
-        id: actions
-        anchors.right: parent.right; anchors.rightMargin: 16
-        anchors.verticalCenter: parent.verticalCenter; spacing: 10
+    RowLayout {
+        x: 17; y: 230; height: 46; width: parent.width - 34; spacing: 10
+        enabled: !room.choosingDeck
+        IconAction {
+            symbol: room.session.observer ? "swap" : "view"; caption: true
+            objectName: "roomRole"
+            text: !room.session.observer ? "转为观战" : room.full ? "座位已满" : "成为决斗者"
+            primary: room.session.observer; implicitHeight: 44; font.pixelSize: 15
+            Layout.preferredWidth: room.session.observer ? implicitWidth : Math.min(110, room.width * 0.28)
+            Layout.alignment: Qt.AlignHCenter
+            enabled: !room.session.readyPending && !(room.session.observer && room.full)
+            onClicked: room.session.setObserver(!room.session.observer)
+        }
+
         RoomButton {
             objectName: "roomReady"
             visible: !room.session.observer
@@ -200,27 +178,18 @@ Rectangle {
             enabled: visible && room.canStart && !room.session.readyPending
             onClicked: room.session.startDuel()
         }
-        IconAction {
-            symbol: room.session.observer ? "swap" : "view"; caption: true
-            objectName: "roomRole"
-            text: !room.session.observer ? "转为观战" : room.full ? "座位已满" : "成为决斗者"
-            primary: room.session.observer; implicitHeight: 44; font.pixelSize: 14
-            enabled: !room.session.readyPending && !(room.session.observer && room.full)
-            onClicked: room.session.setObserver(!room.session.observer)
-        }
-        IconAction {
-            symbol: "exit-practice"
-            objectName: "roomLeave"; caption: true; text: "离开"; hint: "离开房间"; implicitHeight: 44; font.pixelSize: 14
-            onClicked: room.session.leave()
-        }
     }
     Label {
-        objectName: "roomError"
-        anchors.bottom: parent.top; anchors.bottomMargin: 6; anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(implicitWidth, room.width)
+        id: errorLabel; objectName: "roomError"
+        x: 16; y: 281; width: room.width - 32
         visible: !!text; text: room.session.inLobby ? room.session.error : ""; textFormat: Text.PlainText
-        padding: 7; wrapMode: Text.Wrap; color: Theme.error
-        background: Rectangle { radius: Theme.actionRadius; color: Theme.input }
+        wrapMode: Text.Wrap; color: Theme.error; font.pixelSize: 14
+        horizontalAlignment: Text.AlignHCenter
+    }
+    Item {
+        id: chatHost
+        x: 10; y: Math.max(300, errorLabel.visible ? errorLabel.y + errorLabel.height + 7 : 0)
+        width: parent.width - 20; height: Math.max(0, parent.height - y - 11)
     }
     AnimatedDialog {
         confirmation: true
