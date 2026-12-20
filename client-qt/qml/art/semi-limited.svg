@@ -1,20 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="rim" x1="15%" y1="0%" x2="85%" y2="100%">
-      <stop stop-color="#d1fbff"/>
-      <stop offset=".32" stop-color="#5be4ff"/>
-      <stop offset=".68" stop-color="#4679f8"/>
-      <stop offset="1" stop-color="#d1fbff"/>
-    </linearGradient>
-    <radialGradient id="glass" cx="0.5" cy="0.42" r="0.6" fx="0.5" fy="0.42">
-      <stop stop-color="#10204b"/>
-      <stop offset=".50" stop-color="#0a1028"/>
-      <stop offset="1" stop-color="#146da8"/>
-    </radialGradient>
-  </defs>
-  <circle cx="32" cy="32" r="32" fill="#070d20"/>
-  <circle cx="32" cy="32" r="26" fill="url(#glass)" stroke="url(#rim)" stroke-width="5"/>
-  <path d="M9 31A23 23 0 0 1 49 17Q24 12 9 31" fill="#ffffff" fill-opacity=".15"/>
-  <path fill="#cdffff" d="M19 25V21L26 14H39L45 20V30L39 36L27 40V43H45V50H19V39L24 34L37 29V23L35 21H29L27 23V25Z"/>
-  <path d="M15 7Q23 7 24 2Q24 7 31 6Q24 8 23 14Q23 8 15 7" fill="#fff" fill-opacity=".94"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="50" fill="#080f23"/>
+  <circle cx="50" cy="50" r="42" fill="#0b1631" stroke="#ff871d" stroke-width="6"/>
+  <!-- Oxanium 780，使用轮廓固定小尺寸下的字形和位置。 -->
+  <path fill="#e9f2ff" transform="translate(2 2) scale(.96)"
+        d="M30.37 78V59.29Q30.37 47.78 40.44 45.76L54.8 42.89Q55.99 42.61 55.99 41.32V35.5Q55.99 34.31 54.79 34.31H32V26.73L38.15 22H55.46Q69.63 22.0 69.63 36.16V41.36Q69.63 52.87 59.56 54.89L45.2 57.76Q44.01 58.04 44.01 59.33V65.69H69.63V78Z"/>
 </svg>
