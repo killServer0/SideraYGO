@@ -12,6 +12,7 @@ AnimatedDialog {
     duelPanel: true
     inlineHeading: true
     readonly property bool browsing: searchable && !query.text.trim()
+    readonly property bool showRecentCards: visible && searchable && (client.session.inDuel || client.session.replayMode)
     readonly property int historyHeight: opponent.implicitHeight + own.implicitHeight
         + (opponent.codes.length && own.codes.length ? 12 : 0)
     readonly property int browseHeight: 76 + (historyHeight ? historyHeight + 12 : 0)
@@ -147,7 +148,7 @@ AnimatedDialog {
                 objectName: "recentOpponent"
                 width: parent.width
                 title: "对方最近公开"
-                codes: dialog.visible && dialog.searchable ? client.session.recentOpponentCards : []
+                codes: dialog.showRecentCards ? client.session.recentOpponentCards : []
                 onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
             }
             PublicCardGrid {
@@ -157,7 +158,7 @@ AnimatedDialog {
                 width: parent.width
                 title: "我方最近公开"
                 accent: Theme.own
-                codes: dialog.visible && dialog.searchable ? client.session.recentOwnCards : []
+                codes: dialog.showRecentCards ? client.session.recentOwnCards : []
                 onSeriesRequested: name => dialog.seriesRequested(name,selectedCode)
             }
         }

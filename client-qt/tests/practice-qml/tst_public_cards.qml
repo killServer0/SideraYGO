@@ -276,9 +276,16 @@ Item {
             client.session.leave()
             editor.close()
             tryVerify(()=>!item("homeTransition").moving)
-            lookup.open()
+            const homeSearch=item("homeSearch")
+            tryVerify(()=>homeSearch.visible && homeSearch.enabled)
+            mouseClick(homeSearch)
             tryCompare(lookup,"opened",true)
-            tryCompare(other,"visible",true)
+            verify(!other.visible && !own.visible,"首页不显示上一局双方最近公开的卡")
+            verify(input.visible && lookup.height<110,"首页只保留搜索栏")
+            input.text="14558127"
+            compare(lookup.matches[0].code,14558127)
+            input.clear()
+            verify(!other.visible && !own.visible)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/lookup-home.png")
         }
         function test_scrollAllOpponentCards() {
