@@ -201,7 +201,8 @@ AbstractButton {
                 id:deckGrid;objectName:"practiceDeckGrid"
                 enabled:box.selectionEnabled && box.interactionReady && box.opening>=0.999
                 x:6;y:6;width:parent.width-12;height:parent.height-12
-                clip:true;model:box.files;cellWidth:width/5;cellHeight:height
+                // 静止时让分格底光自然落到外盒边沿，拖动时仍裁掉上下排。
+                clip:moving;model:box.files;cellWidth:width/5;cellHeight:height
                 boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
                 property real pendingScrollY:0
                 readonly property bool changingPage:pageTransition.running
@@ -262,8 +263,12 @@ AbstractButton {
                     required property var modelData
                     required property int index
                     width:deckGrid.cellWidth;height:deckGrid.cellHeight
+                    visible:y+height>deckGrid.contentY && y<deckGrid.contentY+deckGrid.height
+                    z:choice.lift>0?2+choice.lift:choice.current?1:0
                     DeckCaseButton {
+                        id:choice
                         x:0;y:0;width:parent.width;height:parent.height
+                        halfDepthRatio:(box.bodyHeight-8)/2/(box.cameraDistance-(box.bodyHeight-8))
                         enabled:!deckGrid.changingPage
                         compact:true;deckIndex:index;current:box.isCurrent(modelData.file)
                         deckName:modelData.name;modified:modelData.modified

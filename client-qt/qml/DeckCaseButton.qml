@@ -13,26 +13,55 @@ AbstractButton {
     // 保留卡面类型色；用低反差的漫反射明暗表现哑光，不靠压暗底色制造厚度。
     readonly property color faceColor:({fusion:"#aa82c5",ritual:"#6b9fca",synchro:"#dcded8",xyz:"#303138",link:"#397eb6",pendulum:"#c28b58",effect:"#c28b58",spell:"#399c8b",trap:"#b76c97",normal:"#d8bd73"})[boxKind] || "#d8bd73"
     readonly property bool highlighted:enabled && (hovered || visualFocus)
-    property real lift:down?0.35:highlighted?1:0
-    Behavior on lift {NumberAnimation {duration:95;easing.type:Easing.OutCubic}}
+    property real halfDepthRatio:0
+    property real lift:highlighted?1:0
+    Behavior on lift {NumberAnimation {duration:control.highlighted?174:159;easing.type:Easing.OutCubic}}
+    // 俯视时只沿高度轴提半盒。盒面和贴纸共用中心，按钮和底光留在原分格。
+    readonly property real faceScale:1/(1-halfDepthRatio*lift)
     readonly property color ink:"#34464c"
     objectName:"practiceDeckChoice-"+deckIndex
     Accessible.name:"使用卡组 "+deckName
     hoverEnabled:true
     HoverHandler {cursorShape:Qt.PointingHandCursor}
     padding:0
-    topPadding:6-5*lift
-    bottomPadding:7-topPadding
-    // 盒面相对分格抬起，鼠标命中范围和标签布局不变。
+    topPadding:6
+    bottomPadding:1
     background:Item {
         Rectangle {
             x:1;y:8;width:parent.width-2;height:parent.height-8;radius:4
             color:Qt.darker(control.faceColor,1.72)
             border.color:"#ad08101c"
-            Rectangle {anchors.fill:parent;radius:4;color:"#101626";opacity:control.lift*0.6}
+        }
+        Repeater {
+            model:4
+            Rectangle {
+                required property int index
+                anchors.centerIn:body;anchors.verticalCenterOffset:4*control.lift
+                width:body.width*control.faceScale+index*3;height:body.height*control.faceScale+index*3
+                radius:4+index*1.5;color:"#101626";opacity:control.lift*(0.22-index*0.05)
+            }
+        }
+        Image {
+            id:underlight
+            objectName:"deckActiveLight-"+control.deckIndex
+            visible:control.current
+            source:control.current?"art/deck-underlight.png":""
+            // 纹理中间 202 × 282 是盒面遮光区，四周保留透光与前沿的漫反射。
+            anchors.centerIn:parent;anchors.verticalCenterOffset:(control.topPadding-control.bottomPadding)/2
+            width:body.width*380/202;height:body.height*510/282
+            scale:control.faceScale
+            opacity:0.94
+            SequentialAnimation on opacity {
+                running:underlight.visible
+                loops:Animation.Infinite
+                NumberAnimation {from:0.88;to:1;duration:1310;easing.type:Easing.InOutSine}
+                NumberAnimation {from:1;to:0.88;duration:1310;easing.type:Easing.InOutSine}
+            }
         }
         Rectangle {
             id:body
+            objectName:"deckCaseFace-"+control.deckIndex
+            scale:control.faceScale
             x:1;y:control.topPadding;width:parent.width-2;height:parent.height-7;radius:4;antialiasing:true
             readonly property color base:control.boxKind==="pendulum"?"#399c8b":control.faceColor
             gradient:Gradient {
@@ -79,12 +108,12 @@ AbstractButton {
             }
             Rectangle {
                 anchors.fill:parent;radius:4;antialiasing:true;opacity:control.lift
-                color:"#1fffebbf";border.width:1.7;border.color:"#ffe3a1"
-                Rectangle {anchors.fill:parent;anchors.margins:1.8;radius:2;color:"transparent";border.width:0.7;border.color:"#a04a341c"}
+                color:"transparent";border.width:1;border.color:"#ffe4ad"
             }
         }
     }
     contentItem:Item {
+        scale:control.faceScale
         Rectangle {
             objectName:"deckNameSticker-"+control.deckIndex
             x:6;y:4;width:parent.width-12;height:parent.height*0.43-8
@@ -118,30 +147,6 @@ AbstractButton {
                 objectName:"deckDateText-"+control.deckIndex
                 text:control.modified.split(" ")[0];textFormat:Text.PlainText;color:control.ink
                 font.family:"Microsoft YaHei UI";font.pixelSize:control.compact?7:10
-            }
-        }
-        // 沿盒盖原有的接缝透光，不给纸质标签另加底板。
-        Item {
-            objectName:"deckActiveLight-"+control.deckIndex
-            visible:control.current
-            x:3; y:parent.height*0.43-1; width:parent.width-6; height:2
-            Rectangle {
-                anchors.fill:parent
-                gradient:Gradient {
-                    orientation:Gradient.Horizontal
-                    GradientStop {position:0;color:"transparent"}
-                    GradientStop {position:0.24;color:"#b5efff"}
-                    GradientStop {position:0.5;color:"#f1ffff"}
-                    GradientStop {position:0.76;color:"#b5efff"}
-                    GradientStop {position:1;color:"transparent"}
-                }
-            }
-            Rectangle {
-                y:parent.height; width:parent.width; height:6
-                gradient:Gradient {
-                    GradientStop {position:0;color:"#887ddfff"}
-                    GradientStop {position:1;color:"#007ddfff"}
-                }
             }
         }
     }
