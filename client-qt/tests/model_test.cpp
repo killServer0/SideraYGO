@@ -1011,6 +1011,12 @@ private slots:
         QVERIFY(c.deckSearch("link",{{"defenseMin",0}}).isEmpty());QVERIFY(c.deckSearch("spell",{{"attackMin",0}}).isEmpty());
         QCOMPARE(c.deckSearch("",{{"attackUnknown",true}}).size(),1);QVERIFY(c.deckSearch("unknown",{{"attackMin",0}}).isEmpty());
         QCOMPARE(c.deckSearch("",{{"scale",8}}).size(),1);QCOMPARE(c.deckSearch("",{{"scale",1}}).size(),1);
+        // 这张卡左右刻度为 8 和 1。至少有一侧落在所选范围内才匹配。
+        QCOMPARE(c.deckSearch("",{{"scaleMin",0},{"scaleMax",1}}).size(),1);
+        QCOMPARE(c.deckSearch("",{{"scaleMin",8},{"scaleMax",13}}).size(),1);
+        QCOMPARE(c.deckSearch("",{{"scaleMin",0},{"scaleMax",13}}).size(),1);
+        QVERIFY(c.deckSearch("",{{"scaleMin",2},{"scaleMax",7}}).isEmpty());
+        QVERIFY(c.deckSearch("",{{"scaleMin",0},{"scaleMax",0}}).isEmpty());
         QVERIFY(c.deckSearch("",{{"scale",0}}).isEmpty());QVERIFY(c.deckSearch("",{{"attackMin",3000},{"attackMax",1000}}).isEmpty());
     }
     void detailUsesNamedSeriesFromCardAndExpansion() {

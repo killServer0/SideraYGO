@@ -422,6 +422,11 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     // 「效果」对应主卡组的橙色卡框。调整、反转等效果怪兽也可以属于这个范围。
     constexpr auto otherFrames=TYPE_RITUAL|TYPE_PENDULUM|TYPE_FUSION|TYPE_SYNCHRO|TYPE_XYZ|TYPE_LINK;
     const int scale=filters.value("scale",-1).toInt();
+    const int scaleMin=filters.value("scaleMin",scale).toInt();
+    const int scaleMax=filters.value("scaleMax",scale).toInt();
+    const auto matchesScale=[&](int value) {
+        return (scaleMin<0 || value>=scaleMin) && (scaleMax<0 || value<=scaleMax);
+    };
     const auto inRange=[&](int value,const QString& key) {
         if(filters.value(key+"Unknown").toBool())return value<0;
         if(!filters.contains(key+"Min") && !filters.contains(key+"Max"))return true;
@@ -451,7 +456,8 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
             // 通常魔法和通常陷阱只有大类位，永续、仪式等子类型位与大类一起检查。
             if(!matched && !(includePlain && c.type==type))continue;
         }
-        if(scale>=0 && (!(c.type&0x1000000) || (c.leftScale!=scale && c.rightScale!=scale)))continue;
+        if((scaleMin>=0 || scaleMax>=0) && (!(c.type&TYPE_PENDULUM)
+            || (!matchesScale(c.leftScale) && !matchesScale(c.rightScale))))continue;
         if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
         if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;
         if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;

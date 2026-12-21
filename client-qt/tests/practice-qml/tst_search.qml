@@ -35,11 +35,11 @@ Item {
             mouseClick(button)
             verify(button.selected, name)
         }
-        function dragLevels(first, last) {
-            const from = item("deckLevel-" + first), to = item("deckLevel-" + last)
+        function dragRange(first, last, field = "deckLevel") {
+            const from = item(field + "-" + first), to = item(field + "-" + last)
             mousePress(from)
             mouseMove(to, to.width/2, to.height/2, 15, Qt.LeftButton)
-            compare(item("deckLevelSummary").text, Math.min(first,last) + " – " + Math.max(first,last))
+            compare(item(field + "Summary").text, Math.min(first,last) + " – " + Math.max(first,last))
             mouseRelease(to)
         }
         function test_statRangeRecovery() {
@@ -71,7 +71,7 @@ Item {
             const excluded = 0x80 | 0x1000000 | 0x40 | 0x2000 | 0x800000 | 0x4000000
             verify(dialog.matches.length > 0 && dialog.matches.every(c => (c.type & 0x20) && !(c.type & excluded)))
             for (const [first,last] of [[4,8],[8,4]]) {
-                dragLevels(first, last)
+                dragRange(first, last)
                 verify(!item("deckLevel-3").selected && !item("deckLevel-9").selected)
                 for (let i = 4; i <= 8; ++i) verify(item("deckLevel-" + i).selected)
                 verify(dialog.matches.length > 0 && dialog.matches.every(c => c.level >= 4 && c.level <= 8))
@@ -85,12 +85,60 @@ Item {
                 mouseClick(item("deckLevel-6"))
                 compare(item("deckLevelSummary").text, "")
             }
-            dragLevels(1,12)
+            dragRange(1,12)
             mouseClick(item("clearDeckLevel"))
             compare(item("deckLevelSummary").text, "")
             choose("deckLevel-13")
             compare(item("deckLevelSummary").text, "13")
             verify(dialog.matches.every(c => c.level === 13))
+        }
+        function test_scaleRange_data() {
+            return [{tag:"small",w:1100,h:760}, {tag:"wide",w:2560,h:1370}]
+        }
+        function test_scaleRange(data) {
+            if (!testDriver.practiceDataRoot()) skip("需要含灵摆卡的本地测试卡库")
+            ui.width=data.w
+            ui.height=data.h
+            waitForRendering(ui.contentItem)
+            const dialog=item("deckEditorDialog")
+            choose("deckType-1")
+            waitForRendering(ui.contentItem)
+            const picker=item("deckRacePicker")
+            verify(picker.width <= 110)
+            const bar=item("scaleFilter")
+            const level=item("deckLevel-1")
+            const zero=item("deckScale-0")
+            fuzzyCompare(level.mapToItem(bar,0,0).x,zero.mapToItem(bar,0,0).x,0.1)
+            const last=item("deckScale-13")
+            verify(last.width >= last.contentItem.implicitWidth)
+            function check(low,high) {
+                const inside = v => low <= v && v <= high
+                verify(dialog.matches.length > 0)
+                verify(dialog.matches.every(c => (c.type & 0x1000000) &&
+                       (inside(c.leftScale) || inside(c.rightScale))))
+                for (let n=0; n<=13; ++n) compare(item("deckScale-"+n).selected, inside(n))
+            }
+            for (const n of [0,8,13]) {
+                choose("deckScale-"+n)
+                check(n,n)
+                mouseClick(item("deckScale-"+n))
+                compare(item("deckScaleSummary").text,"")
+            }
+            dragRange(0,4,"deckScale")
+            check(0,4)
+            dragRange(8,3,"deckScale")
+            check(3,8)
+            choose("deckLevel-4")
+            check(3,8)
+            verify(dialog.matches.every(c=>c.level===4))
+            mouseClick(item("clearDeckScale"))
+            compare(bar.lower,-1)
+            verify(item("deckLevel-4").selected)
+            choose("deckScale-8")
+            choose("deckType-2")
+            compare(bar.lower,-1)
+            compare(bar.upper,-1)
+            verify(!bar.visible)
         }
         function test_monsterMultiSelection_data() {
             return [
@@ -158,7 +206,8 @@ Item {
                 waitForRendering(ui.contentItem)
                 verify(item("deckSubtypes").visible)
                 compare(item("deckLevel-8").visible, type === 1)
-                compare(item("advancedDeckFilters").visible, type === 1)
+                verify(item("advancedDeckFilters").visible) // 各大类都能按禁限筛选
+                compare(item("deckScale-8").visible, type === 1)
                 verify(dialog.matches.every(card => card.type & type))
                 const count = dialog.matches.length
                 for (const other of [1, 2, 4]) {
@@ -203,7 +252,7 @@ Item {
                 choose("deckSubtype-1-8192")
                 verify(dialog.matches.length > 0)
                 choose("deckAttribute-16")
-                dragLevels(7,8)
+                dragRange(7,8)
                 verify(item("deckLevel-7").selected && item("deckLevel-8").selected)
                 choose("deckLevel-8")
                 verify(!item("deckLevel-7").selected)
@@ -256,6 +305,8 @@ Item {
                 choose("deckType-2")
                 waitForRendering(ui.contentItem)
                 verify(!item("attackMinFilter").visible)
+                verify(item("deckLimitFilter-0").visible)
+                mouseClick(item("advancedDeckFilters"))
                 choose("deckSubtype-2-128")
                 compare(item("attackMinFilter").text, "")
                 compare(item("deckSearchInput").text, "仪式")

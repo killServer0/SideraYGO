@@ -23,6 +23,8 @@ ColumnLayout {
     readonly property var markers: [64,128,256,8,0,32,1,2,4]
     property int minLevel: -1
     property int maxLevel: -1
+    property int minScale: -1
+    property int maxScale: -1
     property int attribute: 0
     property int race: 0
     function rangeProblem(low, high) {
@@ -44,7 +46,7 @@ ColumnLayout {
     }
     function chooseSubtype(value) {
         subtypes = subtypes.includes(value) ? subtypes.filter(bit => bit !== value) : subtypes.concat([value])
-        if (!pendulum) scaleFilter.value = -1
+        if (value === 0x1000000 && !pendulum) minScale = maxScale = -1
         if (!link) linkMarkers = 0
         search()
     }
@@ -52,7 +54,7 @@ ColumnLayout {
         delay.stop()
         const options = {type: category, subtypes, requiredTraits, attribute, race, series,
                          levelMin: minLevel, levelMax: maxLevel,
-                         scale: scaleFilter.value, effects: true, linkMarkers, limitMask}
+                         scaleMin: minScale, scaleMax: maxScale, effects: true, linkMarkers, limitMask}
         for (const [key, field] of [["attackMin", attackMin], ["attackMax", attackMax],
                                     ["defenseMin", defenseMin], ["defenseMax", defenseMax]]) {
             if (field.text === "?") options[key.startsWith("attack") ? "attackUnknown" : "defenseUnknown"] = true
@@ -62,7 +64,7 @@ ColumnLayout {
     }
     function clearMonster() {
         attribute = race = linkMarkers = 0
-        minLevel = maxLevel = scaleFilter.value = -1
+        minLevel = maxLevel = minScale = maxScale = -1
         for (const field of [attackMin, attackMax, defenseMin, defenseMax]) field.clear()
     }
     function chooseType(type) {
@@ -349,6 +351,79 @@ ColumnLayout {
     }
     Rectangle { visible: filters.category === 1; Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
     RowLayout {
+        id: raceRow
+        visible: filters.category === 1 && (filters.attributes.length > 0 || filters.races.length > 0)
+        Layout.fillWidth: true
+        spacing: 10
+        RowLayout {
+            visible: filters.attributes.length > 0
+            Layout.fillWidth: true
+            spacing: 3
+            Caption { text: "属性"; Layout.rightMargin: 6 }
+            Repeater {
+                model: filters.attributes
+                delegate: Option {
+                    id: orb
+                    required property var modelData
+                    objectName: "deckAttribute-" + modelData.value
+                    Layout.preferredHeight: 36
+                    text: modelData.name
+                    selected: !!(filters.attribute & modelData.value)
+                    background: null
+                    contentItem: AttributeBadge {
+                        attribute: orb.modelData.value
+                        label: orb.text
+                        selected: orb.selected
+                        hovered: orb.hovered || orb.visualFocus
+                    }
+                    onClicked: { filters.attribute ^= modelData.value; filters.search() }
+                }
+            }
+        }
+        RowLayout {
+            id: raceControls
+            Layout.fillWidth: false
+            visible: filters.races.length > 0
+            Layout.preferredWidth: filters.width >= 360 ? 106 : 92
+            spacing: 0
+            Option {
+                id: raceButton
+                objectName: "deckRacePicker"
+                Layout.preferredHeight: 32
+                readonly property var names: filters.races.filter(r => filters.race & r.value).map(r => r.name)
+                text: names.length > 1 ? names.length + " 种" : names[0] || "全部种族"
+                ToolTip.visible: hovered && selected
+                ToolTip.delay: 350
+                ToolTip.text: names.join("、")
+                selected: filters.race !== 0
+                contentItem: Text {
+                    text: raceButton.text
+                    leftPadding: 4; rightPadding: raceButton.selected ? 4 : 21
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    color: raceButton.selected ? raceButton.accent : Theme.secondary
+                    font.pixelSize: 13
+                    ControlIcon {
+                        visible: !raceButton.selected
+                        anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
+                        width: 16; height: 16; ink: parent.color; kind: "chevron"
+                        rotation: racePopup.visible ? 180 : 0
+                    }
+                }
+                onClicked: racePopup.open()
+            }
+            IconAction {
+                objectName: "clearDeckRace"
+                visible: filters.race !== 0
+                Layout.fillWidth: false
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 32
+                text: "清除种族"; symbol: "close"; iconSize: 15
+                onClicked: { filters.race = 0; filters.search() }
+            }
+        }
+    }
+    RowLayout {
         visible: filters.category === 1
         Layout.fillWidth: true
         spacing: 12
@@ -356,31 +431,6 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             spacing: filters.spacing
-            RowLayout {
-                visible: filters.attributes.length > 0
-                Layout.fillWidth: true
-                spacing: 3
-                Caption { text: "属性"; Layout.rightMargin: 6 }
-                Repeater {
-                    model: filters.attributes
-                    delegate: Option {
-                        id: orb
-                        required property var modelData
-                        objectName: "deckAttribute-" + modelData.value
-                        Layout.preferredHeight: 36
-                        text: modelData.name
-                        selected: !!(filters.attribute & modelData.value)
-                        background: null
-                        contentItem: AttributeBadge {
-                            attribute: orb.modelData.value
-                            label: orb.text
-                            selected: orb.selected
-                            hovered: orb.hovered || orb.visualFocus
-                        }
-                        onClicked: { filters.attribute ^= modelData.value; filters.search() }
-                    }
-                }
-            }
             DeckLevelRange {
                 Layout.fillWidth: true
                 caption: filters.subtypes.length === 1 && filters.subtypes[0] === 0x4000000 ? "LINK"
@@ -389,11 +439,26 @@ ColumnLayout {
                 upper: maxLevel
                 onChosen: (first, last) => filters.selectLevels(first, last)
             }
+            DeckLevelRange {
+                objectName: "scaleFilter"
+                Layout.fillWidth: true
+                field: "Scale"
+                caption: "灵摆刻度"
+                captionColor: filters.minScale >= 0 || filters.pendulum ? "#77e3be" : Theme.secondary
+                showHint: false
+                minimum: 0
+                lower: filters.minScale
+                upper: filters.maxScale
+                onChosen: (first, last) => {
+                    filters.minScale = first
+                    filters.maxScale = last
+                    filters.search()
+                }
+            }
         }
         Column {
             objectName: "deckLinkPicker"
-            // 宽度够时和下一行的刻度框共用中线，小窗优先给等级数字留空间。
-            Layout.rightMargin: filters.width >= 360 ? (scaleFilter.Layout.preferredWidth - implicitWidth) / 2 : 0
+            Layout.rightMargin: (raceControls.Layout.preferredWidth - implicitWidth) / 2
             spacing: 3
             Caption {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -447,59 +512,6 @@ ColumnLayout {
                     onClicked: { filters.linkMarkers = 0; filters.search() }
                 }
             }
-        }
-    }
-    RowLayout {
-        id: raceRow
-        Layout.fillWidth: true
-        visible: filters.category === 1
-        spacing: 8
-        Caption { visible: raceButton.visible; text: "种族" }
-        Option {
-            id: raceButton
-            visible: filters.races.length > 0
-            objectName: "deckRacePicker"
-            Layout.preferredHeight: 32
-            readonly property var names: filters.races.filter(r => filters.race & r.value).map(r => r.name)
-            text: names.length > 3 ? names.slice(0, 2).join("、") + " 等 " + names.length + " 种" : names.join("、") || "全部种族"
-            selected: filters.race !== 0
-            contentItem: Text {
-                text: raceButton.text
-                leftPadding: 11; rightPadding: 26; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
-                color: raceButton.selected ? raceButton.accent : Theme.secondary
-                font.pixelSize: 13
-                ControlIcon {
-                    anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                    width: 16; height: 16; ink: parent.color; kind: "chevron"
-                    rotation: racePopup.visible ? 180 : 0
-                }
-            }
-            onClicked: racePopup.open()
-        }
-        IconAction {
-            objectName: "clearDeckRace"
-            visible: filters.race !== 0
-            Layout.fillWidth: false
-            Layout.preferredWidth: 32
-            Layout.preferredHeight: 32
-            text: "清除种族"; symbol: "close"; iconSize: 15
-            onClicked: { filters.race = 0; filters.search() }
-        }
-        Item { visible: !raceButton.visible; Layout.fillWidth: true }
-        Caption {
-            text: "灵摆刻度"
-            Layout.leftMargin: 5
-            color: scaleFilter.value >= 0 || filters.pendulum ? "#77e3be" : Theme.secondary
-        }
-        NumberStepper {
-            id: scaleFilter
-            objectName: "scaleFilter"
-            Layout.fillWidth: false
-            Layout.preferredWidth: 106
-            Layout.preferredHeight: 32
-            from: -1; to: 255; value: -1
-            textFromValue: value => value < 0 ? "全部" : String(value)
-            onValueModified: filters.search()
         }
     }
     Popup {
