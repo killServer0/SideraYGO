@@ -230,13 +230,19 @@ Item {
         }
         if(event.kind === "chainSolve") return
         if(event.kind === "zones") {hintedZones=event.mask;zoneHintTimer.interval=event.duration || 200;zoneHintTimer.restart();return}
-        if(banner.phase && ["showCard","rps","reveal","attack"].includes(event.kind))banner.clear()
+        if(banner.phase && ["showCard","rps","dice","reveal","attack"].includes(event.kind))banner.clear()
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
             const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",
                 handActivation:!!event.handActivation,opponentHand:event.from?.player===1,
                 number:event.number || 0,duration:event.duration || 500})
             if(show)flights=flights.concat([show])
+            return
+        }
+        if(event.kind === "dice") {
+            for(const old of flights.slice())if(old.motion==="dice")finish(old)
+            const roll=diceComponent.createObject(animationSurface,{event})
+            if(roll)flights=flights.concat([roll])
             return
         }
         if(event.kind === "rps") {
@@ -821,6 +827,16 @@ Item {
                 }
             }
             NumberAnimation on progress {objectName:"showCardTimeline";from:0;to:1;duration:show.duration;onFinished:animationSurface.finish(show)}
+        }
+    }
+    Component {
+        id: diceComponent
+        DiceRoll {
+            x: animationSurface.presentationCenter.x-width/2
+            y: animationSurface.presentationCenter.y-height/2
+            visible: !animationSurface.centerOccupied
+            z: 10
+            onFinished: animationSurface.finish(this)
         }
     }
     // 事件只负责占用原来的播报时长，手势和碰拳由 OpeningDuel 统一绘制。

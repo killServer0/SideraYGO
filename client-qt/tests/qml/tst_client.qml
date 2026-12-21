@@ -4376,6 +4376,47 @@ Item {
             surface.clear()
             compare(ribbon.opacity,0)
         }
+        function test_diceRoll_data() {
+            return [{tag:"own",player:0,values:[3,6,1]},{tag:"opponent",player:1,values:[4]},
+                    {tag:"five",player:1,values:[1,2,3,4,5]}]
+        }
+        function test_diceRoll(data) {
+            const surface=item("duelAnimations")
+            try {
+                surface.play({kind:"dice",player:data.player,values:data.values,duration:1050})
+                const roll=surface.flights.find(f=>f.motion==="dice")
+                const timeline=findChild(roll,"diceTimeline")
+                timeline.pause()
+                compare(timeline.duration,1050)
+                compare(roll.opponent,data.player===1)
+                verifyFieldCenter(roll)
+                verify(surface.transitionBusy && !item("duelBanner").visible)
+                for(const progress of [0.16,0.72]) {
+                    roll.progress=progress
+                    waitForRendering(ui.contentItem)
+                    for(const [i,value] of data.values.entries()) {
+                        const die=findChild(roll,"die-"+i)
+                        compare(die.modelData,value)
+                        if(progress<0.5) verify(die.spin>0 && die.lift>0)
+                        else {
+                            compare(die.spin,0)
+                            compare(die.lift,0)
+                            verify(die.x>=0 && die.x+die.width<=roll.width)
+                        }
+                    }
+                    if(captureDirectory) {
+                        wait(80)
+                        grabImage(ui.contentItem).save(captureDirectory+"/dice-"+data.tag+"-"+progress+".png")
+                    }
+                }
+                timeline.complete()
+                tryVerify(()=>!surface.transitionBusy)
+                surface.play({kind:"dice",player:data.player,values:data.values,duration:263,playbackRate:4})
+                compare(findChild(surface.flights.find(f=>f.motion==="dice"),"diceTimeline").duration,263)
+                surface.clear()
+                verify(!surface.transitionBusy)
+            } finally {surface.clear()}
+        }
         function test_duelBannerContentFits() {
             const animation=item("duelAnimations"), ribbon=item("duelBanner")
             try {

@@ -209,6 +209,29 @@ private slots:
             QCOMPARE(events.first()[0].toMap()["kind"].toString(),QStringLiteral("peek"));
         }
     }
+    void diceFollowReplayPerspectiveAndSpeed() {
+        const QList<QByteArray> frames{start(),QByteArray::fromHex("830103030601"),
+            QByteArray::fromHex("83000107"),QByteArray::fromHex("8200020100")};
+        for(int view:{0,1}) {
+            DuelSession s;s.quickAnimation=view==1;s.setReplaySpeed(2);
+            QVERIFY(s.loadReplay(replayCache(frames),1,view));
+            s.playReplay(false);
+            QSignalSpy events(&s,&DuelSession::animationRequested),sounds(&s,&DuelSession::soundRequested);
+            s.stepReplay();
+            QCOMPARE(events.size(),1);
+            const auto dice=events.first()[0].toMap();
+            QCOMPARE(dice["kind"].toString(),QStringLiteral("dice"));
+            QCOMPARE(dice["player"].toInt(),1-view);
+            QCOMPARE(dice["values"].toList(),QVariantList({3,6,1}));
+            QCOMPARE(dice["duration"].toInt(),s.quickAnimation?350:525);
+            QCOMPARE(sounds.size(),1);
+            QCOMPARE(sounds.first()[0].toString(),QStringLiteral("diceroll"));
+            s.stepReplay();
+            QCOMPARE(events.last()[0].toMap()["text"].toString(),QStringLiteral("投掷骰子：7"));
+            s.stepReplay();
+            QCOMPARE(events.last()[0].toMap()["text"].toString(),QStringLiteral("投掷硬币：正面 · 反面"));
+        }
+    }
     void batchMillKeepsReplayStepsAndOrder() {
         QList<QByteArray> frames{start()};
         for(int i=0;i<20;++i)frames.append(move(0,1,39-i,0,16,i,1,100+i));

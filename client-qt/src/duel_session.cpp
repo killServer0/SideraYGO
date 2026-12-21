@@ -987,18 +987,29 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             events.append(QVariantMap{{"kind",msg==83?"target":"highlight"},{"from",pos},{"to",pos},{"card",card},{"fromCard",card},
                 {"duration",msg==101||msg==102?667:500},{"delay",msg==83?i*500:0}});
         }
-    } else if(msg==130 || msg==131 || msg==133) {
-        QString text;
-        if(msg==133) {const int result=r.u8();const QStringList hands={"?",QStringLiteral("剪刀"),QStringLiteral("石头"),QStringLiteral("布")};
-            const int a=result&3,b=(result>>2)&3;
-            QVariantMap resultEvent{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}};
-            // 平局不一定重猜。允许下一条出拳请求与当前碰拳并行，是否重猜仍由引擎决定。
-            if(a==b && !observer() && !replayMode_)resultEvent["hold"]=0;
-            events.append(resultEvent);
-            text=QStringLiteral("猜拳：%1 / %2").arg(hands[a],hands[b]);}
-        else {r.u8();const int count=r.u8();QStringList results;for(int i=0;i<count;++i){const int value=r.u8();results.append(msg==130?(value?QStringLiteral("正面"):QStringLiteral("反面")):QString::number(value));}
-            text=(msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子："))+results.join(" · ");}
-        if(msg!=133)events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",text}});
+    } else if(msg==133) {
+        const int result=r.u8(),a=result&3,b=(result>>2)&3;
+        QVariantMap resultEvent{{"kind","rps"},{"own",state_.perspectivePlayer?b:a},{"opponent",state_.perspectivePlayer?a:b},{"duration",1000}};
+        // 平局不一定重猜。允许下一条出拳请求与当前碰拳并行，是否重猜仍由引擎决定。
+        if(a==b && !observer() && !replayMode_)resultEvent["hold"]=0;
+        events.append(resultEvent);
+    } else if(msg==130 || msg==131) {
+        const int player=r.u8(),count=r.u8();
+        QVariantList dice;
+        QStringList labels;
+        for(int i=0;i<count;++i) {
+            const int value=r.u8();
+            if(msg==131 && value>=1 && value<=6)dice.append(value);
+            labels.append(msg==131?QString::number(value):value?QStringLiteral("正面"):QStringLiteral("反面"));
+        }
+        // 标准骰子按消息顺序展示。扩展规则中的特殊点数仍按原值播报。
+        if(msg==131 && count>0 && count<=5 && dice.size()==count) {
+            events.append(QVariantMap{{"kind","dice"},{"player",player^state_.perspectivePlayer},
+                {"values",dice},{"duration",quickAnimation?700:1050}});
+        } else {
+            const auto title=msg==130?QStringLiteral("投掷硬币："):QStringLiteral("投掷骰子：");
+            events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",title+labels.join(" · ")}});
+        }
     } else if(msg==91 || msg==92 || msg==94 || msg==100) {
         const int p=r.u8(),amount=r.i32();
         // 过量伤害仍显示本次伤害值，滚动终点以实际结算后的 LP 为准。直接设置 LP 时不显示增减。
