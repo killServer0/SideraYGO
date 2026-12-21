@@ -37,7 +37,9 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 #### 发行渠道和安装
 
-群内私发和以后公开下载使用同一份首装 ZIP。所有发行包都从同一个 HTTPS 地址检查程序更新。内测只限制首装包的分发范围，不写入渠道标记，也无需登录、激活或在公开时重装。更新源没有访问鉴权，拿到地址的人仍可读取组件。
+群内私发和以后公开下载都只分发 `SideraYGO-Setup.exe`。安装程序默认装到当前用户的 `%LOCALAPPDATA%\Programs\SideraYGO`，可改用其他空目录。安装后从开始菜单或桌面启动。首次启动联网下载游戏资源。通过 Windows 已安装的应用卸载时保留卡组、录像和游戏资源，重装到原目录即可继续使用。
+
+所有发行包都从同一个 HTTPS 地址检查程序更新。内测只限制首装包的分发范围，不写入渠道标记，也无需登录、激活或在公开时重装。更新源没有访问鉴权，拿到地址的人仍可读取组件。
 
 普通 `Package` 是本地开发包，不带发布公钥和构建号，不会被线上版本替换。仅已配置 `release.json` 的 Windows 发行包在普通启动首帧后启动隐藏的系统 Windows PowerShell 5.1 助手。`--offline`、`--data-root`、自定义 `--resource-home`、维护命令、连接检查和离屏自检均不会触发客户端更新。系统策略不允许执行脚本时保留原版，不修改执行策略。助手独立于资源下载，关闭客户端后仍可完成本次程序更新。
 
@@ -48,7 +50,8 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。从首次私发起保管好同一发布密钥，每次构建使用严格递增的正整数。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
 
-- 脚本只在本地生成文件。`SideraYGO-win-x64-<构建号>.zip` 是供玩家解压的首装包，内容来自 `portable/`。私发时不创建 GitHub Release。以后可直接公开同一份 ZIP，或提供更新构建的首装包。
+- 在打包机上使用 [NSIS 3](https://nsis.sourceforge.io/Download)（已验证 3.13），运行 `./tools/windows/prepare-installer.ps1 -ReleaseDirectory $newPath -MakeNSIS $makeNSIS`，其中 `$makeNSIS` 为 makensis.exe 的路径。脚本核对清单签名与程序文件后生成 `$newPath\SideraYGO-Setup.exe`。更新清单的签名不提供 Windows Authenticode 发行商认证。
+- `portable/` 和 `SideraYGO-win-x64-<构建号>.zip` 供打包与隔离测试使用。脚本只在本地生成文件，私发时不创建 GitHub Release。发行验收应使用独立 Windows 用户或无同名安装的测试环境，检查安装、启动、升级后重装旧包、卸载和原目录重装。卸载仅移除已知程序文件，后续版本新增的文件可能保留。
 - 更新源只接收 `assets/` 下的组件和签名清单。先上传完整的 `win-<构建号>/`，经公网下载核对各组件的大小和 SHA-256，再将暂存清单原子替换为 `sidera-win-x64.json`。保留旧组件和上一份清单，不复用构建号。不要把整个输出目录部署到站点。
 - 服务端禁用目录索引和清单缓存，仅提供清单和版本目录下指定的 ZIP。发布异常时恢复上一份清单可阻止继续升级，已安装的客户端需用更高构建号发布修正版。
 
