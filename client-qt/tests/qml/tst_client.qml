@@ -4378,7 +4378,8 @@ Item {
         }
         function test_diceRoll_data() {
             return [{tag:"own",player:0,values:[3,6,1]},{tag:"opponent",player:1,values:[4]},
-                    {tag:"five",player:1,values:[1,2,3,4,5]}]
+                    {tag:"five",player:1,values:[1,2,3,4,5]},
+                    {tag:"ownMore",player:0,values:[2,4,5,5]},{tag:"opponentSix",player:1,values:[6]}]
         }
         function test_diceRoll(data) {
             const surface=item("duelAnimations")
@@ -4397,6 +4398,16 @@ Item {
                     for(const [i,value] of data.values.entries()) {
                         const die=findChild(roll,"die-"+i)
                         compare(die.modelData,value)
+                        const faces=findChild(die,"dieFaces")
+                        compare(faces.status,Image.Ready)
+                        verify(faces.source.toString().endsWith("/dice/"+(data.player?"red-":"blue-")+value+".webp"))
+                        compare(faces.implicitWidth / faces.implicitHeight,6/5)
+                        if(progress<0.5) verify(faces.frame>0 && faces.frame<29)
+                        else {
+                            compare(faces.frame,29)
+                            fuzzyCompare(faces.x+faces.width,faces.parent.width,0.01)
+                            fuzzyCompare(faces.y+faces.height,faces.parent.height,0.01)
+                        }
                         if(progress<0.5) verify(die.spin>0 && die.lift>0)
                         else {
                             compare(die.spin,0)

@@ -55,6 +55,7 @@ int main(int argc, char **argv) {
     const bool startup = args[2] == "startup";
     const bool home = startup || args[2] == "home";
     const bool phase = args[2] == "phase";
+    const bool dice = args[2] == "dice";
     const auto code = args[3].toUInt();
     sidera::ClientController client;
     if (!client.loadData(QUrl::fromLocalFile(args[1]))) return 2;
@@ -141,6 +142,42 @@ int main(int argc, char **argv) {
     for (int ms : {600, 750, 900, 1050})
         QTimer::singleShot(ms, &app, [&] { window->grabWindow(); });
     QTimer::singleShot(1200, &app, [&] {
+        if (dice) {
+            auto *surface = window->findChild<QQuickItem *>("duelAnimations");
+            QDir out("build/preview");
+            if (!surface || !out.mkpath(".")) { app.exit(4); return; }
+            for (int player : {0, 1}) {
+                const QVariantList values = player ? QVariantList{1,2,3,4,5} : QVariantList{3,6,1};
+                const QVariantMap event{{"kind","dice"},{"player",player},{"values",values},{"duration",1050}};
+                if (!QMetaObject::invokeMethod(surface,"play",Q_ARG(QVariant,QVariant(event)))) {
+                    app.exit(4); return;
+                }
+                // 同一回调内前一组可能仍在等待延迟销毁，取刚创建的那一组。
+                const auto rolls = surface->findChildren<QQuickItem *>("diceRoll");
+                if (rolls.isEmpty() || !rolls.last()->isVisible()) { app.exit(4); return; }
+                auto *roll = rolls.last();
+                const auto base = out.filePath(player ? "dice-red" : "dice-blue");
+                // 起跳时从落点左边飞入，裁图保留两侧各一颗骰子的余量。
+                const auto edge = roll->property("edge").toReal();
+                const auto rect = roll->mapRectToScene(roll->boundingRect().adjusted(-edge,0,edge,0)).toAlignedRect();
+                for (double progress : {0.16, 0.72}) {
+                    roll->setProperty("progress", progress);
+                    window->grabWindow(); // 先完成阴影画布和贴图上传。
+                    const auto shot = window->grabWindow();
+                    if (window->isVisible() || shot.size() != window->size() * ratio
+                        || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11
+                        || !shot.rect().contains(rect)
+                        || !shot.copy(rect).save(base + (progress < 0.5 ? "-flight.png" : "-result.png"))
+                        || (progress > 0.5 && !shot.save(base + ".png"))) {
+                        app.exit(4); return;
+                    }
+                }
+                qInfo() << "D3D11" << window->size() << "DPR" << ratio << base;
+                roll->setVisible(false);
+            }
+            app.exit(0);
+            return;
+        }
         const auto frame = window->grabWindow();
         if (frame.isNull() || frame.size() != window->size() * ratio || window->isVisible()
             || window->rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11) {

@@ -3,7 +3,7 @@
     [string]$QtPath,
     [string]$DataRoot,
     [string]$Replay,
-    [ValidateSet('Duel','Home','Phase','Startup')][string]$Scene = 'Duel',
+    [ValidateSet('Duel','Home','Phase','Startup','Dice')][string]$Scene = 'Duel',
     [uint32]$CardCode = 14558127
 )
 $ErrorActionPreference = 'Stop'

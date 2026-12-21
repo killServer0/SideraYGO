@@ -72,6 +72,10 @@ qt_add_qml_module(SideraYGO
     qml/art/emotes/good.png qml/art/emotes/cool.png qml/art/emotes/despise.png qml/art/emotes/shy.png
     qml/art/sidera.ico qml/art/stardust.png qml/art/stardust-violet.png
     qml/art/deck-underlight.png
+    qml/art/dice/blue-1.webp qml/art/dice/blue-2.webp qml/art/dice/blue-3.webp
+    qml/art/dice/blue-4.webp qml/art/dice/blue-5.webp qml/art/dice/blue-6.webp
+    qml/art/dice/red-1.webp qml/art/dice/red-2.webp qml/art/dice/red-3.webp
+    qml/art/dice/red-4.webp qml/art/dice/red-5.webp qml/art/dice/red-6.webp
     qml/art/sidera-wordmark.png qml/art/sidera-startup.webp
     qml/art/astral.jpg qml/art/mycard-icon.png qml/art/default-avatar.jpg qml/art/Oxanium.ttf qml/art/Oxanium-LICENSE.txt)
 set_target_properties(SideraYGO PROPERTIES WIN32_EXECUTABLE TRUE)
