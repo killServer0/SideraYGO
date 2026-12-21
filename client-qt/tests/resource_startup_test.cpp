@@ -6,6 +6,7 @@
 #include <QQuickStyle>
 #include <QTemporaryDir>
 #include <QDir>
+#include <QLockFile>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -66,6 +67,43 @@ class ResourceStartupTest : public QObject {
     }
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Basic"); }
+    void startupDistinguishesBusyAndUnwritableDirectories() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        QLockFile first(temp.filePath("session.lock")),second(temp.filePath("session.lock"));
+        QVERIFY(sidera::lockResourceHome(temp.path(),first).isEmpty());
+        QVERIFY(sidera::lockResourceHome(temp.path(),second).contains("正在运行"));
+        QVERIFY(first.isLocked());
+        QFile file(temp.filePath("blocked"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QLockFile blocked(file.fileName()+"/session.lock");
+        const auto message=sidera::lockResourceHome(file.fileName(),blocked);
+        QVERIFY(message.contains("写入"));
+        QVERIFY(!message.contains(temp.path()));
+    }
+    void fatalStartupMessageHasNoDownloadOrRetry() {
+        const auto message=QStringLiteral("无法写入游戏资源，请将整个游戏文件夹移到可写目录后重试。");
+        QString displayed;
+        bool retry=true,progress=true;
+        QTimer action;
+        action.setSingleShot(true);
+        connect(&action,&QTimer::timeout,this,[&]{
+            if(auto* window=startupWindow()) {
+                const auto status=window->findChild<QObject*>("resourceStatus");
+                const auto button=window->findChild<QObject*>("resourceRetry");
+                const auto bar=window->findChild<QObject*>("resourceProgress");
+                if(status)displayed=status->property("text").toString();
+                if(button)retry=button->property("visible").toBool();
+                if(bar)progress=bar->property("visible").toBool();
+                window->close();
+            }
+        });
+        action.start(0);
+        sidera::showStartupError(message);
+        QCOMPARE(displayed,message);
+        QVERIFY(!retry && !progress);
+        QVERIFY(!startupWindow());
+    }
     void cachedStartupDoesNotEnterEventLoopOrStartNetwork() {
         QTemporaryDir temp;
         const auto expected = makeCachedResources(temp.path());

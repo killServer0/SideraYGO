@@ -137,13 +137,16 @@ public slots:
         for(int step=1;step<=12;++step)QTest::mouseMove(window,start+(end-start)*step/12,20);
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,end,20);
     }
-    void startSideLobby() {
+    void startSideLobby(bool match=false) {
         using namespace sidera;
+        matchLobby_=match;
         if(!sideServer_.isListening()) {
             if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
             connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
                 fixturePeer_=sideServer_.nextPendingConnection();
-                fixturePeer_->write(wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,'\0')));
+                QByteArray room(20,'\0');
+                room[5]=matchLobby_ ? 1 : 0;
+                fixturePeer_->write(wire::packet(0x12,room)+wire::packet(0x13,QByteArray(1,'\0')));
             });
         }
         controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","");
@@ -478,6 +481,7 @@ private:
     QTcpServer avatarServer_;
     QHash<QString,int> avatarRequests_;
     QTcpServer sideServer_;
+    bool matchLobby_=false;
     QTcpSocket* fixturePeer_=nullptr;
 };
 

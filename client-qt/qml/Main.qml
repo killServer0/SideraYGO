@@ -151,6 +151,9 @@ ApplicationWindow {
     onInRoomChanged: if (!inRoom) practiceDeckPicker.close()
     readonly property bool deckAvailable: (!session.active || session.inLobby) && !deckLocked && !client.engine.busy && !client.mycard.busy
     readonly property bool networkDuel: session.inDuel && !session.practiceMode && !session.replayMode
+    // 观战席换备期间仍在房间，下一局可能直接收到开局场面。
+    readonly property bool spectating: session.observer && session.joined && !session.practiceMode && !session.replayMode
+        && (session.inDuel || (session.info.gameNumber > 0 && !session.finalResultPending))
     onNetworkDuelChanged: if (networkDuel) {
         practiceDeckPicker.close()
         homeCardSearch.close()
@@ -205,7 +208,9 @@ ApplicationWindow {
         client.engine.stopPractice()
         deckEditorDialog.open()
     }
-    readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode && (session.siding || (session.inDuel && !session.info.finished))
+    // 换备通过后仍保留上一局胜负，直到下一局开局。比赛以整场结束通知为准。
+    readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode
+        && (session.siding || (session.inDuel && (session.info.match || !session.info.finished)))
     onClosing: event => {
         if(!exitApproved && (exitDeck.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel || videoExport?.busy)) {
             event.accepted=false
@@ -813,7 +818,7 @@ ApplicationWindow {
                             width: parent.width; height: duelStage.ownHandSize * duelStage.sceneScale; z: 2
                             y: duelField.y + duelField.height - 35 * duelStage.sceneScale
                             cards: window.scene.ownHand || []
-                            leftInset: window.videoRendering ? 0 : window.replayLayout || (window.networkDuel && window.session.observer) ? 20 : duelStage.handControlSpace
+                            leftInset: window.videoRendering ? 0 : window.replayLayout || window.spectating ? 20 : duelStage.handControlSpace
                             rightInset: leftInset
                             handCues:duelAnimations.handCues
                             activation:duelAnimations.handActivation
@@ -877,7 +882,7 @@ ApplicationWindow {
                         parent: railControls; z: 6; opacity: homeTransition.hands
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: window.networkDuel && window.session.observer
+                        objectName: "exitSpectator"
                         symbol: "exit-practice"; text: "退出观战"; caption: true
                         onClicked: window.session.leave()
                         height: handTimingControls.buttonHeight; width: height * 2.5
@@ -977,7 +982,7 @@ ApplicationWindow {
                 }
                 Item {
                     id: railControls
-                    visible: !activityPanel.showSideCards && window.networkDuel && window.session.observer
+                    visible: !activityPanel.showSideCards && window.spectating
                     y: fieldStatus.y + fieldStatus.height
                     width: parent.width
                     height: visible ? handTimingControls.buttonHeight : 0

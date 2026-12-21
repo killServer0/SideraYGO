@@ -18,6 +18,8 @@
 
 ## 离屏环境
 
+局间回归见 `sidera_match_session_ui`（`client-qt/tests/match-qml/tst_arena_session.qml`）。换备通过至下一局开局前，上一局胜负仍保留，关闭窗口时按整场比赛状态确认。观战席收到等待换备消息后仍能退出，下一局可直接从开局场面恢复。练习启动失败后进入房间，打开卡组编辑器应保留连接。启动错误窗口与目录占用的离屏用例见 `client-qt/tests/resource_startup_test.cpp`。
+
 Build、Test、Package 已在进程范围内设置：
 
 ```powershell

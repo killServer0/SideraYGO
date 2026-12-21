@@ -1,0 +1,97 @@
+import QtQuick
+import QtTest
+import "../../qml" as App
+
+Item {
+    App.Main { id: ui; width: 1280; height: 820; avatarLookupEnabled: false }
+    TestCase {
+        name: "MatchSession"
+        when: windowShown
+        readonly property var session: client.session
+        readonly property var deck: ({main: Array(40).fill(89631139), extra: [], side: []})
+
+        function init() {
+            client.enableHome()
+        }
+        function cleanup() {
+            session.leave()
+            findChild(ui, "deckEditorDialog").close()
+            tryCompare(findChild(ui, "homeTransition"), "moving", false)
+        }
+        function finishFirstGame(watch) {
+            testDriver.startSideLobby(true)
+            tryCompare(session, "inLobby", true)
+            verify(session.info.match)
+            if (watch) {
+                testDriver.roomPacket(0x13, "07")
+                tryCompare(session, "observer", true)
+            } else {
+                verify(session.submitDeckData(deck))
+            }
+            testDriver.sideTransition(true)
+            testDriver.roomPacket(1, watch ? "041005401f0000401f00002800000028000000"
+                                           : "040005401f0000401f00002800000028000000")
+            tryVerify(() => session.info.gameNumber === 1 && !findChild(ui, "homeTransition").moving)
+            testDriver.roomPacket(1, "050001")
+            tryCompare(session, "resultPending", true)
+            testDriver.roomPacket(watch ? 8 : 7, "")
+            tryCompare(session, "inDuel", false)
+            const result = findChild(ui, "duelResultDialog")
+            tryCompare(result, "opened", true)
+            mouseClick(findChild(result.footer, "confirmDuelResult"))
+            tryCompare(result, "visible", false)
+            verify(session.joined)
+        }
+        function test_closeAfterSideAccepted() {
+            finishFirstGame(false)
+            const editor = findChild(ui, "deckEditorDialog")
+            tryCompare(editor, "opened", true)
+            mouseClick(findChild(editor.contentItem, "submitSideButton"))
+            tryCompare(session, "sideSubmitted", true)
+            testDriver.sideTransition(true)
+            tryCompare(session, "siding", false)
+            tryCompare(findChild(ui, "sideWaiting"), "visible", true)
+            // 不允许草稿或未保存录像替代比赛本身的退出保护。
+            verify(!ui.exitDeck.hasUnsavedDraft && !session.unsavedReplayCount)
+            ui.close()
+            const dialog = findChild(ui, "exitDialog")
+            tryCompare(dialog, "opened", true)
+            mouseClick(findChild(dialog.contentItem, "exitCancelButton"))
+            tryCompare(dialog, "visible", false)
+            verify(ui.visible && session.joined)
+            testDriver.roomPacket(4, "")
+            tryVerify(() => session.request.mode === "turnOrder")
+            verify(ui.unfinishedDuel)
+            testDriver.roomPacket(0x16, "")
+            tryCompare(ui, "unfinishedDuel", false)
+        }
+        function test_observerCanLeave_data() {
+            return [{tag: "换备中", next: false}, {tag: "第二局", next: true}]
+        }
+        function test_observerCanLeave(data) {
+            finishFirstGame(true)
+            const exit = findChild(ui, "exitSpectator")
+            tryCompare(exit, "visible", true)
+            // 观战席不收到换备通过包，直接收到下一局的场面。
+            if (data.next) {
+                testDriver.roomPacket(1, "041105401f0000401f00002800000028000000")
+                tryVerify(() => session.info.gameNumber === 2)
+                verify(session.inDuel && exit.visible)
+            }
+            mouseClick(exit)
+            tryCompare(session, "active", false)
+        }
+        function test_practiceFailureThenEditInRoom() {
+            verify(client.engine.startPractice({main: [99999999, ...deck.main.slice(1)], extra: [], side: []}))
+            tryCompare(client.engine, "busy", false, 18000)
+            compare(client.engine.error, "练习未能开始，请检查卡组和游戏资源。")
+            verify(!session.active)
+            testDriver.startSideLobby()
+            tryCompare(session, "inLobby", true)
+            mouseClick(findChild(ui, "homeEdit"))
+            tryCompare(findChild(ui, "deckEditorDialog"), "opened", true)
+            verify(session.inLobby && session.joined)
+            compare(client.engine.error, "")
+        }
+    }
+}

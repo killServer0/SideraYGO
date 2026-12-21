@@ -11,6 +11,7 @@ ApplicationWindow {
     color: "#101d35"
     font.family: "Microsoft YaHei UI"
     property string statusText: "正在检查资源…"
+    property string startupError: ""
     property real fraction: -1
     property bool failed: false
     property int currentPack: 0
@@ -56,10 +57,11 @@ ApplicationWindow {
             fillMode: Image.PreserveAspectFit; mipmap: true
         }
         Text {
-            text: startup.failed ? "资源下载未完成" : "正在准备游戏资源"
+            text: startup.startupError ? "无法启动游戏" : startup.failed ? "资源下载未完成" : "正在准备游戏资源"
             color: "#edf3ff"; font.pixelSize: 23; font.bold: true
         }
         RowLayout {
+            visible: !startup.startupError
             Layout.fillWidth:true
             Repeater {
                 model:["正式版资源","超先行卡包"]
@@ -79,7 +81,9 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Text {
-                objectName: "resourceStatus"; text: startup.failed ? startup.recovery : startup.delayed ? "正在等待"+startup.waitingPack+"下载…" : startup.statusText; textFormat: Text.PlainText
+                objectName: "resourceStatus"
+                text: startup.startupError || (startup.failed ? startup.recovery : startup.delayed ? "正在等待"+startup.waitingPack+"下载…" : startup.statusText)
+                textFormat: Text.PlainText
                 color: startup.failed ? "#ffad9f" : "#edf3ff"; font.pixelSize: 15
                 Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; maximumLineCount: 2; elide: Text.ElideRight
             }
@@ -90,13 +94,13 @@ ApplicationWindow {
         }
         Rectangle {
             objectName: "resourceProgress"; Layout.fillWidth: true; implicitHeight: 6; radius: 3; color: "#345270"
-            visible: !startup.failed; clip: true
+            visible: !startup.failed && !startup.startupError; clip: true
             Rectangle {
                 id: fillBar
                 width: parent.width * (startup.fraction < 0 ? 0.25 : startup.fraction)
                 height: parent.height; radius: 3; color: "#9de9ff"
                 NumberAnimation on x {
-                    running: startup.fraction < 0 && !startup.failed
+                    running: startup.fraction < 0 && !startup.failed && !startup.startupError
                     from: -fillBar.width; to: fillBar.parent.width; duration: 1200; loops: Animation.Infinite
                     onRunningChanged: if (!running) fillBar.x = 0
                 }
@@ -104,7 +108,7 @@ ApplicationWindow {
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight; Layout.topMargin: 8; spacing: 10
-            Action { text: startup.failed ? "退出" : "取消"; onClicked: startup.quitRequested() }
+            Action { text: startup.startupError ? "关闭" : startup.failed ? "退出" : "取消"; onClicked: startup.quitRequested() }
             Action { objectName: "resourceRetry"; visible: startup.failed; primary: true; text: "重试"; onClicked: startup.retryRequested() }
         }
     }

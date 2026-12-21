@@ -91,16 +91,22 @@ int main(int argc, char* argv[]) {
     std::unique_ptr<QLockFile> resourceSession;
     std::unique_ptr<sidera::ResourceUpdate> backgroundResources;
     const bool resourceOnly=parser.isSet("update-resources") || parser.isSet("repair-resources");
+    const auto startupFailure=[resourceOnly](const QString& message) {
+        qWarning().noquote()<<message;
+        if(!resourceOnly && QGuiApplication::platformName()!="offscreen")
+            sidera::showStartupError(message);
+        return 2;
+    };
     if(resourceOnly && (!root.isEmpty() || parser.isSet("offline") || parser.isSet("smoke-test") || parser.isSet("home-smoke-test") || parser.isSet("connection-check"))){qWarning("资源更新不能与其他启动模式同时使用。");return 2;}
     if(root.isEmpty() && !parser.isSet("smoke-test") && !parser.isSet("home-smoke-test") && !parser.isSet("connection-check")) {
         managedHome=parser.value("resource-home");
         if(managedHome.isEmpty())managedHome=sidera::resourceHomeForRuntime(QCoreApplication::applicationDirPath());
         managedHome=QDir(managedHome).absolutePath();
-        try{sidera::validateResourceLocation(managedHome+"/session.lock");}catch(const std::exception& e){qWarning("%s",e.what());return 2;}
-        if(!QDir().mkpath(managedHome)){qWarning("软件资源目录不可写。");return 2;}
-        resourceSession=std::make_unique<QLockFile>(managedHome+"/session.lock");resourceSession->setStaleLockTime(0);
-        if(!resourceSession->tryLock()){qWarning("此资源目录已有 Sidera 进程正在使用。");return 2;}
+        resourceSession=std::make_unique<QLockFile>(managedHome+"/session.lock");
+        if(const auto message=sidera::lockResourceHome(managedHome,*resourceSession); !message.isEmpty())
+            return startupFailure(message);
         const auto startup = sidera::prepareResources(app, managedHome, resourceOnly, parser.isSet("offline"), parser.isSet("repair-resources"));
+        if(!startup.error.isEmpty())return startupFailure(startup.error);
         root = startup.root;
         if (startup.checkAfterFirstFrame)
             backgroundResources = std::make_unique<sidera::ResourceUpdate>(managedHome);
@@ -121,8 +127,12 @@ int main(int argc, char* argv[]) {
         const auto user=managedHome+"/user";
         for(const auto& directory:{user+"/deck",user+"/replay"}) {
             try { sidera::validateResourceLocation(directory); }
-            catch(const std::exception& e) { qWarning("%s",e.what());return 2; }
-            if(!QDir().mkpath(directory)) {qWarning("无法创建本地数据目录");return 2;}
+            catch(const std::exception& e) {
+                qWarning("%s",e.what());
+                return startupFailure(QStringLiteral("无法访问玩家数据，请检查卡组和录像目录是否包含链接。"));
+            }
+            if(!QDir().mkpath(directory))
+                return startupFailure(QStringLiteral("无法创建卡组或录像目录，请检查文件夹的写入权限和剩余空间。"));
         }
         controller.setManagedUserRoot(user);
     }
@@ -135,8 +145,14 @@ int main(int argc, char* argv[]) {
     else {
         try {
             if(!controller.loadResources(QUrl::fromLocalFile(root),sidera::activeSuperPreRoot(managedHome),
-                                         sidera::replayScriptRoot(managedHome)))return 2;
-        } catch(const std::exception& e){qWarning("%s",e.what());return 2;}
+                                         sidera::replayScriptRoot(managedHome))) {
+                qWarning().noquote()<<controller.error();
+                return startupFailure(QStringLiteral("无法加载卡库，请修复游戏资源后重试。"));
+            }
+        } catch(const std::exception& e){
+            qWarning("%s",e.what());
+            return startupFailure(QStringLiteral("无法访问游戏资源，请检查资源目录后重试。"));
+        }
     }
     // 在 QML 窗口创建前准备首页，首帧不再短暂显示示例对局。
     if(!parser.isSet("smoke-test"))controller.enableHome();

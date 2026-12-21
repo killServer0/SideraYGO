@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QImage>
 #include <QDebug>
+#include <QDir>
+#include <QLockFile>
 
 namespace sidera {
 void afterFirstFrame(QQuickWindow& window, std::function<void()> action) {
@@ -15,11 +17,41 @@ void afterFirstFrame(QQuickWindow& window, std::function<void()> action) {
                      Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
 }
 
+QString lockResourceHome(const QString& home, QLockFile& lock) {
+    try {
+        validateResourceLocation(home+"/session.lock");
+    } catch(const std::exception& e) {
+        qWarning("%s",e.what());
+        return QStringLiteral("资源目录经过链接，请将整个游戏文件夹移到普通目录后重试。");
+    }
+    lock.setStaleLockTime(0);
+    if(QDir().mkpath(home)) {
+        if(lock.tryLock())return {};
+        if(lock.error()==QLockFile::LockFailedError)
+            return QStringLiteral("Sidera YGO 正在运行，请先关闭原窗口。");
+    }
+    return QStringLiteral("无法写入游戏资源，请将整个游戏文件夹移到可写目录后重试。");
+}
+
+void showStartupError(const QString& message) {
+    QQmlApplicationEngine engine;
+    engine.setInitialProperties({{"startupError",message}});
+    engine.loadFromModule("Sidera.Client","ResourceStartup");
+    if(engine.rootObjects().isEmpty())return;
+    QEventLoop loop;
+    QObject::connect(engine.rootObjects().first(),SIGNAL(quitRequested()),&loop,SLOT(quit()));
+    loop.exec();
+}
+
 ResourceStartup prepareResources(QGuiApplication& app,const QString& home,bool headless,bool offline,bool repair,ResourceUpdate* updater) {
     QString existing;
     try { if(!activeSuperPreRoot(home).isEmpty())existing=activeResourceRoot(home); }
-    catch(const std::exception& e){qWarning("%s",e.what());return {};}
-    if(offline){if(existing.isEmpty())qWarning("尚未下载资源，无法离线启动。");return {existing};}
+    catch(const std::exception& e){
+        qWarning("%s",e.what());
+        return {{},false,QStringLiteral("无法访问游戏资源，请检查资源目录是否包含链接。")};
+    }
+    if(offline && existing.isEmpty())return {{},false,QStringLiteral("本地资源不完整，请联网启动以下载资源。")};
+    if(offline)return {existing};
     if (!headless && !existing.isEmpty()) return {existing, true};
     ResourceUpdate defaultUpdate(home,repair);auto& update=updater?*updater:defaultUpdate;QEventLoop loop;QString result;
     QQmlApplicationEngine engine;QObject* window=nullptr;

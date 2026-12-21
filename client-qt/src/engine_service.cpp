@@ -6,6 +6,7 @@
 #include <QFileSystemWatcher>
 #include <QRegularExpression>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFile>
 #include "player_files.h"
 #include <QDir>
@@ -158,14 +159,30 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
             }
         } else if(error_.isEmpty() && (code!=0 || exit!=QProcess::NormalExit)) {
             const auto detail=QString::fromUtf8(stderr_).trimmed();
-            error_=!takeoverInfo_.isEmpty()?QStringLiteral("接管未能继续，请撤销或重新载入录像。"):replayJob_ && detail.isEmpty()?QStringLiteral("引擎未能还原录像"):detail;
+            if(!takeoverInfo_.isEmpty())error_=QStringLiteral("接管未能继续，请撤销或重新载入录像。");
+            else if(practiceJob_ && !session_.practiceMode()) {
+                qWarning().noquote()<<"练习启动失败"<<detail;
+                error_=QStringLiteral("练习未能开始，请检查卡组和游戏资源。");
+            } else error_=replayJob_ && detail.isEmpty()?QStringLiteral("引擎未能还原录像"):detail;
         }
         if(error_.isEmpty() && exit==QProcess::CrashExit)error_=QStringLiteral("本机引擎意外停止");
         hosting_=false;ready_=false;password_.clear();publishResult();
     });
-    connect(&session_,&DuelSession::changed,this,[this]{if(session_.replayMode())emit changed();if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}});
+    connect(&session_,&DuelSession::changed,this,[this]{
+        if(session_.replayMode())emit changed();
+        if(hosting_ && !session_.active()){process_.closeWriteChannel();hosting_=false;emit changed();}
+        if(session_.inLobby() && !busy_ && !hosting_ && !error_.isEmpty()) {
+            error_.clear();
+            emit changed();
+        }
+    });
 }
 void EngineService::publishResult() {
+    // 启动失败或进程结束后不再有练习任务，已进入的练习仍可撤销或退出。
+    if(practiceJob_) {
+        practiceJob_=false;
+        status_.clear();
+    }
     // 录像错误只交给发起播放的录像库，避免脚本日志常驻首页或出现在联机窗口。
     if(replayJob_ && !error_.isEmpty()) {
         const auto detail=error_;
@@ -294,7 +311,8 @@ void EngineService::stopPractice() {
     if(!practiceJob_ && !session_.practiceMode())return;
     delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
-    session_.leave();practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
+    if(session_.practiceMode())session_.leave();
+    practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
     openingCodes_.clear();emit openingCodesChanged();takeoverInfo_.clear();takeoverPrefix_.clear();
 }
 int EngineService::takeoverResponse() const {

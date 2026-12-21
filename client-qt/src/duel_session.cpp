@@ -604,6 +604,11 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
             state_.cardType=cardType;
             try {state_.apply(body);} catch(const Error& e) {throw Error(QString("决斗消息 %1：%2").arg(msg).arg(QString::fromUtf8(e.what())).toUtf8().constData());}
             if(msg==4) {
+                // 观战席换备后没有单独的 STOC_DUEL_START。
+                if(observer() && !inDuel_) {
+                    inDuel_=true;
+                    status_=QStringLiteral("正在观战");
+                }
                 openingDeckCounts_.clear();
                 // 先后攻可能互换，合并时必须用上一局自己的视角。
                 if(gameNumber_>0)
