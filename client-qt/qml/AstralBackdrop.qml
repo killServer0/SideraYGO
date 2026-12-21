@@ -534,6 +534,15 @@ Item {
                         ToolTip.delay: 320
                         ToolTip.text: "位置为推测"
                     }
+                    OptionSwitch {
+                        objectName: "autoRps"
+                        text: "自动猜拳"
+                        checked: client.autoRps
+                        onToggled: client.autoRps = checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 320
+                        ToolTip.text: "开局和卡片效果猜拳时随机出拳"
+                    }
                     Item { Layout.fillHeight: true }
                 }
             }
@@ -554,8 +563,9 @@ Item {
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
                     text: "恢复辅助功能默认值"
-                    enabled: !sky.showPileCounts || client.session.handMemory
+                    enabled: client.autoRps || !sky.showPileCounts || client.session.handMemory
                     onClicked: {
+                        client.autoRps = false
                         sky.showPileCounts = true; client.session.handMemory = false
                     }
                 }

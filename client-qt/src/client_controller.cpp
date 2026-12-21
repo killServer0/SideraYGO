@@ -60,6 +60,10 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         connect(&session_,&DuelSession::handMemoryChanged,this,[this]{
             QSettings().setValue("duel/handMemory",session_.handMemory());
         });
+        autoRps_=QSettings().value("duel/autoRps",false).toBool();
+        connect(this,&ClientController::autoRpsChanged,this,[this]{
+            QSettings().setValue("duel/autoRps",autoRps_);
+        });
         autoSaveReplays_=QSettings().value("replay/autoSave",false).toBool();
         connect(this,&ClientController::autoSaveReplaysChanged,this,[this]{
             QSettings().setValue("replay/autoSave",autoSaveReplays_);
@@ -128,6 +132,11 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     });
 }
 
+void ClientController::setAutoRps(bool enabled) {
+    if(autoRps_==enabled)return;
+    autoRps_=enabled;
+    emit autoRpsChanged();
+}
 void ClientController::setAutoSaveReplays(bool enabled) {
     if(autoSaveReplays_==enabled)return;
     autoSaveReplays_=enabled;

@@ -28,6 +28,7 @@ class ClientController : public QObject {
     Q_PROPERTY(QObject* legacyImport READ legacyImport CONSTANT)
     Q_PROPERTY(QAbstractItemModel* replayIndex READ replayIndex CONSTANT)
     Q_PROPERTY(QUrl replayDirectory READ replayDirectory NOTIFY catalogChanged)
+    Q_PROPERTY(bool autoRps READ autoRps WRITE setAutoRps NOTIFY autoRpsChanged)
     Q_PROPERTY(bool autoSaveReplays READ autoSaveReplays WRITE setAutoSaveReplays NOTIFY autoSaveReplaysChanged)
     Q_PROPERTY(QUrl playerDirectory READ playerDirectory NOTIFY catalogChanged)
     Q_PROPERTY(QVariantMap assets READ assets NOTIFY catalogChanged)
@@ -70,7 +71,9 @@ public:
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;
+    bool autoRps() const {return autoRps_;}
     bool autoSaveReplays() const {return autoSaveReplays_;}
+    void setAutoRps(bool enabled);
     void setAutoSaveReplays(bool enabled);
     // 对局录像使用收到时分配的 ID，0 表示当前练习。
     Q_INVOKABLE QVariantMap saveLocalReplay(quint64 replayId,const QString& name);
@@ -138,6 +141,7 @@ signals:
     void hoveredChanged();
     void uiSoundRequested(const QString& sound);
     void soundModeChanged();
+    void autoRpsChanged();
     void autoSaveReplaysChanged();
     void libraryWarning(const QString& message);
 private:
@@ -157,6 +161,7 @@ private:
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";
     bool hasVoice_=false,hasStar_=false;
+    bool autoRps_=false;
     bool autoSaveReplays_=false;
     QVariantMap detail_;
     QHash<QString, QVector<Instance>> zones_;

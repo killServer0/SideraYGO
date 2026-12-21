@@ -432,6 +432,24 @@ private slots:
         }
         QVERIFY(!ClientController().duelSession().handMemory());
     }
+    void autoRpsPreferenceSurvivesRestart() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QCoreApplication::setOrganizationName("SRDS.Tests");
+        QCoreApplication::setApplicationName("AutoRpsPreferences");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        {
+            ClientController client;
+            QVERIFY(!client.autoRps());
+            client.setAutoRps(true);
+        }
+        {
+            ClientController restored;
+            QVERIFY(restored.autoRps());
+            restored.setAutoRps(false);
+        }
+        QVERIFY(!ClientController().autoRps());
+    }
     void replayAutoSavePreferenceSurvivesRestart() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         QCoreApplication::setOrganizationName("SRDS.Tests");

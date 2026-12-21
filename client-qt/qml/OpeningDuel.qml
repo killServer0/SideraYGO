@@ -60,9 +60,16 @@ Item {
             exitMotion.restart()
         }
     }
+    // 等本次请求解析完再提交。平局时先展示碰拳，只有新请求才能触发重猜。
+    readonly property int autoSerial: picking && client.autoRps && !session.observer && !session.replayMode
+                                      && !clash.running ? request.serial : -1
+    onAutoSerialChanged: if (autoSerial >= 0) Qt.callLater(autoChoose, autoSerial)
+    function autoChoose(serial) {
+        if (serial === autoSerial) choose(serial, Math.floor(Math.random() * 3))
+    }
     onHandlesRequestChanged: if (handlesRequest) {
         if (leavingChoice >= 0 || submitted) reset()
-        client.playUiSound("question")
+        if (!picking || !client.autoRps) client.playUiSound("question")
     }
     Connections {
         target: panel.session

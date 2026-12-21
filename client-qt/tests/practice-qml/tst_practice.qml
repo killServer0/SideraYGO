@@ -378,6 +378,58 @@ Item {
             compare((ui.scene.ownGrave || []).length,0)
         }
         SignalSpy { id: packets; target: client.session; signalName: "packetSent" }
+        function test_autoRps(){
+            client.enableHome()
+            const session=client.session,panel=item("openingDuel")
+            const commands=()=>packets.signalArguments.map(args=>args[0])
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"inLobby",true)
+                testDriver.sideTransition(true)
+                tryCompare(session,"inDuel",true)
+                packets.clear()
+                client.autoRps=true
+                testDriver.roomPacket(3,"")
+                tryCompare(packets,"count",1)
+                verify(panel.submitted>=1 && panel.submitted<=3 && !panel.picking)
+                const hand="0"+panel.submitted
+                testDriver.roomPacket(5,hand+hand)
+                tryVerify(()=>panel.tie)
+                compare(commands(),[3])
+                testDriver.roomPacket(3,"")
+                tryCompare(packets,"count",2)
+                verify(panel.submitted>=1 && panel.submitted<=3)
+                testDriver.roomPacket(5,"0103")
+                testDriver.roomPacket(4,"")
+                tryCompare(panel,"ordering",true)
+                compare(commands(),[3,3])
+                mouseClick(findChild(panel,"openingOrder-1"))
+                compare(commands(),[3,3,4])
+                testDriver.roomPacket(1,"040005401f0000401f000028000f0028000f00")
+                testDriver.roomPacket(1,"8400")
+                tryCompare(packets,"count",4)
+                verify(panel.effectPending && panel.submitted>=1 && panel.submitted<=3)
+                testDriver.roomPacket(1,"8505")
+                tryVerify(()=>panel.tie)
+                compare(commands(),[3,3,4,1])
+                testDriver.roomPacket(1,"8400")
+                tryCompare(packets,"count",5)
+                compare(commands(),[3,3,4,1,1])
+                verify(panel.effectPending && !panel.picking)
+                client.autoRps=false
+                testDriver.roomPacket(1,"8505")
+                testDriver.roomPacket(1,"8400")
+                tryCompare(panel,"picking",true)
+                compare(packets.count,5)
+                mouseClick(findChild(panel,"openingChoice-2"))
+                compare(panel.submitted,3)
+                compare(packets.count,6)
+            } finally {
+                client.autoRps=false
+                session.leave()
+                tryCompare(item("homeTransition"),"progress",1)
+            }
+        }
         function test_roomUsesHomeDeck(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -631,6 +683,13 @@ Item {
             verify(assistance.visible && counts.y>=assistance.y+assistance.height)
             verify(counts.visible && counts.checked && counts.y+counts.height<=memory.y)
             compare(memory.text,"明牌记录")
+            const autoRps=findChild(settings.contentItem,"autoRps")
+            verify(autoRps.visible && !autoRps.checked && !client.autoRps)
+            mouseClick(autoRps)
+            verify(autoRps.checked && client.autoRps && assistReset.enabled)
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/auto-rps.png")}
+            mouseClick(assistReset)
+            verify(!autoRps.checked && !client.autoRps && !assistReset.enabled)
             verify(memory.visible && !memory.checked && !client.session.handMemory)
             mouseMove(memory,memory.width/2,memory.height/2)
             tryVerify(()=>memory.ToolTip.visible)
