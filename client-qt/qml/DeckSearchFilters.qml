@@ -423,97 +423,30 @@ ColumnLayout {
             }
         }
     }
-    RowLayout {
+    DeckLevelRange {
         visible: filters.category === 1
         Layout.fillWidth: true
-        spacing: 12
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            spacing: filters.spacing
-            DeckLevelRange {
-                Layout.fillWidth: true
-                caption: filters.subtypes.length === 1 && filters.subtypes[0] === 0x4000000 ? "LINK"
-                       : filters.subtypes.length === 1 && filters.subtypes[0] === 0x800000 ? "阶级" : "等级"
-                lower: minLevel
-                upper: maxLevel
-                onChosen: (first, last) => filters.selectLevels(first, last)
-            }
-            DeckLevelRange {
-                objectName: "scaleFilter"
-                visible: advanced.checked
-                Layout.fillWidth: true
-                field: "Scale"
-                caption: "灵摆刻度"
-                captionColor: filters.minScale >= 0 || filters.pendulum ? "#77e3be" : Theme.secondary
-                showHint: false
-                minimum: 0
-                lower: filters.minScale
-                upper: filters.maxScale
-                onChosen: (first, last) => {
-                    filters.minScale = first
-                    filters.maxScale = last
-                    filters.search()
-                }
-            }
-        }
-        Column {
-            objectName: "deckLinkPicker"
-            visible: advanced.checked
-            Layout.rightMargin: (raceControls.Layout.preferredWidth - implicitWidth) / 2
-            spacing: 3
-            Caption {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "连接箭头"
-                color: filters.linkMarkers || filters.link ? "#92baff" : Theme.secondary
-            }
-            Item {
-                id: compass
-                width: 78; height: width
-                property int hoveredBit: 0
-                Canvas {
-                    anchors.centerIn: parent
-                    width: compass.width * 3; height: width; scale: 1 / 3
-                    readonly property int markers: filters.linkMarkers
-                    readonly property int hovered: compass.hoveredBit
-                    onMarkersChanged: requestPaint()
-                    onHoveredChanged: requestPaint()
-                    onVisibleChanged: if (visible) requestPaint()
-                    onPaint: CardTypes.drawLinkMarkers(getContext("2d"), width, markers, hovered)
-                }
-                // 每个方向占一个完整的点击格，中间留给清除。
-                Repeater {
-                    model: filters.markers
-                    delegate: AbstractButton {
-                        required property int modelData
-                        required property int index
-                        objectName: "deckLinkMarker-" + modelData
-                        readonly property bool selected: !!(filters.linkMarkers & modelData)
-                        visible: modelData !== 0
-                        width: compass.width / 3; height: width
-                        x: (index % 3) * width
-                        y: Math.floor(index / 3) * height
-                        hoverEnabled: true
-                        Accessible.name: filters.directions[index] + "连接箭头"
-                        Accessible.checkable: true; Accessible.checked: selected
-                        background: null
-                        contentItem: Item {}
-                        onHoveredChanged: {
-                            if (hovered) compass.hoveredBit = modelData
-                            else if (compass.hoveredBit === modelData) compass.hoveredBit = 0
-                        }
-                        onClicked: { filters.linkMarkers ^= modelData; filters.search() }
-                    }
-                }
-                IconAction {
-                    objectName: "clearLinkMarkers"
-                    anchors.centerIn: parent
-                    visible: !!filters.linkMarkers
-                    width: compass.width / 3; height: width
-                    text: "清除连接箭头"; symbol: "close"; iconSize: 14
-                    onClicked: { filters.linkMarkers = 0; filters.search() }
-                }
-            }
+        caption: filters.subtypes.length === 1 && filters.subtypes[0] === 0x4000000 ? "LINK"
+               : filters.subtypes.length === 1 && filters.subtypes[0] === 0x800000 ? "阶级" : "等级"
+        lower: minLevel
+        upper: maxLevel
+        onChosen: (first, last) => filters.selectLevels(first, last)
+    }
+    DeckLevelRange {
+        objectName: "scaleFilter"
+        visible: advanced.checked && filters.category === 1
+        Layout.fillWidth: true
+        field: "Scale"
+        caption: "灵摆刻度"
+        captionColor: filters.minScale >= 0 || filters.pendulum ? "#77e3be" : Theme.secondary
+        showHint: false
+        minimum: 0
+        lower: filters.minScale
+        upper: filters.maxScale
+        onChosen: (first, last) => {
+            filters.minScale = first
+            filters.maxScale = last
+            filters.search()
         }
     }
     Popup {
@@ -594,18 +527,77 @@ ColumnLayout {
             }
         }
     }
-    GridLayout {
+    RowLayout {
         visible: advanced.checked && filters.category <= 1
         Layout.fillWidth: true
-        columns: 4
-        Label { text: "ATK"; color: Theme.secondary }
-        StatField { id: attackMin; objectName: "attackMinFilter"; placeholderText: "下限"; problem: filters.attackError }
-        Label { text: "–"; color: Theme.muted }
-        StatField { id: attackMax; objectName: "attackMaxFilter"; placeholderText: "上限"; problem: filters.attackError }
-        Label { text: "DEF"; color: Theme.secondary }
-        StatField { id: defenseMin; objectName: "defenseMinFilter"; placeholderText: "下限"; problem: filters.defenseError }
-        Label { text: "–"; color: Theme.muted }
-        StatField { id: defenseMax; objectName: "defenseMaxFilter"; placeholderText: "上限"; problem: filters.defenseError }
+        spacing: 14
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            rowSpacing: 8
+            columns: 4
+            Label { text: "ATK"; color: Theme.secondary }
+            StatField { id: attackMin; objectName: "attackMinFilter"; placeholderText: "下限"; problem: filters.attackError }
+            Label { text: "–"; color: Theme.muted }
+            StatField { id: attackMax; objectName: "attackMaxFilter"; placeholderText: "上限"; problem: filters.attackError }
+            Label { text: "DEF"; color: Theme.secondary }
+            StatField { id: defenseMin; objectName: "defenseMinFilter"; placeholderText: "下限"; problem: filters.defenseError }
+            Label { text: "–"; color: Theme.muted }
+            StatField { id: defenseMax; objectName: "defenseMaxFilter"; placeholderText: "上限"; problem: filters.defenseError }
+        }
+        Item {
+            id: compass
+            objectName: "deckLinkPicker"
+            visible: filters.category === 1
+            implicitWidth: 78; implicitHeight: implicitWidth
+            Layout.rightMargin: (raceControls.Layout.preferredWidth - implicitWidth) / 2
+            property int hoveredBit: 0
+            Canvas {
+                anchors.centerIn: parent
+                width: compass.width * 3; height: width; scale: 1 / 3
+                readonly property int markers: filters.linkMarkers
+                readonly property int hovered: compass.hoveredBit
+                onMarkersChanged: requestPaint()
+                onHoveredChanged: requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                onPaint: CardTypes.drawLinkMarkers(getContext("2d"), width, markers, hovered)
+            }
+            // 每个方向占一个完整的点击格，中间留给清除。
+            Repeater {
+                model: filters.markers
+                delegate: AbstractButton {
+                    required property int modelData
+                    required property int index
+                    objectName: "deckLinkMarker-" + modelData
+                    readonly property bool selected: !!(filters.linkMarkers & modelData)
+                    visible: modelData !== 0
+                    width: compass.width / 3; height: width
+                    x: (index % 3) * width
+                    y: Math.floor(index / 3) * height
+                    hoverEnabled: true
+                    Accessible.name: filters.directions[index] + "连接箭头"
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: Accessible.name
+                    Accessible.checkable: true; Accessible.checked: selected
+                    background: null
+                    contentItem: Item {}
+                    onHoveredChanged: {
+                        if (hovered) compass.hoveredBit = modelData
+                        else if (compass.hoveredBit === modelData) compass.hoveredBit = 0
+                    }
+                    onClicked: { filters.linkMarkers ^= modelData; filters.search() }
+                }
+            }
+            IconAction {
+                objectName: "clearLinkMarkers"
+                anchors.centerIn: parent
+                visible: !!filters.linkMarkers
+                width: compass.width / 3; height: width
+                text: "清除连接箭头"; symbol: "close"; iconSize: 14
+                onClicked: { filters.linkMarkers = 0; filters.search() }
+            }
+        }
     }
     Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderSoft }
 }

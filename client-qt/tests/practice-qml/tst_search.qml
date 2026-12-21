@@ -113,6 +113,8 @@ Item {
             fuzzyCompare(racePos.y,attribute.mapToItem(ui.contentItem,0,attribute.height/2).y,1)
             const results=item("deckSearchResults")
             const compactHeight=results.height
+            const levelEnd=item("deckLevel-13")
+            const levelEdge=levelEnd.mapToItem(ui.contentItem,levelEnd.width,0).x
             mouseClick(advanced)
             waitForRendering(bar)
             verify(bar.visible && item("deckLinkPicker").visible)
@@ -123,6 +125,19 @@ Item {
             fuzzyCompare(level.mapToItem(bar,0,0).x,zero.mapToItem(bar,0,0).x,0.1)
             const last=item("deckScale-13")
             verify(last.width >= last.contentItem.implicitWidth)
+            fuzzyCompare(last.mapToItem(ui.contentItem,last.width,0).x,levelEdge,0.5)
+            fuzzyCompare(levelEnd.mapToItem(ui.contentItem,levelEnd.width,0).x,levelEdge,0.5)
+            const arrows=item("deckLinkPicker")
+            const atk=item("attackMaxFilter"), def=item("defenseMaxFilter")
+            for (const input of [atk, def]) {
+                verify(input.mapToItem(arrows,input.width,0).x < 0)
+                input.text="1234567"
+                const space=input.width-input.leftPadding-input.rightPadding
+                verify(input.contentWidth <= space, input.contentWidth + " / " + space)
+                input.clear()
+            }
+            fuzzyCompare((atk.mapToItem(arrows,0,0).y + def.mapToItem(arrows,0,def.height).y)/2,
+                         arrows.height/2,1)
             function check(low,high) {
                 const inside = v => low <= v && v <= high
                 verify(dialog.matches.length > 0)
