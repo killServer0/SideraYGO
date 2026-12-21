@@ -105,7 +105,19 @@ Item {
             waitForRendering(ui.contentItem)
             const picker=item("deckRacePicker")
             verify(picker.width <= 110)
+            const attribute=item("deckAttribute-16")
+            const advanced=item("advancedDeckFilters")
             const bar=item("scaleFilter")
+            verify(!bar.visible && !item("deckLinkPicker").visible)
+            const racePos=picker.mapToItem(ui.contentItem,0,picker.height/2)
+            fuzzyCompare(racePos.y,attribute.mapToItem(ui.contentItem,0,attribute.height/2).y,1)
+            const results=item("deckSearchResults")
+            const compactHeight=results.height
+            mouseClick(advanced)
+            waitForRendering(bar)
+            verify(bar.visible && item("deckLinkPicker").visible)
+            verify(results.height < compactHeight)
+            compare(picker.mapToItem(ui.contentItem,0,picker.height/2),racePos)
             const level=item("deckLevel-1")
             const zero=item("deckScale-0")
             fuzzyCompare(level.mapToItem(bar,0,0).x,zero.mapToItem(bar,0,0).x,0.1)
@@ -121,7 +133,13 @@ Item {
             for (const n of [0,8,13]) {
                 choose("deckScale-"+n)
                 check(n,n)
+                mouseClick(advanced)
+                verify(!bar.visible && advanced.filtered && picker.visible && attribute.visible)
+                check(n,n)
+                mouseClick(advanced)
+                waitForRendering(bar)
                 mouseClick(item("deckScale-"+n))
+                verify(!advanced.filtered)
                 compare(item("deckScaleSummary").text,"")
             }
             dragRange(0,4,"deckScale")
@@ -207,7 +225,7 @@ Item {
                 verify(item("deckSubtypes").visible)
                 compare(item("deckLevel-8").visible, type === 1)
                 verify(item("advancedDeckFilters").visible) // 各大类都能按禁限筛选
-                compare(item("deckScale-8").visible, type === 1)
+                verify(!item("deckScale-8").visible && !item("deckLinkPicker").visible)
                 verify(dialog.matches.every(card => card.type & type))
                 const count = dialog.matches.length
                 for (const other of [1, 2, 4]) {

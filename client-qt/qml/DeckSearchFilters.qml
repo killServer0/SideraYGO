@@ -206,7 +206,7 @@ ColumnLayout {
             objectName: "advancedDeckFilters"
             checkable: true
             Layout.preferredHeight: 27
-            readonly property bool filtered: !!filters.limitMask
+            readonly property bool filtered: !!filters.limitMask || filters.minScale >= 0 || !!filters.linkMarkers
                 || !!attackMin.text || !!attackMax.text || !!defenseMin.text || !!defenseMax.text
             text: checked ? "收起" : "进阶"
             hint: checked ? "收起筛选" : "进阶筛选"
@@ -441,6 +441,7 @@ ColumnLayout {
             }
             DeckLevelRange {
                 objectName: "scaleFilter"
+                visible: advanced.checked
                 Layout.fillWidth: true
                 field: "Scale"
                 caption: "灵摆刻度"
@@ -458,6 +459,7 @@ ColumnLayout {
         }
         Column {
             objectName: "deckLinkPicker"
+            visible: advanced.checked
             Layout.rightMargin: (raceControls.Layout.preferredWidth - implicitWidth) / 2
             spacing: 3
             Caption {
