@@ -60,7 +60,7 @@ void writeAtomic(const QString& path, const QByteArray& bytes) {
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) fail(QStringLiteral("无法保存资源状态：") + path);
 }
 // 响应体大小、重定向域名、超时及用户取消均在下载期间检查，不能在读完整包后才限制。
-QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
+QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit, QStringList& trace,
                    QIODevice* output = nullptr, const QByteArray& body = {},
                    std::function<void(qint64)> onBytes = {}) {
     QElapsedTimer requestTime;requestTime.start();
@@ -100,6 +100,15 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit,
         const auto next=reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
         const auto netError=reply->error(); const auto errorText=reply->errorString(); delete reply;
         checkCancelled();
+        // 诊断只记录固定的请求类别、官方节点和数值，避免复制本机路径、查询参数或响应正文。
+        const auto kind=output?"package":url.path()=="/apps.json"?"catalog":
+            url.path().contains("/checksums/")?"manifest":"links";
+        const auto host=url.host();
+        const bool known=host=="sapi.moecube.com" || host=="cdntx.moecube.com" || host=="cdncf.moecube.com";
+        trace.append(QStringLiteral("%1 %2:%3 HTTP=%4 Qt=%5 bytes=%6")
+            .arg(QString::fromLatin1(kind),known?host:QStringLiteral("moecube")).arg(url.port(443))
+            .arg(status).arg(int(netError)).arg(received));
+        if(trace.size()>4)trace.removeFirst();
         if(!problem.isEmpty())fail(problem);
         if(status>=300 && status<400 && !next.isEmpty()){url=url.resolved(next);continue;}
         if(netError!=QNetworkReply::NoError || !accepted(status))fail(QStringLiteral("连接资源服务器失败（HTTP %1）：%2").arg(status).arg(errorText));
@@ -152,6 +161,20 @@ void extractPackage(const QString& archivePath,const QString& destination,const 
 }
 QString api(const QString& kind,const QString& module,const QString& version) {
     return "https://sapi.moecube.com:444/release/update/"+kind+"/"+module+"/"+version+"?platform=win32&locale=zh-CN&arch=x64";
+}
+QList<QUrl> downloadSources(const ResourcePackage& package) {
+    auto sources=package.urls;
+    // 仅为官方公开的同路径资源包补全另一节点。不转交查询参数或带签名的下载链接。
+    for(const auto& url:package.urls) {
+        if(url.hasQuery() || url.hasFragment() || url.port(443)!=443 ||
+           url.path()!="/apprelease/packages/"+package.name)continue;
+        QUrl mirror=url;
+        if(url.host()=="cdncf.moecube.com")mirror.setHost("cdntx.moecube.com");
+        else if(url.host()=="cdntx.moecube.com")mirror.setHost("cdncf.moecube.com");
+        else continue;
+        if(!sources.contains(mirror))sources.append(mirror);
+    }
+    return sources;
 }
 void validateDatabase(const QString& file) {
     const auto name="resource-verify-"+QUuid::createUuid().toString(QUuid::WithoutBraces);bool ok=false;
@@ -290,21 +313,26 @@ QString resourceHomeForRuntime(const QString& applicationDirectory) {
 }
 ResourceUpdate::ResourceUpdate(QString home,bool verifyInstalled,QObject* parent):QThread(parent),home_(QDir(home).absolutePath()),verifyInstalled_(verifyInstalled){}
 QByteArray ResourceUpdate::fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)> onBytes) {
-    return request(network,url,limit,output,body,onBytes);
+    return request(network,url,limit,requestTrace,output,body,onBytes);
 }
 QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& url,qint64 limit,
                                     const QString& label,const QUrl& mirror) {
-    // 只重试只读请求。版本解析、清单校验和增量包创建不在重试范围内。
+    // 只读清单失败时改走同一官方接口的标准 HTTPS 端口，不重复提交增量包请求。
+    QUrl fallback=mirror;
+    if(fallback.isEmpty() && url.host()=="sapi.moecube.com" && url.port()==444) {
+        fallback=url;
+        fallback.setPort(-1);
+    }
     for(int attempt=0;attempt<2;++attempt) {
         checkCancelled();
-        const auto endpoint=attempt && !mirror.isEmpty()?mirror:url;
+        const auto endpoint=attempt && !fallback.isEmpty()?fallback:url;
         emit progress(!attempt?QStringLiteral("正在检查%1…").arg(label):
-            mirror.isEmpty()?QStringLiteral("正在重新获取%1…").arg(label):QStringLiteral("正在通过备用节点检查%1…").arg(label),-1);
+            QStringLiteral("正在重新获取%1…").arg(label),-1);
         try {
             return fetch(network,endpoint,limit);
         } catch(const std::exception& e) {
             checkCancelled();
-            qWarning().noquote()<<"资源请求失败"<<endpoint.host()+endpoint.path()<<e.what();
+            qWarning().noquote()<<"资源请求失败"<<endpoint.authority()+endpoint.path()<<e.what();
         }
     }
     fail(QStringLiteral("暂时无法获取%1，请稍后重试。").arg(label));return {};
@@ -347,7 +375,7 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
         bool valid=QFileInfo(archive).size()==package.size && QFileInfo::exists(archive) && digest(archive)==package.sha256;
         if(!valid){
             QString lastError;
-            for(const auto& url:package.urls){
+            for(const auto& url:downloadSources(package)){
                 try {
                     QSaveFile output(archive);if(!output.open(QIODevice::WriteOnly))fail(QStringLiteral("无法写入下载缓存。"));
                     emit waitingForPackage(label);
@@ -381,7 +409,7 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     stage.setAutoRemove(false);
 }
 void ResourceUpdate::run() {
-    deferredBaseCheck=false;prepared.reset();changes.clear();succeeded=false;resultRoot.clear();error.clear();
+    deferredBaseCheck=false;prepared.reset();changes.clear();requestTrace.clear();succeeded=false;resultRoot.clear();error.clear();
     try {
         rejectLinks(home_);
         for(const auto& relative:{"downloads","versions","user/deck","user/replay","update.lock","active.json"})rejectLinks(home_+"/"+relative);

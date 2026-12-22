@@ -23,25 +23,31 @@ public:
     using ResourceUpdate::ResourceUpdate;
     int delayMs=20;
     bool complete=false;
+    QString failure=QStringLiteral("测试网络不可用");
     QString installedRoot;
 protected:
     void run() override {
         emit progress(QStringLiteral("正在检查官方资源版本…"),-1);
         QElapsedTimer timer;timer.start();
         while(timer.elapsed()<delayMs && !isInterruptionRequested())msleep(5);
-        error=QStringLiteral("测试网络不可用");
+        error=failure;
         if(complete && !isInterruptionRequested()){succeeded=true;resultRoot=installedRoot;}
     }
 };
 class LiveCheckUpdate : public sidera::ResourceUpdate {
 public:
     using ResourceUpdate::ResourceUpdate;
+    bool simulateBlockedPort=false;
+    int recoveredManifests=0;
 protected:
     QByteArray fetch(QNetworkAccessManager& network,const QUrl& url,qint64 limit,QIODevice* output,const QByteArray& body,std::function<void(qint64)> onBytes) override {
         if(output || url.path().contains("metalinks") || url.path().contains("/update/update/"))throw std::runtime_error("live check stops before package download");
+        if(simulateBlockedPort && url.port()==444)throw std::runtime_error("simulated blocked port");
         QElapsedTimer elapsed;elapsed.start();
         const auto report=qScopeGuard([&]{qInfo().noquote()<<url.host()+url.path()<<elapsed.elapsed()<<"ms";});
-        return ResourceUpdate::fetch(network,url,limit,output,body,onBytes);
+        const auto response=ResourceUpdate::fetch(network,url,limit,output,body,onBytes);
+        if(url.port(443)==443 && url.path().contains("/checksums/") && response.contains("  "))++recoveredManifests;
+        return response;
     }
 };
 class ResourceStartupTest : public QObject {
@@ -190,6 +196,23 @@ private slots:
         }});action.start(150);
         QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root.isEmpty());QVERIFY(failed);QVERIFY(!canUseExisting);
     }
+    void firstInstallIdentifiesFailedManifest() {
+        QTemporaryDir temp;UnavailableUpdate update(temp.path());
+        update.failure=QStringLiteral("暂时无法获取正式版资源清单，请稍后重试。");
+        update.requestTrace={"manifest sapi.moecube.com:443 HTTP=0 Qt=3 bytes=0"};
+        bool copyVisible=false;
+        QString displayed;
+        QTimer::singleShot(180,this,[&] {
+            if(auto* window=startupWindow()){
+                if(auto* status=window->findChild<QObject*>("resourceStatus"))displayed=status->property("text").toString();
+                if(auto* copy=window->findChild<QObject*>("copyResourceDiagnostics"))copyVisible=copy->property("visible").toBool();
+                QMetaObject::invokeMethod(window,"quitRequested");
+            }
+        });
+        QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),false,false,false,&update).root.isEmpty());
+        QVERIFY2(displayed.contains(QStringLiteral("正式版资源清单")),qPrintable(displayed));
+        QVERIFY(copyVisible);
+    }
     void explicitBackgroundUpdateReportsFailure() {
         QTemporaryDir temp;makeCachedResources(temp.path());UnavailableUpdate update(temp.path());
         QVERIFY(sidera::prepareResources(*qGuiApp,temp.path(),true,false,false,&update).root.isEmpty());
@@ -204,6 +227,13 @@ private slots:
         QVERIFY(update.succeeded);
         QCOMPARE(startup.root, update.installedRoot);
         QVERIFY(!startup.checkAfterFirstFrame);
+    }
+    void liveMetadataOnStandardHttps() {
+        if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("按需验证官方备用端口");
+        QTemporaryDir temp;LiveCheckUpdate update(temp.path());update.checkOnly=true;update.simulateBlockedPort=true;
+        update.start();update.wait();
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.recoveredManifests,2);
     }
     void liveMetadataCheckDoesNotBlockCachedStartup() {
         if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("仅显式启用时检查真实资源服务器，不下载资源包");

@@ -12,6 +12,7 @@ ApplicationWindow {
     font.family: "Microsoft YaHei UI"
     property string statusText: "正在检查资源…"
     property string startupError: ""
+    property string diagnostics: ""
     property real fraction: -1
     property bool failed: false
     property int currentPack: 0
@@ -25,6 +26,10 @@ ApplicationWindow {
     }
     Timer { id:waitTimer;interval:3000;onTriggered:startup.delayed=true }
     readonly property string recovery: {
+        const missing = /^暂时无法获取(官方资源版本|(?:正式版资源|超先行卡包|录像兼容脚本)(?:清单|下载信息))，/.exec(statusText)
+        if (missing) return "未能获取" + missing[1] + "，请切换网络后重试。"
+        if (/下载清单|下载包名称|下载包缺少/.test(statusText))return "下载信息不完整，请稍后重试。"
+        if (/创建资源目录|保存资源状态/.test(statusText))return "无法保存游戏资源，请检查安装目录的写入权限。"
         if (/磁盘|空间|写入|不可写|暂存目录|保存下载/.test(statusText))return "请检查目录写入权限和磁盘剩余空间后重试。"
         if (/解包|解压|资源包|校验/.test(statusText))return "资源包不完整或无法解包，请重新下载。"
         if (/连接|网络|HTTP|超时/.test(statusText))return "无法连接资源服务器，请检查网络后重试。"
@@ -107,7 +112,25 @@ ApplicationWindow {
             }
         }
         RowLayout {
-            Layout.alignment: Qt.AlignRight; Layout.topMargin: 8; spacing: 10
+            Layout.fillWidth: true; Layout.topMargin: 8; spacing: 10
+            Action {
+                objectName: "copyResourceDiagnostics"
+                text: "复制诊断"
+                visible: startup.failed && !!startup.diagnostics
+                onClicked: {
+                    report.selectAll()
+                    report.copy()
+                    report.deselect()
+                }
+                TextEdit {
+                    id: report
+                    visible: false
+                    readOnly: true
+                    textFormat: TextEdit.PlainText
+                    text: "Sidera YGO · " + startup.recovery + "\n" + startup.diagnostics
+                }
+            }
+            Item { Layout.fillWidth: true }
             Action { text: startup.startupError ? "关闭" : startup.failed ? "退出" : "取消"; onClicked: startup.quitRequested() }
             Action { objectName: "resourceRetry"; visible: startup.failed; primary: true; text: "重试"; onClicked: startup.retryRequested() }
         }

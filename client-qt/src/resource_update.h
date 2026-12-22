@@ -37,6 +37,7 @@ public:
     bool checkOnly = false;
     bool deferredBaseCheck = false;
     QStringList changes;
+    QStringList requestTrace;
     std::unique_ptr<LoadedResources> prepared;
 public slots:
     void installPending() {

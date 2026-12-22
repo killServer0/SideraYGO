@@ -77,7 +77,13 @@ ResourceStartup prepareResources(QGuiApplication& app,const QString& home,bool h
     QObject::connect(&update,&QThread::finished,&loop,[&]{
         if(update.succeeded){result=update.resultRoot;loop.quit();}
         else if(headless){qWarning().noquote()<<update.error;loop.quit();}
-        else{qWarning().noquote()<<update.error;window->setProperty("waitingPack","");window->setProperty("failed",true);window->setProperty("statusText",update.error);}
+        else {
+            qWarning().noquote()<<update.error;
+            window->setProperty("waitingPack","");
+            window->setProperty("diagnostics",update.requestTrace.join('\n'));
+            window->setProperty("statusText",update.error);
+            window->setProperty("failed",true);
+        }
     });
     update.start();
     loop.exec();

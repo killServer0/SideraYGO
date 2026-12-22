@@ -59,6 +59,9 @@ public:
     QByteArray checksums,extraChecksums,archive,metalink,lastChanges;
     bool baseUnavailable=false,primaryUnavailable=false;
     QStringList catalogHosts;
+    bool primaryApiDown=false,primaryPackageDown=false;
+    QList<int> basePorts,linkPorts;
+    QStringList packageHosts;
     int extraFailures=0,baseChecks=0,extraChecks=0;
     bool offline=false,corrupt=false,cancelOnDownload=false,diskFull=false;
     int downloads=0,extraRequests=0;
@@ -71,7 +74,17 @@ protected:
         }
         if(url.path().contains("checksums/ygopro/")) {
             ++baseChecks;
+            basePorts.append(url.port(443));
+            if(primaryApiDown && url.port()==444)throw std::runtime_error("blocked port");
             if(baseUnavailable)throw std::runtime_error("base timeout");
+        }
+        if(url.path().contains("metalinks/ygopro/")) {
+            linkPorts.append(url.port(443));
+            if(primaryApiDown && url.port()==444)throw std::runtime_error("blocked port");
+        }
+        if(output){
+            packageHosts.append(url.host());
+            if(primaryPackageDown && url.host()=="cdncf.moecube.com")throw std::runtime_error("unavailable CDN");
         }
         if(url.path().contains("checksums/ygopro-super-pre/30.10") && ++extraChecks<=extraFailures)
             throw std::runtime_error("extra timeout");
@@ -143,6 +156,43 @@ class ResourceTest:public QObject {
     }
     void execute(FixtureUpdate& update) {QSignalSpy finished(&update,&QThread::finished);update.start();QVERIFY(finished.wait(30000));update.wait();}
 private slots:
+    void firstInstallCanSwitchOfficialEndpoints() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.primaryApiDown=true;
+        execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.basePorts,QList<int>({444,443}));
+        QCOMPARE(update.linkPorts,QList<int>({444,443}));
+        QVERIFY(!sidera::activeSuperPreRoot(update.home()).isEmpty());
+    }
+    void unavailablePackageUsesVerifiedOfficialMirror() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        const auto name=QCryptographicHash::hash(update.archive,QCryptographicHash::Sha256).toHex()+".tar.zst";
+        update.metalink.replace("fixture.tar.zst","apprelease/packages/"+name);
+        update.primaryPackageDown=true;
+        execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com","cdntx.moecube.com"}));
+        QVERIFY(!sidera::activeResourceRoot(update.home()).isEmpty());
+    }
+    void rejectedMirrorCannotActivate() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        const auto name=QCryptographicHash::hash(update.archive,QCryptographicHash::Sha256).toHex()+".tar.zst";
+        update.metalink.replace("fixture.tar.zst","apprelease/packages/"+name);
+        update.primaryPackageDown=true;update.corrupt=true;
+        execute(update);
+        QCOMPARE(update.packageHosts.size(),2);
+        QVERIFY(!update.succeeded && sidera::activeResourceRoot(update.home()).isEmpty());
+    }
+    void packageQueryIsNotSentToAnotherHost() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        const auto name=QCryptographicHash::hash(update.archive,QCryptographicHash::Sha256).toHex()+".tar.zst";
+        update.metalink.replace("fixture.tar.zst","apprelease/packages/"+name+"?fixture=1");
+        update.primaryPackageDown=true;
+        execute(update);
+        QVERIFY(!update.succeeded);
+        QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com"}));
+    }
     void catalogTimeoutUsesOfficialMirror() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
         update.primaryUnavailable=true;execute(update);
@@ -178,9 +228,13 @@ private slots:
     }
     void incrementalPostAcceptsCreatedWithoutRelaxingGet() {
         QTemporaryDir temp;RequestProbe update(temp.path());TrickleNetwork network;network.status=201;
-        const QUrl url("https://sapi.moecube.com:444/release/update/update/ygopro-super-pre/30.9");
+        const QUrl url("https://sapi.moecube.com:444/release/update/update/ygopro-super-pre/30.9?private=fixture");
         QCOMPARE(update.fetch(network,url,1024,nullptr,"[]"),QByteArray("metalink"));
         QVERIFY_EXCEPTION_THROWN(update.fetch(network,url,1024),std::runtime_error);
+        QCOMPARE(update.requestTrace.size(),2);
+        QVERIFY(update.requestTrace.last().contains("sapi.moecube.com:444 HTTP=201"));
+        QVERIFY(!update.requestTrace.join(' ').contains("private"));
+        QVERIFY(!update.requestTrace.join(' ').contains("/release/"));
     }
     void metadataHasTotalDeadlineEvenWithContinuousTraffic() {
         QTemporaryDir temp;RequestProbe update(temp.path());TrickleNetwork network;QElapsedTimer elapsed;elapsed.start();QString error;
