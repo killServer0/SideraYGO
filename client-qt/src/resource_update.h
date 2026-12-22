@@ -20,6 +20,7 @@ bool safeResourcePath(const QString& path);
 bool managedResourcePath(const QString& path);
 QMap<QString, QByteArray> parseResourceChecksums(const QByteArray& data);
 QList<ResourcePackage> parseResourcePackages(const QByteArray& data);
+QList<QUrl> preferredResourceSources(QNetworkAccessManager& network,const ResourcePackage& package,qint64 offset);
 QString resourceVersion(const QByteArray& catalog);
 QString activeResourceRoot(const QString& home);
 QString activeSuperPreRoot(const QString& home);
@@ -56,6 +57,8 @@ protected:
                              QIODevice* output = nullptr, const QByteArray& body = {},
                              std::function<void(qint64)> onBytes = {});
 private:
+    void download(QNetworkAccessManager& network, const ResourcePackage& package, const QString& archive,
+                  const QString& label, qint64 completed, qint64 total);
     QByteArray metadata(QNetworkAccessManager& network, const QUrl& url, qint64 limit,
                         const QString& label, const QUrl& mirror = {});
     void install(QNetworkAccessManager& network, const QString& module, const QString& version,

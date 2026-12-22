@@ -229,7 +229,7 @@ private slots:
         QVERIFY(!startup.checkAfterFirstFrame);
     }
     void liveMetadataOnStandardHttps() {
-        if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("按需验证官方备用端口");
+        if(!qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_RESOURCE_STARTUP"))QSKIP("按需验证标准 HTTPS 端口");
         QTemporaryDir temp;LiveCheckUpdate update(temp.path());update.checkOnly=true;update.simulateBlockedPort=true;
         update.start();update.wait();
         QVERIFY2(update.succeeded,qPrintable(update.error));

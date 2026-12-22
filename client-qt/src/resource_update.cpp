@@ -59,6 +59,16 @@ void writeAtomic(const QString& path, const QByteArray& bytes) {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) fail(QStringLiteral("无法保存资源状态：") + path);
 }
+QNetworkRequest downloadRequest(const QUrl& url) {
+    QNetworkRequest req(url);
+    req.setRawHeader("User-Agent", "SideraYGO/0.1 (MyCard resource protocol)");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+    return req;
+}
+bool matchesRange(QNetworkReply* reply,qint64 first,qint64 last,qint64 total) {
+    const QByteArray range="bytes "+QByteArray::number(first)+"-"+QByteArray::number(last)+"/"+QByteArray::number(total);
+    return reply->rawHeader("Content-Range").trimmed()==range;
+}
 // 响应体大小、重定向域名、超时及用户取消均在下载期间检查，不能在读完整包后才限制。
 QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit, QStringList& trace,
                    QIODevice* output = nullptr, const QByteArray& body = {},
@@ -67,37 +77,61 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit, QStri
     // 目录很小，可快速切换官方节点。正式版清单约 2.5 MB，单独限制无数据时间和总时间。
     const int metadataDeadlineMs=url.path()=="/apps.json"?8000:
         url.path().contains("/checksums/ygopro/")?90000:25000;
+    const auto offset=output?output->pos():0;
+    bool resume=offset>0;
     for (int redirect=0; redirect<5; ++redirect) {
         checkCancelled();
         if(!output && requestTime.elapsed()>=metadataDeadlineMs)fail(QStringLiteral("检查资源服务器超时。"));
         if (!officialUrl(url)) fail(QStringLiteral("更新源返回了不受支持的下载地址。"));
-        QNetworkRequest req(url);
-        req.setRawHeader("User-Agent", "SideraYGO/0.1 (MyCard resource protocol)");
-        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        auto req=downloadRequest(url);
+        if(output)req.setRawHeader("Accept-Encoding","identity");
+        if(resume)req.setRawHeader("Range","bytes="+QByteArray::number(offset)+"-");
         req.setTransferTimeout(output?30000:qMin(20000,metadataDeadlineMs));
         if(!body.isEmpty())req.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
         auto reply = body.isEmpty() ? network.get(req) : network.post(req,body);
         QEventLoop loop; QTimer cancel,deadline; cancel.setInterval(100);deadline.setSingleShot(true);
-        QByteArray result; qint64 received=0; QString problem;
+        QByteArray result; qint64 received=0,start=0; QString problem;
         // MyCard 增量接口创建新包时返回 201，普通 GET 仍只接受完整的 200 响应。
-        const auto accepted=[&](int code){return code==200 || (code==201 && !body.isEmpty() && !output);};
+        const auto accepted=[&](int code){return code==200 || (code==201 && !body.isEmpty() && !output)
+            || (code==206 && resume && matchesRange(reply,offset,limit-1,limit));};
         const auto drain=[&] {
-            if(!reply->isOpen())return;
-            if(!accepted(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt())){reply->readAll();return;}
-            const auto bytes=reply->readAll(); received+=bytes.size();
-            if(received>limit){problem=QStringLiteral("下载超过清单声明的大小。");reply->abort();return;}
+            if(!problem.isEmpty() || !reply->isOpen())return;
+            const int code=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if(!accepted(code)){
+                if(code==206){problem=QStringLiteral("资源包续传位置不匹配。");reply->abort();}
+                else reply->readAll();
+                return;
+            }
+            const auto bytes=reply->readAll();
+            if(bytes.isEmpty())return;
+            if(output && received==0) {
+                const auto encoding=reply->rawHeader("Content-Encoding").toLower();
+                if(!encoding.isEmpty() && encoding!="identity"){problem=QStringLiteral("资源包编码不支持续传。");reply->abort();return;}
+                if(code==206) {
+                    start=offset;
+                    qInfo()<<"资源续传起始字节"<<offset;
+                }
+                else if(offset>0) {
+                    // 节点忽略了 Range。收到完整响应的首块后再放弃旧断点，不能直接拼接。
+                    auto file=qobject_cast<QFileDevice*>(output);
+                    if(!file || !file->resize(0) || !file->seek(0)){problem=QStringLiteral("无法写入下载缓存。");reply->abort();return;}
+                }
+            }
+            received+=bytes.size();
+            if(start+received>limit){problem=QStringLiteral("下载超过清单声明的大小。");reply->abort();return;}
             if(output){if(output->write(bytes)!=bytes.size()){problem=QStringLiteral("磁盘写入失败。");reply->abort();return;}}
             else result+=bytes;
-            if(onBytes)onBytes(received);
+            if(onBytes)onBytes(start+received);
         };
         QObject::connect(reply,&QIODevice::readyRead,&loop,drain);
         QObject::connect(reply,&QNetworkReply::finished,&loop,&QEventLoop::quit);
         QObject::connect(&cancel,&QTimer::timeout,&loop,[&]{if(QThread::currentThread()->isInterruptionRequested())reply->abort();});
         QObject::connect(&deadline,&QTimer::timeout,&loop,[&]{problem=QStringLiteral("检查资源服务器超时。");reply->abort();});
         if(!output)deadline.start(qMax(1,metadataDeadlineMs-int(requestTime.elapsed())));
-        cancel.start();loop.exec();drain();cancel.stop();deadline.stop();
+        cancel.start();if(!reply->isFinished())loop.exec();drain();cancel.stop();deadline.stop();
         const auto status=reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto next=reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+        const bool validResponse=accepted(status);
         const auto netError=reply->error(); const auto errorText=reply->errorString(); delete reply;
         checkCancelled();
         // 诊断只记录固定的请求类别、官方节点和数值，避免复制本机路径、查询参数或响应正文。
@@ -111,7 +145,8 @@ QByteArray request(QNetworkAccessManager& network, QUrl url, qint64 limit, QStri
         if(trace.size()>4)trace.removeFirst();
         if(!problem.isEmpty())fail(problem);
         if(status>=300 && status<400 && !next.isEmpty()){url=url.resolved(next);continue;}
-        if(netError!=QNetworkReply::NoError || !accepted(status))fail(QStringLiteral("连接资源服务器失败（HTTP %1）：%2").arg(status).arg(errorText));
+        if(status==416 && resume){resume=false;continue;}
+        if(netError!=QNetworkReply::NoError || !validResponse)fail(QStringLiteral("连接资源服务器失败（HTTP %1）：%2").arg(status).arg(errorText));
         return result;
     }
     fail(QStringLiteral("下载重定向次数过多。"));return {};
@@ -160,7 +195,9 @@ void extractPackage(const QString& archivePath,const QString& destination,const 
     }
 }
 QString api(const QString& kind,const QString& module,const QString& version) {
-    return "https://sapi.moecube.com:444/release/update/"+kind+"/"+module+"/"+version+"?platform=win32&locale=zh-CN&arch=x64";
+    // 只读接口优先标准 HTTPS。增量包创建保留原来的 POST 地址，不自动重发。
+    const QString server=kind=="update"?"https://sapi.moecube.com:444":"https://sapi.moecube.com";
+    return server+"/release/update/"+kind+"/"+module+"/"+version+"?platform=win32&locale=zh-CN&arch=x64";
 }
 QList<QUrl> downloadSources(const ResourcePackage& package) {
     auto sources=package.urls;
@@ -186,6 +223,60 @@ void validateDatabase(const QString& file) {
     }
     QSqlDatabase::removeDatabase(name);if(!ok)fail(QStringLiteral("下载的卡库无法使用，已保留旧资源。"));
 }
+}
+
+QList<QUrl> preferredResourceSources(QNetworkAccessManager& network,const ResourcePackage& package,qint64 offset) {
+    auto sources=downloadSources(package);
+    constexpr qint64 sample=256*1024;
+    if(sources.size()<2 || package.size-offset<4*sample)return sources;
+    // 两条线路同时取相同区间，比较实际传完小段所需的时间。未响应的节点不阻塞正式下载。
+    QEventLoop loop;
+    QTimer deadline,cancel;
+    deadline.setSingleShot(true);
+    QObject::connect(&deadline,&QTimer::timeout,&loop,&QEventLoop::quit);
+    QObject::connect(&cancel,&QTimer::timeout,&loop,[&] {
+        if(QThread::currentThread()->isInterruptionRequested())loop.quit();
+    });
+    const auto last=offset+sample-1;
+    QList<QNetworkReply*> replies;
+    QUrl winner;
+    int pending=0;
+    for(const auto& url:sources) {
+        if(!officialUrl(url))continue;
+        auto request=downloadRequest(url);
+        request.setRawHeader("Accept-Encoding","identity");
+        request.setRawHeader("Range","bytes="+QByteArray::number(offset)+"-"+QByteArray::number(last));
+        auto* reply=network.get(request);
+        reply->setReadBufferSize(sample+1);
+        replies.append(reply);
+        ++pending;
+        QObject::connect(reply,&QNetworkReply::finished,&loop,[&,reply,url] {
+            --pending;
+            if(winner.isEmpty() && reply->error()==QNetworkReply::NoError &&
+               reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()==206 &&
+               matchesRange(reply,offset,last,package.size) && reply->bytesAvailable()==sample)
+                winner=url;
+            if(!pending || !winner.isEmpty())loop.quit();
+        });
+        QObject::connect(reply,&QNetworkReply::metaDataChanged,&loop,[reply] {
+            // 测速时不接受整包响应或自动重定向，避免重复下载整包。
+            if(reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=206)reply->abort();
+        });
+        if(replies.size()==2)break;
+    }
+    deadline.start(4500);cancel.start(100);
+    if(pending)loop.exec();
+    for(auto* reply:replies) {
+        QObject::disconnect(reply,nullptr,&loop,nullptr);
+        if(!reply->isFinished())reply->abort();
+        delete reply;
+    }
+    checkCancelled();
+    if(!winner.isEmpty()) {
+        sources.move(sources.indexOf(winner),0);
+        qInfo().noquote()<<"资源测速优先节点"<<winner.host();
+    }
+    return sources;
 }
 
 bool safeResourcePath(const QString& path) {
@@ -317,11 +408,11 @@ QByteArray ResourceUpdate::fetch(QNetworkAccessManager& network,const QUrl& url,
 }
 QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& url,qint64 limit,
                                     const QString& label,const QUrl& mirror) {
-    // 只读清单失败时改走同一官方接口的标准 HTTPS 端口，不重复提交增量包请求。
+    // 优先标准 HTTPS，保留原端口供只读请求回退。
     QUrl fallback=mirror;
-    if(fallback.isEmpty() && url.host()=="sapi.moecube.com" && url.port()==444) {
+    if(fallback.isEmpty() && url.host()=="sapi.moecube.com" && url.port(443)==443) {
         fallback=url;
-        fallback.setPort(-1);
+        fallback.setPort(444);
     }
     for(int attempt=0;attempt<2;++attempt) {
         checkCancelled();
@@ -336,6 +427,64 @@ QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& u
         }
     }
     fail(QStringLiteral("暂时无法获取%1，请稍后重试。").arg(label));return {};
+}
+void ResourceUpdate::download(QNetworkAccessManager& network,const ResourcePackage& package,const QString& archive,
+                              const QString& label,qint64 completed,qint64 total) {
+    if(QFileInfo(archive).size()==package.size && digest(archive)==package.sha256)return;
+    // 按清单摘要区分断点，同一个包切换节点或重启后都可以复用。
+    const auto partial=home_+"/downloads/"+QString::fromLatin1(package.sha256)+".part";
+    rejectLinks(partial);
+    QFile file(partial);
+    if(!file.open(QIODevice::ReadWrite))fail(QStringLiteral("无法写入下载缓存。"));
+    const auto reset=[&] {
+        if(!file.resize(0) || !file.seek(0))fail(QStringLiteral("无法重置下载缓存。"));
+    };
+    const auto verified=[&] {
+        if(file.size()!=package.size)return false;
+        if(!file.flush())fail(QStringLiteral("无法保存下载包。"));
+        return digest(partial)==package.sha256;
+    };
+    const auto report=[&](qint64 n) {
+        emit progress(QStringLiteral("正在下载%1  %2 / %3 MB").arg(label)
+            .arg((completed+n)/1048576.0,0,'f',1).arg(total/1048576.0,0,'f',1),
+            double(completed+n)/qMax<qint64>(1,total));
+    };
+    if(!verified()) {
+        if(file.size()>=package.size)reset();
+        emit waitingForPackage(label);
+        const auto sources=preferredResourceSources(network,package,file.size());
+        QString error=QStringLiteral("资源包下载不完整。");
+        bool valid=false,retriedClean=false;
+        for(qsizetype i=0;i<sources.size();++i) {
+            checkCancelled();
+            const auto offset=file.size();
+            if(!file.seek(offset))fail(QStringLiteral("无法定位下载缓存。"));
+            if(i>0)emit waitingForPackage(label);
+            if(offset)report(offset);
+            try {
+                fetch(network,sources.at(i),package.size,&file,{},report);
+                error=QStringLiteral("资源包下载不完整。");
+            } catch(const std::exception& e) {
+                checkCancelled();
+                if(file.error()!=QFileDevice::NoError)throw;
+                error=QString::fromUtf8(e.what());
+            }
+            checkCancelled();
+            if(!file.flush())fail(QStringLiteral("无法保存下载包。"));
+            if(file.size()<package.size)continue;
+            if(verified()){valid=true;break;}
+            reset();
+            error=QStringLiteral("资源包 SHA-256 校验失败。");
+            // 旧断点损坏时，最后一个节点也有一次从头下载的机会。
+            if(offset && i+1==sources.size() && !retriedClean){retriedClean=true;--i;}
+        }
+        if(!valid)fail(error);
+    }
+    file.close();
+    checkCancelled();
+    rejectLinks(archive);
+    if(QFileInfo::exists(archive) && !QFile::remove(archive))fail(QStringLiteral("无法替换失效的下载包。"));
+    if(!file.rename(archive))fail(QStringLiteral("无法保存下载包。"));
 }
 void ResourceUpdate::install(QNetworkAccessManager& network,const QString& module,const QString& version,
                              const QByteArray& checksumBytes,const QString& previous,const QString& destination,
@@ -372,22 +521,7 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     qint64 total=0,completed=0;for(const auto& p:packages)total+=p.size;
     for(const auto& package:packages){
         checkCancelled();const auto archive=home_+"/downloads/"+package.name;rejectLinks(archive);
-        bool valid=QFileInfo(archive).size()==package.size && QFileInfo::exists(archive) && digest(archive)==package.sha256;
-        if(!valid){
-            QString lastError;
-            for(const auto& url:downloadSources(package)){
-                try {
-                    QSaveFile output(archive);if(!output.open(QIODevice::WriteOnly))fail(QStringLiteral("无法写入下载缓存。"));
-                    emit waitingForPackage(label);
-                    fetch(network,url,package.size,&output,{},[&](qint64 n){emit progress(QStringLiteral("正在下载%1  %2 / %3 MB").arg(label).arg((completed+n)/1048576.0,0,'f',1).arg(total/1048576.0,0,'f',1),double(completed+n)/qMax<qint64>(1,total));});
-                    if(output.size()!=package.size)fail(QStringLiteral("资源包下载不完整。"));
-                    if(!output.commit())fail(QStringLiteral("无法保存下载包。"));
-                    if(digest(archive)!=package.sha256)fail(QStringLiteral("资源包 SHA-256 校验失败。"));
-                    valid=true;break;
-                }catch(const std::exception& e){lastError=QString::fromUtf8(e.what());checkCancelled();}
-            }
-            if(!valid)fail(lastError);
-        }
+        download(network,package,archive,label,completed,total);
         completed+=package.size;emit progress(QStringLiteral("正在验证并解包资源…"),-1);
         extractPackage(archive,stage.path(),manifest,changedNames);
     }

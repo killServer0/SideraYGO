@@ -53,6 +53,50 @@ public:
     using ResourceUpdate::fetch;
 };
 
+class RangeReply final : public QNetworkReply {
+    QByteArray data_;
+public:
+    RangeReply(const QNetworkRequest& request, QObject* parent, int status, QByteArray range,
+               QByteArray data, int delay) : QNetworkReply(parent) {
+        setRequest(request);setUrl(request.url());
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute,status);
+        if(!range.isEmpty())setRawHeader("Content-Range",range);
+        open(QIODevice::ReadOnly);
+        QTimer::singleShot(delay,this,[this,data] {
+            if(isFinished())return;
+            data_=data;emit readyRead();
+            if(!isFinished()){setFinished(true);emit finished();}
+        });
+    }
+    void abort() override {
+        if(isFinished())return;
+        setError(OperationCanceledError,"cancelled");setFinished(true);emit finished();
+    }
+    qint64 bytesAvailable() const override {return data_.size()+QNetworkReply::bytesAvailable();}
+protected:
+    qint64 readData(char* target,qint64 max) override {
+        const auto count=qMin(max,qint64(data_.size()));
+        if(!count)return isFinished()?-1:0;
+        std::memcpy(target,data_.constData(),count);data_.remove(0,count);return count;
+    }
+};
+
+class RangeNetwork final : public QNetworkAccessManager {
+public:
+    int status=206;
+    QByteArray responseRange="bytes 3-5/6",payload="def";
+    QList<QByteArray> requested;
+    QString fastHost;
+protected:
+    QNetworkReply* createRequest(Operation,const QNetworkRequest& request,QIODevice*) override {
+        requested.append(request.rawHeader("Range"));
+        if(status==416 && requested.last().isEmpty())
+            return new RangeReply(request,this,200,{},payload,1);
+        const int delay=fastHost.isEmpty() || request.url().host()==fastHost?1:100;
+        return new RangeReply(request,this,status,responseRange,payload,delay);
+    }
+};
+
 class FixtureUpdate:public sidera::ResourceUpdate {
 public:
     using ResourceUpdate::ResourceUpdate;
@@ -60,6 +104,8 @@ public:
     bool baseUnavailable=false,primaryUnavailable=false;
     QStringList catalogHosts;
     bool primaryApiDown=false,primaryPackageDown=false;
+    bool disconnect=false;
+    QList<qint64> offsets;
     QList<int> basePorts,linkPorts;
     QStringList packageHosts;
     int extraFailures=0,baseChecks=0,extraChecks=0;
@@ -75,12 +121,12 @@ protected:
         if(url.path().contains("checksums/ygopro/")) {
             ++baseChecks;
             basePorts.append(url.port(443));
-            if(primaryApiDown && url.port()==444)throw std::runtime_error("blocked port");
+            if(primaryApiDown && url.port(443)==443)throw std::runtime_error("blocked port");
             if(baseUnavailable)throw std::runtime_error("base timeout");
         }
         if(url.path().contains("metalinks/ygopro/")) {
             linkPorts.append(url.port(443));
-            if(primaryApiDown && url.port()==444)throw std::runtime_error("blocked port");
+            if(primaryApiDown && url.port(443)==443)throw std::runtime_error("blocked port");
         }
         if(output){
             packageHosts.append(url.host());
@@ -97,7 +143,15 @@ protected:
         else {bytes=archive;++downloads;if(corrupt)bytes[0]=char(bytes[0]^1);if(cancelOnDownload)requestInterruption();}
         if(bytes.size()>limit)throw std::runtime_error("fixture response exceeds limit");
         if(output && diskFull)throw std::runtime_error("fixture disk full");
-        if(output){if(output->write(bytes)!=bytes.size())throw std::runtime_error("fixture write failed");return {};}
+        if(output){
+            offsets.append(output->pos());
+            bytes.remove(0,output->pos());
+            const bool drop=disconnect && offsets.size()==1;
+            if(drop)bytes.truncate(bytes.size()/2);
+            if(output->write(bytes)!=bytes.size())throw std::runtime_error("fixture write failed");
+            if(drop)throw std::runtime_error("fixture disconnected");
+            return {};
+        }
         return bytes;
     }
 };
@@ -156,14 +210,89 @@ class ResourceTest:public QObject {
     }
     void execute(FixtureUpdate& update) {QSignalSpy finished(&update,&QThread::finished);update.start();QVERIFY(finished.wait(30000));update.wait();}
 private slots:
+    void fasterNodeWins() {
+        RangeNetwork network;
+        network.payload=QByteArray(256*1024,'x');
+        network.responseRange="bytes 1024-263167/2097152";
+        sidera::ResourcePackage package;
+        package.name="fixture.tar.zst";package.size=2097152;
+        package.urls={QUrl("https://cdncf.moecube.com/apprelease/packages/fixture.tar.zst")};
+        for(const auto& host:QStringList{"cdntx.moecube.com","cdncf.moecube.com"}) {
+            network.fastHost=host;
+            const auto ranked=sidera::preferredResourceSources(network,package,1024);
+            QCOMPARE(ranked.first().host(),host);
+            QCOMPARE(network.requested,QList<QByteArray>({"bytes=1024-263167","bytes=1024-263167"}));
+            network.requested.clear();
+        }
+        network.fastHost="cdntx.moecube.com";
+        network.responseRange="bytes 0-262143/2097152";
+        QCOMPARE(sidera::preferredResourceSources(network,package,1024).first(),package.urls.first());
+    }
+    void resumeUsesMatchingRangeOrRestartsWithFullBody() {
+        QTemporaryDir temp;RequestProbe update(temp.path());RangeNetwork network;
+        const QUrl url("https://cdncf.moecube.com/fixture.tar.zst");
+        QFile output(temp.filePath("download.part"));QVERIFY(output.open(QIODevice::ReadWrite));
+        QCOMPARE(output.write("abc"),3);
+        network.responseRange="bytes 2-4/6";
+        QVERIFY_EXCEPTION_THROWN(update.fetch(network,url,6,&output),std::runtime_error);
+        QCOMPARE(output.size(),3);
+        network.responseRange="bytes 3-5/7";
+        QVERIFY_EXCEPTION_THROWN(update.fetch(network,url,6,&output),std::runtime_error);
+        QCOMPARE(output.size(),3);
+        network.responseRange="bytes 3-5/6";
+        qint64 progress=0;
+        update.fetch(network,url,6,&output,{},[&](qint64 n){progress=n;});
+        QCOMPARE(network.requested.last(),QByteArray("bytes=3-"));
+        QCOMPARE(progress,6);
+        QVERIFY(output.seek(0));QCOMPARE(output.readAll(),QByteArray("abcdef"));
+        QVERIFY(output.resize(3));QVERIFY(output.seek(3));
+        network.status=200;network.responseRange.clear();network.payload="uvwxyz";
+        update.fetch(network,url,6,&output);
+        QVERIFY(output.seek(0));QCOMPARE(output.readAll(),QByteArray("uvwxyz"));
+        QVERIFY(output.resize(3));QVERIFY(output.seek(3));
+        network.status=416;network.requested.clear();network.payload="123456";
+        update.fetch(network,url,6,&output);
+        QCOMPARE(network.requested,QList<QByteArray>({"bytes=3-",""}));
+        QVERIFY(output.seek(0));QCOMPARE(output.readAll(),QByteArray("123456"));
+    }
+    void interruptedPackageResumesAcrossLaunches() {
+        QTemporaryDir temp;const auto home=temp.filePath("resources");
+        FixtureUpdate first(home);prepareFixture(first,temp.path());first.disconnect=true;
+        execute(first);QVERIFY(!first.succeeded);QVERIFY(sidera::activeResourceRoot(home).isEmpty());
+        FixtureUpdate second(home);
+        second.checksums=first.checksums;second.extraChecksums=first.extraChecksums;
+        second.archive=first.archive;second.metalink=first.metalink;
+        execute(second);QVERIFY2(second.succeeded,qPrintable(second.error));
+        QCOMPARE(second.offsets,QList<qint64>({first.archive.size()/2}));
+        QCOMPARE(second.basePorts,QList<int>({443}));
+        QCOMPARE(second.linkPorts,QList<int>({443}));
+        QVERIFY(QDir(home+"/downloads").entryList({"*.part"},QDir::Files).isEmpty());
+    }
+    void corruptPrefixRetriesWithoutRange() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.disconnect=true;update.corrupt=true;
+        execute(update);QVERIFY(!update.succeeded);
+        update.disconnect=false;update.corrupt=false;update.offsets.clear();
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.offsets,QList<qint64>({update.archive.size()/2,0}));
+    }
     void firstInstallCanSwitchOfficialEndpoints() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
         update.primaryApiDown=true;
         execute(update);
         QVERIFY2(update.succeeded,qPrintable(update.error));
-        QCOMPARE(update.basePorts,QList<int>({444,443}));
-        QCOMPARE(update.linkPorts,QList<int>({444,443}));
+        QCOMPARE(update.basePorts,QList<int>({443,444}));
+        QCOMPARE(update.linkPorts,QList<int>({443,444}));
         QVERIFY(!sidera::activeSuperPreRoot(update.home()).isEmpty());
+    }
+    void interruptedPackageContinuesOnMirror() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        const auto name=QCryptographicHash::hash(update.archive,QCryptographicHash::Sha256).toHex()+".tar.zst";
+        update.metalink.replace("fixture.tar.zst","apprelease/packages/"+name);
+        update.disconnect=true;
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com","cdntx.moecube.com"}));
+        QCOMPARE(update.offsets,QList<qint64>({0,update.archive.size()/2}));
     }
     void unavailablePackageUsesVerifiedOfficialMirror() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
