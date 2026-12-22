@@ -9,5 +9,6 @@ bool migrateLegacyProfile(QSettings& previous, QSettings& current,
 bool migratePreviousProfiles(QSettings& original, QSettings& intermediate, QSettings& current,
                              const QString& originalDirectory, const QString& intermediateDirectory,
                              const QString& currentDirectory);
+int runningBuild(const QString& programDirectory);
 void initializeIdentity();
 }

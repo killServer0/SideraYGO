@@ -317,7 +317,7 @@ void DuelSession::receive() {
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 void DuelSession::startPresentationTimer(int duration,bool moving) {
-    // 飞牌和整叠洗牌的首帧可能晚于消息计时。界面已接手移动时由动画结束续播，
+    // 实体卡动画的首帧可能晚于消息计时。界面已接手移动时由动画结束续播，
     // 窗口隐藏或渲染暂停时仍有超时兜底。其他演出保留各自的放行时间。
     waitingForLanding_=moving && animationBusy_;
     presentationTimer_.start(duration+(waitingForLanding_?250:0));
@@ -671,7 +671,11 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
             bool moving=msg==50;
             for(const auto& value:std::as_const(events)) {
                 const auto event=value.toMap();emit animationRequested(event);
-                if(event.value("kind")=="shuffle")moving=true;
+                // 抽卡、换位等不同消息都可能生成飞牌。取对象也要等最后一张归位。
+                const auto kind=event.value("kind").toString();
+                if(kind=="move" || kind=="position" || kind=="shuffle" || kind=="shuffleHand"
+                    || kind=="shuffleSet" || kind=="target")
+                    moving=true;
                 // 桌面余光可以与下一条消息并行，实体移动和公开确认仍按顺序完成。
                 const int hold=event.value("hold",event.value("duration")).toInt();
                 duration=qMax(duration,hold+event.value("delay").toInt());
@@ -791,8 +795,6 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     const auto cardAt=[](const DuelState& state,int p,int l,int s,int pos) {
         return l?state.card(state.instanceAt(p,l,s,(l&0x80)?pos:0)):QVariantMap{};
     };
-    // 出发点取移动前的牌堆和手牌数量，落点使用更新后的场面。
-    const auto oldScene=(msg==50 || msg==90)?before.scene():QVariantMap{};
     const auto departure=[](QVariantMap& event,int from,int to,quint32 reason) {
         if((from!=4 && from!=8) || from==to)return;
         if(reason&1) event["departure"]="destroy";
@@ -806,11 +808,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             auto from=before.locationOf(id);
             const auto to=state_.locationOf(id);
             const int l=from.value("location").toInt();
-            if(l!=4 && l!=8) {
-                const auto side=from.value("player").toInt()?QStringLiteral("opponent"):QStringLiteral("own");
-                const auto zone=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":"Extra";
-                from["count"]=oldScene.value(side+zone).toList().size();
-            }
+            if(l!=4 && l!=8)
+                from["count"]=before.zoneSize(from.value("player").toInt()^before.perspectivePlayer,l);
             QVariantMap event{{"kind","move"},{"from",from},{"to",to},{"fromCard",before.card(id)},
                 {"card",state_.card(id)},{"duration",220},{"delay",int(i*span/(moved.size()-1))}};
             departure(event,l,to.value("location").toInt(),reason);
@@ -821,11 +820,7 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();const auto reason=r.u32();
         if(l || nl) {
             auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
-            const auto zoneName=l==1?"Deck":l==2?"Hand":l==16?"Grave":l==32?"Banished":l==64?"Extra":nullptr;
-            if(zoneName) {
-                const auto side=p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent");
-                source["count"]=oldScene.value(side+zoneName).toList().size();
-            }
+            if(l==1 || l==2 || l==16 || l==32 || l==64)source["count"]=before.zoneSize(p,l);
             const bool samePile=p==np && l==nl && (l&0x71);
             // 排序先逐张刷新原位，再逐张挪到卡组底。只在第一条消息播一次回收。
             if(l==1 && samePile && revealedDeckCards_.contains(before.instanceAt(p,l,s))) {
@@ -876,14 +871,13 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             }
         }
     } else if(msg==90) {
-        int p=r.u8(),count=r.u8();const bool own=p==state_.perspectivePlayer;
-        const int first=oldScene.value(own?"ownHand":"opponentHand").toList().size();
-        const auto deck=oldScene.value(own?"ownDeck":"opponentDeck").toList();
+        const int p=r.u8(),count=r.u8();
+        const int first=before.handSize(p),deckSize=before.zoneSize(p,1);
         for(int i=0;i<count;++i) {
-            const int remaining=int(deck.size())-i;
+            const int remaining=deckSize-i;
             auto from=location(p,1,remaining-1,8);
             from["count"]=remaining;
-            auto top=deck.value(remaining-1).toMap();
+            auto top=cardAt(before,p,1,remaining-1,0);
             if(top.value("faceDown").toBool())top={{"code",0},{"known",false},{"instance",top.value("instance")}};
             events.append(QVariantMap{{"kind","move"},{"duration",167},{"delay",count>8?i*300/(count-1):i*83/2},{"from",from},{"to",location(p,2,first+i,1)},
                 {"card",cardAt(state_,p,2,first+i,0)},{"fromCard",top}});
@@ -930,22 +924,23 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         }
     } else if(msg==32 || msg==33 || msg==39) {
         const int p=r.u8(),l=msg==32?1:msg==33?2:64;
-        const auto key=(p==state_.perspectivePlayer?QStringLiteral("own"):QStringLiteral("opponent"))+(l==1?"Deck":l==2?"Hand":"Extra");
-        const auto cards=state_.scene().value(key).toList();
+        const int count=state_.zoneSize(p,l);
         if(msg==33 && (replayMode_ || p==state_.perspectivePlayer)) {
             // 洗手后同名卡可能重建实例。只用卡号配对画面位置，不改服务端顺序或实例关系。
             // 原位相同的卡不动，剩下的同名卡按原顺序各取一次；不推断未公开卡。
-            const auto old=before.scene().value(key).toList();
-            if(old.size()!=cards.size())return events;
+            if(before.handSize(p)!=count)return events;
+            QList<QVariantMap> old,cards;
             QMap<quint32,QList<int>> sources;
-            for(int i=0;i<old.size();++i) {
-                const auto code=old[i].toMap()["code"].toUInt();
-                if(code && code!=cards[i].toMap()["code"].toUInt())sources[code].append(i);
+            for(int i=0;i<count;++i) {
+                old.append(cardAt(before,p,2,i,0));
+                cards.append(cardAt(state_,p,2,i,0));
+                const auto code=old.at(i).value("code").toUInt();
+                if(code && code!=cards.at(i).value("code").toUInt())sources[code].append(i);
             }
-            for(int i=0;i<cards.size();++i) {
-                const auto card=cards[i].toMap();
+            for(int i=0;i<count;++i) {
+                const auto& card=cards.at(i);
                 const auto code=card["code"].toUInt();
-                if(!code || code==old[i].toMap()["code"].toUInt() || sources[code].isEmpty())continue;
+                if(!code || code==old.at(i).value("code").toUInt() || sources[code].isEmpty())continue;
                 const int from=sources[code].takeFirst();
                 events.append(QVariantMap{{"kind","move"},{"from",location(p,2,from,1)},{"to",location(p,2,i,1)},
                     {"fromCard",old[from]},{"card",card},{"duration",167}});
@@ -953,8 +948,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             return events;
         }
         const int afterReturn=events.isEmpty()?0:events.first().toMap().value("duration").toInt();
-        for(int i=0;i<cards.size();++i) {
-            auto card=cards[i].toMap();if(l==64 && !card.value("faceDown").toBool())continue;
+        for(int i=0;i<count;++i) {
+            const auto card=cardAt(state_,p,l,i,0);
+            if(l==64 && !card.value("faceDown").toBool())continue;
             auto concealed=card;concealed["code"]=0;concealed["known"]=false;
             events.append(QVariantMap{{"kind",l==2?"shuffleHand":"shuffle"},{"from",location(p,l,i,l==2?1:8)},
                 {"to",location(p,l,i,l==2?1:8)},{"card",card},{"fromCard",concealed},{"duration",l==2?417:500},{"delay",afterReturn}});
@@ -963,9 +959,9 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         }
     } else if(msg==37 || msg==38) {
         for(int p=0;p<2;++p) {
-            const auto cards=state_.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList();
-            if(cards.isEmpty())continue;
-            const auto card=cards.last().toMap();const int id=card.value("instance").toInt();
+            const int count=state_.zoneSize(p,1);
+            if(!count)continue;
+            const auto card=cardAt(state_,p,1,count-1,0);const int id=card.value("instance").toInt();
             if(msg==38 && card.value("faceDown")==before.card(id).value("faceDown"))continue;
             const auto pos=state_.locationOf(id);
             events.append(QVariantMap{{"kind","position"},{"from",pos},{"to",pos},{"card",card},{"fromCard",before.card(id)},{"duration",msg==37?167:83}});
@@ -1025,11 +1021,28 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         if(state_.chainCount>1 || drawSingleChain)events.append(QVariantMap{{"kind","chainSolve"},{"number",number},{"duration",125}});
     } else if(msg==81 || msg==83 || msg==101 || msg==102) {
         int count=1;if(msg==81) {r.u8();count=r.u8();}else if(msg==83)count=r.u8();else r.u16();
+        int fieldReady=0;
+        QHash<int,int> pileReady;
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8(),sub=(msg==81||msg==83)?r.u8():0;
             const auto card=cardAt(state_,p,l,s,sub),pos=state_.locationOf(card.value("instance").toInt());
+            int duration=msg==101||msg==102?667:500,delay=msg==83?i*500:0;
+            if(msg==83 && quickAnimation) {
+                delay=qMin(120,i*30);
+                if(l==4 || l==8) {
+                    // 场上逐张闪三次，每次淡出和恢复各占五帧。
+                    delay=qMax(delay,fieldReady);
+                    fieldReady=delay+duration;
+                } else if(l==16 || l==32) {
+                    // 每个牌堆只有一个横移位置，上一张归位后再展示下一张。
+                    duration=200;
+                    const int pile=(p<<8)|l;
+                    delay=qMax(delay,pileReady.value(pile));
+                    pileReady[pile]=delay+duration;
+                } else duration=150;
+            }
             events.append(QVariantMap{{"kind",msg==83?"target":"highlight"},{"from",pos},{"to",pos},{"card",card},{"fromCard",card},
-                {"duration",msg==101||msg==102?667:500},{"delay",msg==83?i*500:0}});
+                {"duration",duration},{"delay",delay}});
         }
     } else if(msg==133) {
         const int result=r.u8(),a=result&3,b=(result>>2)&3;
@@ -1072,12 +1085,12 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         const int player=r.u8();if(msg==31)r.u8();const int count=r.u8();
         if(msg==30 && count>1) {
             const int side=player^state_.perspectivePlayer;
-            const auto deck=state_.scene().value(side?"opponentDeck":"ownDeck").toList();
+            const int deckSize=state_.zoneSize(player,1);
             QVariantList cards;
             int lastFlip=-1;
             returningDeckCards_=false;
             for(int i=0;i<count;++i) {
-                const auto card=deck.at(deck.size()-1-i).toMap();
+                const auto card=cardAt(state_,player,1,deckSize-1-i,0);
                 revealedDeckCards_.insert(card.value("instance").toInt());
                 if(card.value("faceDown").toBool() && card.value("known").toBool())lastFlip=i;
                 cards.append(card);
@@ -1085,15 +1098,17 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             // 先铺稳，再从左向右翻。卡组倒置时按每张牌的实际朝向判断。
             const int span=qMin(360,40*(count-1));
             const int open=lastFlip<0?240:300+180+qRound(double(lastFlip)*span/(count-1));
-            return {QVariantMap{{"kind","deckReveal"},{"player",side},{"cards",cards},{"count",deck.size()},
+            return {QVariantMap{{"kind","deckReveal"},{"player",side},{"cards",cards},{"count",deckSize},
                 {"span",span},{"open",open},{"duration",open+(side || replayMode_ || observer()?650:0)}}};
         }
-        const auto key=player==state_.perspectivePlayer?"ownExtra":"opponentExtra";
-        int top=int(state_.scene().value(key).toList().size())-1;
-        if(msg==42) {const auto cards=state_.scene().value(key).toList();while(top>=0 && !cards[top].toMap().value("faceDown").toBool())--top;}
+        int top=-1;
+        if(msg==42) {
+            top=state_.zoneSize(player,64)-1;
+            while(top>=0 && !cardAt(state_,player,64,top,0).value("faceDown").toBool())--top;
+        }
         for(int i=0;i<count;++i) {
             const auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();
-            if(msg==30) {p=player;l=1;s=int(state_.scene().value(p==state_.perspectivePlayer?"ownDeck":"opponentDeck").toList().size())-1-i;}
+            if(msg==30) {p=player;l=1;s=state_.zoneSize(p,1)-1-i;}
             else if(msg==42) {p=player;l=64;s=top-i;}
             if(!l || (msg==31 && !(l&14)))continue;
             const int id=state_.instanceAt(p,l,s);auto card=state_.card(id),from=before.card(id);
@@ -1134,14 +1149,15 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     }
     // 手牌增减后，其余手牌也滑动到新位置，避免只有操作卡移动、其余卡瞬移。
     if(msg==50 || msg==90) for(int p=0;p<2;++p) {
-        const auto key=p==state_.perspectivePlayer?"ownHand":"opponentHand";
-        const auto old=oldScene.value(key).toList(),now=state_.scene().value(key).toList();
-        for(int i=0;i<old.size();++i) {
-            const auto card=old[i].toMap();const int id=card.value("instance").toInt();const auto to=state_.locationOf(id);
+        // 只为实际换位的卡生成展示数据，避免每次抽牌或移动都构造三份完整牌桌。
+        const int old=before.handSize(p),now=state_.handSize(p);
+        for(int i=0;i<old;++i) {
+            const int id=before.instanceAt(p,2,i);
+            if(old==now && state_.instanceAt(p,2,i)==id)continue;
+            const auto to=state_.locationOf(id);
             if(to.value("location").toInt()!=2 || to.value("player").toInt()!=(p^state_.perspectivePlayer))continue;
-            if(old.size()==now.size() && to.value("sequence").toInt()==i)continue;
-            auto from=location(p,2,i,1);from["count"]=old.size();
-            events.append(QVariantMap{{"kind","move"},{"duration",msg==90?83:167},{"from",from},{"to",to},{"fromCard",card},{"card",state_.card(id)}});
+            auto from=location(p,2,i,1);from["count"]=old;
+            events.append(QVariantMap{{"kind","move"},{"duration",msg==90?83:167},{"from",from},{"to",to},{"fromCard",before.card(id)},{"card",state_.card(id)}});
         }
     }
     if(quickAnimation) for(auto& value:events) {
@@ -1151,7 +1167,6 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
         else if(kind=="showCard")event["duration"]=qMin(500,event["duration"].toInt());
         // 跨区取放共用一个节奏。多张抽卡的错峰和手牌内部让位独立计算。
         else if(kind=="move" || kind=="position" || kind=="peek")event["duration"]=qMin(167,event["duration"].toInt());
-        else if(kind=="target") {event["delay"]=qMin(120,event["delay"].toInt()/500*30);event["duration"]=150;}
         else if(kind=="shuffle")event["duration"]=320;
         else if(kind=="shuffleHand")event["duration"]=260;
         else if(kind=="shuffleSet")event["duration"]=300;

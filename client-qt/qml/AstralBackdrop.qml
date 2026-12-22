@@ -10,6 +10,7 @@ Item {
     id: sky
     required property bool home
     required property bool editing
+    property int runningBuild: 0
     property int variant: 0
     property bool stars: true
     property string backgroundKey: ""
@@ -475,8 +476,10 @@ Item {
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        visible: !!Qt.application.version
-                        text: "v" + Qt.application.version; color: sky.accent
+                        objectName: "runningVersion"
+                        text: (Qt.application.version ? "v" + Qt.application.version + "  ·  " : "")
+                            + (sky.runningBuild > 0 ? "Build " + sky.runningBuild : "开发版")
+                        color: sky.accent
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter

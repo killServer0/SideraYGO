@@ -4,6 +4,8 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSaveFile>
 #include <QDebug>
 namespace sidera {
@@ -29,6 +31,13 @@ bool migratePreviousProfiles(QSettings& original,QSettings& intermediate,QSettin
         || QFile::exists(QDir(intermediateDirectory).filePath("mycard-session.bin"));
     return migrateLegacyProfile(hasIntermediate?intermediate:original,current,
                                 hasIntermediate?intermediateDirectory:originalDirectory,currentDirectory);
+}
+int runningBuild(const QString& programDirectory) {
+    // 更新可能已经切换了 current.txt，当前进程仍以自身目录的发行信息为准。
+    QFile file(QDir(programDirectory).filePath("release.json"));
+    if(!file.open(QIODevice::ReadOnly) || file.size()>16384)return 0;
+    const auto release=QJsonDocument::fromJson(file.readAll()).object();
+    return qMax(0,release.value("build").toInt());
 }
 void initializeIdentity() {
     QCoreApplication::setApplicationName("SideraYGO");

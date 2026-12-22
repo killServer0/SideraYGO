@@ -725,6 +725,15 @@ Item {
                 compare(findChild(settings.contentItem,"cardName-local").visible,i===3)
                 compare(findChild(settings.contentItem,"settingsData").visible,i===1)
                 compare(findChild(settings.contentItem,"settingsAbout").visible,i===2)
+                if(i===2){
+                    const version=findChild(settings.contentItem,"runningVersion")
+                    verify(version && version.visible)
+                    verify(version.text.endsWith("开发版"))
+                    try {
+                        ui.runningBuild=7
+                        verify(version.text.endsWith("Build 7"))
+                    } finally { ui.runningBuild=0 }
+                }
                 compare(bounds,[settings.x,settings.y,settings.width,settings.height])
                 if(i===3){
                     const name = key => findChild(settings.contentItem,"cardName-"+key)

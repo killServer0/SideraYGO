@@ -740,6 +740,8 @@ Item {
                             back: (modelData.location===1 || modelData.location===64) && topCard.faceDown !== false; opponent: modelData.player === 1
                             // 弹出的目标卡自行画框，不能同时标亮另一张堆顶卡。
                             targetHint: targetSlide.visible || pileSlot.spreading ? null : targetSlide.hint
+                            topSliding: targetSlide.visible && targetSlide.targetCard?.instance === pileSlot.topCard.instance
+                            cardBelow: topSliding ? pileSlot.restingCards[pileSlot.restingCards.length-2] ?? null : null
                             moving: field.movingInstances.indexOf(topCard.instance) >= 0
                             activatable: !!field.interaction && field.interaction.zoneActivatable(modelData.player, modelData.location)
                             onActivated: (instance, anchor) => {
@@ -755,12 +757,18 @@ Item {
                                 && h.sourceLocation.player===pileSlot.modelData.player
                                 && h.sourceLocation.location===pileSlot.modelData.location && h.departed) || null
                             readonly property var targetCard: hint ? pileSlot.cards.find(c=>c.instance===hint.instance) : null
-                            readonly property real travel: Math.min(1,Math.min(hint?.progress || 0,1-(hint?.progress || 0))*6)
+                            // 200 ms 内移出、停稳、收回约各占 5、2、5 帧。按进度计算，跟随录像倍速。
+                            readonly property real travel: {
+                                const p=hint?.progress ?? 0
+                                const t=Math.min(1,Math.min(p,1-p)*12/5)
+                                return t*t*(3-2*t)
+                            }
+                            z: zonePile.topSliding ? 0 : -1
                             visible: !pileSlot.spreading && !!hint?.departed && !!targetCard
                                 && [16,32].includes(pileSlot.modelData.location)
                             enabled: false
                             width: zonePile.width; height: zonePile.height
-                            x: zonePile.x+zonePile.topLift.x+(zonePile.opponent ? -1 : 1)*width*0.82*travel*(2-travel)
+                            x: zonePile.x+zonePile.topLift.x+(zonePile.opponent ? -1 : 1)*width*0.82*travel
                             y: zonePile.y+zonePile.topLift.y
                             rotation: zonePile.cardRotation; scale: zonePile.topLift.scale
                             compact: true; traceable: false

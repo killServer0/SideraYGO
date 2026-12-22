@@ -423,6 +423,67 @@ private slots:
         s.seekReplay(begin);events.clear();s.stepReplay();
         QCOMPARE(s.replayPosition(),begin+1);QCOMPARE(events.size(),1);
     }
+    void replayDrawUsesPhysicalZonesAfterPerspectiveSwitch() {
+        DuelSession s;
+        QVERIFY(s.loadReplay(replayCache({start(),draw(0,89631139),draw(0,14558127)})));
+        s.playReplay(false);
+        s.seekReplay(2);
+        s.swapReplayView();
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        s.stepReplay();
+        QCOMPARE(events.size(),2);
+        const auto drawEvent=events[0][0].toMap(),shift=events[1][0].toMap();
+        QCOMPARE(drawEvent["from"].toMap()["player"].toInt(),1);
+        QCOMPARE(drawEvent["from"].toMap()["count"].toInt(),39);
+        QCOMPARE(drawEvent["to"].toMap()["sequence"].toInt(),1);
+        QCOMPARE(drawEvent["card"].toMap()["code"].toUInt(),14558127u);
+        QCOMPARE(shift["from"].toMap()["count"].toInt(),1);
+        QCOMPARE(shift["card"].toMap()["code"].toUInt(),89631139u);
+    }
+    void cardMotionWaitsForDisplayedFrame_data() {
+        QTest::addColumn<QByteArray>("message");
+        QTest::addColumn<QString>("motion");
+        QTest::newRow("draw") << draw(0,89631139) << QString("move");
+        auto multiple=draw(0,89631139);multiple[2]=3;
+        wire::u32(multiple,14558127);wire::u32(multiple,89631139);
+        QTest::newRow("multi-draw") << multiple << QString("move");
+        QByteArray swap=QByteArray::fromHex("210002");
+        wire::u32(swap,14558127);wire::u32(swap,89631139);
+        QTest::newRow("own-hand") << swap << QString("move");
+        QTest::newRow("opponent-hand") << shuffleHand(1,2) << QString("shuffleHand");
+        QByteArray turn(1,char(53));wire::u32(turn,89631139);turn+=QByteArray::fromHex("0004000104");
+        QTest::newRow("position") << turn << QString("position");
+        QTest::newRow("grave-target") << QByteArray::fromHex("530100100000") << QString("target");
+        QTest::newRow("to-grave") << move(0,2,0,0,16,0,1,89631139) << QString("move");
+    }
+    void cardMotionWaitsForDisplayedFrame() {
+        QFETCH(QByteArray,message);
+        QFETCH(QString,motion);
+        DuelSession s;s.setPresentationEnabled(true);
+        const auto cache=[](QByteArray bytes,const QList<QByteArray>& frames) {
+            for(const auto& frame:frames){wire::u32(bytes,frame.size());bytes+=frame;}
+            return bytes;
+        };
+        QVERIFY(s.loadPractice(cache("YQPR1\n",{start(),draw(0,89631139),draw(0,14558127),
+            draw(1,0),draw(1,0),move(0,1,37,0,4,0,1,89631139),move(0,1,36,0,16,0,1,14558127)}),true));
+        int duration=0;
+        connect(&s,&DuelSession::animationRequested,&s,[&](const QVariantMap& event) {
+            if(event["kind"]!=motion)return;
+            duration=qMax(duration,event["duration"].toInt()+event["delay"].toInt());
+            s.setAnimationBusy(true);
+        });
+        QSignalSpy scenes(&s,&DuelSession::stateChanged);
+        QVERIFY(s.loadPractice(cache("YQPD1\n",{message,QByteArray::fromHex("06000104000000"),
+            QByteArray::fromHex("120001fdffffff")}),false));
+        QVERIFY(duration>0);
+        // 模拟渲染晚两帧，下一次场面同步不得抢在实体卡落位前。
+        QTest::qWait(duration+45);
+        QCOMPARE(scenes.size(),1);
+        QVERIFY(s.request().isEmpty());
+        s.setAnimationBusy(false);
+        QTRY_COMPARE(s.request()["message"].toInt(),18);
+        QCOMPARE(scenes.size(),2);
+    }
     void summonLandingRefreshesOnceBeforeNextPlacement() {
         DuelSession s;
         s.setPresentationEnabled(true);
@@ -862,9 +923,31 @@ private slots:
                 QCOMPARE(cue["from"].toMap()["location"].toInt(),4);
             }
             QCOMPARE(events[4][0].toMap()["delay"].toInt(),0);
-            QCOMPARE(events[5][0].toMap()["delay"].toInt(),qRound(30/speed));
+            QCOMPARE(events[4][0].toMap()["duration"].toInt(),qRound(500/speed));
+            QCOMPARE(events[5][0].toMap()["delay"].toInt(),qRound(500/speed));
             QCOMPARE(events[6][0].toMap()["kind"].toString(),QStringLiteral("chainSolve"));
             QCOMPARE(events[6][0].toMap()["duration"].toInt(),qRound(125/speed));
+        }
+    }
+    void targetTimingSeparatesFieldAndPiles() {
+        for(double speed:{1.0,4.0}) {
+            DuelSession s;s.setReplaySpeed(speed);
+            QSignalSpy events(&s,&DuelSession::animationRequested);
+            QVERIFY(s.loadReplay(replayCache({start(),move(0,1,39,0,16,0,1,100),
+                move(0,1,38,0,16,1,1,101),move(1,1,39,1,32,0,1,102),
+                move(1,1,38,1,8,0,8,103),draw(0,104),
+                QByteArray::fromHex("5305 00100000 01200000 00100100 01080000 00020000")})));
+            s.playReplay(false);
+            while(s.replayPosition()<s.replayLength())s.stepReplay();
+            QList<int> durations,delays;
+            for(const auto& args:events) {
+                const auto event=args[0].toMap();
+                if(event["kind"]!="target")continue;
+                durations.append(event["duration"].toInt());
+                delays.append(event["delay"].toInt());
+            }
+            QCOMPARE(durations,QList<int>({qRound(200/speed),qRound(200/speed),qRound(200/speed),qRound(500/speed),qRound(150/speed)}));
+            QCOMPARE(delays,QList<int>({0,qRound(30/speed),qRound(200/speed),qRound(90/speed),qRound(120/speed)}));
         }
     }
     void centralCardPresentationKeepsReadableDisplayCycle() {

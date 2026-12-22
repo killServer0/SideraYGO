@@ -26,11 +26,13 @@ ApplicationWindow {
     }
     color: Theme.canvas
     readonly property alias appearance: sky
+    property int runningBuild: 0
     property bool tabHeld: false
     onActiveChanged: if (!active) tabHeld = false
     readonly property alias dialogBackdrop: workspace
     background: AstralBackdrop {
         id: sky
+        runningBuild: window.runningBuild
         home: window.preparingPractice
         editing: deckEditorDialog.visible
         updateState:window.updateState

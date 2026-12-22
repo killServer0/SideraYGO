@@ -184,6 +184,7 @@ int main(int argc, char* argv[]) {
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });
     engine.rootContext()->setContextProperty("client", &controller);
     engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)},
+                                 {QStringLiteral("runningBuild"),sidera::runningBuild(QCoreApplication::applicationDirPath())},
                                  {QStringLiteral("startupAnimation"), !smokeProfile && !parser.isSet("join") && !parser.isSet("connection-check")},
                                  {QStringLiteral("videoExport"),QVariant::fromValue<QObject*>(&video)},
                                  {QStringLiteral("clientUpdater"),QVariant::fromValue<QObject*>(&clientRelease)}});

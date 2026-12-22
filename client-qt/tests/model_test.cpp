@@ -801,6 +801,22 @@ private slots:
         index.clear();
         QCOMPARE(index.rowCount(),0);
     }
+    void runningBuildUsesOnlyThisProgramDirectory() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QCOMPARE(runningBuild(dir.path()),0);
+        QFile file(dir.filePath("release.json"));
+        const auto check=[&](const QByteArray& data,int expected) {
+            QVERIFY(file.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            QCOMPARE(file.write(data),data.size());
+            file.close();
+            QCOMPARE(runningBuild(dir.path()),expected);
+        };
+        check("invalid",0);
+        check(R"({"build":-1})",0);
+        check(R"({"build":1.5})",0);
+        check(R"({"build":7})",7);
+    }
     void legacyProfileMigratesOnceWithoutReplacingNewData() {
         QTemporaryDir dir;QSettings previous(dir.filePath("old.ini"),QSettings::IniFormat),current(dir.filePath("new.ini"),QSettings::IniFormat);
         previous.setValue("home/deck","old.ydk");QDir().mkpath(dir.filePath("old"));

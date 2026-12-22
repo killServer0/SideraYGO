@@ -47,8 +47,9 @@ public:
     QVariantMap card(int id) const;
     QVariantMap locationOf(int id) const;
     int instanceAt(int player, int location, int sequence, int sub = 0) const;
-    int handSize(int player) const {return int(zone(player,2).size());}
-    int ownDeckSize() const {return int(zone(perspectivePlayer,1).size());}
+    int zoneSize(int player,int location) const {return int(zone(player,location).size());}
+    int handSize(int player) const {return zoneSize(player,2);}
+    int ownDeckSize() const {return zoneSize(perspectivePlayer,1);}
     QMap<quint32,int> remainingMain(const QList<quint32>& submitted) const;
     void confirmIdentity(int player, int location, int sequence, int sub, quint32 code);
     std::function<quint32(quint32)> cardType;

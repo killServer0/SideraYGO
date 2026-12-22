@@ -21,6 +21,8 @@ Item {
     property bool moving: false
     property bool activatable: false
     property var targetHint: null
+    property bool topSliding: false
+    property var cardBelow: null
     readonly property color edgeColor: "#354254"
     property real fieldCenterX: 500
     property real fieldCenterY: 360
@@ -117,13 +119,26 @@ Item {
             }
         }
     }
+    // 顶牌移出时露出下一张。保留顶牌的纹理和原有牌堆顺序，归位时直接复用。
+    Loader {
+        active: pile.topSliding && !!pile.cardBelow
+        enabled: false
+        width: pile.width; height: pile.height
+        x: pile.topLift.x; y: pile.topLift.y; scale: pile.topLift.scale
+        sourceComponent: CardTile {
+            rotation: pile.cardRotation
+            compact: true; traceable: false
+            backIndex: pile.pileBackIndex
+            cardData: pile.cardBelow ?? ({empty:true})
+        }
+    }
     CardTile {
         id: topTile
         edgeColor: pile.edgeColor
         backIndex: pile.pileBackIndex
         width: pile.width; height: pile.height
         x: pile.topLift.x; y: pile.topLift.y; scale: pile.topLift.scale
-        visible: pile.count > 0 && !pile.moving
+        visible: pile.count > 0 && !pile.moving && !pile.topSliding
         cardData: pile.back ? ({code: 0, kind: "hidden", known: false, empty: false}) : pile.topCard
         rotation: pile.cardRotation
         compact: true

@@ -3747,6 +3747,43 @@ Item {
             verify(tile.muted && mark.visible)
             compare(mark.item.inset,inset)
         }
+        function test_pileTargetTravel_data() {
+            return [{tag:"top",player:0,location:16,index:1},{tag:"below",player:1,location:16,index:0},
+                    {tag:"banished",player:0,location:32,index:0},{tag:"single",player:1,location:32,index:0,single:true}]
+        }
+        function test_pileTargetTravel(data) {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const cards=[{instance:901,known:true,code:89631139},{instance:902,known:true,code:14558127}]
+            if(data.single)cards.pop()
+            const key=(data.player?"opponent":"own")+(data.location===16?"Grave":"Banished")
+            const pos={player:data.player,location:data.location,sequence:data.index}
+            board.field.scene=({[key]:cards})
+            const pile=findChild(board.field,"cardPile-"+data.player+"-"+data.location)
+            const slide=findChild(board.field,"targetSlide-"+data.player+"-"+data.location)
+            const top=findChild(pile,"card-"+cards[cards.length-1].instance)
+            const onTop=data.index===cards.length-1
+            const hint={motion:"target",instance:cards[data.index].instance,departed:true,sourceLocation:pos,pulse:1}
+            const rest=pile.x+pile.topLift.x
+            const path=[]
+            for(let i=0;i<=12;i++){
+                board.field.fieldHints=[Object.assign({},hint,{progress:i/12})]
+                verify(slide.visible)
+                path.push((slide.x-rest)*(data.player?-1:1)/slide.width)
+            }
+            fuzzyCompare(path[0],0,0.001)
+            verify(path[6]>0.75)
+            for(let i=1;i<=6;i++){
+                verify(path[i]>=path[i-1] && path[i]-path[i-1]<0.28,"相邻帧位移过大 "+path)
+                fuzzyCompare(path[i],path[12-i],0.001)
+            }
+            compare(top.visible,!onTop,"同一张顶牌不能同时出现在原地和外侧")
+            if(!onTop)verify(slide.z<pile.z,"堆内目标从顶牌下方滑出")
+            if(onTop && cards.length>1)verify(findChild(pile,"card-901").visible)
+            compare(pile.count,cards.length)
+            board.field.fieldHints=[]
+            verify(!slide.visible && top.visible)
+            compare(pile.topCard.instance,cards[cards.length-1].instance)
+        }
         function test_onlyTargetOutlineFlashes_data() {
             return [{tag:"field",location:4,duration:500},{tag:"fast",location:4,duration:160},
                     {tag:"grave",location:16,duration:500},{tag:"hand",location:2,duration:500}]
