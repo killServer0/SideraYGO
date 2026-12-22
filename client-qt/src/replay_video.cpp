@@ -50,7 +50,7 @@ void ReplayVideo::cancel() {
     cancelled_=true;
     process_.kill();
 }
-void ReplayVideo::start(int first,int last,double speed) {
+void ReplayVideo::start(int first,int last,double speed,bool chat) {
     auto& session=client_.duelSession();
     if(busy() || !session.replayMode() || first<1 || first>last || last>session.replayLength())return;
     error_.clear();result_=QUrl();progress_=0;cancelled_=false;
@@ -66,8 +66,10 @@ void ReplayVideo::start(int first,int last,double speed) {
     if(first>1 || last<session.replayLength())baseName_+=QString(" (%1-%2)").arg(first).arg(last);
     process_.setWorkingDirectory(job_->path());
     timeout_.start(240000);
-    process_.start(program_,{"--render-replay",client_.dataRoot(),engine->superPreRoot(),
-        QString::number(first),QString::number(last),QString::number(session.replayPerspective()),QString::number(speed)});
+    QStringList args{"--render-replay",client_.dataRoot(),engine->superPreRoot(),
+        QString::number(first),QString::number(last),QString::number(session.replayPerspective()),QString::number(speed)};
+    if(chat && session.hasReplayChat())args.append("--with-chat");
+    process_.start(program_,args);
     emit changed();
 }
 void ReplayVideo::complete(int code) {

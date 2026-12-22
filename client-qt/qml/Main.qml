@@ -316,7 +316,7 @@ ApplicationWindow {
     // 扣除外边距和两道栏间距后按 1∶4∶1 分配。边栏取四列牌堆的整倍数，小窗保留十字正文和操作区。
     readonly property int sideGap: 10
     readonly property real columnWidth: (workspace.width - 2 * (workspaceLayout.frameInset + sideGap)) / 6
-    readonly property int sidePanelWidth: preparingPractice
+    readonly property int sidePanelWidth: videoRendering ? Math.round(workspace.width/4)-workspaceLayout.frameInset : preparingPractice
         ? Math.round(Math.max(186, Math.min(264, workspace.width * 0.118)))
         : Math.max(232, 4 * Math.round(columnWidth / 4))
     onPreparingPracticeChanged: pinnedDetail=null
@@ -539,7 +539,7 @@ ApplicationWindow {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.leftMargin: duelBody.inset
-                anchors.rightMargin: duelBody.inset
+                anchors.rightMargin: window.videoRendering ? window.sidePanelWidth + workspaceLayout.frameInset : duelBody.inset
                 spacing: 10
                 Item {
                     id: duelStage
@@ -726,7 +726,7 @@ ApplicationWindow {
                         opacity: window.preparingPractice
                             ? window.homeOpacity * Math.max(0, 1 - (1 - workspace.startupProgress) * 16)
                             : homeTransition.panels
-                        visible: !window.videoRendering && !activityPanel.showSideCards && opacity>0
+                        visible: !activityPanel.showSideCards && opacity>0
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
                         practiceMode:window.practiceLayout && !window.session.takeoverMode
@@ -1032,9 +1032,13 @@ ApplicationWindow {
                 id: activityPanel
                 objectName: "activityPanel"
                 anchors.right: parent.right
-                anchors.top: parent.top; anchors.bottom: parent.bottom
-                width: window.sidePanelWidth
-                visible: !window.videoRendering && !window.preparingPractice
+                anchors.top: parent.top
+                // 成片右栏按 316 个设计像素排版，超采样和降档时保持相同的字号比例。
+                transformOrigin: Item.TopRight
+                scale: window.videoRendering ? window.sidePanelWidth / 316 : 1
+                width: window.sidePanelWidth / scale
+                height: parent.height / scale
+                visible: !window.preparingPractice
                 readonly property bool showSideCards: intermission.idle
                 opacity: homeTransition.panels
                 AstralGlass {
@@ -1125,10 +1129,17 @@ ApplicationWindow {
                     }
                     DuelHistory {
                         objectName: "duelHistory"
+                        visible: !replayControls.showChat || window.videoRendering
                         readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.historyGroups
                         onExpand: duelLogDialog.open()
+                    }
+                    Item {
+                        id: replayChat
+                        objectName: "replayChat"
+                        visible: window.replayLayout && replayControls.showChat && !window.videoRendering
+                        Layout.fillWidth: true; Layout.fillHeight: true
                     }
                 }
                 Rectangle {
@@ -1189,9 +1200,11 @@ ApplicationWindow {
                     id: communication
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    height: window.practiceLayout ? practiceControls.implicitHeight
+                    height: window.videoRendering ? (window.session.hasReplayChat ? parent.height*0.36 : 0)
+                        : window.practiceLayout ? practiceControls.implicitHeight
                         : window.replayLayout ? Math.min(parent.height*0.48, 424) : parent.height*0.28
                     ReplayPanel {
+                        id: replayControls
                         objectName: "replayPanel"
                         anchors.fill: parent
                         visible: window.replayLayout && !window.videoRendering
@@ -1211,12 +1224,14 @@ ApplicationWindow {
                     ChatPanel {
                         objectName: "chatPanel"
                         // 只切换挂载位置，进场时保留消息、滚动位置和输入草稿。
-                        parent: window.inRoom ? roomRail.chatArea : chatHandoff.visible ? chatHandoff : communication
+                        parent: replayChat.visible ? replayChat
+                            : window.inRoom ? roomRail.chatArea : chatHandoff.visible ? chatHandoff : communication
                         ownAvatar: fieldStatus.ownAvatar
                         opponentAvatar: fieldStatus.opponentAvatar
                         anchors.fill: parent
-                        visible: !window.replayLayout && !window.practiceLayout
-                        contentScale: window.inRoom ? 1.08 : chatHandoff.visible
+                        visible: window.videoRendering ? window.session.hasReplayChat
+                            : replayChat.visible || (!window.replayLayout && !window.practiceLayout)
+                        contentScale: window.videoRendering ? 1 : window.inRoom ? 1.08 : chatHandoff.visible
                             ? chatHandoff.blend(1.08, window.sizes.chat / 100) : window.sizes.chat / 100
                         session: window.session
                     }

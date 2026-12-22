@@ -2666,6 +2666,41 @@ private slots:
         s.apply(QByteArray::fromHex("4a"));s.apply(chaining(1,2,1,46986414));
         s.apply(QByteArray::fromHex("050000"));QVERIFY(!s.card(opponent)["effectActive"].toBool());
     }
+    void replayChatFollowsNetworkAndSteps() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto chat=[](int p){QByteArray b;wire::u16(b,p);return wire::packet(0x19,b+wire::utf16("hello",6));};
+        QByteArray yrp("yrp1");wire::u32(yrp,0x1362);wire::u32(yrp,16);yrp.append(20,0);
+        yrp+=wire::utf16("first",20)+wire::utf16("second",20);
+        wire::u32(yrp,8000);wire::u32(yrp,5);wire::u32(yrp,1);yrp.append(20,0);
+        const auto turn=QByteArray::fromHex("2800"),phase=QByteArray::fromHex("290400");
+        auto packets=room(0)+chat(0)+wire::packet(1,start(1))+chat(1)+chat(8)+chat(7)
+            +wire::packet(1,turn)+wire::packet(1,phase)+wire::packet(1,draw(0,100));
+        for(int i=0;i<105;++i)packets+=chat(0);
+        packets+=wire::packet(0x17,yrp)+chat(0)+wire::packet(1,start())+chat(1)+wire::packet(0x17,yrp);
+        peer->write(packets);QTRY_COMPARE(s.unsavedReplayCount(),2);
+        QTemporaryDir tmp;
+        const auto first=tmp.filePath("1.yrp"),second=tmp.filePath("2.yrp");
+        QVERIFY(s.saveReplay(0,QUrl::fromLocalFile(first)));QVERIFY(s.saveReplay(1,QUrl::fromLocalFile(second)));
+        const auto lines=readReplaySetup(first).chat;
+        QCOMPARE(lines.size(),106);QCOMPARE(readReplaySetup(second).chat.size(),1);
+        QCOMPARE(lines.first().toArray()[4].toInt(),1);
+        QCOMPARE(lines.last().toArray()[2].toInt(),90);
+        const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{"first","second"}},{"chat",lines}}).toJson();
+        QByteArray cache="YGEC1\n"+wire::integer(meta.size())+meta;
+        for(const auto& frame:{start(),turn,phase,draw(0,100)})cache+=wire::integer(frame.size())+frame;
+        DuelSession view;QVERIFY(view.loadReplay(cache));view.playReplay(false);
+        QCOMPARE(view.chatEntries().size(),1);QCOMPARE(view.chatEntries()[0].toMap()["author"].toString(),QString("second"));
+        QVERIFY(!view.chatEntries()[0].toMap()["self"].toBool());
+        view.seekReplay(4);QCOMPARE(view.chatEntries().size(),106);
+        view.seekReplay(3);view.swapReplayView();QCOMPARE(view.chatEntries().size(),1);
+        QVERIFY(view.chatEntries()[0].toMap()["self"].toBool());
+        QVERIFY(view.prepareVideoRange(3,4,0));QVERIFY(view.chatEntries().isEmpty());
+        view.advanceVideoStep();view.advanceVideoStep();QCOMPARE(view.chatEntries().size(),105);
+        DuelSession muted;QVERIFY(muted.loadReplay(cache,0,0,false));muted.seekReplay(4);
+        QVERIFY(!muted.hasReplayChat());QVERIFY(muted.chatEntries().isEmpty());
+    }
     void chatNamesFollowTurnOrder_data() {
         QTest::addColumn<int>("seat");QTest::addColumn<bool>("swapped");
         for(int seat:{0,1,7}) for(bool swapped:{false,true})

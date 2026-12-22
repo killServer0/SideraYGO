@@ -176,6 +176,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     earlierOpponentCards_.clear();
     stopShadow();
     journal_={};
+    chatClock_.invalidate();recordedChat_={};
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); chatNotice_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
     clockTimer_.stop();timeLimit_=0;timePlayer_=-1;timeLeft_[0]=timeLeft_[1]=0;
@@ -258,7 +259,7 @@ void DuelSession::leave() {
     error_.clear();
     resultPending_=duelEnded_=drainingDisconnect_=false;
     practiceMode_=takeoverMode_=false;practiceFrames_=0;
-    replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayTurnStarts_.clear();replayPosition_=0;emit replayReset();
+    replayTimer_.stop();replayMode_=replayPlaying_=false;replaySteps_.clear();replayChat_.clear();replayTurnStarts_.clear();replayPosition_=0;emit replayReset();
     presentationTimer_.stop();pendingPresentation_.clear();
     active_=false; send(0x13); socket_->flush(); socket_->disconnectFromHost(); timeout_.stop();
     joined_=inDuel_=ready_=siding_=sideSubmitted_=false; password_.clear();createPacket_.clear(); clearRequest(); status_=QStringLiteral("已离开房间"); emit changed();
@@ -296,6 +297,13 @@ void DuelSession::receive() {
                 Reader(data.mid(1)).end();
                 chatSeatSwap_=0;
             }
+            // 以收包顺序记录，不能取可能还在播放上一动作的 state_。
+            if(op==1 && data.size()>1) {
+                if(quint8(data[1])==4) {
+                    recordedChat_={};chatBytes_=0;chatClock_.start();
+                }
+                if(chatClock_.isValid())chatAnchor_.advance(quint8(data[1]));
+            } else if(op==7 || op==8 || op==0x16)chatClock_.invalidate();
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
             // 完整对局帧或错误一到就结束等待，避免把动画排队算进网络延迟。
@@ -373,7 +381,7 @@ bool DuelSession::presentMoveBatch() {
         if(replayMode_ || takeoverMode_)recordReplayEvent(message);
         else journal_.record(message,state_,gameNumber_,!practiceMode_ && !probeRoot_.isEmpty() && materialInfo?&materialInfo:nullptr);
     }
-    if(replayMode_)replayPosition_+=steps;
+    if(replayMode_){replayPosition_+=steps;syncReplayChat();}
     else {
         pendingPresentation_.remove(0,steps);
         nextSynchro_={};
@@ -571,7 +579,14 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
             emit soundRequested("chatmessage");
             break;
         }
-        // 开局后聊天使用 core 编号；昵称仍按房间座位保存，需还原先后攻交换。
+        // 录像与聊天都按先后攻编号保存，忽略观战者和系统消息。
+        if(player<2 && chatClock_.isValid() && !text.isEmpty() && text.size()<=255) {
+            const auto& a=chatAnchor_;
+            QJsonArray line{a.turn,a.phase,a.kind,a.ordinal,player,chatClock_.elapsed(),text};
+            const int bytes=int(QJsonDocument(line).toJson(QJsonDocument::Compact).size()+1);
+            if(chatBytes_+bytes<1024*1024){recordedChat_.append(line);chatBytes_+=bytes;}
+        }
+        // 昵称仍按房间座位保存，需还原先后攻交换。
         const int authorSeat=player<2 ? player^chatSeatSwap_ : player;
         const auto author=authorSeat<4&&!names_[authorSeat].isEmpty()?names_[authorSeat]:QStringLiteral("观战者");
         const bool isPlayer=authorSeat<4;
@@ -709,8 +724,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
     case 0x17: {
         if(body.size()<32) {log(QStringLiteral("收到的录像不完整，未加入保存列表。"));break;}
         const auto magic=r.u32();if(magic!=0x31707279u && magic!=0x32707279u) {log(QStringLiteral("收到的录像格式无法识别，未加入保存列表。"));break;}
-        replays_.append({body,QStringLiteral("%1 · G%2 · %3 / %4").arg(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")).arg(gameNumber_).arg(names_[0],names_[1]),false,nextReplayId_++});
-        // 保留服务器原始录像，换备、离房和重连均不覆盖已收到的各局录像。
+        const auto replay=attachReplayChat(body,recordedChat_);
+        chatClock_.invalidate();recordedChat_={};
+        replays_.append({replay,QStringLiteral("%1 · G%2 · %3 / %4").arg(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")).arg(gameNumber_).arg(names_[0],names_[1]),false,nextReplayId_++});
+        // 逐局冻结录像和聊天，换备、离房和重连均不覆盖已收到的各局录像。
         if(replays_.size()>100)replays_.removeFirst();
         emit replayReceived(replays_.last().id);
         if(!replays_.last().saved)log(QStringLiteral("本局录像已收到，可在录像列表保存。"));

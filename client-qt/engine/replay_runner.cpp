@@ -237,7 +237,7 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
     for(int p=0;p<2;++p){set_player_info(duel,p,setup.lp,setup.hand,setup.draw);for(int z=0;z<2;++z)for(auto code:decks[p][z])new_card(duel,code,p,p,z?64:1,0,8);}
     QSaveFile out(output);if(!out.open(QIODevice::WriteOnly))throw wire::Error("无法创建录像缓存");
     auto write=[&](const QByteArray& b){if(out.size()+b.size()>64*1024*1024 || out.write(b)!=b.size())throw wire::Error("录像缓存写入失败或超出限制");};
-    write("YGEC1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{setup.first,setup.second}}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
+    write("YGEC1\n");const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{setup.first,setup.second}},{"chat",setup.chat}}).toJson(QJsonDocument::Compact);write(wire::integer(meta.size()));write(meta);
     int playbackStep=0;QJsonArray decisions;
     auto frame=[&](const QByteArray& b){if(quint8(b[0])!=6 || !playbackStep)++playbackStep;write(wire::integer(b.size()));write(b);};
     QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,(setup.options>>16)&255);wire::u32(initial,setup.lp);wire::u32(initial,setup.lp);

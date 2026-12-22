@@ -48,7 +48,7 @@ int encode(ClientController& client,const QString& path,int rate,int fps,int max
     const int first=session.replayPosition()+1;
     const QSize size=frameSize(rate);
     // 短片按两倍宽高绘制后再采样回 1080p，降低斜置卡图和小字的锯齿。
-    const QSize viewport=maxQP ? size*2 : QSize(1440,1080);
+    const QSize viewport=maxQP ? size*2 : QSize(1920,1080);
     Mp4Writer writer;
     DuelAudio audio;
     if(!writer.open(path,size,rate,fps,maxQP) || !audio.startOffline())return EncoderError;
@@ -102,7 +102,8 @@ int encode(ClientController& client,const QString& path,int rate,int fps,int max
 #endif
 int renderReplayVideo(const QStringList& args) {
 #ifdef Q_OS_WIN
-    if(args.size()!=8 || QFileInfo::exists("video.mp4"))return LoadError;
+    const bool chat=args.size()==9 && args[8]=="--with-chat";
+    if((args.size()!=8 && !chat) || QFileInfo::exists("video.mp4"))return LoadError;
     // Qt 会复用系统语言服务。两次加载牌桌之间释放 COM 会让重试访问失效的服务。
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return EncoderError;
     const auto com=qScopeGuard([]{CoUninitialize();});
@@ -119,7 +120,7 @@ int renderReplayVideo(const QStringList& args) {
     auto& session=client.duelSession();
     session.setReplaySpeed(args[7].toDouble());
     const int first=args[4].toInt(),last=args[5].toInt(),seat=args[6].toInt();
-    if(!session.loadReplay(file.readAll()) || !session.prepareVideoRange(first,last,seat))return LoadError;
+    if(!session.loadReplay(file.readAll(),0,0,chat) || !session.prepareVideoRange(first,last,seat))return LoadError;
     // 先按真实事件时长估算码率，包括批量移卡、音轨和封装余量。
     qint64 duration=first==1?1000:1500;
     while(session.replayPosition()<last) {

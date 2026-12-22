@@ -24,12 +24,12 @@ constexpr int maxQuantizer(int bitrate) {
     if(bitrate>=6000000)return 14;
     return 0;
 }
-// 收拢后的牌桌连同两侧手牌接近 4:3。长局优先保留卡图和文字清晰度。
+// 牌桌占左侧 3/4，右侧显示记分牌和记录。长局优先保留卡图和文字清晰度。
 constexpr int frameRate(int bitrate) {return bitrate>=2400000?60:30;}
 constexpr QSize frameSize(int bitrate) {
-    if(bitrate>=1400000)return {1440,1080};
-    if(bitrate>=600000)return {960,720};
-    return {720,540};
+    if(bitrate>=1400000)return {1920,1080};
+    if(bitrate>=600000)return {1280,720};
+    return {960,540};
 }
 enum Result { Ok, LoadError, EncoderError, SizeError, OutputError, TimedOut };
 void processFrameEvents();
@@ -50,7 +50,7 @@ public:
     QString error() const {return error_;}
     QUrl result() const {return result_;}
     QUrl folder() const {return result_.adjusted(QUrl::RemoveFilename);}
-    Q_INVOKABLE void start(int first,int last,double speed);
+    Q_INVOKABLE void start(int first,int last,double speed,bool chat=false);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void clearError();
 signals:

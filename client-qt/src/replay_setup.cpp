@@ -40,6 +40,62 @@ QList<quint32> ReplaySetup::resolveCardIds(const ReplayCardIds& ids,const std::f
     return replaced;
 }
 
+bool ChatAnchor::advance(int event) {
+    switch(event) {
+    case 4: *this={};break;
+    case 40: ++turn;phase=0;occurrences.clear();break;
+    case 41: ++phase;occurrences.clear();break;
+    case 5:case 50:case 53:case 54:case 60:case 61:case 62:case 63:case 64:case 65:
+    case 70:case 71:case 72:case 73:case 74:case 75:case 76:
+    case 90:case 91:case 92:case 94:case 110:case 111:case 113:case 114:break;
+    default:return false;
+    }
+    kind=event;ordinal=++occurrences[event];
+    return true;
+}
+quint64 ChatAnchor::key() const {
+    return quint64(turn)<<44 | quint64(phase)<<28 | quint64(kind)<<20 | quint64(ordinal);
+}
+
+namespace {
+constexpr int chatLimit=1024*1024;
+constexpr auto chatMagic="SIDCHAT1";
+int chatOffset(const QByteArray& bytes) {
+    if(bytes.size()<45 || !(bytes[8]&1) || !bytes.endsWith(chatMagic))return -1;
+    const auto length=qFromLittleEndian<quint32>(bytes.constData()+bytes.size()-12);
+    if(!length || length>chatLimit || length+12>=bytes.size())return -1;
+    const int offset=int(bytes.size()-12-length);
+    return offset>(bytes.startsWith("yrp2")?80:32)?offset:-1;
+}
+}
+QByteArray withoutReplayChat(const QByteArray& replay) {
+    const int offset=chatOffset(replay);
+    return offset<0?QByteArray{}:replay.left(offset);
+}
+QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat) {
+    if(chat.isEmpty())return replay;
+    const int header=replay.startsWith("yrp2")?80:32;
+    if(replay.size()<=header || chatOffset(replay)>=0)return replay;
+    const auto payload=QJsonDocument(chat).toJson(QJsonDocument::Compact);
+    if(payload.size()>chatLimit)return replay;
+    // 原版按头中解压长度结束读取。未压缩 YRP 则一直读到 EOF，必须先无损压缩。
+    if(!(replay[8]&1)) {
+        QByteArray packed(65536,0);
+        unsigned char properties[5]{};
+        size_t length=packed.size(),props=5;
+        const auto size=replay.size()-header;
+        if(size>0x80000 || LzmaCompress(reinterpret_cast<unsigned char*>(packed.data()),&length,
+            reinterpret_cast<const unsigned char*>(replay.constData()+header),size,
+            properties,&props,5,1<<20,3,0,2,32,1)!=SZ_OK)return replay;
+        replay.replace(24,5,reinterpret_cast<const char*>(properties),5);
+        replay.truncate(header);
+        replay[8]|=1;
+        qToLittleEndian<quint32>(quint32(size),replay.data()+16);
+        replay.append(packed.constData(),length);
+    }
+    return replay+payload+wire::integer(payload.size())+chatMagic;
+}
+
 ReplaySetup readReplaySetup(const QString& file) {
     constexpr int fileLimit=2*1024*1024;
     constexpr int bodyLimit=0x80000;
@@ -74,6 +130,10 @@ ReplaySetup readReplaySetup(const QString& file) {
             reinterpret_cast<const unsigned char*>(body.constData()),&src,
             reinterpret_cast<const unsigned char*>(props.constData()),5);
         if(result!=SZ_OK || dst!=size)throw wire::Error("录像解压失败");
+        // 只有位于已消费压缩流以外的完整扩展才参与回放，损坏时保留原对局。
+        const int offset=chatOffset(bytes);
+        if(offset>=0 && offset>=bytes.size()-body.size()+qsizetype(src))
+            setup.chat=QJsonDocument::fromJson(bytes.mid(offset,bytes.size()-offset-12)).array();
         body=decoded;
     }
     if(body.size()>bodyLimit)throw wire::Error("录像内容过大");

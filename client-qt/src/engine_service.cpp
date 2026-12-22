@@ -234,6 +234,20 @@ void EngineService::tryReplay() {
     launch(QStringList{"--replay",work_.filePath("source.yrp"),"--output",work_.filePath("playback.bin"),
         "--player-root",playerRoot_.isEmpty()?root_:playerRoot_}+attempt);
 }
+bool EngineService::saveCleanReplay(const QUrl& directory) {
+    if(!session_.hasReplayChat() || !directory.isLocalFile())return false;
+    QFile source(work_.filePath("source.yrp"));
+    if(!source.open(QIODevice::ReadOnly))return false;
+    const auto bytes=withoutReplayChat(source.readAll());
+    if(bytes.isEmpty())return false;
+    const QDir folder(directory.toLocalFile());
+    const auto base=QFileInfo(replayFileName()).completeBaseName().left(90)+QStringLiteral("（无聊天）");
+    for(int i=1;i<=999;++i) {
+        const auto path=folder.filePath(base+(i==1?QString():QString(" (%1)").arg(i))+".yrp");
+        if(!QFileInfo::exists(path))return writeNewReplay(QUrl::fromLocalFile(path),bytes);
+    }
+    return false;
+}
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
     if(practiceReplay_.size()>0x80000+80 || !writeNewReplay(file,practiceReplay_)) {

@@ -116,13 +116,16 @@ bool DuelSession::loadPractice(const QByteArray& cache,bool reset,bool animateOp
     } catch(const std::exception& e){error_=QString::fromUtf8(e.what());emit changed();return false;}
 }
 // 录像状态不经过网络输入请求，所有交互响应已由后台规则引擎重放。
-bool DuelSession::loadReplay(const QByteArray& cache,int position,int perspective) {
+bool DuelSession::loadReplay(const QByteArray& cache,int position,int perspective,bool includeChat) {
     if(active_ && !(takeoverMode_ && position>0))return false;
     try {
         if(cache.size()>64*1024*1024)throw wire::Error("录像缓存过大");
         wire::Reader r(cache);if(r.take(6)!="YGEC1\n")throw wire::Error("录像缓存格式错误");
         const auto metadata=QJsonDocument::fromJson(r.take(int(r.u32()))).object();const auto names=metadata["players"].toArray();
         if(names.size()!=2)throw wire::Error("录像玩家信息无效");
+        const auto chat=includeChat?metadata["chat"].toArray():QJsonArray{};
+        ChatAnchor anchor;
+        QHash<quint64,int> positions;
         QVector<QList<QByteArray>> steps;QVector<int> turnStarts;
         DuelState validation;validation.cardType=cardType;int frames=0;
         QList<quint32> sources;
@@ -133,10 +136,28 @@ bool DuelSession::loadReplay(const QByteArray& cache,int position,int perspectiv
             if(kind!=6 || steps.isEmpty())steps.append(QList<QByteArray>{});
             // MSG_NEW_TURN 对应的播放步，从 1 开始计数。区域刷新合并在同一步内。
             if(kind==40)turnStarts.append(int(steps.size()));
+            if(!chat.isEmpty() && anchor.advance(kind))positions.insert(anchor.key(),int(steps.size()));
             steps.last().append(bytes);
         }
         if(steps.isEmpty() || quint8(steps[0][0][0])!=4)throw wire::Error("录像缺少初始场面");
         if(position<0 || position>steps.size() || perspective<0 || perspective>1)throw wire::Error("录像位置无效");
+        replayChat_.clear();chatCursor_=0;
+        int previous=1;
+        for(const auto& value:chat) {
+            const auto line=value.toArray();
+            if(line.size()!=7)continue;
+            ChatAnchor a{line[0].toInt(-1),line[1].toInt(-1),line[2].toInt(-1),line[3].toInt(-1)};
+            const int player=line[4].toInt(-1);
+            const auto text=line[6].toString();
+            if(a.turn<0 || a.turn>200000 || a.phase<0 || a.phase>65535 || a.kind<0 || a.kind>255 ||
+                a.ordinal<1 || a.ordinal>200000 || player<0 || player>1 || text.isEmpty() || text.size()>255)continue;
+            // 缺少同步事件时退回同阶段或同回合，绝不跨越到下一回合或打乱发言顺序。
+            int step=positions.value(a.key());
+            if(!step && a.phase>0){a.kind=41;a.ordinal=1;step=positions.value(a.key());}
+            if(!step && a.turn>0)step=turnStarts.value(a.turn-1);
+            previous=qMax(previous,step);
+            replayChat_.append({previous,player,text});
+        }
         practiceMode_=takeoverMode_=false;
         videoDelay_=-1;
         drawSources_=std::move(sources);drawIndex_=0;
@@ -182,6 +203,8 @@ void DuelSession::scheduleReplayStep(int ms) {
 // 使连续移动的批量播放也不会跨出选段。只在独立导出进程使用。
 bool DuelSession::prepareVideoRange(int first,int last,int perspective) {
     if(!replayMode_ || first<1 || last<first || last>replayLength() || (perspective!=0 && perspective!=1))return false;
+    // 只裁剪独立导出进程内的副本，编码重试继续使用相同区间。
+    replayChat_.removeIf([=](const ReplayLine& line){return line.step<first || line.step>last;});
     replaySteps_.resize(last);
     while(!replayTurnStarts_.isEmpty() && replayTurnStarts_.last()>last)replayTurnStarts_.removeLast();
     replayPerspective_=perspective;
@@ -213,6 +236,7 @@ void DuelSession::stepReplay() {
             state_.apply(message);state_.perspectivePlayer=replayPerspective_;
         }
         const auto& message=step.first();const int kind=quint8(message[0]);
+        syncReplayChat();
         updateEvent(message);playMessageSound(message);emit stateChanged();
         // 选择提示和内部描述没有画面。保留原步号和事件，自动播放时不单独停顿。
         // 同一叠内的排序刷新仍保留原步号，整组回收后不为每张再停一次。
@@ -254,6 +278,21 @@ void DuelSession::restoreReplayPosition(int position) {
         }
     }
     eventText_.clear();replayPosition_=position;
+    syncReplayChat(true);
+}
+void DuelSession::syncReplayChat(bool reset) {
+    if(reset) {
+        chatCursor_=chatOffset_=0;
+        chatMessages_.clear();chatEntries_.clear();
+    }
+    while(chatCursor_<replayChat_.size() && replayChat_[chatCursor_].step<=replayPosition_) {
+        const auto& line=replayChat_[chatCursor_++];
+        const bool own=line.player==replayPerspective_;
+        const auto& name=names_[line.player];
+        chatMessages_.append(name+QStringLiteral("：")+line.text);
+        chatEntries_.append(QVariantMap{{"author",name},{"text",line.text},{"seat",line.player},{"self",own},
+            {"side",own?"own":"opponent"},{"role",own?QStringLiteral("我方"):QStringLiteral("对方")}});
+    }
 }
 void DuelSession::seekReplay(int position) {
     if(!replayMode_)return;
@@ -308,6 +347,7 @@ void DuelSession::swapReplayView() {
     // 视角只影响显示，清掉旧坐标的动画，保留当前步及下一步的播放计时。
     pendingOverlayMoves_.clear();eventText_.clear();emit replayReset();
     replayPerspective_^=1;
+    syncReplayChat(true);
     std::swap(journal_,otherReplayJournal_);
     state_.perspectivePlayer=replayPerspective_;
     journal_.takeChange();

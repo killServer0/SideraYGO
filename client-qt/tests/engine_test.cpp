@@ -1106,6 +1106,9 @@ end
             QVERIFY2(a.state().started && b.state().started,qPrintable(a.error()+b.error()+service->error()));
             QCOMPARE(a.info()["gameNumber"].toInt(),game);
             QTRY_COMPARE(a.state().scene()["ownHand"].toList().size(),5);
+            const auto line=QStringLiteral("第%1局 &rage").arg(game);
+            QVERIFY(a.sendChat(line));
+            QTRY_VERIFY(!b.chatEntries().isEmpty() && b.chatEntries().last().toMap()["text"].toString()==line);
             if(game==1) {
                 int actions=0,summons=0,attacks=0;clock.restart();
                 while(a.state().turn<4 && clock.elapsed()<10000) {
@@ -1129,10 +1132,23 @@ end
                 qInfo()<<"local gameplay actions"<<actions<<"summons"<<summons<<"attacks"<<attacks<<"turn"<<a.state().turn;
                 QTest::qWait(50);expectedScene=a.state().scene();expectedLp[0]=a.state().lp[0];expectedLp[1]=a.state().lp[1];expectedTurn=a.state().turn;
             }
+            const auto reply=QStringLiteral("收到%1").arg(game);
+            QVERIFY(b.sendChat(reply));
+            QTRY_VERIFY(!a.chatEntries().isEmpty() && a.chatEntries().last().toMap()["text"].toString()==reply);
             QVERIFY((game==2?b:a).surrender());
             QTRY_COMPARE(second.replayFiles().size(),game);
             QCOMPARE(b.unsavedReplayCount(),0);
             QTRY_COMPARE(a.unsavedReplayCount(),game);
+            QSet<QString> saved;
+            for(const auto& f:QDir(second.replayDirectory().toLocalFile()).entryInfoList({"*.yrp"},QDir::Files)) {
+                const auto setup=readReplaySetup(f.absoluteFilePath());
+                QCOMPARE(setup.chat.size(),2);
+                const auto firstLine=setup.chat.first().toArray(),lastLine=setup.chat.last().toArray();
+                QCOMPARE(firstLine[4].toInt(),int(setup.first!="first"));
+                QCOMPARE(lastLine[4].toInt(),int(setup.first!="second"));
+                saved.insert(firstLine[6].toString());
+            }
+            QCOMPARE(saved.size(),game);QVERIFY(saved.contains(line));
             if(game<3){QTRY_VERIFY(a.siding() && b.siding());QVERIFY(a.submitDeckData(deck.data()));QVERIFY(b.submitDeckData(deck.data()));}
             else {QTRY_VERIFY(!a.inDuel() && !b.inDuel());}
         }
@@ -1151,6 +1167,13 @@ end
         QCOMPARE(opener["mainCount"].toInt(),40);
         QVERIFY(service->openReplay(file));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(a.replayMode(),qPrintable(service->error()+a.error()));a.seekReplay(a.replayLength());
+        QCOMPARE(a.chatEntries().size(),2);
+        QCOMPARE(a.chatEntries().last().toMap()["author"].toString(),QString("second"));
+        QCOMPARE(a.chatEntries().last().toMap()["text"].toString(),QStringLiteral("收到1"));
+        a.seekReplay(1);QVERIFY(a.chatEntries().isEmpty());
+        a.seekReplayTurn(2);QCOMPARE(a.chatEntries().size(),1);
+        QCOMPARE(a.chatEntries().first().toMap()["author"].toString(),QString("first"));
+        a.seekReplay(a.replayLength());
         QCOMPARE(a.state().turn,expectedTurn);QCOMPARE(a.state().lp[0],expectedLp[0]);QCOMPARE(a.state().lp[1],expectedLp[1]);
         for(const auto& key:expectedScene.keys())QCOMPARE(a.state().scene()[key].toList().size(),expectedScene[key].toList().size());
         for(const auto& key:{"ownMonsters","opponentMonsters","ownGrave","opponentGrave"}) {
@@ -1291,13 +1314,48 @@ end
         QVERIFY(qp(15200)<qp(21000) && qp(21000)<qp(30000));
         QCOMPARE(qp(65000),0);
         struct Sample {int seconds,width,fps;};
-        for(const auto [seconds,width,fps]:{Sample{3,1440,60},{15,1440,60},{33,1440,60},
-                                           {65,1440,60},{115,1440,30},{150,960,30},{300,960,30},{400,720,30}}) {
+        for(const auto [seconds,width,fps]:{Sample{3,1920,60},{15,1920,60},{33,1920,60},
+                                           {65,1920,60},{115,1920,30},{150,1280,30},{300,1280,30},{400,960,30}}) {
             const auto rate=video::bitrateForDuration(seconds*1000);
-            QCOMPARE(video::frameSize(rate),QSize(width,width*3/4));
+            QCOMPARE(video::frameSize(rate),QSize(width,width*9/16));
             QCOMPARE(video::frameRate(rate),fps);
             QVERIFY((rate+96000)*qint64(seconds)/8<video::limit);
         }
+    }
+    void replayChatRoundTrip() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
+        if(root.isEmpty() || file.isEmpty())QSKIP("需要指定测试录像与本地资源");
+        QTemporaryDir temp;
+        QFile source(file);QVERIFY(source.open(QIODevice::ReadOnly));
+        const auto original=source.readAll();
+        const QJsonArray chat{QJsonArray{0,0,4,1,0,30,"hello"},QJsonArray{0,0,4,1,1,55,"&rage"}};
+        const auto withChat=attachReplayChat(original,chat);
+        QVERIFY(withChat.endsWith("SIDCHAT1"));
+        QCOMPARE(attachReplayChat(original,{}),original);
+        QCOMPARE(attachReplayChat(withoutReplayChat(withChat),chat),withChat);
+        const auto path=temp.filePath("with.yrp");
+        QFile output(path);QVERIFY(output.open(QIODevice::WriteOnly));output.write(withChat);output.close();
+        QCOMPARE(readReplaySetup(path).actions,readReplaySetup(file).actions);
+        QCOMPARE(readReplaySetup(path).chat,chat);
+        ygo::Replay legacy;QVERIFY(legacy.OpenReplay(path.toStdWString().c_str()));
+        legacy.SkipInfo();
+        const auto actions=readReplaySetup(file).actions;
+        QByteArray decoded(actions.size(),0);
+        QVERIFY(legacy.ReadData(decoded.data(),decoded.size()));
+        QCOMPARE(decoded,actions);char extra=0;QVERIFY(!legacy.ReadData(&extra,1));
+        ClientController client;
+        QVERIFY(client.loadResources(QUrl::fromLocalFile(root),qEnvironmentVariable("YGO_TEST_SUPER_PRE"),qEnvironmentVariable("YGO_TEST_REPLAY_SCRIPTS")));
+        auto* engine=qobject_cast<EngineService*>(client.engine());
+        QVERIFY(engine->openReplay(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!engine->busy(),65000);
+        auto& s=client.duelSession();QVERIFY(s.hasReplayChat());
+        QCOMPARE(s.chatEntries().size(),2);
+        QVERIFY(engine->saveCleanReplay(QUrl::fromLocalFile(temp.path())));
+        const auto clean=readReplaySetup(temp.filePath(QStringLiteral("with（无聊天）.yrp")));
+        QVERIFY(clean.chat.isEmpty());QCOMPARE(clean.actions,readReplaySetup(file).actions);
+        QVERIFY(output.open(QIODevice::WriteOnly));output.write(withChat.chopped(1));output.close();
+        QVERIFY(readReplaySetup(path).chat.isEmpty());
+        QCOMPARE(readReplaySetup(path).actions,clean.actions);
     }
     void exportReplayVideo() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
@@ -1344,7 +1402,7 @@ end
         QVERIFY(stsd>=0);
         const auto avc=bytes.indexOf("avc1",stsd);
         QVERIFY(avc>=0);
-        QCOMPARE(bytes.mid(avc+28,4),QByteArray::fromHex("05a00438")); // 1440 × 1080
+        QCOMPARE(bytes.mid(avc+28,4),QByteArray::fromHex("07800438")); // 1920 × 1080
         // 从视频轨时间单位和第一个样本间隔确认成片帧率。
         const auto mdhd=bytes.lastIndexOf("mdhd",avc),stts=bytes.indexOf("stts",avc);
         QVERIFY(mdhd>=0 && mdhd+28<bytes.size() && stts>=0 && stts+20<=bytes.size());

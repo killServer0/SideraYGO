@@ -120,6 +120,7 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 6
+            visible: !panel.session.replayMode
             TextField {
                 id: chatInput; objectName: "chatInput"
                 Layout.fillWidth: true; Layout.minimumWidth: 0

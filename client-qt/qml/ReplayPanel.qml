@@ -8,6 +8,14 @@ Rectangle {
     required property var session
     property var exporter: null
     property var engine: null
+    property bool showChat: false
+    property bool copyFailed: false
+    readonly property bool availableChat: !!session.hasReplayChat
+    onAvailableChatChanged: {
+        showChat=false
+        withChat.checked=false
+        copyFailed=false
+    }
     property int firstStep: 1
     property int lastStep: 0
     readonly property int endStep: lastStep || session.replayLength
@@ -79,7 +87,14 @@ Rectangle {
             ControlIcon { width: 20; height: 20; kind: "film"; ink: panel.accent }
             Label { text: "录像回放"; font.pixelSize: 16; font.bold: true; color: Theme.text }
             Item { Layout.fillWidth: true }
-            Rectangle { width: 6; height: 6; radius: 3; color: panel.playing ? panel.accent : Theme.muted }
+            UiButton {
+                objectName: "toggleReplayChat"
+                visible: panel.availableChat
+                text: panel.showChat ? "记录" : "聊天"
+                flat: true; leftPadding: 3; rightPadding: 3
+                onClicked: panel.showChat=!panel.showChat
+            }
+            Rectangle { visible: !panel.availableChat; width: 6; height: 6; radius: 3; color: panel.playing ? panel.accent : Theme.muted }
             Label {
                 text: panel.playing ? "播放中" : panel.atEnd ? "已结束" : "已暂停"
                 color: panel.playing ? panel.accent : Theme.secondary
@@ -268,6 +283,31 @@ Rectangle {
             }
         }
         RowLayout {
+            Layout.fillWidth: true; spacing: 2
+            visible: panel.availableChat && !panel.exporting
+            CheckBox {
+                id: withChat; objectName: "videoWithChat"
+                text: "视频带聊天"
+                font.pixelSize: 13; padding: 0; spacing: 4
+                indicator: Rectangle {
+                    width: 16; height: 16; y: (parent.height-height)/2
+                    radius: 4; border.color: panel.accent; color: "transparent"
+                    Label { anchors.centerIn: parent; text: "✓"; visible: withChat.checked; color: panel.accent }
+                }
+                contentItem: Label { text: withChat.text; color: Theme.text; font: withChat.font; leftPadding: 20 }
+            }
+            Item { Layout.fillWidth: true }
+            UiButton {
+                objectName: "saveCleanReplay"
+                text: panel.copyFailed ? "保存失败，重试" : "另存无聊天录像"
+                font.pixelSize: 13; flat: true; leftPadding: 1; rightPadding: 1
+                onClicked: {
+                    panel.copyFailed=!panel.engine.saveCleanReplay(client.replayDirectory)
+                    if(!panel.copyFailed)Qt.openUrlExternally(client.replayDirectory)
+                }
+            }
+        }
+        RowLayout {
             Layout.fillWidth: true; spacing: 4
             UiButton {
                 id: exportRate
@@ -321,7 +361,7 @@ Rectangle {
                 text: panel.clipped ? "导出片段" : "导出整局"
                 symbol: "export"; iconSize: 16; idleInk: panel.accent
                 hint: "导出 MP4 视频 · 30 MB 以内"
-                onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,exportRate.rate)
+                onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,exportRate.rate,panel.availableChat && withChat.checked)
             }
             IconAction {
                 visible: !panel.exporting && panel.hasVideo

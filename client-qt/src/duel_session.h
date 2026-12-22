@@ -1,5 +1,6 @@
 #pragma once
 #include "duel_state.h"
+#include "replay_setup.h"
 #include "duel_journal.h"
 #include "shadow_feed.h"
 #include "deck_document.h"
@@ -35,6 +36,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(int chatOffset READ chatOffset NOTIFY changed)
     Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
+    Q_PROPERTY(bool hasReplayChat READ hasReplayChat NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
     Q_PROPERTY(QString chatNotice READ chatNotice NOTIFY changed)
     Q_PROPERTY(QVariantMap info READ info NOTIFY infoChanged)
@@ -101,7 +103,7 @@ public:
     double replaySpeed() const {return replaySpeed_;}
     QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     void setReplaySpeed(double speed);
-    bool loadReplay(const QByteArray& cache,int position=0,int perspective=0);
+    bool loadReplay(const QByteArray& cache,int position=0,int perspective=0,bool includeChat=true);
     void swapTakeoverView();
     int replayPerspective() const {return replayPerspective_;}
     bool prepareVideoRange(int first,int last,int perspective);
@@ -145,6 +147,7 @@ public:
     QStringList chatMessages() const { return chatMessages_; }
     int messageOffset() const {return messageOffset_;}
     int chatOffset() const {return chatOffset_;}
+    bool hasReplayChat() const {return replayMode_ && !replayChat_.isEmpty();}
     QVariantList chatEntries() const { return chatEntries_; }
     QString chatNotice() const { return chatNotice_; }
     QVariantMap info() const;
@@ -310,6 +313,14 @@ private:
     QStringList messages_;
     QStringList chatMessages_;
     QVariantList chatEntries_;
+    ChatAnchor chatAnchor_;
+    QElapsedTimer chatClock_;
+    QJsonArray recordedChat_;
+    int chatBytes_=0;
+    struct ReplayLine {int step,player;QString text;};
+    QVector<ReplayLine> replayChat_;
+    int chatCursor_=0;
+    void syncReplayChat(bool reset=false);
     QString chatNotice_;
     int chatSeatSwap_=0; // 按网络顺序更新，不使用可能仍在播放上一阶段的场面状态。
     QVariantMap request_;

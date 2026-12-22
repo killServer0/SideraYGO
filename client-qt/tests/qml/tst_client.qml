@@ -3378,7 +3378,7 @@ Item {
         }
         function test_zzzReplayVideoTable(){
             const s=client.session, field=item("duelField")
-            ui.width=1440;ui.height=1080
+            ui.width=1920;ui.height=1080
             try {
                 verify(testDriver.startFastReplayFixture(false,12))
                 s.playReplay(false)
@@ -3389,12 +3389,15 @@ Item {
                 compare(field.spreadProgress,0,"片段从首帧起收拢牌堆")
                 verify(!field.showPiles)
                 waitForRendering(field)
-                for(const name of ["cardInformationPanel","duelHistory","replayPanel",
-                                   "fieldStatusPanel","centerOverlay","chainMarkers","duelDivider"])
+                verify(item("fieldStatusPanel").visible && item("duelHistory").visible)
+                const rail=item("activityPanel")
+                fuzzyCompare(rail.mapToItem(ui.contentItem,0,0).x,ui.width*0.75,2)
+                verify(!item("chatPanel").visible)
+                for(const name of ["cardInformationPanel","replayPanel","centerOverlay","chainMarkers","duelDivider"])
                     verify(!item(name).visible,name)
                 verify(field.width>normal)
-                fuzzyCompare(field.mapToItem(ui.contentItem,field.width/2,0).x,ui.width/2,2)
-                verify(field.fitScale*1000*ui.uiScale>ui.width*0.9)
+                fuzzyCompare(field.mapToItem(ui.contentItem,field.width/2,0).x,ui.width*3/8,2)
+                verify(field.fitScale*1000*ui.uiScale>ui.width*0.75*0.9)
                 for(const name of ["ownHandRow","opponentHandRow"]){
                     const hand=item(name)
                     verify(hand.visible && hand.leftInset===0 && hand.rightInset===0,name)
@@ -3407,6 +3410,36 @@ Item {
                 verify(item("cardInformationPanel").visible && item("duelHistory").visible && item("replayPanel").visible)
                 verify(item("fieldStatusPanel").visible && item("centerOverlay").visible && item("duelDivider").visible)
             } finally {ui.videoRendering=false;s.leave()}
+        }
+        function test_zzzVideoWithChat(){
+            const s=client.session,panel=item("replayPanel")
+            const recorder={busy:false,progress:0,folder:"",error:"",chat:null,
+                start:function(first,last,rate,chat){this.chat=chat},clearError:function(){}}
+            try {
+                ui.width=1100;ui.height=760
+                panel.exporter=recorder
+                verify(testDriver.startChatReplayFixture())
+                s.seekReplay(3)
+                tryCompare(panel,"visible",true)
+                const box=item("videoWithChat")
+                waitForRendering(panel)
+                verify(box.visible && !box.checked)
+                mouseClick(item("exportVideo"))
+                compare(recorder.chat,false)
+                mouseClick(box)
+                mouseClick(item("exportVideo"))
+                compare(recorder.chat,true)
+                mouseClick(item("toggleReplayChat"))
+                verify(item("replayChat").visible && !item("duelHistory").visible)
+                verify(!findChild(item("replayChat"),"chatInput").visible)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-controls.png")
+                ui.width=1920;ui.height=1080;ui.videoRendering=true
+                waitForRendering(panel.parent)
+                verify(item("chatPanel").visible && item("duelHistory").visible)
+                verify(!findChild(item("chatPanel"),"chatInput").visible)
+                s.leave()
+                verify(!box.checked)
+            } finally {ui.videoRendering=false;panel.exporter=null;s.leave()}
         }
         function test_zzzReplayVideoRange(){
             const s=client.session, panel=item("replayPanel")

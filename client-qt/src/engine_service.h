@@ -27,6 +27,7 @@ public:
     bool engineUpdateReady() const { return !pendingEngine_.isEmpty(); }
     Q_INVOKABLE bool applyEngineUpdate();
     void setPlayerRoot(const QString& root){playerRoot_=root;}
+    Q_INVOKABLE bool saveCleanReplay(const QUrl& directory);
     QString replayCachePath() const {return work_.filePath("playback.bin");}
     QString replayFileName() const {return replaySource_.fileName();}
     QString superPreRoot() const {return superPre_;}
