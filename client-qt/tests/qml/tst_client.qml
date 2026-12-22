@@ -6214,18 +6214,19 @@ Item {
                 compare(button.count,3)
                 verify(!item("timingCue").visible && !item("chainQuestion").visible)
                 verifyFieldCenter(button)
-                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-halo.png")}
+                compare(button.sources.map(o=>o.index),[2,5])
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-stack.png")}
                 ui.width=1600;ui.height=900
                 bind(ctl,"extraOccupied",false)
                 waitForRendering(ui.contentItem)
                 verifyFieldCenter(button)
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-wide.png")}
-                mouseClick(button)
+                mouseClick(button,12,button.height/2)
                 tryCompare(ctl.gallery,"visible",true)
                 verify(!button.visible)
                 compare(ctl.gallery.entries.map(o=>o.index),[2,5])
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-list.png")}
-                ctl.cancelOrFinish()
+                mouseClick(findChild(ctl.gallery,"galleryCard-2"),12,20,Qt.RightButton)
                 tryCompare(button,"visible",true)
                 ctl.cancelOrFinish()
                 compare(testSession.answerCount,0)
@@ -6260,6 +6261,29 @@ Item {
                 tryCompare(ctl.gallery,"visible",false)
                 verify(!button.visible)
                 compare(testSession.answerCount,2)
+
+                // 入口限制展示张数，不能截断列表或改变响应索引。
+                const many=[14558127,10045474,53129443,83764718].map((code,i)=>
+                    Object.assign({},effect,{code,index:12+i,sequence:i}))
+                testSession.request={serial:3104,message:16,options:many}
+                tryCompare(button,"visible",true)
+                compare(button.sources.length,3)
+                for(let i=0;i<3;i++) {
+                    const tile=findChild(button,"pendingEffectCard-"+i)
+                    compare(tile.cardData.code,many[i].code)
+                    verify(findChild(tile,"cardActivityLoader").active)
+                    if(i>0) {
+                        const prev=findChild(button,"pendingEffectCard-"+(i-1))
+                        verify(prev.x<tile.x && prev.x+prev.width>tile.x)
+                        compare(prev.y,tile.y)
+                    }
+                }
+                mouseClick(button,button.width-12,button.height/2)
+                tryCompare(ctl.gallery,"visible",true)
+                compare(ctl.gallery.entries.map(o=>o.index),[12,13,14,15])
+                mouseClick(findChild(ctl.gallery,"galleryCard-15"))
+                compare(testSession.answeredChoices,[15])
+                tryCompare(ctl.gallery,"visible",false)
             } finally {
                 testSession.request=({})
                 for(const binding of bindings)binding.destroy()

@@ -299,60 +299,45 @@ Item {
         id: pending
         objectName: "operationEffectsButton"
         readonly property int count: controller.mandatoryCount || controller.pendingEffects.length
-        readonly property bool compact: controller.narrowCue && controller.cellWidth < 174
+        // 入口只预览前三张来源卡，完整列表仍由 openPendingEffects 按同一规则分组。
+        readonly property var sources: controller.groupActions(controller.pendingEffects).slice(0,3)
+        readonly property int cardWidth: 66
+        readonly property int step: 30
         visible: count>0 && !controller.chainAsking && !controller.promptOpen && !controller.chainExpanded
         text: controller.mandatoryCount ? "待处理" : "适用效果"
         Accessible.name: text + " " + count + " 项"
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
         // 自由行动的中央格留给阶段切换。响应时入口跟随透视后的中央格。
-        width: compact ? Math.max(80,controller.cellWidth-6) : 174
-        height: compact ? 82 : 72
+        width: cardWidth + Math.max(0,sources.length-1)*step + 12
+        height: 108
         x: controller.commandRequest ? parent.width-width-24 : controller.cueCenter.x-width/2
         y: controller.commandRequest ? 78 : controller.cueCenter.y-height/2
         padding: 0
         property var pressedSerial
         onPressed: pressedSerial=controller.request.serial
         onClicked: if(pressedSerial===controller.request.serial)controller.openPendingEffects()
-        background: DuelPromptGlass { dense: pending.compact }
+        background: null
         contentItem: Item {
-            Item {
-                id: halo
-                width: pending.compact ? 50 : 64
-                height: width
-                x: pending.compact ? (parent.width-width)/2 : 5
-                y: pending.compact ? 2 : (parent.height-height)/2
-                scale: pending.down ? 0.93 : pending.hovered ? 1.08 : 1
-                Behavior on scale { NumberAnimation { duration: 110 } }
-                ChainAurora {
-                    anchors.centerIn: parent
-                    scale: halo.width/100
-                    phase: 0; opponent: false; entrance: 1; resolving: 1
-                    RotationAnimation on rotation {
-                        running: pending.visible && signalBar.decoration
-                        from: 0; to: 360; duration: 3000; loops: Animation.Infinite
-                    }
+            Repeater {
+                model: pending.sources
+                delegate: CardTile {
+                    required property int index
+                    required property var modelData
+                    objectName: "pendingEffectCard-" + index
+                    width: pending.cardWidth
+                    height: Math.round(width*254/177)
+                    x: (parent.width-width)/2 + (index-(pending.sources.length-1)/2)
+                        * (pending.step + (pending.hovered ? 5 : 0))
+                    anchors.verticalCenter: parent.verticalCenter
+                    cardData: modelData.code ? client.cardInfo(modelData.code)
+                        : ({code:0,kind:"hidden",name:"未公开卡片",known:false})
+                    compact: true
+                    showName: false
+                    activatable: true
+                    // 整叠是同一个入口，点到任何一张的边缘都只展开列表。
+                    enabled: false
                 }
-                Text {
-                    anchors.centerIn: parent
-                    width: parent.width*0.66
-                    text: pending.count
-                    color: "#fff9e4"
-                    horizontalAlignment: Text.AlignHCenter
-                    font.pixelSize: parent.width*0.48; font.bold: true
-                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12
-                }
-            }
-            Text {
-                x: pending.compact ? 2 : 72
-                y: pending.compact ? 50 : 0
-                width: parent.width-x-(pending.compact ? 2 : 8)
-                height: parent.height-y-(pending.compact ? 4 : 0)
-                text: pending.text
-                font.pixelSize: pending.compact ? 18 : 24; font.weight: Font.DemiBold
-                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
-                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                color: pending.hovered ? "#fff9e4" : Theme.gold
             }
         }
     }
