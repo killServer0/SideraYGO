@@ -58,7 +58,8 @@ Item {
     visible: cards.length > 0 && fieldItem.spreadProgress > 0
     readonly property var controller: fieldItem.interaction
     Repeater {
-        model: spread.cards.length
+        // 收拢时仍保留顺序和定位数据，不为每张被盖住的牌创建控件和纹理。
+        model: spread.visible ? spread.cards.length : 0
         delegate: Item {
             id: layer
             required property int index

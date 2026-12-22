@@ -62,6 +62,49 @@ Item {
             checkOpaque(false)
         }
 
+        function test_reuseBackgroundSlots() {
+            const base=testDriver.avatarFixtureEndpoint()+"art/"
+            const list=(code,name)=>[{cards:[{code,name,image:base+name}]}]
+            const home=createTemporaryObject(projection,scene,{sections:list(1,"A")})
+            const tile=()=>findChild(home,"projectedDeckCard-0-0")
+            tryVerify(()=>tile()?.artworkReady)
+            const first=tile()
+            home.sections=list(2,"B")
+            tryVerify(()=>!home.loading && tile()?.cardData.code===2)
+            home.sections=list(3,"slow-C")
+            compare(tile().cardData.code,2)
+            tryVerify(()=>!home.loading && tile()?.artworkReady)
+            compare(tile(),first)
+            compare(tile().cardData.code,3)
+            compare(findChild(tile(),"projectedArtwork").source.toString(),base+"slow-C")
+        }
+        function test_retargetDuringRetraction() {
+            const base=testDriver.avatarFixtureEndpoint()+"art/"
+            const list=name=>[{cards:[{code:1,name,image:base+name}]}]
+            const home=createTemporaryObject(projection,scene,{sections:list("A")})
+            tryVerify(()=>!home.loading && home.displayedSections.length>0)
+            home.animatePreview=true
+            const swap=findChild(home,"deckPreviewSwap")
+            let replaced=false, collapses=0
+            home.previewAmountChanged.connect(()=>{if(home.previewAmount===0)++collapses})
+            swap.runningChanged.connect(()=>{
+                if(swap.running && !replaced){replaced=true;home.sections=list("slow-C")}
+            })
+            home.sections=list("B")
+            tryVerify(()=>replaced && !home.loading)
+            compare(home.displayedSections[0].cards[0].name,"slow-C")
+            compare(collapses,1)
+        }
+        function test_projectionKeepsLocalThumbnailDuringUpgrade() {
+            const data=client.cardInfo(14558127)
+            const home=createTemporaryObject(projection,scene,{sections:[{cards:[data]}]})
+            const tile=()=>findChild(home,"projectedDeckCard-0-0")
+            tryVerify(()=>tile()?.artworkReady)
+            mockDisplay.cache[data.code]=client.assets.cover.replace("cover.jpg","hd.webp")
+            mockDisplay.pictureReady(data.code)
+            verify(tile().artworkReady)
+            tryCompare(findChild(tile(),"projectedArtwork"),"status",Image.Ready)
+        }
         function test_reuseProjection() {
             const data = client.cardInfo(46986414)
             mockDisplay.cache[data.code] = client.assets.cover.replace("cover.jpg", "hd.webp")

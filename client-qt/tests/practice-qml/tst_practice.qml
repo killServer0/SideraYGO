@@ -1855,7 +1855,8 @@ Item {
                 const entry=item("chainMarker-1")
                 tryVerify(()=>entry.visible && entry.scale===1)
                 compare(entry.link.instance,first)
-                verify(item("spreadCard-"+first).effectActive)
+                verify(findChild(item("cardPile-0-16"),"card-"+first).effectActive)
+                verify(!findChild(item("spread-0-16"),"spreadCard-"+first))
                 compare(item("cardPile-0-16").topCard.instance,first)
                 compare(client.scene.ownGrave[0].instance,first)
                 const center=markers.poseFor({player:0,location:16,sequence:0}).center

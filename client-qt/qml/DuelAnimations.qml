@@ -145,6 +145,7 @@ Item {
             }
         }
         ;(scene.extraMonsters || []).forEach((card,i)=>add(card,card.relativePlayer || 0,4,card.relativePlayer?6-i:5+i,0))
+        const collectingFlights=[]
         for(const entry of entries){
             const card=entry.card,from=entry.from
             if((exitingPractice && from.player===1) || (Number(card.type)&0x4000)){
@@ -155,18 +156,19 @@ Item {
                         backIndex:Theme.backIndex(from.player,from.location,card),
                         opponentHand:from.player===1 && from.location===2,delay:(entries.indexOf(entry)%7)*18
                     })
-                    if(piece)flights=flights.concat([piece])
+                    if(piece)collectingFlights.push(piece)
                 }
             }else{
                 for(const piece of [card,...(card.overlayCards || [])]){
                     const location=returningLocation(piece)
-                    play({kind:"move",from:from,to:{player:from.player,location:location,sequence:0,position:8},fromCard:piece,
+                    playOne({kind:"move",from:from,to:{player:from.player,location:location,sequence:0,position:8},fromCard:piece,
                         card:{instance:piece.instance,code:0,known:false,kind:"hidden",faceDown:true,location:location},
-                        duration:380})
+                        duration:380},collectingFlights)
                 }
             }
         }
         heldInstances=held
+        publishMoves(collectingFlights)
         collectTimer.restart()
     }
     Timer {id:collectTimer;interval:400;onTriggered:{
@@ -206,12 +208,33 @@ Item {
         if(residue)residue.destroy()
         collectTimer.stop();collectionShuffle.stop();exitingPractice=false;collectingSide=false;heldInstances=[];collectionProgress=0
         const previous = flights
+        pendingMoves=[]
         flights = []
         for(const flight of previous) flight.destroy()
         banner.clear()
         hintedZones=0;zoneHintTimer.stop()
     }
+    // 同一条消息内的移动在最后一张到达时同步创建并一次发布，不跨帧或等待计时器。
+    property var pendingMoves: []
+    function publishMoves(batch) {
+        if (!batch.length) return
+        const combined=flights.concat(batch)
+        for(const old of combined.splice(0,Math.max(0,combined.length-256)))old.destroy()
+        flights=combined
+    }
     function play(event) {
+        if(event.moreMoves) {
+            pendingMoves.push(event)
+            return
+        }
+        if(!pendingMoves.length) { playOne(event,null); return }
+        const moves=pendingMoves, batch=[]
+        pendingMoves=[]
+        moves.push(event)
+        for(const move of moves)playOne(move,batch)
+        publishMoves(batch)
+    }
+    function playOne(event,batch) {
         // 事件时长已经缩放。循环次数按原时长计算，局部动画也跟随录像倍速。
         const rate = event.playbackRate || 1
         if(event.kind==="deckReveal") { deckReveal?.open(event); return }
@@ -330,7 +353,12 @@ Item {
                 && (!!from.table || !!event.fromCard.faceDown)),
             flip: flip
         })
-        if(flight) flights = flights.concat([flight])
+        if(!flight)return
+        if(!batch) { flights=flights.concat([flight]); return }
+        // 同一实例的后续移动仍替换前一段，不能留下两个飞行副本。
+        const duplicate=instance ? batch.findIndex(f=>f.instance===instance) : -1
+        if(duplicate>=0)batch.splice(duplicate,1)[0].destroy()
+        batch.push(flight)
     }
     Component {
         id:handPulse

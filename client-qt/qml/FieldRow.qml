@@ -46,6 +46,28 @@ Item {
         if(!tile || tile.cardData.instance!==instance || !tile.opacity)return null
         return tile.mapToItem(layer,tile.width/2,tile.height)
     }
+    // 按实体实例增删和换位。只改攻击力等数据时不重建整排，也不按卡号合并同名卡。
+    ListModel { id: handSlots }
+    property var records: ({})
+    function syncHand() {
+        const next = {}, ids = []
+        for (let i=0; i<cards.length; ++i) {
+            const key = cards[i].instance || -1-i
+            next[key] = cards[i]
+            ids.push(key)
+        }
+        for (let i=handSlots.count-1; i>=0; --i)
+            if (!next[handSlots.get(i).keyId]) handSlots.remove(i)
+        records = next
+        for (let i=0; i<ids.length; ++i) {
+            let j=i
+            while (j<handSlots.count && handSlots.get(j).keyId!==ids[i]) ++j
+            if (j===handSlots.count) handSlots.insert(i,{keyId:ids[i]})
+            else if (j!==i) handSlots.move(j,i,1)
+        }
+    }
+    onCardsChanged: syncHand()
+    Component.onCompleted: syncHand()
     signal cardActivated(int instance,var anchor)
     implicitHeight: 100
     Item {
@@ -53,12 +75,13 @@ Item {
         anchors.fill: parent
         Repeater {
             id:handTiles
-            model: row.cards
+            model: handSlots
             delegate: CardTile {
                 id: handCard
                 readonly property real hoverDistance: row.opponentHand ? 7 : Math.round(height * 0.16)
                 function menuPoint(target) { return row.mapToItem(target, x+width/2, y-hoverDistance) }
-                required property var modelData
+                required property int keyId
+                readonly property var modelData: row.records[keyId] || ({empty:true})
                 required property int index
                 height: row.heightFor(row.cards.length); width: height*177/254
                 x: row.firstX(row.cards.length)+index*row.stepFor(row.cards.length)

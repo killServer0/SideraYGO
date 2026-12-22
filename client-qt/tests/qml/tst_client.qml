@@ -807,6 +807,24 @@ Item {
             editor.close()
             client.deckEditor.clear()
         }
+        function test_deckReorderPreservesSlots() {
+            const editor=client.deckEditor,dialog=item("deckEditorDialog")
+            editor.clear()
+            try {
+                for (const code of [89631139,14558127,46986414])verify(editor.add(code))
+                dialog.open()
+                const first=item("editorCard-0-0"),second=item("editorCard-0-1")
+                verify(editor.move(0,1,0,3))
+                compare(item("editorCard-0-0"),first)
+                compare(item("editorCard-0-1"),second)
+                compare(second.modelData.code,46986414)
+                verify(editor.undo())
+                compare(second.modelData.code,14558127)
+                verify(editor.remove(0,0))
+                compare(item("editorCard-0-0"),first)
+                compare(first.modelData.code,14558127)
+            } finally {dialog.close();editor.clear()}
+        }
         function test_deckEditorSearchAndTransfer() {
             client.deckEditor.clear()
             const dialog=item("deckEditorDialog")
@@ -4208,6 +4226,21 @@ Item {
             mouseMove(board,top.x,bottom+8)
             tryVerify(()=>!card.hovered && Math.abs(card.mapToItem(board,0,0).y-top.y)<0.1)
         }
+        function test_handReusesInstancesWhenCardsMove() {
+            const hand=createTemporaryObject(handComponent,ui.contentItem)
+            const card=i=>Object.assign({},client.cardInfo(89631139),{instance:i,known:true})
+            hand.cards=[card(911),card(912)]
+            const first=findChild(hand,"card-911"),second=findChild(hand,"card-912")
+            verify(first && second)
+            hand.cards=[card(913),card(912),card(911)]
+            compare(findChild(hand,"card-911"),first)
+            compare(findChild(hand,"card-912"),second)
+            compare(first.index,2)
+            hand.cards=[{instance:912,kind:"hidden",known:false}]
+            compare(findChild(hand,"card-912"),second)
+            compare(second.index,0)
+            verify(second.concealed && !second.cardData.code)
+        }
         function test_handOverlapKeepsCardSize() {
             const hand=createTemporaryObject(handComponent,ui.contentItem)
             const cards=[]
@@ -4869,11 +4902,15 @@ Item {
             field.pileMoves=Qt.binding(()=>animation.pileMoves)
             const grave=Array.from({length:20},(_,i)=>({instance:800+i,known:true,faceDown:false,code:89631139,location:16}))
             field.scene={ownGrave:grave,ownDeck:Array.from({length:20},(_,i)=>({instance:900+i,kind:"hidden",faceDown:true}))}
-            for(let i=0;i<20;++i)animation.play({kind:"move",duration:167,delay:Math.floor(300*i/19),
+            verify(!findChild(field,"spreadCard-800"),"未展开时不创建墓地卡面")
+            let changes=0
+            animation.flightsChanged.connect(()=>++changes)
+            for(let i=0;i<20;++i)animation.play({kind:"move",moreMoves:i<19,duration:167,delay:Math.floor(300*i/19),
                 from:{player:0,location:1,sequence:39-i,count:40},to:{player:0,location:16,sequence:i},
                 fromCard:{code:0,known:false,faceDown:true},card:grave[i]})
             const deck=findChild(field,"cardPile-0-1"),pile=findChild(field,"cardPile-0-16")
             compare(animation.activeCount,20)
+            compare(changes,1)
             compare(pile.count,0)
             if(captureDirectory) {
                 wait(120)
@@ -5174,8 +5211,11 @@ Item {
             field.spreadHeld=false
             tryCompare(field,"spreadProgress",0)
             verify(!arrival.to.spread)
+            verify(!findChild(fan,"spreadCard-868"))
             field.spreadHeld=true
             tryCompare(field,"spreadProgress",1)
+            tile=findChild(fan,"spreadCard-868")
+            verify(tile && !tile.visible)
             aligned(arrival,tile)
             layer.clear()
             verify(tile.visible)
@@ -9058,15 +9098,16 @@ Item {
             ui.width = data.w
             ui.height = data.h
             waitForRendering(ui.contentItem)
-            for(const id of [11, 33, 42, 53, 101, 105]) {
-                const card = item((id>100 ? "spreadCard-" : "card-") + id)
-                verify(Math.abs(card.width / card.height - 177 / 254) < 0.001,
+            // 收拢牌堆只绘制顶牌，检查玩家实际看到的墓地和除外卡。
+            for(const id of [11, 33, 42, 53, 103, 105]) {
+                const card = item("card-" + id)
+                verify(Math.abs(card.width / card.height - (id>100 ? Geometry.sleeveAspectRatio() : 177 / 254)) < 0.001,
                        "卡片 " + id + " 在 " + data.tag + " 下比例错误：" + card.width + "×" + card.height)
             }
         }
         function test_artworkAndPerspective() {
-            for(const id of [11, 33, 42, 53, 101, 105])
-                tryCompare(item((id>100 ? "spreadCard-" : "card-") + id), "artworkReady", true)
+            for(const id of [11, 33, 42, 53, 103, 105])
+                tryCompare(item("card-" + id), "artworkReady", true)
             const plane = item("duelPlane")
             const tl = plane.mapToItem(ui.contentItem, 0, 0)
             const tr = plane.mapToItem(ui.contentItem, plane.width, 0)

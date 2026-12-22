@@ -23,6 +23,7 @@ static const QRegularExpression quotedName(QStringLiteral(
 
 bool CardCatalog::load(const QString& root, QString* error, const QString& superPre) {
     root_ = QDir(root).absolutePath();
+    imagePaths_.clear();
     display_.clear();
     displayCodes_.clear();
     cards_.clear();
@@ -277,10 +278,16 @@ void CardCatalog::addDetailLinks(QVariantMap& data) const {
 }
 
 QString CardCatalog::imagePath(quint32 code) const {
+    const auto cached=imagePaths_.constFind(code);
+    if(cached!=imagePaths_.cend())return cached.value();
     for(const auto& folder : {root_, expansionRoot_}) {
         for(const auto& extension : {"jpg", "png"}) {
             const auto path = QDir(folder).filePath(QString("pics/%1.%2").arg(code).arg(extension));
-            if(QFileInfo::exists(path)) return QUrl::fromLocalFile(path).toString();
+            if(QFileInfo::exists(path)) {
+                const auto url=QUrl::fromLocalFile(path).toString();
+                imagePaths_.insert(code,url);
+                return url;
+            }
         }
     }
     return {};

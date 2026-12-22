@@ -28,6 +28,10 @@ public:
     bool load(const QString& root, QString* error, const QString& superPre = {});
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
+    quint32 cardType(quint32 code) const {
+        const auto it=cards_.constFind(code);
+        return it==cards_.cend()?0:quint32(it->type);
+    }
     QVariantList search(const QString& text, int limit = 100) const;
     QVariantList cardsMentioning(quint32 code) const;
     QVariantList deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits={}) const;
@@ -65,6 +69,8 @@ private:
     QString flags(quint64 value, int firstString) const;
     QString imagePath(quint32 code) const;
     QString root_, expansionRoot_;
+    // 只缓存当前资源快照中已找到的本地路径，缺图后补仍可命中。
+    mutable QHash<quint32,QString> imagePaths_;
     QHash<quint32, CardRecord> cards_;
     QHash<QString, quint32> cardCodesByName_;
     QHash<QString, QVector<quint32>> mentionsByName_;

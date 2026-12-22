@@ -15,6 +15,11 @@ Item {
     function prepare(){
         const next=buffers.itemAt(1-frontBuffer)
         if(!next)return
+        // 旧卡表正在收回但尚未交换时切到第三盒，沿原进度退回，不能空收放一次。
+        if (pending && swap.running) {
+            swap.stop()
+            recover.restart()
+        }
         pending=true;next.cards=sections
         Qt.callLater(publishIfReady)
     }
@@ -22,6 +27,7 @@ Item {
         if(!pending || swap.running)return
         const next=buffers.itemAt(1-frontBuffer)
         if(!next || !next.ready())return
+        recover.stop()
         if(animatePreview)swap.start()
         else publish()
     }
@@ -37,7 +43,12 @@ Item {
         NumberAnimation {target:projection;property:"previewAmount";to:1;duration:48;easing.type:Easing.OutQuad}
         onFinished:projection.publishIfReady()
     }
+    NumberAnimation {
+        id: recover; target: projection; property: "previewAmount"
+        to: 1; duration: 48; easing.type: Easing.OutQuad
+    }
     onAnimatePreviewChanged:if(!animatePreview){
+        recover.stop()
         swap.stop()
         previewAmount=1
         Qt.callLater(publishIfReady)
@@ -115,10 +126,11 @@ Item {
                 return true
             }
             Repeater {
-                id:groups;model:table.cards
+                // 两个缓冲区各自复用同样大小的卡位，切换卡组只替换后台卡位的内容。
+                id:groups;model:table.cards.length
                 delegate:Item {
                     id:section
-                    required property var modelData
+                    readonly property var modelData:table.cards[index] || ({cards:[]})
                     required property int index
                     property alias tiles:tiles
                     visible:modelData.cards.length>0
@@ -145,16 +157,15 @@ Item {
                         }
                     }
                     Repeater {
-                        id:tiles;model:section.modelData.cards
+                        id:tiles;model:section.modelData.cards.length
                         onItemAdded:Qt.callLater(projection.publishIfReady)
                         delegate:Item {
                             id:tile
-                            required property var modelData
                             required property int index
-                            readonly property var cardData:modelData
+                            readonly property var cardData:section.modelData.cards[index] || ({})
                             readonly property bool hovered:false
-                            readonly property bool artworkReady:art.status===Image.Ready
-                            readonly property bool artworkSettled:art.status!==Image.Loading
+                            readonly property bool artworkReady:art.imageAvailable
+                            readonly property bool artworkSettled:artworkReady || art.status!==Image.Loading
                             objectName:(table.front?"projectedDeckCard-":"loadingDeckCard-")+section.index+"-"+index
                             x:(index%section.columns)*section.step
                             y:Math.floor(index/section.columns)*height
@@ -172,12 +183,14 @@ Item {
                                     id:art;objectName:"projectedArtwork"
                                     x:0.5;y:0.5;width:tile.width-1;height:tile.height-1
                                     record:tile.cardData
+                                    thumbnail:true
                                     // 与组卡和对局共用解码缓存，打开当前卡组无需再读一遍。
                                     asynchronous:true;cache:true;mipmap:true;sourceSize:Qt.size(354,508)
                                     fillMode:Image.PreserveAspectFit
                                     onStatusChanged:Qt.callLater(projection.publishIfReady)
+                                    onImageAvailableChanged:Qt.callLater(projection.publishIfReady)
                                 }
-                                Text {anchors.fill:parent;anchors.margins:2;visible:art.status===Image.Error || art.status===Image.Null;text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
+                                Text {anchors.fill:parent;anchors.margins:2;visible:!tile.artworkReady && (art.status===Image.Error || art.status===Image.Null);text:tile.cardData.name || "";color:Theme.secondary;font.pixelSize:8;wrapMode:Text.WrapAnywhere;elide:Text.ElideRight}
                             }
                         }
                     }

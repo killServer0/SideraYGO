@@ -40,7 +40,7 @@ Item {
         client.playUiSound("carddrop")
         return true
     }
-    // 改牌后原卡片的委托会被销毁，播放音效必须在网格的上下文里完成。
+    // 移除卡片时末位控件可能被销毁，在网格上下文里播放音效。
     function clickCard(zone, index, card, event) {
         inspect(card)
         forceActiveFocus()
@@ -65,6 +65,15 @@ Item {
             required property int index
             readonly property var modelData: grid.sections[index]
             property alias tiles: tiles
+            // 卡位与卡片数据分离。拖动换位只更新各位置的内容，增删只影响末尾。
+            ListModel { id: slots }
+            readonly property int cardCount: modelData?.cards.length ?? 0
+            function syncSlots() {
+                if (slots.count>cardCount) slots.remove(cardCount,slots.count-cardCount)
+                while (slots.count<cardCount) slots.append({position:slots.count})
+            }
+            onCardCountChanged: syncSlots()
+            Component.onCompleted: syncSlots()
             readonly property int zoneIndex: index
             readonly property color accent: [Theme.own, Theme.gold, Theme.link][index]
             width: grid.width
@@ -156,11 +165,11 @@ Item {
                 ScrollBar.vertical: ScrollBar {}
                 Repeater {
                     id: tiles
-                    model: section.modelData.cards
+                    model: slots
                     delegate: Item {
                         id: deckCard
                         objectName: (grid.opening ? "openingTile-" : "editorCard-") + section.index + "-" + index
-                        required property var modelData
+                        readonly property var modelData: section.modelData?.cards[index] ?? ({empty:true,code:0,limit:3})
                         required property int index
                         x: Math.round((index % cards.columns) * cards.step)
                         y: Math.floor(index / cards.columns) * cards.cellHeight
@@ -210,13 +219,20 @@ Item {
                             drag.smoothed: false
                             property real grabX: width/2
                             property real grabY: height/2
-                            onPressed: event => { grabX = event.x; grabY = event.y }
+                            property int pressedCode: 0
+                            onPressed: event => {
+                                pressedCode = deckCard.modelData.code
+                                grabX = event.x; grabY = event.y
+                            }
                             onEntered: Window.window.previewOnHover(mouse, () => {
                                 // 换备和重置会在悬停计时结束前替换卡片。
                                 if (grid && deckCard && deckCard.visible) grid.inspect(deckCard.modelData)
                             })
                             onReleased: { if (drag.active) proxy.Drag.drop(); proxy.x = 0; proxy.y = 0 }
-                            onClicked: event => grid.clickCard(section.index, deckCard.index, deckCard.modelData, event)
+                            onClicked: event => {
+                                if (pressedCode === deckCard.modelData.code)
+                                    grid.clickCard(section.index, deckCard.index, deckCard.modelData, event)
+                            }
                         }
                     }
                 }

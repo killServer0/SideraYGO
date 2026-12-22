@@ -39,6 +39,21 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void picturePathFollowsResourceSnapshot() {
+        QTemporaryDir a,b;
+        for(auto dir : {&a,&b}) {
+            makeDatabase(dir->filePath("cards.cdb"));
+            QVERIFY(QDir().mkpath(dir->filePath("pics")));
+        }
+        CardCatalog catalog; QString error;
+        QVERIFY(catalog.load(a.path(),&error));
+        QVERIFY(catalog.card(89631139)["image"].toString().isEmpty());
+        QFile image(a.filePath("pics/89631139.jpg"));
+        QVERIFY(image.open(QIODevice::WriteOnly));image.close();
+        QCOMPARE(catalog.card(89631139)["image"].toString(),QUrl::fromLocalFile(image.fileName()).toString());
+        QVERIFY(catalog.load(b.path(),&error));
+        QVERIFY(catalog.card(89631139)["image"].toString().isEmpty());
+    }
     void cardTranslations() {
         QTemporaryDir dir;
         makeDatabase(dir.filePath("cards.cdb"));
@@ -938,6 +953,34 @@ private slots:
         deck.zones[0]={33};deck.zones[1]={0x2001,0x2001,0x800001};QCOMPARE(deck.boxKind(type),QString("synchro"));
         deck.zones[1]={0x800001,0x800001,0x4000001};QCOMPARE(deck.boxKind(type),QString("xyz"));
         deck.zones[1]={0x4000001};QCOMPARE(deck.boxKind(type),QString("link"));
+    }
+    void deckBoxesRefreshOnExternalChanges() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto dbPath=dir.filePath("cards.cdb");
+        makeDatabase(dbPath);
+        {
+            auto db=QSqlDatabase::addDatabase("QSQLITE","deck-box");db.setDatabaseName(dbPath);QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec("INSERT INTO datas(id,type) VALUES(10045474,33)"));
+            QVERIFY(query.exec("INSERT INTO texts VALUES(10045474,'测试','')"));
+        }
+        QSqlDatabase::removeDatabase("deck-box");
+        QVERIFY(QDir().mkpath(dir.filePath("deck")));
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(dir.path())));
+        QFile file(dir.filePath("deck/test.ydk"));
+        for(int i=0;i<3;++i) {
+            QVERIFY(file.open(QIODevice::ReadWrite|QIODevice::Truncate));
+            file.write(i==1?"#main\n89631139\n#extra\n!side\n":"#main\n10045474\n#extra\n!side\n");
+            QVERIFY(file.setFileTime(QDateTime(QDate(2026,1,i+1),QTime(12,0)),QFileDevice::FileModificationTime));
+            file.close();
+            for(int read=0;read<2;++read) {
+                const auto files=client.deckFiles();
+                QCOMPARE(files.size(),1);
+                QCOMPARE(files.first().toMap()["boxKind"].toString(),i==1?QString("normal"):QString("effect"));
+            }
+        }
+        QVERIFY(file.remove());
+        QVERIFY(client.deckFiles().isEmpty());
     }
     void decksSortByModificationAndChooseDatedBanlist() {
         QTemporaryDir root;QVERIFY(root.isValid());makeDatabase(root.filePath("cards.cdb"));QDir().mkpath(root.filePath("deck"));

@@ -44,7 +44,8 @@ AbstractButton {
                         thumb.visible ? Theme.backSource(thumb.Window.window?.appearance?.cardBacks?.sourceFor(0) || "") : ""
                     sourceSize.width: 144
                     asynchronous: true
-                    visible: status===Image.Ready
+                    thumbnail: true
+                    visible: imageAvailable
                 }
                 Rectangle {
                     anchors.centerIn: parent

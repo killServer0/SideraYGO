@@ -156,6 +156,11 @@ private:
     void applyDisplay();
     CardDisplay display_;
     CardCatalog catalog_;
+    struct BoxCacheEntry {
+        qint64 modified, created, size;
+        QString kind;
+    };
+    mutable QHash<QString,BoxCacheEntry> deckBoxes_;
     ReplayIndex replayIndex_{this};
     LegacyImport legacyImport_{this};
     QVariantMap resourceVersions_;

@@ -109,7 +109,7 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         card.insert("script",effectContext(code,0).value("source"));
         return card;
     };
-    session_.cardType=[this](quint32 id){return catalog_.card(id).value("type").toUInt();};
+    session_.cardType=[this](quint32 id){return catalog_.cardType(id);};
     session_.hintDescription=[this](int type,quint32 value){return type==6?catalog_.raceName(value):catalog_.attributeName(value);};
     session_.victoryReason=[this](quint32 value){return catalog_.victoryReason(value);};
     session_.counterName=[this](quint32 value){return catalog_.counterName(value);};
@@ -267,16 +267,28 @@ QObject* ClientController::openReplayDeck(int row,int seat) {
 }
 
 QVariantList ClientController::deckFiles() const {
-    QVariantList result;const QDir folder(deckDirectory().toLocalFile());QHash<quint32,quint32> types;
+    QVariantList result;const QDir folder(deckDirectory().toLocalFile());
+    QHash<QString,BoxCacheEntry> current;
     QDirIterator files(folder.path(),{"*.ydk"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
     while(files.hasNext()) {
-        const auto path=files.next();const QFileInfo info(path);const auto name=folder.relativeFilePath(path).chopped(4);
+        const auto path=files.next();const auto info=files.fileInfo();const auto name=folder.relativeFilePath(path).chopped(4);
         const auto modified=info.lastModified().toLocalTime().toString("yyyy-MM-dd HH:mm");
-        DeckList deck;QString error;DeckList::read(QUrl::fromLocalFile(path),deck,error);
-        const auto kind=deck.boxKind([&](quint32 code){if(!types.contains(code))types[code]=catalog_.card(code).value("type").toUInt();return types[code];});
+        // 仍逐次枚举文件以识别外部增删。仅读取变化的牌表，预览和打开始终读原文件。
+        BoxCacheEntry box{info.lastModified().toMSecsSinceEpoch(),info.birthTime().toMSecsSinceEpoch(),info.size(),{}};
+        const auto old=deckBoxes_.constFind(path);
+        if(old!=deckBoxes_.cend() && old->modified==box.modified && old->created==box.created && old->size==box.size)
+            box.kind=old->kind;
+        else {
+            DeckList deck;QString error;
+            if(DeckList::read(QUrl::fromLocalFile(path),deck,error))
+                box.kind=deck.boxKind([this](quint32 code){return catalog_.cardType(code);});
+        }
+        if(!box.kind.isEmpty())current.insert(path,box);
+        const auto kind=box.kind.isEmpty()?QStringLiteral("normal"):box.kind;
         result.append(QVariantMap{{"name",name},{"boxKind",kind},{"displayName",name+"  ·  "+modified},{"file",QUrl::fromLocalFile(path)},
             {"modified",modified},{"modifiedAt",info.lastModified().toMSecsSinceEpoch()},{"created",info.birthTime().toLocalTime().toString("yyyy-MM-dd HH:mm")}});
     }
+    deckBoxes_.swap(current);
     std::sort(result.begin(),result.end(),[](const QVariant& a,const QVariant& b){
         const auto x=a.toMap(),y=b.toMap();const auto xt=x["modifiedAt"].toLongLong(),yt=y["modifiedAt"].toLongLong();
         return xt!=yt?xt>yt:x["name"].toString().localeAwareCompare(y["name"].toString())<0;
@@ -409,6 +421,7 @@ bool ClientController::applyResourceUpdate() {
     if(userRoot_.isEmpty())deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),false);
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);
+    deckBoxes_.clear();
     applyDisplay();
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPreRoot_,next->replayScripts);
@@ -453,6 +466,7 @@ bool ClientController::loadResources(const QUrl& directory,const QString& superP
             else if(key=="prefer_expansion_script")preferExpansionScript_=value==1;
         }
     }
+    deckBoxes_.clear();
     const bool loaded = catalog_.load(root_, &error_, superPre);
     if(loaded) applyDisplay();
     deckEditor_.setBanlists(banlists());

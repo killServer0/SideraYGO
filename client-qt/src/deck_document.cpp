@@ -134,7 +134,8 @@ QVariantList DeckDocument::sections() const {
         QVariantList cards;for(auto id:deck_.zones[z]) {
             auto card=cardInfo?cardInfo(id):QVariantMap{};
             card["code"]=id;if(card.value("name").toString().isEmpty())card["name"]=QStringLiteral("未收录卡片 %1").arg(id);
-            card["limit"]=cardLimit(id);
+            const auto alias=card.value("alias").toUInt();
+            card["limit"]=limits_.value(QString::number(alias?alias:id),3).toInt();
             cards.append(card);
         }
         QVariantMap section{{"name",QStringList{QStringLiteral("主卡组"),QStringLiteral("额外卡组"),QStringLiteral("副卡组")}[z]},{"cards",cards},{"zone",z}};

@@ -1186,6 +1186,14 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
                 revealedDeckCards_.remove(event["fromCard"].toMap()["instance"].toInt());
         }
     }
+    // 同一条消息内连续的飞牌同步交给界面。保留每张牌原有的事件、起点与延迟。
+    for(int i=1;i<events.size();++i) {
+        if(events.at(i).toMap().value("kind")!="move")continue;
+        auto previous=events.at(i-1).toMap();
+        if(previous.value("kind")!="move")continue;
+        previous["moreMoves"]=true;
+        events[i-1]=previous;
+    }
     return events;
 }
 QString DuelSession::selectionLabel(int type,quint32 value) const {

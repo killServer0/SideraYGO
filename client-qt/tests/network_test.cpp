@@ -257,6 +257,7 @@ private slots:
                 QCOMPARE(grave[i].toMap()["code"].toInt(),100+i);
                 QCOMPARE(event["duration"].toInt(),qRound(167/speed));
                 QCOMPARE(event["delay"].toInt(),qRound((300*i/19)/speed));
+                QCOMPARE(event["moreMoves"].toBool(),i<19);
             }
             s.seekReplay(1);events.clear();s.stepReplay();
             QCOMPARE(s.replayPosition(),2);QCOMPARE(events.size(),1);
