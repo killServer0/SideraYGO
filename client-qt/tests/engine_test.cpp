@@ -81,6 +81,36 @@ private slots:
         QCOMPARE(sent.last()[0].toByteArray(),QByteArray::fromHex("020001"));
         QCOMPARE(session.state().perspectivePlayer,1);
     }
+    void replayDefersQueriesDuringHandTrapCost() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QTemporaryDir temp;QVERIFY(temp.isValid());
+        QByteArray body=wire::utf16("A",20)+wire::utf16("B",20);
+        // 召唤红莲魔兽，场上攻守需要调用 Lua。对方从手牌发动无限泡影，我方用红色重启连锁。
+        for(int v:{8000,2,1,5<<16,3,89631139,23002292,36584821,0,3,89631139,89631139,10045475,0})
+            wire::u32(body,v);
+        for(const auto& action:{wire::integer(0),QByteArray::fromHex("000402"),wire::integer(-1),wire::integer(-1),
+                               wire::integer(-1),wire::integer(0),QByteArray::fromHex("010802"),QByteArray::fromHex("0100"),
+                               wire::integer(0),QByteArray::fromHex("000802")}) {
+            wire::u8(body,action.size());body+=action;
+        }
+        QByteArray bytes;
+        for(quint32 v:{0x31707279u,quint32(PRO_VERSION),16u,12345u,quint32(body.size()),0u})wire::u32(bytes,v);
+        bytes.append(8,'\0');bytes+=body;
+        QFile file(temp.filePath("hand-trap.yrp"));QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes),bytes.size());file.close();
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& session=client.duelSession();
+        QSignalSpy failed(service,&EngineService::replayFailed);
+        QVERIFY(service->openReplay(QUrl::fromLocalFile(file.fileName())));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(failed.isEmpty(),qPrintable(failed.isEmpty()?QString():failed.first().first().toString()));
+        QVERIFY(session.replayMode());session.seekReplay(session.replayLength());
+        QCOMPARE(session.state().lp[0],4000);QCOMPARE(session.state().lp[1],8000);
+        QVERIFY(service->takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(session.takeoverMode(),qPrintable(service->error()));
+        QCOMPARE(session.state().lp[0],4000);QCOMPARE(session.state().lp[1],8000);
+        service->stopPractice();
+    }
     void replayTakeover_data() {
         QTest::addColumn<bool>("modern");QTest::addColumn<int>("perspective");
         QTest::newRow("yrp1-bottom")<<false<<0;

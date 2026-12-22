@@ -4,6 +4,7 @@
 #include "../../ocgcore/duel.h"
 #include "../../ocgcore/effect.h"
 #include "../../ocgcore/field.h"
+#include "../../ocgcore/interpreter.h"
 #include "duel_protocol.h"
 #include "replay_setup.h"
 #include <QFile>
@@ -49,6 +50,11 @@ QByteArray nextMessage(wire::Reader& input) {
     const int used=int(bytes.size())-r.left();input=wire::Reader(bytes.mid(used));return bytes.left(used);
 }
 QString coreError;
+// 核心可能在发出提示后、执行费用前暂停，下一次 Lua 调用的参数已入队。
+// 查询攻守等属性也会调用 Lua。保留本批事件，等参数消费后再取完整场面。
+bool canQueryField(intptr_t handle) {
+    return reinterpret_cast<duel*>(handle)->lua->params.empty();
+}
 // process() 产出 MSG_DRAW 时，抽卡处理器仍在队首，下一步才弹出。
 // 仅在客户端临时缓存的抽卡帧末尾写来源，不改变网络消息和 YRP。
 QByteArray cachedEvent(intptr_t handle,const QByteArray& message) {
@@ -182,7 +188,8 @@ public:
             if(requests.contains(kind)){request=message;if(batch.left())throw wire::Error("练习请求顺序无效");}
             else if(kind!=163 && kind!=164 && kind!=170){frame(cachedEvent(duel,message));won|=kind==5;}
         }
-        refresh();checkCore();
+        if(canQueryField(duel))refresh();
+        checkCore();
         if(won || (result&PROCESSOR_END)){complete=true;break;}
         if(request.isEmpty())continue;
         const int kind=quint8(request[0]),player=quint8(request[kind==23?2:1]);QByteArray answer;
@@ -256,7 +263,9 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
             if(requests.contains(kind)) {if(waiting || batch.left())throw wire::Error("录像请求顺序无效");waiting=true;}
             else if(kind!=163 && kind!=164 && kind!=170){frame(cachedEvent(duel,message));if(kind==5)won=true;}
         }
-        for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64})refreshZone(p,l,0x00efffff);
+        if(canQueryField(duel)) {
+            for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64})refreshZone(p,l,0x00efffff);
+        }
         checkCore();
         if(won || (result&PROCESSOR_END)){if(response!=responses.size())throw wire::Error("录像结束时仍有未使用的响应");complete=true;break;}
         if(waiting) {
