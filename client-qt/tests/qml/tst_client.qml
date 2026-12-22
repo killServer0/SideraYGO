@@ -6190,6 +6190,81 @@ Item {
             mouseClick(findChild(board.field,"phaseAction-"+end.index))
             compare(testSession.answeredChoices,[end.index])
         }
+        function test_endPhasePendingEffects() {
+            const ctl=item("duelInteraction"), field=item("duelField")
+            const bindings=[]
+            function bind(target,property,value) {
+                bindings.push(createTemporaryObject(temporaryBinding,ui.contentItem,{target,property,value}))
+            }
+            try {
+                bind(ctl,"session",testSession)
+                bind(ctl,"showSignal",true)
+                bind(ctl,"phaseName","结束阶段")
+                bind(field,"phase",512)
+                bind(field,"live",true)
+                const button=item("operationEffectsButton")
+                const effect={index:2,code:89631139,instance:0,location:0,sequence:0,relativePlayer:0,
+                    operationEffect:true,mandatoryEffect:true,action:"适用效果",description:"效果一"}
+                const trigger={index:5,code:10045474,instance:33,location:16,relativePlayer:0,
+                    mandatoryEffect:true,action:"发动效果"}
+                const optional={index:7,instance:11,location:2,relativePlayer:0,action:"发动效果"}
+                testSession.request={serial:3100,message:16,options:[effect,trigger,optional,
+                    Object.assign({},effect,{index:9,description:"效果二"})]}
+                tryCompare(button,"visible",true)
+                compare(button.count,3)
+                verify(!item("timingCue").visible && !item("chainQuestion").visible)
+                verifyFieldCenter(button)
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-halo.png")}
+                ui.width=1600;ui.height=900
+                bind(ctl,"extraOccupied",false)
+                waitForRendering(ui.contentItem)
+                verifyFieldCenter(button)
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-wide.png")}
+                mouseClick(button)
+                tryCompare(ctl.gallery,"visible",true)
+                verify(!button.visible)
+                compare(ctl.gallery.entries.map(o=>o.index),[2,5])
+                if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/ep-list.png")}
+                ctl.cancelOrFinish()
+                tryCompare(button,"visible",true)
+                ctl.cancelOrFinish()
+                compare(testSession.answerCount,0)
+                mouseClick(button)
+                mouseClick(findChild(ctl.gallery,"galleryCard-2"))
+                tryCompare(ctl.effectDialog,"opened",true)
+                compare(ctl.effectDialog.pending.options.map(o=>o.index),[2,9])
+                mouseClick(findChild(ctl.effectDialog.contentItem,"responseOption-1"))
+                tryCompare(testSession,"answeredSerial",3100)
+                compare(testSession.answeredChoices,[9])
+                tryCompare(ctl.gallery,"visible",false)
+                verify(!button.visible)
+                const material={index:11,code:89631139,instance:42,location:128,action:"发动效果"}
+                testSession.request={serial:3101,message:16,options:[trigger,optional,material]}
+                tryCompare(button,"visible",true)
+                compare(button.count,1)
+                mouseClick(button)
+                compare(ctl.gallery.entries.map(o=>o.index),[5,11])
+                compare(ctl.gallery.sourceLabel(ctl.gallery.entries[1]),"可选")
+                mouseClick(findChild(ctl.gallery,"galleryCard-5"))
+                compare(testSession.answeredChoices,[5])
+                tryCompare(ctl.gallery,"visible",false)
+                testSession.request={serial:3102,message:16,options:[
+                    Object.assign({},effect,{mandatoryEffect:false}),{index:3,decline:true}]}
+                tryCompare(item("chainQuestion"),"visible",true)
+                verify(!button.visible)
+                mouseClick(item("chainYes"))
+                tryCompare(button,"visible",true)
+                mouseClick(button)
+                tryCompare(ctl.gallery,"visible",true)
+                testSession.request={serial:3103,message:11,options:[optional]}
+                tryCompare(ctl.gallery,"visible",false)
+                verify(!button.visible)
+                compare(testSession.answerCount,2)
+            } finally {
+                testSession.request=({})
+                for(const binding of bindings)binding.destroy()
+            }
+        }
         function test_activationHintsFollowLegacyRequests() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const options=[

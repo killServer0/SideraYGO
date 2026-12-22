@@ -295,6 +295,67 @@ Item {
             }
         }
     }
+    AbstractButton {
+        id: pending
+        objectName: "operationEffectsButton"
+        readonly property int count: controller.mandatoryCount || controller.pendingEffects.length
+        readonly property bool compact: controller.narrowCue && controller.cellWidth < 174
+        visible: count>0 && !controller.chainAsking && !controller.promptOpen && !controller.chainExpanded
+        text: controller.mandatoryCount ? "待处理" : "适用效果"
+        Accessible.name: text + " " + count + " 项"
+        hoverEnabled: true
+        focusPolicy: Qt.NoFocus
+        // 自由行动的中央格留给阶段切换。响应时入口跟随透视后的中央格。
+        width: compact ? Math.max(80,controller.cellWidth-6) : 174
+        height: compact ? 82 : 72
+        x: controller.commandRequest ? parent.width-width-24 : controller.cueCenter.x-width/2
+        y: controller.commandRequest ? 78 : controller.cueCenter.y-height/2
+        padding: 0
+        property var pressedSerial
+        onPressed: pressedSerial=controller.request.serial
+        onClicked: if(pressedSerial===controller.request.serial)controller.openPendingEffects()
+        background: DuelPromptGlass { dense: pending.compact }
+        contentItem: Item {
+            Item {
+                id: halo
+                width: pending.compact ? 50 : 64
+                height: width
+                x: pending.compact ? (parent.width-width)/2 : 5
+                y: pending.compact ? 2 : (parent.height-height)/2
+                scale: pending.down ? 0.93 : pending.hovered ? 1.08 : 1
+                Behavior on scale { NumberAnimation { duration: 110 } }
+                ChainAurora {
+                    anchors.centerIn: parent
+                    scale: halo.width/100
+                    phase: 0; opponent: false; entrance: 1; resolving: 1
+                    RotationAnimation on rotation {
+                        running: pending.visible && signalBar.decoration
+                        from: 0; to: 360; duration: 3000; loops: Animation.Infinite
+                    }
+                }
+                Text {
+                    anchors.centerIn: parent
+                    width: parent.width*0.66
+                    text: pending.count
+                    color: "#fff9e4"
+                    horizontalAlignment: Text.AlignHCenter
+                    font.pixelSize: parent.width*0.48; font.bold: true
+                    fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12
+                }
+            }
+            Text {
+                x: pending.compact ? 2 : 72
+                y: pending.compact ? 50 : 0
+                width: parent.width-x-(pending.compact ? 2 : 8)
+                height: parent.height-y-(pending.compact ? 4 : 0)
+                text: pending.text
+                font.pixelSize: pending.compact ? 18 : 24; font.weight: Font.DemiBold
+                fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                color: pending.hovered ? "#fff9e4" : Theme.gold
+            }
+        }
+    }
     // 外观按内容留白。只有操作按钮接收点击，面板边缘允许点到下方的卡。
     Item {
         id: cue
@@ -315,7 +376,7 @@ Item {
         enabled:!yielding
         Behavior on opacity {NumberAnimation {duration:cue.fadeTime;easing.type:Easing.OutQuad}}
         readonly property bool hasActions:actions.width>0
-        visible:signalBar.visible && !controller.trayOpen && (signalBar.direct
+        visible:signalBar.visible && !controller.trayOpen && !pending.count && (signalBar.direct
             || (response && (!controller.classic || signalBar.mandatory || (controller.hiddenChoices && !controller.chainAsking))))
         TextMetrics {id:questionSize;font:questionLabel.font;text:questionLabel.text}
         TextMetrics {id:contextSize;font:contextLabel.font;text:contextLabel.text}

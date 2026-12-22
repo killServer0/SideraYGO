@@ -104,9 +104,12 @@ Control {
     }
     readonly property bool bothSides: selecting && entries.some(e => e.relativePlayer === 1)
         && entries.some(e => e.relativePlayer === 0)
-    readonly property bool showSources: selecting && !sortRequest && (bothSides
-        || entries.some(e => e.location !== entries[0].location))
+    readonly property bool mixedEffects: !browsing && controller.pendingGallery && controller.mandatoryCount>0
+        && controller.mandatoryCount<controller.pendingEffects.length
+    readonly property bool showSources: mixedEffects || (selecting && !sortRequest && (bothSides
+        || entries.some(e => e.location !== entries[0].location)))
     function sourceLabel(e) {
+        if (mixedEffects) return e.choices?.some(o=>o.mandatoryEffect) ? "待处理" : "可选"
         const zone = zoneName(e.location)
         if (!zone) return ""
         return (e.relativePlayer === 1 ? "对方" : bothSides ? "我方" : "") + zone
@@ -282,6 +285,10 @@ Control {
             return
         }
         if (controller.chainAsking) return
+        if (!browsing && controller.pendingGallery) {
+            controller.choosePendingEffect(actions, anchor)
+            return
+        }
         if (actions.length > 1 || (controller.actionRequest && actions.length
                 && (controller.chainRequest || actions[0].action==="发动效果"))) controller.activateOptions(actions, anchor)
         else if (controller.actionRequest && actions.length) controller.send(actions[0].index, requestSerial)

@@ -1502,10 +1502,13 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
     } else if(msg==16) {
         int n=r.u8(),specount=r.u8();r.skip(8);bool forced=false;
         for(int i=0;i<n;++i) {
-            int flag=r.u8();forced|=r.u8()!=0;auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();
+            const int flag=r.u8(),mandatory=r.u8();
+            forced|=mandatory!=0;
+            auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();
             auto item=located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub);
             item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
             item.insert("operationEffect",(flag&1)!=0);
+            item.insert("mandatoryEffect",mandatory!=0);
             if(!flag && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
                 item.insert("placeLocation",8);
             options.append(item);

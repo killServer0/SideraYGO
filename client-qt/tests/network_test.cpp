@@ -3097,6 +3097,31 @@ private slots:
         QCOMPARE(s.request()["effectDescription"].toUInt(),221u);
         QCOMPARE(s.request()["title"].toString(),QStringLiteral("是否在[手卡]发动[奶油蛋糕杯猫☆味美喵]的诱发类效果？\n稍后将询问其他可以发动的效果。"));
     }
+    void endPhaseKeepsMandatoryEffectsInIgnoreMode() {
+        QByteArray chain=QByteArray::fromHex("10000300");chain.append(8,'\0');
+        for(int i=0;i<3;++i) {
+            wire::u8(chain,i==1?1:0);wire::u8(chain,i!=0);wire::u32(chain,89631139);
+            chain+=QByteArray::fromHex("00020000");wire::u32(chain,0);
+        }
+        QByteArray cache="YQPR1\n";
+        for(const auto& frame:{start(),draw(0,89631139),QByteArray::fromHex("290002"),chain}) {
+            wire::u32(cache,frame.size());cache+=frame;
+        }
+        DuelSession s;s.setChainMode(1);
+        QSignalSpy sent(&s,&DuelSession::practiceResponse);
+        QVERIFY(s.loadPractice(cache,true));
+        QCOMPARE(sent.size(),0);
+        QCOMPARE(s.state().phase,512);
+        const auto options=s.request()["options"].toList();
+        QCOMPARE(options.size(),3);
+        for(int i=0;i<3;++i) {
+            QCOMPARE(options[i].toMap()["mandatoryEffect"].toBool(),i!=0);
+            QCOMPARE(options[i].toMap()["operationEffect"].toBool(),i==1);
+        }
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{options[2].toMap()["index"]}));
+        QCOMPARE(sent.size(),1);
+        QCOMPARE(sent.first()[0].toByteArray(),wire::integer(2));
+    }
     void chainMetadataKeepsOriginalResponse() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));

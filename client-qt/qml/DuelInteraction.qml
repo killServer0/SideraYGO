@@ -54,7 +54,8 @@ Item {
     property real handCenterY: stage.height - 56
     property var sizes: Theme.duelSizes
     readonly property bool actionRequest: commandRequest || chainRequest
-    readonly property bool hiddenChoices: chainOptions.some(o=>!onBoard(o) && o.location!==1 && o.location!==64)
+    function hiddenChoice(o) { return !onBoard(o) && o.location!==1 && o.location!==64 }
+    readonly property bool hiddenChoices: !pendingEffects.length && chainOptions.some(hiddenChoice)
     readonly property var chainOptions: chainRequest ? options.filter(o => !o.decline) : []
     readonly property bool cardRequest: [15, 20, 23, 25, 26].indexOf(request.message) >= 0
     readonly property bool placeRequest: (request.message === 18 || request.message === 24)
@@ -72,7 +73,15 @@ Item {
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var shuffleOption: request.message === 11 ? options.find(o => o.shuffleHand) : undefined
-    readonly property var operationOptions: (commandRequest || chainRequest) ? options.filter(o=>o.operationEffect) : []
+    // 适用效果可能没有可点击的来源。结束阶段还要收齐本次询问中的必发和重置，
+    // 不能仅凭整组不可跳过就把手里的自由时点也算成必发。
+    readonly property var pendingEffects: {
+        if(!actionRequest)return []
+        if(!options.some(o=>o.operationEffect || (playField?.phase===512 && o.mandatoryEffect)))return []
+        // 同时有叠放素材等无法从桌面选择的候选时，保留它们的入口。
+        return options.filter(o=>o.operationEffect || o.mandatoryEffect || (chainRequest && !o.decline && hiddenChoice(o)))
+    }
+    readonly property int mandatoryCount: pendingEffects.filter(o=>o.mandatoryEffect).length
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
         && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
@@ -133,6 +142,7 @@ Item {
     property var galleryOptions: []
     property var gallerySerial
     property string galleryTitle:""
+    property bool pendingGallery:false
     // 展开连锁时仅隐藏列表，候选、勾选顺序、指示物分配和滚动位置都留在原处。
     property bool chainExpanded: false
     onTrayOpenChanged: if(!trayOpen) chainExpanded=false
@@ -385,7 +395,7 @@ Item {
     function groupActions(choices) {
         const groups=new Map()
         for(const option of choices) {
-            const key=option.instance || [option.relativePlayer,option.location,option.sequence ?? option.index,option.sub].join("/")
+            const key=option.instance || [option.code,option.relativePlayer,option.location,option.sequence ?? option.index,option.sub].join("/")
             if(!groups.has(key))groups.set(key,Object.assign({},option,{choices:[]}))
             groups.get(key).choices.push(option)
         }
@@ -427,13 +437,25 @@ Item {
         case "cancel":cancelSelection();break
         }
     }
-    function openGallery(entries,title="") {
+    function openGallery(entries,title="",pending=false) {
         chainExpanded=false
+        pendingGallery=pending
         galleryTitle=title
         galleryOptions=entries
         gallerySerial=request.serial
         pileTray.close()
         cardGallery.open()
+    }
+    function openPendingEffects() {
+        if(!pendingEffects.length || chainAsking)return
+        openGallery(groupActions(pendingEffects),"选择效果",true)
+    }
+    function choosePendingEffect(choices,anchor) {
+        if(choices.length===1) { send(choices[0].index,request.serial);return }
+        menuSerial=request.serial
+        menuPile=null
+        menuAnchor=anchor
+        effectPicker.choose(choices,false)
     }
     function showChoices() {
         if(cardRequest || chainRequest) openGallery(chainRequest ? groupActions(chainOptions) : options)
@@ -470,6 +492,7 @@ Item {
             if(request.serial===takeoverViewSerial) {
                 Qt.callLater(()=>{
                     if(cardGallery.opened)galleryOptions=revealRequest ? request.revealedCards
+                        : pendingGallery ? groupActions(pendingEffects)
                         : chainRequest ? groupActions(chainOptions) : options
                 })
                 return
@@ -533,17 +556,6 @@ Item {
         objectName: "cardChoiceGallery"
         visible: opened && !interaction.deckChoices && !pileTray.opened && !interaction.chainExpanded
     }
-    UiButton {
-        objectName: "operationEffectsButton"
-        outlined: true
-        anchors.right: parent.right;anchors.top: parent.top;anchors.rightMargin: 24;anchors.topMargin: 78
-        visible: interaction.operationOptions.length>0
-        enabled: interaction.actionRequest
-        text: "适用效果 · " + interaction.operationOptions.length
-        onClicked: interaction.openGallery(interaction.operationOptions)
-        SelectionOutline {anchors.fill: parent;accent: Theme.available}
-    }
-
     Item {
         id: replyWait
         objectName: "duelReplyWait"
