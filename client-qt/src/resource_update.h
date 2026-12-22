@@ -60,7 +60,7 @@ private:
     void download(QNetworkAccessManager& network, const ResourcePackage& package, const QString& archive,
                   const QString& label, qint64 completed, qint64 total);
     QByteArray metadata(QNetworkAccessManager& network, const QUrl& url, qint64 limit,
-                        const QString& label, const QUrl& mirror = {});
+                        const QString& label, const QUrl& mirror = {}, QList<ResourcePackage>* packages = nullptr);
     void install(QNetworkAccessManager& network, const QString& module, const QString& version,
                  const QByteArray& checksums, const QString& previous, const QString& destination,
                  const QString& label, bool scriptsOnly = false);

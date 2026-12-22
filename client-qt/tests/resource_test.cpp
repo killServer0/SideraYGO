@@ -104,6 +104,7 @@ public:
     bool baseUnavailable=false,primaryUnavailable=false;
     QStringList catalogHosts;
     bool primaryApiDown=false,primaryPackageDown=false;
+    QByteArray primaryLinks;
     bool disconnect=false;
     QList<qint64> offsets;
     QList<int> basePorts,linkPorts;
@@ -127,6 +128,7 @@ protected:
         if(url.path().contains("metalinks/ygopro/")) {
             linkPorts.append(url.port(443));
             if(primaryApiDown && url.port(443)==443)throw std::runtime_error("blocked port");
+            if(url.port(443)==443 && !primaryLinks.isEmpty())return primaryLinks;
         }
         if(output){
             packageHosts.append(url.host());
@@ -388,6 +390,54 @@ private slots:
     void acceptsOnlyCurrentCoreFamily() {
         QCOMPARE(sidera::resourceVersion(R"([{"id":"ygopro","version":{"win32":"1.036.2-20"}}])"),QString("1.036.2-20"));
         QVERIFY_EXCEPTION_THROWN(sidera::resourceVersion(R"([{"id":"ygopro","version":{"win32":"1.036.3-1"}}])"),std::runtime_error);
+    }
+    void regionalMetalinkFiltersEachPackageIndependently() {
+        // 模拟三个包各增加一条地区线路。域名是占位符，只有响应长度来自故障报告。
+        QByteArray xml="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<metalink xmlns=\"urn:ietf:params:xml:ns:metalink\">\n";
+        for(char id:QByteArray("abc")) {
+            const auto name=QByteArray(128,id)+".tar.zst";
+            xml+="    <file name=\""+name+"\">\n      <size>298871773</size>\n";
+            xml+="      <hash type=\"sha-256\">"+QByteArray(64,id)+"</hash>\n";
+            for(const auto& source:QList<QByteArray>{"1\">https://regional-cache.example.org","2\">https://cdncf.moecube.com"}) {
+                auto address=source+"/apprelease/packages/"+name;
+                xml+="      <url priority=\""+address.replace("/","&#x2F;")+"</url>\n";
+            }
+            xml+="    </file>\n";
+        }
+        xml+="</metalink>\n";
+        QCOMPARE(xml.size(),2442);
+        const auto packages=sidera::parseResourcePackages(xml);
+        QCOMPARE(packages.size(),3);
+        for(const auto& package:packages)
+            QCOMPARE(package.urls,QList<QUrl>({QUrl("https://cdncf.moecube.com/apprelease/packages/"+package.name)}));
+    }
+    void mixedDownloadSourcesInstallFromOfficialNode() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.metalink.replace("<url>",R"(<url priority="1">https:&#x2F;&#x2F;regional-cache.example.org/fixture.tar.zst</url><url priority="2">)");
+        update.metalink.replace("</file>","<url>http://cdntx.moecube.com/fixture.tar.zst</url></file>");
+        execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com"}));
+        QCOMPARE(update.linkPorts,QList<int>({443}));
+        QVERIFY(!sidera::activeSuperPreRoot(update.home()).isEmpty());
+    }
+    void invalidDownloadInfoRetriesReadOnlyEndpoint() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.primaryLinks=update.metalink;
+        update.primaryLinks.replace("cdncf.moecube.com/fixture.tar.zst","unsupported.example/fixture.tar.zst?private=test");
+        execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.linkPorts,QList<int>({443,444}));
+        QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com"}));
+        QVERIFY(!update.requestTrace.join(' ').contains("private"));
+        update.metalink=update.primaryLinks;
+        QTemporaryDir other;FixtureUpdate blocked(other.filePath("resources"));
+        blocked.checksums=update.checksums;blocked.extraChecksums=update.extraChecksums;
+        blocked.metalink=update.metalink;
+        execute(blocked);
+        QVERIFY(!blocked.succeeded && blocked.packageHosts.isEmpty());
+        QVERIFY(blocked.requestTrace.join(' ').contains("no-allowed-url"));
+        QVERIFY(!blocked.requestTrace.join(' ').contains("private"));
     }
     void validatesPackages() {
         const auto good=QByteArray("<metalink><file name=\"bundle.tar.zst\"><size>123</size><hash type=\"sha-256\">")+QByteArray(64,'a')+"</hash><url>https://cdncf.moecube.com/apprelease/packages/bundle.tar.zst</url></file></metalink>";

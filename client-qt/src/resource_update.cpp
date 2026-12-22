@@ -36,7 +36,7 @@ void checkCancelled() {
 }
 bool officialUrl(const QUrl& url) {
     const auto host = url.host().toLower();
-    return url.scheme() == "https" && (host == "moecube.com" || host.endsWith(".moecube.com"))
+    return url.isValid() && url.scheme() == "https" && (host == "moecube.com" || host.endsWith(".moecube.com"))
         && url.userInfo().isEmpty() && (url.port() == -1 || url.port() == 443 || url.port() == 444);
 }
 void rejectLinks(const QString& path) {
@@ -333,24 +333,43 @@ static QMap<QString,QByteArray> resourceFiles(const QByteArray& data,bool expans
 QMap<QString,QByteArray> parseResourceChecksums(const QByteArray& data) {
     return resourceFiles(data,false);
 }
-QList<ResourcePackage> parseResourcePackages(const QByteArray& data) {
+static QList<ResourcePackage> readPackageLinks(const QByteArray& data,QStringList* trace) {
+    // 只复制固定分类，不记录地址、查询参数或 XML 正文。
+    const auto invalid=[&](const char* reason,const QString& message) {
+        if(trace) {
+            trace->append(QStringLiteral("links invalid=")+QString::fromLatin1(reason));
+            if(trace->size()>4)trace->removeFirst();
+        }
+        fail(message);
+    };
     QXmlStreamReader xml(data);QList<ResourcePackage> result;QSet<QString> names;
     while(!xml.atEnd()) {
-        xml.readNext();if(xml.isDTD() || xml.isEntityReference())fail(QStringLiteral("下载清单不允许实体声明。"));
+        xml.readNext();if(xml.isDTD() || xml.isEntityReference())invalid("entity",QStringLiteral("下载清单不允许实体声明。"));
         if(!xml.isStartElement() || xml.name()!=u"file")continue;
         ResourcePackage item;item.name=xml.attributes().value("name").toString();
-        if(!safeResourcePath(item.name) || item.name.contains('/') || !item.name.endsWith(".tar.zst") || names.contains(item.name))fail(QStringLiteral("下载包名称无效。"));
+        if(!safeResourcePath(item.name) || item.name.contains('/') || !item.name.endsWith(".tar.zst") || names.contains(item.name))invalid("name",QStringLiteral("下载包名称无效。"));
         names.insert(item.name);
         while(xml.readNextStartElement()) {
             if(xml.name()==u"size")item.size=xml.readElementText().toLongLong();
             else if(xml.name()==u"hash"){const auto type=xml.attributes().value("type").toString();const auto val=xml.readElementText();if(type=="sha-256")item.sha256=val.toLatin1();}
-            else if(xml.name()==u"url"){QUrl url(xml.readElementText());if(!officialUrl(url))fail(QStringLiteral("下载清单含有非官方地址。"));item.urls.append(url);}
+            else if(xml.name()==u"url"){
+                // 同一包可同时列出多条地区线路。只保留允许的来源，不将其他地址交给测速或下载。
+                const QUrl url(xml.readElementText().trimmed(),QUrl::StrictMode);
+                if(officialUrl(url) && !item.urls.contains(url))item.urls.append(url);
+            }
             else xml.skipCurrentElement();
         }
-        if(item.size<=0 || item.size>2LL*1024*1024*1024 || !QRegularExpression("^[0-9a-f]{64}$").match(QString::fromLatin1(item.sha256)).hasMatch() || item.urls.isEmpty())fail(QStringLiteral("下载包缺少大小、校验值或地址。"));
+        if(xml.hasError())break;
+        if(item.size<=0 || item.size>2LL*1024*1024*1024)invalid("size",QStringLiteral("下载包缺少有效大小。"));
+        if(!QRegularExpression("^[0-9a-f]{64}$").match(QString::fromLatin1(item.sha256)).hasMatch())invalid("sha256",QStringLiteral("下载包缺少有效校验值。"));
+        if(item.urls.isEmpty())invalid("no-allowed-url",QStringLiteral("下载清单中没有可用的官方地址。"));
         result.append(item);
     }
-    if(xml.hasError() || result.isEmpty() || result.size()>100)fail(QStringLiteral("下载清单不完整。"));return result;
+    if(xml.hasError() || result.isEmpty() || result.size()>100)invalid("xml",QStringLiteral("下载清单不完整。"));
+    return result;
+}
+QList<ResourcePackage> parseResourcePackages(const QByteArray& data) {
+    return readPackageLinks(data,nullptr);
 }
 static QString moduleVersion(const QByteArray& data,const QString& module) {
     const auto doc=QJsonDocument::fromJson(data);QJsonObject game;
@@ -407,7 +426,7 @@ QByteArray ResourceUpdate::fetch(QNetworkAccessManager& network,const QUrl& url,
     return request(network,url,limit,requestTrace,output,body,onBytes);
 }
 QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& url,qint64 limit,
-                                    const QString& label,const QUrl& mirror) {
+                                    const QString& label,const QUrl& mirror,QList<ResourcePackage>* packages) {
     // 优先标准 HTTPS，保留原端口供只读请求回退。
     QUrl fallback=mirror;
     if(fallback.isEmpty() && url.host()=="sapi.moecube.com" && url.port(443)==443) {
@@ -420,7 +439,10 @@ QByteArray ResourceUpdate::metadata(QNetworkAccessManager& network,const QUrl& u
         emit progress(!attempt?QStringLiteral("正在检查%1…").arg(label):
             QStringLiteral("正在重新获取%1…").arg(label),-1);
         try {
-            return fetch(network,endpoint,limit);
+            const auto data=fetch(network,endpoint,limit);
+            // HTTP 200 仍可能没有可用下载源，只读清单在解析通过后才算成功。
+            if(packages)*packages=readPackageLinks(data,&requestTrace);
+            return data;
         } catch(const std::exception& e) {
             checkCancelled();
             qWarning().noquote()<<"资源请求失败"<<endpoint.authority()+endpoint.path()<<e.what();
@@ -510,8 +532,9 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     QList<ResourcePackage> packages;
     if(!changed.isEmpty()) {
         const QUrl endpoint(api(full?"metalinks":"update",module,version));
-        packages=parseResourcePackages(full?metadata(network,endpoint,8*1024*1024,label+QStringLiteral("下载信息")):
-            fetch(network,endpoint,8*1024*1024,nullptr,QJsonDocument(changed).toJson(QJsonDocument::Compact)));
+        if(full)metadata(network,endpoint,8*1024*1024,label+QStringLiteral("下载信息"),{},&packages);
+        else packages=readPackageLinks(fetch(network,endpoint,8*1024*1024,nullptr,
+            QJsonDocument(changed).toJson(QJsonDocument::Compact)),&requestTrace);
     }
     QTemporaryDir stage(home_+"/.staging-XXXXXX");if(!stage.isValid())fail(QStringLiteral("无法创建资源暂存目录。"));
     for(auto it=manifest.cbegin();it!=manifest.cend();++it){

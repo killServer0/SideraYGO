@@ -119,7 +119,8 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 - 应用目录使用 <https://cdntx.moecube.com/apps.json>，备用节点为 <https://cdncf.moecube.com/apps.json>。分别选择 `ygopro` 和 `ygopro-super-pre` 的 Windows 版本。以下路径中的 `ygopro` 可替换成对应的模块 ID。
 - 清单：`https://sapi.moecube.com/release/update/checksums/ygopro/<版本>?platform=win32&locale=zh-CN&arch=x64`。
 - 首次下载：同一接口下的 `metalinks/ygopro/<版本>`；增量下载：向 `update/ygopro/<版本>` 提交变化文件数组。
-- 从官方 Metalink 取得下载地址。仅对官方 `cdncf.moecube.com` 和 `cdntx.moecube.com` 上路径与包名一致的公开 `/apprelease/packages/` 整包补充另一节点的相同路径。含查询参数或片段的地址不补充节点。每个来源都按原清单校验大小和 SHA-256，只接受 HTTPS 的 `moecube.com` 及其子域，重定向也检查。
+- 从官方 Metalink 逐包筛选下载地址。只允许 HTTPS 的 `moecube.com` 及其子域，重定向也检查。跳过不支持的线路，保留同包的可用地址。每个包仍须有合法名称、大小、SHA-256 和至少一个允许的来源。只读下载清单即使返回 HTTP 200，解析失败时也会尝试备用端口。复制诊断中的 `links invalid=` 区分地址不可用、包名、大小、摘要和 XML 等问题，不包含链接参数。
+- 仅对官方 `cdncf.moecube.com` 和 `cdntx.moecube.com` 上路径与包名一致的公开 `/apprelease/packages/` 整包补充另一节点的相同路径。含查询参数或片段的地址不补充节点。每个来源都按原清单校验大小和 SHA-256。
 - 有多条线路且剩余至少 1 MiB 时，从当前断点同时向前两个节点请求相同的 256 KiB。优先选用最先返回正确区间和完整样本的节点，最多等待 4.5 秒。测速失败时沿用原顺序，正式下载失败后依次切换其余节点。
 
 2026-12-12 核对本机 MyCard 3.0.87 的更新实现及实际服务，Windows 中文资源版本为 `1.036.2-20`，初次完整包约 1.1 GB。版本与 CDN 地址是当时的观测值，后续以官方返回为准。当前只接受 `1.036.2-*` 核心系列；官方跨系列更新时保留旧资源并提示更新 Sidera。系列匹配不保证所有未来卡片脚本都兼容，需要继续进行引擎回归。
