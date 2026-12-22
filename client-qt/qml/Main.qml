@@ -111,6 +111,8 @@ ApplicationWindow {
         }
     }
     readonly property var session: client.session
+    property var clientUpdater: null
+    readonly property string clientPhase: clientUpdater?.phase ?? ""
     property string resourcePhase: ""
     property string deferredResourcePhase: ""
     onResourcePhaseChanged: if(resourcePhase) deferredResourcePhase=""
@@ -212,6 +214,10 @@ ApplicationWindow {
     readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode
         && (session.siding || (session.inDuel && (session.info.match || !session.info.finished)))
     onClosing: event => {
+        if (clientPhase === "installing") {
+            event.accepted = false
+            return
+        }
         if(!exitApproved && (exitDeck.hasUnsavedDraft || session.unsavedReplayCount>0 || unfinishedDuel || videoExport?.busy)) {
             event.accepted=false
             exitDialog.open()
@@ -337,9 +343,9 @@ ApplicationWindow {
         && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
     LegacyImportDialog {
         id: legacyDialog
-        canSuggest: workspace.resourceHomeIdle && !window.resourcePhase && !window.offerEngine
+        canSuggest: workspace.resourceHomeIdle && !window.clientPhase && !window.resourcePhase && !window.offerEngine
     }
-    readonly property bool canApplyEngine: resourceHomeIdle && window.engineUpdateReady && window.engineInstallRequested
+    readonly property bool canApplyEngine: resourceHomeIdle && !window.clientPhase && window.engineUpdateReady && window.engineInstallRequested
     onCanApplyEngineChanged: if (canApplyEngine) Qt.callLater(applyEngine)
     function applyEngine() {
         if (canApplyEngine) client.engine.applyEngineUpdate()
@@ -350,9 +356,64 @@ ApplicationWindow {
         // 退出房间或关闭编辑器的信号处理结束后，再次确认没有开始新对局。
         if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "" : "failed"
     }
+    // 资源安装可以在后台继续。仅在玩家没有未保存内容且资源切换结束后才允许重启。
+    readonly property bool clientUpdateIdle: resourceHomeIdle && !window.exitDeck.hasUnsavedDraft
+        && !window.session.unsavedReplayCount && !window.videoExport?.busy
+        && window.updateState !== "installing" && window.resourcePhase !== "pending"
+    readonly property bool applyClient: clientUpdateIdle && window.clientPhase === "ready"
+    onApplyClientChanged: if (applyClient) Qt.callLater(function() {
+        if (!workspace.applyClient) return
+        if (window.engineUpdateReady && client.engine.applyEngineUpdate()) window.clientUpdater.dismiss()
+        else window.clientUpdater.restart()
+    })
+    AnimatedDialog {
+        id: clientNotice
+        objectName: "clientUpdateNotice"
+        readonly property bool busy: window.clientPhase === "installing" || window.clientPhase === "ready"
+        readonly property bool failed: window.clientPhase === "failed"
+        visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed)
+        modal: true
+        focus: true
+        confirmation: true
+        closePolicy: Popup.NoAutoClose
+        rightClickEnabled: !busy
+        onRightClicked: window.clientUpdater.dismiss()
+        title: failed ? "更新未完成" : busy ? "正在更新 Sidera YGO" : "发现新版本"
+        width: 392
+        contentItem: ColumnLayout {
+            spacing: 18
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: clientNotice.failed ? Theme.error : Theme.secondary
+                font.pixelSize: 15
+                text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
+                    : clientNotice.busy ? "更新完成后将自动应用。"
+                    : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
+            }
+            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: clientNotice.busy; visible: running }
+            RowLayout {
+                visible: !clientNotice.busy
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 16
+                UiButton {
+                    objectName: "deferClientUpdate"
+                    text: "稍后再说"
+                    onClicked: window.clientUpdater.dismiss()
+                }
+                UiButton {
+                    objectName: "installClientUpdate"
+                    text: clientNotice.failed ? "重试" : "立即更新"
+                    primary: true
+                    onClicked: if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                }
+            }
+        }
+    }
     ResourceNotice {
         host: window
-        visible: workspace.resourceHomeIdle && window.resourcePhase !== "pending"
+        visible: workspace.resourceHomeIdle && !window.clientPhase && window.resourcePhase !== "pending"
             && (window.resourcePhase !== "" || window.offerEngine)
     }
 

@@ -176,6 +176,7 @@ int main(int argc, char* argv[]) {
         QObject::connect(&controller.duelSession(),&sidera::DuelSession::changed,&app,updateMusic);updateMusic();
     }
     sidera::ReplayVideo video(controller);
+    sidera::ClientRelease clientRelease;
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone", new sidera::CardToneProvider);
     engine.addImageProvider("cardpicture", new sidera::CardPictureProvider);
@@ -184,7 +185,8 @@ int main(int argc, char* argv[]) {
     engine.rootContext()->setContextProperty("client", &controller);
     engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)},
                                  {QStringLiteral("startupAnimation"), !smokeProfile && !parser.isSet("join") && !parser.isSet("connection-check")},
-                                 {QStringLiteral("videoExport"),QVariant::fromValue<QObject*>(&video)}});
+                                 {QStringLiteral("videoExport"),QVariant::fromValue<QObject*>(&video)},
+                                 {QStringLiteral("clientUpdater"),QVariant::fromValue<QObject*>(&clientRelease)}});
     engine.loadFromModule("Sidera.Client", "Main");
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
@@ -223,7 +225,7 @@ int main(int argc, char* argv[]) {
             if (!parser.isSet("resource-home")) {
                 auto* service=qobject_cast<sidera::EngineService*>(controller.engine());
                 service->watchEngineUpdates(QCoreApplication::applicationDirPath());
-                sidera::checkClientRelease();
+                clientRelease.check();
             }
         });
     }
@@ -315,6 +317,12 @@ int main(int argc, char* argv[]) {
     if (backgroundResources) {
         backgroundResources->requestInterruption();
         backgroundResources->wait();
+    }
+    if (clientRelease.restartRequested()) {
+        // 等待资源任务退出，再释放独占锁，避免新窗口误报游戏正在运行。
+        resourceSession->unlock();
+        if (!clientRelease.launchUpdated())
+            return startupFailure(QStringLiteral("更新已完成，请重新打开 Sidera YGO。"));
     }
     return exitCode;
 }

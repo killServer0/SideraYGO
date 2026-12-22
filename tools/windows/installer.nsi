@@ -8,6 +8,7 @@ SetCompressorDictSize 32
 !include "LogicLib.nsh"
 !include "StrFunc.nsh"
 ${Using:StrFunc} UnStrStr
+${Using:StrFunc} StrStr
 
 !define APPKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\SideraYGO"
 !define RUNTIME "build\sideraygo-portable"
@@ -145,16 +146,46 @@ Section
 
     SetOutPath "$INSTDIR"
     File "${INPUT}\SideraYGO.exe"
-    ; 已在线升级的安装不能被旧安装包回退。
+    ; 已安装的程序可正常启动时，只有明确识别出更旧的构建号才允许升级。
     ${If} ${FileExists} "$Runtime\current.txt"
         ExecWait '"$INSTDIR\SideraYGO.exe" --check' $2
-        StrCmp $2 0 register
+        ${If} $2 == 0
+            FileOpen $0 "$Runtime\current.txt" r
+            FileRead $0 $1 32
+            FileClose $0
+            !insertmacro CheckLink "$Runtime\versions\$1"
+            !insertmacro CheckLink "$Runtime\versions\$1\release.json"
+            ClearErrors
+            FileOpen $0 "$Runtime\versions\$1\release.json" r
+            IfErrors register
+            FileRead $0 $3
+            FileClose $0
+            ; 发行工具写入单行压缩 JSON，build 为正整数。
+            ${StrStr} $3 $3 '"build":'
+            StrCpy $3 $3 "" 8
+            IntOp $3 $3 + 0
+            ${If} $3 < 1
+            ${OrIf} $3 >= ${BUILD}
+                Goto register
+            ${EndIf}
+        ${EndIf}
     ${EndIf}
     !insertmacro CheckLink "$Runtime\versions\${VERSION_ID}"
     SetOutPath "$Runtime\versions\${VERSION_ID}"
     File /r "${INPUT}\${RUNTIME}\versions\${VERSION_ID}\*"
     SetOutPath "$Runtime"
-    File "${INPUT}\${RUNTIME}\current.txt"
+    ${If} ${FileExists} "$Runtime\current.txt"
+        !insertmacro CheckLink "$Runtime\.next-${VERSION_ID}"
+        !insertmacro CheckLink "$Runtime\.previous-${VERSION_ID}"
+        File /oname=.next-${VERSION_ID} "${INPUT}\${RUNTIME}\current.txt"
+        System::Call 'kernel32::ReplaceFileW(w "$Runtime\current.txt", w "$Runtime\.next-${VERSION_ID}", w "$Runtime\.previous-${VERSION_ID}", i 0, p 0, p 0) i .r0'
+        ${If} $0 == 0
+            MessageBox MB_ICONSTOP "无法切换版本，请关闭游戏后重试。" /SD IDOK
+            Abort
+        ${EndIf}
+    ${Else}
+        File "${INPUT}\${RUNTIME}\current.txt"
+    ${EndIf}
 
     register:
     SetOutPath "$INSTDIR"

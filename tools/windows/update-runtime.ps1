@@ -1,5 +1,6 @@
 ﻿#requires -Version 5.1
 # Windows 内置 PowerShell 后台运行。只处理程序版本目录，绝不访问游戏资源目录。
+param([switch]$CheckOnly, [int]$ExpectedBuild)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 
@@ -79,6 +80,16 @@ function Assert-ReleasePath([string]$Path) {
     if ($entry -and ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '程序路径经过链接' }
 }
 
+function Get-ReleaseHash([string]$Path) {
+    # 从其他版本的 PowerShell 启动客户端时，继承的模块路径可能不包含 Get-FileHash。
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try { return [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','') }
+        finally { $hash.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
 function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$Build) {
     $archive = $null
     $memory = $null
@@ -92,7 +103,7 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
                 $part += "\$segment"
                 Assert-ReleasePath $part
             }
-            if ([IO.File]::Exists($source) -and (Get-FileHash -LiteralPath $source).Hash -eq $file.sha256) {
+            if ([IO.File]::Exists($source) -and (Get-ReleaseHash $source) -eq $file.sha256) {
                 [IO.File]::Copy($source,$target)
             } else {
                 # 只报告实际替换的文件，供安装完成后判断当前窗口能否切换引擎。
@@ -115,7 +126,7 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
                     try { $inputStream.CopyTo($outputStream) } finally { $outputStream.Dispose() }
                 } finally { $inputStream.Dispose() }
             }
-            if (([IO.FileInfo]$target).Length -ne $file.size -or (Get-FileHash -LiteralPath $target).Hash -ne $file.sha256) {
+            if (([IO.FileInfo]$target).Length -ne $file.size -or (Get-ReleaseHash $target) -ne $file.sha256) {
                 throw '程序文件校验失败'
             }
         }
@@ -125,7 +136,7 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
     }
 }
 
-function Install-ClientRelease([string]$Program) {
+function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$ExpectedBuild) {
     $version = [IO.Path]::GetFileName($Program)
     $versions = [IO.Path]::GetDirectoryName($Program)
     $install = [IO.Path]::GetDirectoryName($versions)
@@ -173,6 +184,11 @@ function Install-ClientRelease([string]$Program) {
         foreach ($required in @('SideraYGO.exe','SideraEngine.exe','update-runtime.ps1','publish-runtime.ps1','cleanup-runtime.ps1','LICENSE','THIRD_PARTY_NOTICES.md')) {
             if (-not $paths.ContainsKey($required)) { throw '程序清单缺少必需文件' }
         }
+        # 检查只读取签名清单。确认后重新验签，目标变化时再次询问。
+        if ($CheckOnly -or ($ExpectedBuild -and $ExpectedBuild -ne $build)) {
+            Write-Output "SIDERA_AVAILABLE=$build"
+            return
+        }
         $next = [guid]::NewGuid().ToString('N')
         $stage = "$install\.package-$next"
         if (Test-Path -LiteralPath $stage) { throw '暂存目录已被占用' }
@@ -189,6 +205,7 @@ function Install-ClientRelease([string]$Program) {
             [IO.File]::WriteAllText("$stage\release.json",($state | ConvertTo-Json -Compress))
             Test-ReleaseStartup $stage
             & "$Program\publish-runtime.ps1" -InstallPath $install -StagingPath $stage -Version $next -ExpectedCurrent $version
+            Write-Output "SIDERA_READY=$build"
         } finally {
             if ((Test-Path -LiteralPath $stage) -and [IO.Path]::GetDirectoryName($stage) -eq $install -and
                 [IO.Path]::GetFileName($stage) -ceq ".package-$next") {
@@ -212,6 +229,6 @@ function Install-ClientRelease([string]$Program) {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    try { Install-ClientRelease $PSScriptRoot }
+    try { Install-ClientRelease $PSScriptRoot -CheckOnly:($CheckOnly -or !$ExpectedBuild) -ExpectedBuild $ExpectedBuild }
     catch { Write-Warning '本次程序更新未完成，下次启动重试。'; exit 1 }
 }

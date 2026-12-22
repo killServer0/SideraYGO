@@ -2,13 +2,27 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QProcess>
+#include <QRegularExpression>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #endif
 
 namespace sidera {
-void checkClientRelease() {
+ClientRelease::ClientRelease() {
+    connect(&helper_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        completed(code == 0 && status == QProcess::NormalExit);
+    });
+    connect(&helper_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) completed(false);
+    });
+}
+
+void ClientRelease::setPhase(const QString& phase) {
+    phase_ = phase;
+    emit changed();
+}
+
+void ClientRelease::check() {
 #ifdef Q_OS_WIN
     // 只有发行包携带签名公钥和构建号。开发包不跟随公开发行渠道。
     const QDir program(QCoreApplication::applicationDirPath());
@@ -16,15 +30,66 @@ void checkClientRelease() {
     wchar_t system[MAX_PATH];
     const auto length = GetSystemDirectoryW(system, MAX_PATH);
     if (!length || length >= MAX_PATH) return;
-    QProcess helper;
-    helper.setProgram(QString::fromWCharArray(system) + "/WindowsPowerShell/v1.0/powershell.exe");
-    helper.setWorkingDirectory(program.path());
-    helper.setArguments({"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                         "-File", QDir::toNativeSeparators(program.filePath("update-runtime.ps1"))});
-    helper.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
+    helper_.setProgram(QString::fromWCharArray(system) + "/WindowsPowerShell/v1.0/powershell.exe");
+    helper_.setWorkingDirectory(program.path());
+    helper_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
         args->flags |= CREATE_NO_WINDOW;
     });
-    if (!helper.startDetached()) qWarning("无法启动客户端更新检查，继续使用当前版本。");
+    run(true);
 #endif
+}
+
+void ClientRelease::run(bool checkOnly) {
+    QStringList args{"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+                     "-File", QDir::toNativeSeparators(helper_.workingDirectory() + "/update-runtime.ps1")};
+    if (checkOnly) args << "-CheckOnly";
+    else args << "-ExpectedBuild" << QString::number(build_);
+    helper_.setArguments(args);
+    setPhase(checkOnly ? "checking" : "installing");
+    helper_.start();
+}
+
+void ClientRelease::completed(bool successful) {
+    const bool checking = phase_ == "checking";
+    const auto output = QString::fromLatin1(helper_.readAllStandardOutput()).trimmed();
+    // 助手可输出维护日志，只接受最后一行的明确结果。无更新也是正常退出。
+    static const QRegularExpression result(R"((?:^|\n)SIDERA_(AVAILABLE|READY)=([1-9][0-9]*)$)");
+    const auto match = result.match(output);
+    const int target = match.captured(2).toInt();
+    if (successful && target > 0) {
+        if (match.captured(1) == "AVAILABLE") {
+            build_ = target;
+            setPhase("available");
+            return;
+        }
+        if (!checking && target == build_) {
+            setPhase("ready");
+            return;
+        }
+    }
+    if (!successful) qWarning("客户端更新助手未完成。");
+    setPhase(checking || (successful && output.isEmpty()) ? "" : "failed");
+}
+
+void ClientRelease::install() {
+    if (phase_ == "available" || phase_ == "failed") run(false);
+}
+
+void ClientRelease::dismiss() {
+    if (phase_ == "available" || phase_ == "failed" || phase_ == "ready") setPhase({});
+}
+
+void ClientRelease::restart() {
+    if (phase_ != "ready" || restart_) return;
+    restart_ = true;
+    QCoreApplication::exit(0);
+}
+
+bool ClientRelease::launchUpdated() const {
+    // 从当前版本目录回到固定入口，和玩家双击使用同一个版本指针。
+    QDir root(helper_.workingDirectory());
+    if (!root.cdUp() || root.dirName() != "versions" || !root.cdUp()
+        || root.dirName() != "sideraygo-portable" || !root.cdUp() || !root.cdUp()) return false;
+    return QProcess::startDetached(root.filePath("SideraYGO.exe"), {}, root.absolutePath());
 }
 }

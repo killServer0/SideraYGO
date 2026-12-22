@@ -70,6 +70,15 @@ if ((Get-TestVersion) -ne $old -or ($requests -join ',') -cne 'sidera-win-x64.js
 Write-Output 'PASS: older manifest cannot downgrade the installed build'
 $state.build = 1
 [IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
+foreach ($options in @(@{CheckOnly=$true},@{ExpectedBuild=3})) {
+    $requests.Clear()
+    $notice = Install-ClientRelease $program @options
+    if ($notice -cne 'SIDERA_AVAILABLE=2' -or ($requests -join ',') -cne 'sidera-win-x64.json' -or
+        (Get-TestVersion) -ne $old -or (Get-ChildItem -LiteralPath $install -Filter '.package-*')) {
+        throw '检查更新或确认目标变更时不应下载组件或安装'
+    }
+}
+Write-Output 'PASS: signed check and changed target require consent before downloads'
 $expected = (Get-FileHash -LiteralPath "$program\SideraYGO.exe").Hash
 [IO.File]::WriteAllText("$program\SideraYGO.exe",'old fixture')
 $realProbe = ${function:Test-ReleaseStartup}
@@ -91,7 +100,8 @@ foreach ($fault in @('offline','signature','archive','startup')) {
 }
 $fault = ''
 $requests.Clear()
-Install-ClientRelease $program
+$result = @(Install-ClientRelease $program -ExpectedBuild 2)
+if ($result[-1] -cne 'SIDERA_READY=2') { throw '确认安装后未通知客户端重启' }
 $new = Get-TestVersion
 if (([IO.File]::ReadAllText("$install\versions\$new\release.json") | ConvertFrom-Json).engineUpdate) {
     throw '主程序更新不能标记为单独引擎更新'

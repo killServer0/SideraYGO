@@ -6,9 +6,65 @@ Item {
     App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false }
     SignalSpy { id: installs; target: ui; signalName: "installResources" }
     SignalSpy { id: switches; target: client; signalName: "catalogChanged" }
+    QtObject {
+        id: updater
+        property string phase: ""
+        property int build: 3
+        property int downloads: 0
+        property int restarts: 0
+        function dismiss() { phase = "" }
+        function install() { downloads++; phase = "installing" }
+        function restart() { restarts++; phase = "" }
+    }
     TestCase {
         name: "ResourcePrompt"
         when: windowShown
+        function test_clientUpdateWithConsent() {
+            client.enableHome()
+            ui.clientUpdater = updater
+            const dialog = findChild(ui,"clientUpdateNotice")
+            const confirm = findChild(dialog.contentItem,"installClientUpdate")
+            const later = findChild(dialog.contentItem,"deferClientUpdate")
+            const resources = findChild(ui,"resourceNotice")
+            const editor = findChild(ui,"deckEditorDialog")
+            try {
+                updater.phase = "checking"
+                verify(!dialog.visible)
+                editor.open()
+                updater.phase = "available"
+                ui.resourcePhase = "available"
+                verify(!dialog.visible)
+                editor.close()
+                tryCompare(dialog,"opened",true)
+                verify(!resources.visible)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/client-update.png")
+                mouseClick(later)
+                compare(updater.downloads,0)
+                tryCompare(resources,"opened",true)
+                ui.resourcePhase = ""
+                tryCompare(resources,"visible",false)
+                updater.phase = "available"
+                tryCompare(dialog,"opened",true)
+                mouseClick(confirm)
+                compare(updater.downloads,1)
+                verify(!confirm.visible && !later.visible)
+                updater.phase = "failed"
+                compare(confirm.text,"重试")
+                compare(updater.restarts,0)
+                mouseClick(confirm)
+                compare(updater.downloads,2)
+                verify(testDriver.startFastReplayFixture())
+                updater.phase = "ready"
+                wait(150)
+                compare(updater.restarts,0)
+                client.session.leave()
+                tryCompare(updater,"restarts",1)
+                tryCompare(dialog,"visible",false)
+            } finally {
+                ui.resourcePhase = ""
+                ui.clientUpdater = null
+            }
+        }
         function test_engineSwitchAfterReplay() {
             client.enableHome()
             verify(testDriver.startFastReplayFixture())
