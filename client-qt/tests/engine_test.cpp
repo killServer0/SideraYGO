@@ -1212,11 +1212,13 @@ end
         QFile incompatible(extra+"/expansions/script/c55144522.lua");
         QVERIFY(incompatible.open(QIODevice::WriteOnly));incompatible.write("error('incompatible fixture')");incompatible.close();
         service->setDataRoot(root,extra);
+        QSignalSpy engineErrors(service,&EngineService::engineFailed);
         QSignalSpy failed(service,&EngineService::replayFailed),loaded(service,&EngineService::replayAvailable);
         bool retried=false;
         connect(service,&EngineService::changed,this,[&]{if(service->busy() && service->status().contains(QStringLiteral("匹配")))retried=true;});
         QVERIFY(service->openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY(retried);QCOMPARE(failed.size(),0);QCOMPARE(loaded.size(),1);
+        QCOMPARE(engineErrors.size(),0);
         QVERIFY(session.replayMode());session.leave();
         QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),original);
     }

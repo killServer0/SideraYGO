@@ -4,7 +4,7 @@ updates:
     directory: "/"
     schedule:
       interval: "cron"
-      cronjob: "0 5 * * *"
+      cronjob: "17 * * * *"
       timezone: "Asia/Tokyo"
     allow:
       - dependency-name: "ocgcore"

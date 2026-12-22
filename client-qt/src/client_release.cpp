@@ -35,8 +35,22 @@ void ClientRelease::check() {
     helper_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
         args->flags |= CREATE_NO_WINDOW;
     });
-    run(true);
+    checkNow();
 #endif
+}
+
+void ClientRelease::checkNow() {
+    if(!enabled() || !phase_.isEmpty() || helper_.state()!=QProcess::NotRunning)return;
+    build_=0;
+    checkResult_.clear();
+    run(true);
+}
+
+void ClientRelease::checkAfterEngineFailure() {
+    // 同一段脚本重复失败时不反复启动助手。手动检查不受此间隔影响。
+    if(!phase_.isEmpty() || (failureCheck_.isValid() && failureCheck_.elapsed()<60000))return;
+    failureCheck_.start();
+    checkNow();
 }
 
 void ClientRelease::run(bool checkOnly) {
@@ -67,6 +81,7 @@ void ClientRelease::completed(bool successful) {
             return;
         }
     }
+    if(checking)checkResult_=successful && output.isEmpty()?"current":"error";
     if (!successful) qWarning("客户端更新助手未完成。");
     setPhase(checking || (successful && output.isEmpty()) ? "" : "failed");
 }

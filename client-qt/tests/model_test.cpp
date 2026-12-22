@@ -11,6 +11,10 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QTcpServer>
+#include <QTcpSocket>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 using namespace sidera;
 
@@ -671,6 +675,64 @@ private slots:
         const auto record=index.get(0);
         QCOMPARE(record["first"].toMap()["series"].toString(),QStringLiteral("60ABC后缀"));
         QCOMPARE(record["second"].toMap()["series"].toString(),QStringLiteral("未识别"));
+    }
+    void replayWebsiteNamesStayPrivateAndUseRevisionCache() {
+        QTemporaryDir dir;
+        const auto folder=dir.filePath("replay");
+        QVERIFY(QDir().mkpath(folder));
+        QByteArray body=wire::utf16("Private",20)+wire::utf16("Other",20);
+        for(int n:{8000,2,1,5<<16,3,3,1,3,1,9999,3,1,3,3,0})wire::u32(body,n);
+        QByteArray header="yrp1";
+        for(int n:{0x1362,16,0,int(body.size()),0,0,0})wire::u32(header,n);
+        QFile file(folder+"/secret.yrp");QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(header+body);file.close();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost));
+        int checks=0,requests=0;
+        QByteArray revision(64,'a');
+        QString name=QStringLiteral("海皇");
+        connect(&server,&QTcpServer::newConnection,&server,[&]{
+            auto* socket=server.nextPendingConnection();
+            connect(socket,&QTcpSocket::readyRead,socket,[&,socket]{
+                auto data=socket->property("data").toByteArray()+socket->readAll();
+                socket->setProperty("data",data);
+                const auto end=data.indexOf("\r\n\r\n");
+                if(end<0)return;
+                const auto payload=data.mid(end+4);
+                QJsonObject response{{"revision",QString::fromLatin1(revision)}};
+                if(data.startsWith("POST /names ")) {
+                    if(!payload.endsWith('}'))return;
+                    QCOMPARE(payload,QByteArray(R"({"decks":[[1,3,3]]})"));
+                    ++requests;response["names"]=QJsonArray{name};
+                } else {
+                    QVERIFY(data.startsWith("GET /names "));++checks;
+                }
+                QVERIFY(!data.contains("Private") && !data.contains("secret.yrp"));
+                const auto json=QJsonDocument(response).toJson(QJsonDocument::Compact);
+                socket->write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: "+QByteArray::number(json.size())+"\r\n\r\n"+json);
+                socket->disconnectFromHost();
+            });
+        });
+        ReplayIndex index(nullptr);
+        index.setTitleSource(QUrl(QString("http://127.0.0.1:%1/names").arg(server.serverPort())));
+        index.filter(name);
+        index.scan(folder,CardCatalog{});
+        QTRY_COMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["second"].toMap()["series"].toString(),name);
+        QCOMPARE(index.deck(0,0).zones[0],QVector<quint32>({3,1,3}));
+        QCOMPARE(requests,1);
+        index.scan(folder,CardCatalog{});
+        QTRY_COMPARE(checks,2);QTRY_COMPARE(index.rowCount(),1);
+        QTest::qWait(40);QCOMPARE(requests,1);
+        revision.fill('b');name=QStringLiteral("新命名");
+        index.scan(folder,CardCatalog{});
+        QTRY_COMPARE(requests,2);QTRY_COMPARE(index.rowCount(),0);
+        index.clear();
+        ReplayIndex offline(nullptr);
+        offline.setTitleSource({});
+        offline.scan(folder,CardCatalog{});
+        QTRY_COMPARE(offline.rowCount(),1);
+        QCOMPARE(offline.get(0)["first"].toMap()["series"].toString(),name);
+        QCOMPARE(checks,3);
     }
     void replayCardIdsOnlyReplaceMissingTemporaryCodes() {
         QTemporaryDir dir;QVERIFY(dir.isValid());

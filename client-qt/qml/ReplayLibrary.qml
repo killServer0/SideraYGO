@@ -6,6 +6,7 @@ import "Theme.js" as Theme
 
 AnimatedDialog {
     id: library
+    property var clientUpdater: null
     objectName: "replayLibrary"
     width: Math.min(1100, parent.width - 40)
     height: Math.min(816, parent.height - 44)
@@ -26,7 +27,7 @@ AnimatedDialog {
         close()
     }
     function seriesName(info) {
-        return info.series === "未识别" ? "" : info.series
+        return info.series || ""
     }
 
     readonly property var catalog: client.replayIndex
@@ -202,6 +203,13 @@ AnimatedDialog {
                     onClicked: failure.expanded = !failure.expanded
                 }
                 Item { Layout.fillWidth: true }
+                ClientUpdateCheck {
+                    objectName: "replayCheckUpdate"
+                    updater: library.clientUpdater
+                    showAutomatic: true
+                    visible: !!updater?.enabled && !/卡库缺少卡片|不支持此录像格式|扩展头|解压|读取录像|数据截断|数据不完整/.test(failure.detail)
+                    onReview: { failure.close(); library.close() }
+                }
                 IconAction {
                     objectName:"replayFailureResources"
                     visible:/卡库缺少卡片/.test(failure.detail)

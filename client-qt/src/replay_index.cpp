@@ -9,6 +9,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QCryptographicHash>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSaveFile>
 #include <QPromise>
 #include <QThreadPool>
 #include <QTimeZone>
@@ -90,26 +94,13 @@ QVariantMap summarizePlayer(const ReplaySetup& setup,int seat,const CardCatalog&
     const auto name=(seat?setup.second:setup.first).simplified();
     keywords.append(name);
     const auto& deck=setup.decks[seat];
-    QMap<QString,int> counts;
     QSet<quint32> seen;
     for(const auto& zone:deck)for(auto code:zone) {
-        const auto series=catalog.seriesNames(code);
-        if(naming.rules.isEmpty())for(const auto& title:series)++counts[title];
         if(seen.contains(code))continue;
         seen.insert(code);
-        keywords<<QString::number(code)<<catalog.cardName(code)<<series;
+        keywords<<QString::number(code)<<catalog.cardName(code)<<catalog.seriesNames(code);
     }
-    QString title;
-    if(!naming.rules.isEmpty()) {
-        title=naming.title(deck[0]);
-    } else {
-        // 未安装网站规则时，继续显示本地卡库中投入较多的系列。
-        auto titles=counts.keys();
-        titles.removeIf([&](const QString& label){return counts.value(label)<4;});
-        std::stable_sort(titles.begin(),titles.end(),[&](const auto& a,const auto& b){return counts.value(a)>counts.value(b);});
-        title=titles.mid(0,2).join(" · ");
-    }
-    keywords.append(title);
+    const auto title=naming.rules.isEmpty()?QString():naming.title(deck[0]);
     QVariantList opening;
     for(int i=0;i<setup.hand && i<deck[0].size();++i)
         opening.append(deck[0].at(deck[0].size()-1-i));
@@ -120,9 +111,18 @@ QVariantMap summarizePlayer(const ReplaySetup& setup,int seat,const CardCatalog&
 
 ReplayIndex::~ReplayIndex() {
     if(watcher_)watcher_->cancel();
+    saveTitles();
 }
 
 void ReplayIndex::clear() {
+    if(reply_) {
+        reply_->disconnect(this);
+        reply_->abort();
+        reply_->deleteLater();
+        reply_=nullptr;
+    }
+    saveTitles();
+    titles_={};pendingTitles_.clear();titleRevision_.clear();
     if(watcher_) {
         watcher_->cancel();
         delete watcher_;
@@ -137,6 +137,12 @@ void ReplayIndex::clear() {
 void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     clear();
     directory_=QDir(directory).absolutePath();
+    if(websiteTitles_) {
+        cachePath_=QDir::cleanPath(directory_+"/../mycard-deck-names.json");
+        QFile cache(cachePath_);
+        if(cache.open(QIODevice::ReadOnly) && cache.size()<=8*1024*1024)
+            titles_=QJsonDocument::fromJson(cache.readAll()).object();
+    }
     // 后台任务只持有卡库的隐式共享副本，不访问控制器和当前对局。
     QPromise<Batch> promise;
     promise.start();
@@ -147,12 +153,13 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     connect(watcher_,&QFutureWatcher<Batch>::finished,this,[this]{
         watcher_->deleteLater();
         watcher_=nullptr;
+        if(!titleUrl_.isEmpty() && !entries_.isEmpty())requestTitles();
         emit progressChanged();
     });
     watcher_->setFuture(promise.future());
     emit progressChanged();
-    QThreadPool::globalInstance()->start([directory,catalog,work=std::move(promise)]() mutable {
-        const auto naming=DeckNaming::load(directory);
+    QThreadPool::globalInstance()->start([directory,catalog,website=websiteTitles_,work=std::move(promise)]() mutable {
+        const auto naming=website?DeckNaming{}:DeckNaming::load(directory);
         const auto ids=loadReplayCardIds(QDir(directory).absoluteFilePath(".."));
         Batch batch;
         for(const auto& file:listReplayFiles(directory)) {
@@ -163,6 +170,16 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
             QStringList keywords{record["modified"].toString()};
             try {
                 auto setup=readReplaySetup(record["file"].toUrl().toLocalFile());
+                // 网站负责旧卡密与异画归一。只提取原始主卡，打散起手顺序，保留投入张数。
+                if(website)for(int seat=0;seat<2;++seat) {
+                    auto& main=entry.mains[seat];
+                    main=setup.decks[seat][0];
+                    if(main.isEmpty() || std::any_of(main.cbegin(),main.cend(),[](quint32 n){return !n || n>=1u<<27;}))continue;
+                    std::sort(main.begin(),main.end());
+                    entry.keys[seat]=QString::fromLatin1(QCryptographicHash::hash(
+                        QByteArrayView(reinterpret_cast<const char*>(main.constData()),main.size()*sizeof(quint32)),
+                        QCryptographicHash::Sha256).toHex());
+                }
                 const auto oldCodes=setup.resolveCardIds(ids,[&](quint32 code){return !catalog.cardName(code).isEmpty();});
                 for(auto code:oldCodes)keywords<<QString::number(code);
                 if(setup.startTime) {
@@ -192,7 +209,9 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
 
 bool ReplayIndex::matches(const Entry& entry) const {
     for(const auto& term:terms_)
-        if(!entry.keywords.contains(term) && !entry.record.value("name").toString().contains(term,Qt::CaseInsensitive))
+        if(!entry.keywords.contains(term) && !entry.record.value("name").toString().contains(term,Qt::CaseInsensitive)
+           && !entry.record.value("first").toMap().value("series").toString().contains(term,Qt::CaseInsensitive)
+           && !entry.record.value("second").toMap().value("series").toString().contains(term,Qt::CaseInsensitive))
             return false;
     return true;
 }
@@ -260,7 +279,14 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
 
 void ReplayIndex::append(const Batch& batch) {
     QList<int> added;
-    for(const auto& entry:batch) {
+    for(auto entry:batch) {
+        if(websiteTitles_)for(int seat=0;seat<2;++seat) {
+            const auto name=titles_.value(entry.keys[seat]).toObject().value("name").toString();
+            if(name.isEmpty())continue;
+            const auto side=seat?"second":"first";
+            auto player=entry.record.value(side).toMap();
+            player["series"]=name;entry.record[side]=player;
+        }
         if(matches(entry))added.append(scanned());
         entries_.append(entry);
     }
@@ -270,6 +296,104 @@ void ReplayIndex::append(const Batch& batch) {
         endInsertRows();
     }
     emit progressChanged();
+}
+
+void ReplayIndex::saveTitles() {
+    if(!titlesDirty_)return;
+    titlesDirty_=false;
+    const auto data=QJsonDocument(titles_).toJson(QJsonDocument::Compact);
+    QSaveFile file(cachePath_);
+    if(data.size()<=8*1024*1024 && file.open(QIODevice::WriteOnly) && file.write(data)==data.size())file.commit();
+}
+
+void ReplayIndex::applyTitles(const QSet<QString>& keys) {
+    QList<int> visible;
+    int first=-1,last=-1;
+    for(int i=0;i<entries_.size();++i) {
+        auto& entry=entries_[i];
+        bool changed=false;
+        for(int seat=0;seat<2;++seat) {
+            if(!keys.contains(entry.keys[seat]))continue;
+            const auto name=titles_.value(entry.keys[seat]).toObject().value("name").toString();
+            const auto side=seat?"second":"first";
+            auto player=entry.record.value(side).toMap();
+            if(player.value("series")==name)continue;
+            player["series"]=name;entry.record[side]=player;
+            changed=true;
+        }
+        if(!matches(entry))continue;
+        if(changed) {
+            last=int(visible.size());
+            if(first<0)first=last;
+        }
+        visible.append(i);
+    }
+    if(visible!=visible_) {
+        beginResetModel();visible_=std::move(visible);endResetModel();
+    } else if(first>=0)emit dataChanged(index(first),index(last),{Qt::UserRole});
+}
+
+void ReplayIndex::requestTitles() {
+    if(!network_)network_=new QNetworkAccessManager(this);
+    QNetworkRequest request(titleUrl_);
+    request.setTransferTimeout(15000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::ManualRedirectPolicy);
+    request.setAttribute(QNetworkRequest::CookieLoadControlAttribute,QNetworkRequest::Manual);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute,QNetworkRequest::Manual);
+    QStringList keys;
+    if(titleRevision_.isEmpty()) {
+        reply_=network_->get(request);
+    } else {
+        if(pendingTitles_.isEmpty()) {saveTitles();return;}
+        QJsonArray decks;
+        while(!pendingTitles_.isEmpty() && keys.size()<128) {
+            const auto item=pendingTitles_.dequeue();
+            keys.append(item.first);
+            QJsonArray cards;
+            for(auto code:item.second)cards.append(int(code));
+            decks.append(cards);
+        }
+        request.setHeader(QNetworkRequest::ContentTypeHeader,"application/json");
+        reply_=network_->post(request,QJsonDocument(QJsonObject{{"decks",decks}}).toJson(QJsonDocument::Compact));
+    }
+    connect(reply_,&QNetworkReply::readyRead,this,[reply=reply_]{
+        if(reply->bytesAvailable()>512*1024)reply->abort();
+    });
+    connect(reply_,&QNetworkReply::finished,this,[this,keys] {
+        auto* reply=reply_;
+        reply_=nullptr;
+        reply->deleteLater();
+        if(reply->error()!=QNetworkReply::NoError || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()!=200
+           || reply->bytesAvailable()>512*1024) {saveTitles();return;}
+        const auto result=QJsonDocument::fromJson(reply->readAll()).object();
+        const auto revision=result.value("revision").toString();
+        if(revision.size()!=64)return;
+        if(keys.isEmpty()) {
+            titleRevision_=revision;
+            // 按主卡组摘要去重并打散录像顺序，不传文件、玩家、额外或两人配对关系。
+            QMap<QString,QVector<quint32>> missing;
+            for(const auto& entry:std::as_const(entries_))for(int seat=0;seat<2;++seat) {
+                const auto& key=entry.keys[seat];
+                if(key.isEmpty())continue;
+                const auto cached=titles_.value(key).toObject();
+                if(cached.value("revision")!=revision || cached.value("name").toString().isEmpty())
+                    missing.insert(key,entry.mains[seat]);
+            }
+            for(auto it=missing.cbegin();it!=missing.cend();++it)pendingTitles_.enqueue({it.key(),it.value()});
+        } else {
+            const auto names=result.value("names").toArray();
+            if(revision!=titleRevision_ || names.size()!=keys.size())return;
+            for(const auto& value:names) {
+                const auto name=value.toString();
+                if(name.trimmed().isEmpty() || name.size()>512 || name.contains('\n'))return;
+            }
+            for(int i=0;i<keys.size();++i)
+                titles_.insert(keys[i],QJsonObject{{"name",names[i].toString()},{"revision",revision}});
+            titlesDirty_=true;
+            applyTitles(QSet<QString>(keys.cbegin(),keys.cend()));
+        }
+        if(!titleRevision_.isEmpty() && !reply_)requestTitles();
+    });
 }
 
 void ReplayIndex::filter(const QString& text) {

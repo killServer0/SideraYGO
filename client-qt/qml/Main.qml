@@ -33,6 +33,7 @@ ApplicationWindow {
     background: AstralBackdrop {
         id: sky
         runningBuild: window.runningBuild
+        clientUpdater: window.clientUpdater
         home: window.preparingPractice
         editing: deckEditorDialog.visible
         updateState:window.updateState
@@ -1508,6 +1509,7 @@ ApplicationWindow {
     }
     ReplayLibrary {
         id: replayLibrary
+        clientUpdater: window.clientUpdater
         exporter: window.videoExport
         onResourcesRequested:sky.configureResources()
         onClosed:if(window.session.replayMode)replayKeys.forceActiveFocus()

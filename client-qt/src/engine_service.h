@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE void cancel();
 signals:
     void engineUpdateChanged();
+    void engineFailed();
     void changed();
     void openingCodesChanged();
     void replayAvailable(const QUrl& file);

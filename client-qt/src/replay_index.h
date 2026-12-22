@@ -2,10 +2,15 @@
 #include "deck_document.h"
 #include <QAbstractListModel>
 #include <QFutureWatcher>
+#include <QJsonObject>
+#include <QQueue>
+#include <QSet>
 #include <QVariantMap>
 #include <QUrl>
 #include <functional>
 
+class QNetworkAccessManager;
+class QNetworkReply;
 namespace sidera {
 class CardCatalog;
 QVariantList listReplayFiles(const QString& path);
@@ -18,6 +23,7 @@ public:
     explicit ReplayIndex(QObject* parent):QAbstractListModel(parent) {}
     ~ReplayIndex() override;
     void scan(const QString& directory,const CardCatalog& catalog);
+    void setTitleSource(const QUrl& url) { websiteTitles_=true; titleUrl_=url; }
     Q_INVOKABLE QString renameReplay(const QUrl& file,const QString& name);
     Q_INVOKABLE QString deleteReplay(const QUrl& file);
     void setRecycler(std::function<bool(const QString&)> recycler) {recycler_=std::move(recycler);}
@@ -33,7 +39,23 @@ public:
 signals:
     void progressChanged();
 private:
-    struct Entry {QVariantMap record;QString keywords;DeckList decks[2];};
+    struct Entry {
+        QVariantMap record;
+        QString keywords;
+        DeckList decks[2];
+        QString keys[2];
+        QVector<quint32> mains[2];
+    };
+    void requestTitles();
+    void applyTitles(const QSet<QString>& keys);
+    void saveTitles();
+    bool websiteTitles_=false,titlesDirty_=false;
+    QUrl titleUrl_;
+    QNetworkAccessManager* network_=nullptr;
+    QNetworkReply* reply_=nullptr;
+    QJsonObject titles_;
+    QString titleRevision_,cachePath_;
+    QQueue<QPair<QString,QVector<quint32>>> pendingTitles_;
     using Batch=QList<Entry>;
     void append(const Batch& batch);
     bool matches(const Entry& entry) const;

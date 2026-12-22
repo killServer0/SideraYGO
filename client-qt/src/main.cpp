@@ -135,6 +135,11 @@ int main(int argc, char* argv[]) {
                 return startupFailure(QStringLiteral("无法创建卡组或录像目录，请检查文件夹的写入权限和剩余空间。"));
         }
         controller.setManagedUserRoot(user);
+        if(!smokeProfile && !parser.isSet("connection-check")) {
+            auto* replays=static_cast<sidera::ReplayIndex*>(controller.replayIndex());
+            replays->setTitleSource(parser.isSet("offline") ? QUrl{} :
+                QUrl(QStringLiteral("https://ygo.xyk.one/mc/api/deck-names")));
+        }
     }
     if(!smokeProfile && !parser.isSet("connection-check")) {
         const auto cache=managedHome.isEmpty()?QStandardPaths::writableLocation(QStandardPaths::CacheLocation):managedHome;
@@ -226,6 +231,8 @@ int main(int argc, char* argv[]) {
             if (!parser.isSet("resource-home")) {
                 auto* service=qobject_cast<sidera::EngineService*>(controller.engine());
                 service->watchEngineUpdates(QCoreApplication::applicationDirPath());
+                QObject::connect(service,&sidera::EngineService::engineFailed,
+                                 &clientRelease,&sidera::ClientRelease::checkAfterEngineFailure);
                 clientRelease.check();
             }
         });

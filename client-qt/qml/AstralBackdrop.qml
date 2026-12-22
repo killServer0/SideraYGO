@@ -11,6 +11,7 @@ Item {
     required property bool home
     required property bool editing
     property int runningBuild: 0
+    property var clientUpdater: null
     property int variant: 0
     property bool stars: true
     property string backgroundKey: ""
@@ -485,9 +486,17 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "SRDS Labs  ·  GNU GPL v2"; color: Theme.secondary
                     }
-                    UiButton {
+                    Row {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: "项目主页"; onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO")
+                        spacing: 12
+                        ClientUpdateCheck {
+                            objectName: "settingsCheckUpdate"
+                            updater: sky.clientUpdater
+                            onReview: settings.close()
+                        }
+                        UiButton {
+                            text: "项目主页"; onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO")
+                        }
                     }
                 }
                 CardDisplaySettings {}

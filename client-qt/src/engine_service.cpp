@@ -178,6 +178,8 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     });
 }
 void EngineService::publishResult() {
+    // 兼容脚本重试完毕才检查发行更新。选卡、文件校验和联机错误不会经过此入口。
+    if(!error_.isEmpty() && !cancelled_)emit engineFailed();
     // 启动失败或进程结束后不再有练习任务，已进入的练习仍可撤销或退出。
     if(practiceJob_) {
         practiceJob_=false;

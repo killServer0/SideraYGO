@@ -10,6 +10,10 @@ Item {
         id: updater
         property string phase: ""
         property int build: 3
+        property bool enabled: true
+        property string checkResult: ""
+        property int checks: 0
+        function checkNow() { checks++; checkResult=""; phase="checking" }
         property int downloads: 0
         property int restarts: 0
         function dismiss() { phase = "" }
@@ -19,6 +23,55 @@ Item {
     TestCase {
         name: "ResourcePrompt"
         when: windowShown
+        function test_manualClientUpdate() {
+            client.enableHome()
+            ui.clientUpdater=updater
+            const settings=findChild(ui,"appearanceDialog")
+            try {
+                ui.appearance.configure()
+                tryCompare(settings,"opened",true)
+                mouseClick(findChild(settings.contentItem,"settingsTab-2"))
+                const check=findChild(settings.contentItem,"settingsCheckUpdate")
+                tryCompare(check,"visible",true)
+                compare(check.text,"检查更新")
+                mouseClick(check)
+                compare(updater.phase,"checking")
+                verify(!check.enabled)
+                updater.checkResult="error";updater.phase=""
+                compare(check.text,"检查失败，重试")
+                mouseClick(check)
+                updater.checkResult="current";updater.phase=""
+                compare(check.text,"已是最新")
+                mouseClick(check)
+                updater.phase="available"
+                compare(check.text,"查看更新")
+                const downloads=updater.downloads
+                mouseClick(check)
+                tryCompare(findChild(ui,"clientUpdateNotice"),"visible",true)
+                compare(updater.downloads,downloads)
+                updater.dismiss()
+                const library=findChild(ui,"replayLibrary")
+                library.open()
+                tryCompare(library,"opened",true)
+                const failure=findChild(ui,"replayFailure")
+                failure.show("attempt to call a nil value (method 'IsCardType')","")
+                tryCompare(failure,"opened",true)
+                const retry=findChild(failure.contentItem,"replayCheckUpdate")
+                verify(retry.visible)
+                mouseClick(retry)
+                compare(updater.phase,"checking")
+                updater.phase="available"
+                mouseClick(retry)
+                tryCompare(findChild(ui,"clientUpdateNotice"),"visible",true)
+                compare(updater.downloads,downloads)
+                compare(updater.checks,4)
+            } finally {
+                settings.close()
+                findChild(ui,"replayLibrary").close()
+                updater.phase="";updater.checkResult=""
+                ui.clientUpdater=null
+            }
+        }
         function test_clientUpdateWithConsent() {
             client.enableHome()
             ui.clientUpdater = updater

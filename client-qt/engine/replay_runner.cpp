@@ -3,6 +3,7 @@
 #include "data_manager.h"
 #include "../../ocgcore/duel.h"
 #include "../../ocgcore/effect.h"
+#include "../../ocgcore/field.h"
 #include "duel_protocol.h"
 #include "replay_setup.h"
 #include <QFile>
