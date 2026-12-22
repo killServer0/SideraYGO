@@ -56,7 +56,9 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 - 在打包机上使用 [NSIS 3](https://nsis.sourceforge.io/Download)（已验证 3.13），运行 `./tools/windows/prepare-installer.ps1 -ReleaseDirectory $newPath -MakeNSIS $makeNSIS`，其中 `$makeNSIS` 为 makensis.exe 的路径。脚本核对清单签名与程序文件后生成 `$newPath\SideraYGO-Setup.exe`。更新清单的签名不提供 Windows Authenticode 发行商认证。
 - `portable/` 和 `SideraYGO-win-x64-<构建号>.zip` 供打包与隔离测试使用。脚本只在本地生成文件，私发时不创建 GitHub Release。发行验收应使用独立 Windows 用户或无同名安装的测试环境，检查安装、启动、升级后重装旧包、卸载和原目录重装。卸载仅移除已知程序文件，后续版本新增的文件可能保留。
-- 更新源只接收 `assets/` 下的组件和签名清单。先上传完整的 `win-<构建号>/`，经公网下载核对各组件的大小和 SHA-256，再将暂存清单原子替换为 `sidera-win-x64.json`。保留旧组件和上一份清单，不复用构建号。不要把整个输出目录部署到站点。
+- 生成安装包时自动执行 `stage-website-installer.ps1`，把同一份 EXE 和校验信息放入 `assets/win-<构建号>/installer/`，与四个更新组件分开。已有安装包可用 `./tools/windows/stage-website-installer.ps1 -ReleaseDirectory $newPath` 补齐。脚本检查发行清单签名、组件摘要和 EXE 的版本信息，不使用下载文件夹里的副本。
+- 每次正式发布先上传完整的 `assets/win-<构建号>/`（含 `installer/`）。经公网核对各组件，在服务器核对安装包和 installer.json 的大小、SHA-256、清单摘要，全部通过后再将暂存清单原子替换为 `sidera-win-x64.json`。保留旧组件和上一份清单，不复用构建号。不要把整个输出目录部署到站点。
+- 工具箱的 `/tools/sidera/` 和 `/tools/sidera/SideraYGO-Setup.exe` 跟随同一清单切换。首装包由网站内容服务读取，更新源不直接提供 EXE。发布后用 HEAD 核对下载地址的 Content-Length 和 ETag（SHA-256），不会计入下载。回退清单时，目标版本也需已备好对应的安装包。
 - 服务端禁用目录索引和清单缓存，仅提供清单和版本目录下指定的 ZIP。发布异常时恢复上一份清单可阻止继续升级，已安装的客户端需用更高构建号发布修正版。
 
 运行 `pwsh -NoProfile -File tests/client_release_test.ps1` 对当前运行包做隔离验证。测试使用一次性签名，检查更新目录的文件范围，解压首装 ZIP 后模拟服务器响应。由 Windows PowerShell 验证只查清单、确认目标变更、暂无更新、断网、拒绝降级、签名错误、损坏包、启动失败、主程序或更新器单独升级、真实离屏启动和回退指针。测试不需要已发布版本。

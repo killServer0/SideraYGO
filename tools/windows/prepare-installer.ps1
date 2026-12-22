@@ -66,5 +66,6 @@ try {
     & $MakeNSIS /V2 /INPUTCHARSET UTF8 "/DINPUT=$root\portable" "/DOUTPUT=$target" "/DAPPICON=$icon" `
         "/DVERSION_ID=$id" "/DBUILD=$build" "/DREMOVE_LIST=$list" "$PSScriptRoot\installer.nsi"
     if ($LASTEXITCODE -ne 0) { throw "安装包编译失败：$LASTEXITCODE" }
+    & "$PSScriptRoot\stage-website-installer.ps1" -ReleaseDirectory $root
     Get-FileHash -LiteralPath $target
 } finally { Remove-Item -LiteralPath $list }
