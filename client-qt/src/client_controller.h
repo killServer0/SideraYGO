@@ -127,6 +127,8 @@ public:
     QString error() const { return error_; }
     QVariantMap detail() const;
     QVariantMap scene() const;
+    // QML 按引用比较数组，连续快照里的同一行需要按卡片内容比较。
+    Q_INVOKABLE bool sameCardRow(const QVariantList& a,const QVariantList& b) const { return a==b; }
     bool selecting() const { return selection_.active(); }
     bool canConfirm() const { return selection_.canConfirm(); }
     int selectedCount() const { return selection_.count(); }

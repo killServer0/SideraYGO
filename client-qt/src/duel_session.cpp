@@ -48,6 +48,13 @@ QString DuelSession::engineProgram() const {
     return engineOverride_.isEmpty() ? QDir(QCoreApplication::applicationDirPath()).filePath("SideraEngine.exe") : engineOverride_;
 }
 DuelSession::DuelSession(QObject* parent):QObject(parent) {
+    // 操作询问、特召余光等也会发 changed。记分牌和连锁只在内容变化时刷新。
+    connect(this,&DuelSession::changed,this,[this,last=info()]() mutable {
+        const auto current=info();
+        if(current==last)return;
+        last=current;
+        emit infoChanged();
+    });
     shadowSync_.setSingleShot(true);
     shadowTimeout_.setSingleShot(true);
     connect(&shadowSync_,&QTimer::timeout,this,&DuelSession::syncShadow);
@@ -310,16 +317,17 @@ void DuelSession::receive() {
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 void DuelSession::startPresentationTimer(int duration,bool moving) {
-    // 飞牌首帧可能晚于消息计时。界面已接手移动时由动画结束续播，
+    // 飞牌和整叠洗牌的首帧可能晚于消息计时。界面已接手移动时由动画结束续播，
     // 窗口隐藏或渲染暂停时仍有超时兜底。其他演出保留各自的放行时间。
     waitingForLanding_=moving && animationBusy_;
     presentationTimer_.start(duration+(waitingForLanding_?250:0));
 }
 void DuelSession::drainPresentation() {
     try {
+        QVariantList landingCues;
         while(active_ && !presentationTimer_.isActive() && (drainingDisconnect_ || !request_.value("localOnly").toBool()) && !pendingPresentation_.isEmpty()) {
             if(presentationEnabled_ && presentMoveBatch())break;
-            const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second);
+            const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second,&landingCues);
         }
         if(drainingDisconnect_ && pendingPresentation_.isEmpty())finishDisconnect();
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
@@ -508,7 +516,7 @@ bool DuelSession::saveReplayById(quint64 id,const QUrl& url) {
     // 保存窗口打开期间列表可能淘汰旧记录，不能用旧行号保存另一局。
     error_=QStringLiteral("这份录像已不在列表中，请重新选择。");emit changed();return false;
 }
-void DuelSession::handle(quint8 op,const QByteArray& body) {
+void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingCues) {
     Reader r(body);
     switch(op) {
     case 0x12: {
@@ -636,27 +644,39 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 if(!practiceMode_) {resultPending_=true;clearRequest();}
             }
             updateEvent(body,&before);
-            // 区域同步与随后的召唤、特召完成与随后的洗牌各共用一次刷新。
-            // 只合并已排队的场面通知，不跨收包等待，也不越过下一条操作请求。
-            if((msg==6 || msg==7 || msg==63) && !pendingPresentation_.isEmpty()) {
-                const auto& next=pendingPresentation_.constFirst();
-                if(next.first==1 && !next.second.isEmpty()) {
-                    const int kind=quint8(next.second[0]);
-                    if(msg==63 ? kind==32 : (kind==6 || kind==7 || kind==60 || kind==62 || kind==64))return;
-                }
+            // 只合并队列内相邻的场面通知，不跨收包等待，也不越过操作请求。
+            int next=0;
+            if(landingCues && !pendingPresentation_.isEmpty()) {
+                const auto& packet=pendingPresentation_.constFirst();
+                if(packet.first==1 && !packet.second.isEmpty())next=quint8(packet.second[0]);
             }
+            if((msg==6 || msg==7) && (next==6 || next==7 || next==60 || next==62 || next==64))return;
+            if(msg==63 && next==32)return;
             // HINT_SELECTMSG 只提供下一条询问的提示，不改变牌桌。
-            if(msg==2 && body[1]==3)break;
+            if(msg==2 && body[1]==3)return;
             playMessageSound(body);
+            auto events=visualEvents(body,before);
+            // 最后一张特召的原地光效随成功消息一起显示。公开卡图和翻牌回收仍单独播放。
+            if(landingCues && msg==62 && next==63 && events.size()==1 && events.first().toMap()["kind"]=="localCue") {
+                *landingCues=std::move(events);
+                return;
+            }
+            if(msg==73 && next==74 && events.isEmpty())return;
             emit stateChanged();
+            if(landingCues && !landingCues->isEmpty()) {
+                events=*landingCues+events;
+                landingCues->clear();
+            }
             int duration=0;
-            for(const auto& value:visualEvents(body,before)) {
+            bool moving=msg==50;
+            for(const auto& value:std::as_const(events)) {
                 const auto event=value.toMap();emit animationRequested(event);
+                if(event.value("kind")=="shuffle")moving=true;
                 // 桌面余光可以与下一条消息并行，实体移动和公开确认仍按顺序完成。
                 const int hold=event.value("hold",event.value("duration")).toInt();
                 duration=qMax(duration,hold+event.value("delay").toInt());
             }
-            if(presentationEnabled_ && duration>0)startPresentationTimer(duration,msg==50);
+            if(presentationEnabled_ && duration>0)startPresentationTimer(duration,moving);
             Reader notice(body);notice.u8();
             if(msg==2) {
                 const int type=notice.u8();notice.u8();const auto value=notice.u32();

@@ -364,9 +364,16 @@ QVariantMap DuelState::locationOf(int id) const {
     if(!id) return {};
     for(auto z=zones_.cbegin();z!=zones_.cend();++z) for(int s=0;s<z.value().size();++s) {
         const auto& c=z.value()[s];
-        QVariantMap position={{"player",z.key()/256 ^ perspectivePlayer},{"location",z.key()%256},{"sequence",s},{"position",c.position}};
-        if(c.id==id) return position;
-        for(int i=0;i<c.overlays.size();++i) if(c.overlays[i].id==id) {position["location"]=(z.key()%256)|128;position["sub"]=i;return position;}
+        // 连锁和悬停会频繁定位实例。只给命中的卡创建位置，素材沿用宿主的表示形式。
+        int sub=-1;
+        if(c.id!=id) {
+            for(int i=0;i<c.overlays.size();++i)if(c.overlays[i].id==id){sub=i;break;}
+            if(sub<0)continue;
+        }
+        QVariantMap position={{"player",z.key()/256 ^ perspectivePlayer},{"location",(z.key()%256)|(sub<0?0:128)},
+                              {"sequence",s},{"position",c.position}};
+        if(sub>=0)position["sub"]=sub;
+        return position;
     }
     return {};
 }

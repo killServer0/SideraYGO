@@ -37,7 +37,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
     Q_PROPERTY(QString chatNotice READ chatNotice NOTIFY changed)
-    Q_PROPERTY(QVariantMap info READ info NOTIFY changed)
+    Q_PROPERTY(QVariantMap info READ info NOTIFY infoChanged)
     Q_PROPERTY(QList<quint32> recentOwnCards READ recentOwnCards NOTIFY stateChanged)
     Q_PROPERTY(QList<quint32> recentOpponentCards READ recentOpponentCards NOTIFY stateChanged)
     Q_PROPERTY(QList<quint32> matchOpponentCards READ matchOpponentCards NOTIFY stateChanged)
@@ -168,6 +168,7 @@ public:
 signals:
     void practiceResponse(const QByteArray& response,bool userAction);
     void changed();
+    void infoChanged();
     void stateChanged();
     void handMemoryChanged();
     void duelHistoryChanged();
@@ -225,7 +226,7 @@ private:
     void finishDisconnect();
     void drainPresentation();
     bool presentMoveBatch();
-    void handle(quint8 opcode, const QByteArray& body);
+    void handle(quint8 opcode, const QByteArray& body, QVariantList* landingCues=nullptr);
     enum class PromptMode { Normal, Restore, History };
     bool prompt(const QByteArray& body, PromptMode mode=PromptMode::Normal);
     void restorePractice(const QList<QByteArray>& frames,const QList<QByteArray>& history);

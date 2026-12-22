@@ -455,6 +455,43 @@ private slots:
         QCOMPARE(cue["card"].toMap()["attack"].toInt(),1300);
         QCOMPARE(s.request()["options"].toList().first().toMap()["sequence"].toInt(),1);
     }
+    void finalSummonAndShuffleShareLandingFrame() {
+        DuelSession s;s.setPresentationEnabled(true);
+        QSignalSpy info(&s,&DuelSession::infoChanged);
+        const auto cache=[](QByteArray bytes,const QList<QByteArray>& frames) {
+            for(const auto& frame:frames){wire::u32(bytes,frame.size());bytes+=frame;}
+            return bytes;
+        };
+        QVERIFY(s.loadPractice(cache("YQPR1\n",{start(),QByteArray::fromHex("2800")}),true));
+        QVERIFY(!info.isEmpty());
+        info.clear();
+        QSignalSpy sounds(&s,&DuelSession::soundRequested);
+        QStringList order;
+        connect(&s,&DuelSession::stateChanged,&s,[&]{order.append("scene");});
+        int shuffleDuration=0;
+        connect(&s,&DuelSession::animationRequested,&s,[&](const QVariantMap& event) {
+            order.append(event["kind"].toString());
+            if(event["kind"]=="shuffle") {
+                shuffleDuration=event["duration"].toInt();
+                s.setAnimationBusy(true);
+            }
+        });
+        QByteArray summon(1,char(62));wire::u32(summon,37799519);summon+=QByteArray::fromHex("00040304");
+        QVERIFY(s.loadPractice(cache("YQPD1\n",{move(0,1,39,0,4,3,4,37799519),summon,
+            QByteArray::fromHex("3f"),QByteArray::fromHex("2000"),QByteArray::fromHex("120001fdffffff")}),false));
+        QTRY_VERIFY(shuffleDuration>0);
+        QTest::qWait(shuffleDuration+35);
+        QVERIFY(s.request().isEmpty());
+        s.setAnimationBusy(false);
+        QTRY_COMPARE(s.request()["message"].toInt(),18);
+        QCOMPARE(sounds.size(),2);
+        QCOMPARE(sounds.first().first().toString(),QString("specialsummon"));
+        QCOMPARE(sounds.last().first().toString(),QString("shuffle"));
+        QCOMPARE(s.duelHistory().last().toMap()["kind"].toString(),QString("summon"));
+        QVERIFY(!s.duelHistory().last().toMap()["pending"].toBool());
+        QCOMPARE(order,QStringList({"scene","move","scene","localCue","shuffle"}));
+        QCOMPARE(info.size(),0);
+    }
     void landingWithoutRenderCallbackStillShufflesOnce() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
         DuelSession s;s.setPresentationEnabled(true);
@@ -2501,6 +2538,22 @@ private slots:
             QCOMPARE(s.sumSelectionValid(serial,c.selected),c.valid);
             QCOMPARE(s.materialSelectionComplete(serial,c.selected),c.complete);
             QVERIFY(!s.materialSelectionComplete(serial-1,c.selected));
+        }
+    }
+    void locationTracksHostAndMaterialsAcrossPerspectives() {
+        DuelState s;s.apply(start());
+        s.apply(move(1,1,39,1,4,3,4,89631139));
+        for(int i=0;i<2;++i)s.apply(move(1,1,38-i,1,132,3,i,100+i));
+        const auto host=s.instanceAt(1,4,3), material=s.instanceAt(1,132,3,1);
+        QVERIFY(host && material);
+        QVERIFY(s.locationOf(0).isEmpty() && s.locationOf(-1).isEmpty());
+        for(int view:{0,1}) {
+            s.perspectivePlayer=view;
+            const QVariantMap card{{"player",1^view},{"location",4},{"sequence",3},{"position",4}};
+            QCOMPARE(s.locationOf(host),card);
+            auto attached=card;
+            attached["location"]=132;attached["sub"]=1;
+            QCOMPARE(s.locationOf(material),attached);
         }
     }
     void effectHighlightFollowsChainAndMovedInstance() {

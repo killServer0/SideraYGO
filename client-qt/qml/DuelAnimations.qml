@@ -71,22 +71,43 @@ Item {
     readonly property bool presentationBusy: lifeBusy || !!deckReveal?.moving || flights.some(f=>f.motion!=="localCue") || banner.blocking
     // 等待后续消息才能落位的超量素材不是正在播放的动画，不能阻塞录像推进。
     readonly property bool transitionBusy: lifeBusy || !!deckReveal?.moving || flights.some(f=>f.motion!=="overlayHold" && f.motion!=="localCue" && !f.releasingHand) || banner.blocking
+    // filter 每次都创建新数组。只有成员或顺序变化时才通知牌桌和手牌。
+    component FlightList: QtObject {
+        required property var items
+        property var current: []
+        onItemsChanged: {
+            if (items.length !== current.length || items.some((item,i)=>item !== current[i]))
+                current = items
+        }
+    }
     // 取对象与效果提示只是原地高亮，不能从侧栏列表或场上牌堆移除实体卡。
-    readonly property var movingInstances: heldInstances.concat(deckReveal?.instances || [],flights
-        .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue"
-            && !(f.motion==="reveal" && f.waitingInPile))
-        .map(f => f.instance).filter(id => id > 0))
+    readonly property var movingInstances: movingCards.current
+    FlightList {
+        id: movingCards
+        items: heldInstances.concat(deckReveal?.instances || [],flights
+            .filter(f => f.motion!=="target" && f.motion!=="highlight" && f.motion!=="localCue"
+                && !(f.motion==="reveal" && f.waitingInPile))
+            .map(f => f.instance).filter(id => id > 0))
+    }
     // 关系数据可能先于分批提示到达，等待中的对象也要收到进度，避免先露出完整边框。
-    readonly property var fieldHints: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed))
+    readonly property var fieldHints: hints.current
+    FlightList { id: hints; items: flights.filter(f => f.fieldHint && (f.motion==="target" || f.departed)) }
     readonly property var attackMotion: flights.find(f=>f.motion==="attack") || null
     property var attackDeclaration: null
-    readonly property var activationCues: flights.filter(f=>f.motion==="localCue" && f.style==="activate")
-    readonly property var handCues: flights.filter(f=>f.motion==="localCue" && f.style==="handShow")
+    readonly property var activationCues: activations.current
+    FlightList { id: activations; items: flights.filter(f=>f.motion==="localCue" && f.style==="activate") }
+    readonly property var handCues: handShows.current
+    FlightList { id: handShows; items: flights.filter(f=>f.motion==="localCue" && f.style==="handShow") }
     readonly property var handActivation: flights.find(f=>f.handActivation) || null
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
-    readonly property var pileShuffles:flights.filter(f=>f.motion==="shufflePile")
-    readonly property var pileMoves: collecting ? [] : flights.filter(f=>f.motion==="move"
-        && ([1,16,32,64].includes(f.sourceLocation.location) || [1,16,32,64].includes(f.destinationLocation.location)))
+    readonly property var pileShuffles: shuffles.current
+    FlightList { id: shuffles; items: flights.filter(f=>f.motion==="shufflePile") }
+    readonly property var pileMoves: transfers.current
+    FlightList {
+        id: transfers
+        items: collecting ? [] : flights.filter(f=>f.motion==="move"
+            && ([1,16,32,64].includes(f.sourceLocation.location) || [1,16,32,64].includes(f.destinationLocation.location)))
+    }
     function returningLocation(card){return Theme.extraDeckType(card)?64:1}
     function collectPractice(scene,preparedDeck){
         if(collecting || presentationBusy)return

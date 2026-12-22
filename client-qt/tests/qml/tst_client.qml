@@ -3851,6 +3851,40 @@ Item {
                 compare(filter.mapToItem(tile,filter.width,filter.height),Qt.point(tile.width-1,tile.height-1))
             }
         }
+        function test_unchangedFieldRowsKeepTheirCards() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const monster={instance:992,code:89631139,location:4,type:1,known:true,attack:3000}
+            board.field.scene={ownMonsters:[monster],opponentMonsters:[{empty:true}]}
+            const own=findChild(board.field,"fieldSlot-0-4-0")
+            const other=findChild(board.field,"fieldSlot-1-4-0")
+            let updates=0
+            own.modelDataChanged.connect(()=>++updates)
+            other.modelDataChanged.connect(()=>++updates)
+            board.field.scene={ownMonsters:[Object.assign({},monster)],opponentMonsters:[{empty:true}],ownDeck:[{}]}
+            compare(updates,0)
+            board.field.scene={ownMonsters:[Object.assign({},monster,{attack:2900})],opponentMonsters:[{empty:true}]}
+            compare(own.modelData.attack,2900)
+            compare(updates,1)
+            board.field.scene={ownMonsters:[monster],opponentMonsters:[{empty:true,zoneDisabled:true}]}
+            verify(other.modelData.zoneDisabled)
+            compare(updates,3)
+        }
+        function test_fieldSpellSlotsSurviveSceneUpdates() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const slot=player=>findChild(board.field,"fieldSlot-"+player+"-8-5")
+            const own=slot(0), other=slot(1)
+            verify(!!own && !!other)
+            const spell={instance:993,code:83764718,type:2,known:true,location:8}
+            board.field.scene={ownSpecialSpells:[spell]}
+            compare(slot(0),own)
+            compare(slot(1),other)
+            compare(own.slotCard.instance,993)
+            board.field.scene={opponentSpecialSpells:[spell]}
+            compare(slot(0),own)
+            compare(slot(1),other)
+            verify(own.slotCard.empty)
+            compare(other.slotCard.instance,993)
+        }
         function test_negatedSpellTrapAndFieldSpell() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const spell={instance:991,code:83764718,type:2,known:true,location:8,status:1,
@@ -5281,6 +5315,21 @@ Item {
             verify(card !== null && card.visible)
             tryCompare(card, "artworkReady", true)
             verify(card.width > 60 && card.height > 90)
+        }
+        function test_summonAndShuffleDoNotMoveIndividualCards() {
+            const animation=createTemporaryObject(animationComponent,ui.contentItem,
+                {locate:()=>({x:150,y:140,width:96,rotation:0})})
+            let updates=0
+            animation.movingInstancesChanged.connect(()=>++updates)
+            animation.pileMovesChanged.connect(()=>++updates)
+            animation.fieldHintsChanged.connect(()=>++updates)
+            animation.play({kind:"localCue",style:"special",duration:200,from:{location:4},
+                card:{code:89631139,instance:42,known:true}})
+            animation.play({kind:"shuffle",from:{location:1,player:0},duration:320})
+            compare(animation.activeCount,2)
+            compare(animation.pileShuffles.length,1)
+            tryCompare(animation,"activeCount",0)
+            compare(updates,0)
         }
         function test_tableCueLeavesCardInteractive() {
             const animation=createTemporaryObject(animationComponent,ui.contentItem,

@@ -7,6 +7,14 @@ import "CardGeometry.js" as Geometry
 Item {
     id: field
     property var scene: ({})
+    // 快照更换时只更新有变化的区域，避免重算其余卡位和整叠牌的显示。
+    component SceneZone: QtObject {
+        required property var incoming
+        property var cards: []
+        onIncomingChanged: {
+            if (!client.sameCardRow(cards,incoming)) cards=incoming
+        }
+    }
     property var interaction: null
     property int phase: 0
     readonly property alias countdown: countdown
@@ -300,7 +308,8 @@ Item {
                         opacity: field.duelCardOpacity
                         property alias cells:zoneCells
                         required property var modelData
-                        readonly property var cards: field.scene[modelData.key] || []
+                        SceneZone { id: rowZone; incoming: field.scene[zoneRow.modelData.key] || [] }
+                        readonly property alias cards: rowZone.cards
                         y: modelData.y
                         width: plane.width; height: 128
                         Repeater {
@@ -640,7 +649,8 @@ Item {
                         id: pileSlot
                         z: field.spreadProgress > 0 && modelData.location === 1 ? 31 : 0
                         // 区域实体固定，场面快照只更新内容，不重新创建边缘画布与顶牌。
-                        readonly property var sourceCards: field.scene[modelData.key] || []
+                        SceneZone { id: pileZone; incoming: field.scene[pileSlot.modelData.key] || [] }
+                        readonly property alias sourceCards: pileZone.cards
                         readonly property var cards: modelData.location===16
                             ? field.graveDisplay(sourceCards,modelData.player) : sourceCards
                         function matches(zone) {return zone.player===modelData.player && zone.location===modelData.location}
@@ -803,17 +813,19 @@ Item {
                 }
                 Repeater {
                     model: [
-                        {x: 52, y: 424, cards: field.scene.ownSpecialSpells || [], opponent: false},
-                        {x: 820, y: 168, cards: field.scene.opponentSpecialSpells || [], opponent: true}
+                        {x: 52, y: 424, key: "ownSpecialSpells", opponent: false},
+                        {x: 820, y: 168, key: "opponentSpecialSpells", opponent: true}
                     ]
                     delegate: Rectangle {
+                        id: spellSlot
                         required property var modelData
                         x: modelData.x; y: modelData.y; width: 128; height: 128
                         opacity: field.duelCardOpacity
                         readonly property int player: modelData.opponent ? 1 : 0
                         readonly property int pick: field.placeIndex(player, 8, 5)
                         readonly property bool picked: !!field.interaction && field.interaction.placeChosen(player, 8, 5)
-                        readonly property var slotCard: modelData.cards.length ? modelData.cards[0] : ({empty: true})
+                        SceneZone { id: spellZone; incoming: field.scene[spellSlot.modelData.key] || [] }
+                        readonly property var slotCard: spellZone.cards[0] || {empty: true}
                         objectName: "fieldSlot-" + player + "-8-5"
                         color: picked ? "#9663bca9" : pick >= 0 ? "#505cbaa4" : "transparent"; border.color: Theme.available
                         border.width: picked ? 2.5 : 0; antialiasing: true

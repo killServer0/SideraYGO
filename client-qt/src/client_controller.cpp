@@ -324,7 +324,7 @@ QString ClientController::instanceHints(int instance,quint32 code) const {
 QVariantMap ClientController::enrich(QVariantMap raw) const {
     const auto code=raw.value("code").toUInt();
     QVariantMap result=present({raw.value("instance").toInt(),code,raw.value("known").toBool(),raw.value("faceDown").toBool()});
-    for(auto i=raw.begin();i!=raw.end();++i) result.insert(i.key(),i.value());
+    for(auto i=raw.cbegin();i!=raw.cend();++i) result.insert(i.key(),i.value());
     if(code && result.value("known").toBool()) {
         const auto zone=raw.value("location").toInt();
         if(zone && zone!=1 && !raw.value("inferred").toBool() && !raw.value("viewLocked").toBool()) {
