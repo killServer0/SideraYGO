@@ -235,11 +235,13 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
     QByteArray initial;wire::u8(initial,4);wire::u8(initial,0);wire::u8(initial,(setup.options>>16)&255);wire::u32(initial,setup.lp);wire::u32(initial,setup.lp);
     for(const auto& player:decks)for(const auto& deck:player)wire::u16(initial,deck.size());frame(initial);
     QByteArray buffer(2*1024*1024,0);
-    auto refresh=[&]{for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64}) {
-        const int length=query_field_card(duel,p,l,0x00efffff,reinterpret_cast<unsigned char*>(buffer.data()),0);
+    auto refreshZone=[&](int p,int l,int flags) {
+        const int length=query_field_card(duel,p,l,flags,reinterpret_cast<unsigned char*>(buffer.data()),0);
         if(length<0 || length>buffer.size())throw wire::Error("录像查询长度无效");
         if(length){QByteArray message;wire::u8(message,6);wire::u8(message,p);wire::u8(message,l);message+=buffer.left(length);frame(message);}
-    }};
+    };
+    // 初始消息只有张数。在抽起手前记录双方牌序，区域刷新并入第一步，不改变录像步号。
+    for(int p=0;p<2;++p)refreshZone(p,LOCATION_DECK,QUERY_CODE);
     start_duel(duel,setup.options);checkCore();int response=0;bool complete=false;
     // 每批先重现事件，再同步核心快照，避免提前移动卡片或改变实例编号。
     for(int step=0;step<200000;++step) {
@@ -253,7 +255,8 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
             if(requests.contains(kind)) {if(waiting || batch.left())throw wire::Error("录像请求顺序无效");waiting=true;}
             else if(kind!=163 && kind!=164 && kind!=170){frame(cachedEvent(duel,message));if(kind==5)won=true;}
         }
-        refresh();checkCore();
+        for(int p=0;p<2;++p)for(int l:{1,2,4,8,16,32,64})refreshZone(p,l,0x00efffff);
+        checkCore();
         if(won || (result&PROCESSOR_END)){if(response!=responses.size())throw wire::Error("录像结束时仍有未使用的响应");complete=true;break;}
         if(waiting) {
             decisions.append(QJsonObject{{"step",playbackStep},{"response",response}});

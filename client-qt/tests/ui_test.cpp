@@ -110,6 +110,22 @@ public slots:
         if(finished)frames.append(QByteArray::fromHex("050001"));
         return loadReplayFixture(frames);
     }
+    bool startReplayDeckFixture() {
+        using namespace sidera;
+        const auto stack=[](int player,int size,quint32 top,quint32 second) {
+            QByteArray frame(1,char(6));wire::u8(frame,player);wire::u8(frame,1);
+            const quint32 cards[]={14558127,46986414,53129443,89631139,83764718};
+            for(int i=0;i<size;++i) {
+                wire::u32(frame,12);wire::u32(frame,1);
+                wire::u32(frame,i==size-1?top:i==size-2?second:cards[i%5]);
+            }
+            return frame;
+        };
+        return loadReplayFixture({stack(0,40,89631139,89631139),stack(1,40,53129443,46986414),
+            QByteArray::fromHex("5a0001")+wire::integer(89631139),
+            QByteArray::fromHex("2000"),stack(0,39,14558127,83764718),
+            QByteArray::fromHex("5a0001")+wire::integer(14558127)});
+    }
     bool startReplayHandsFixture() {
         using namespace sidera;
         QByteArray own=QByteArray::fromHex("5a0001");wire::u32(own,89631139);

@@ -18,8 +18,15 @@ Control {
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
     readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
-    readonly property bool mainDeck: browsing && opened && player === 0 && location === 1
-    readonly property var remaining: mainDeck ? client.remainingDeck : ({})
+    readonly property bool mainDeck: browsing && opened && location === 1
+    readonly property bool replayDeck: mainDeck && client.session.replayMode
+    readonly property var remaining: {
+        if (!mainDeck) return {}
+        if (!replayDeck) return player === 0 ? client.remainingDeck : {}
+        // 引擎从数组末尾抽牌。只反转展示副本，同名卡和未知卡都保留原来的位置。
+        const stack = controller.playField.scene[player ? "opponentDeck" : "ownDeck"] || []
+        return {size: stack.length, cards: stack.map(card => ({code: card.code})).reverse()}
+    }
     readonly property bool newestFirst: browsing && (location === 16 || location === 32)
     property int hostInstance: 0
     readonly property bool overlay: browsing && location === 128
@@ -112,8 +119,8 @@ Control {
             return ""
         return (first.relativePlayer ? "对方" : "我方") + name
     }
-    readonly property string title: mainDeck ? "我方主卡组" : browsing
-        ? (player ? "对方" : "我方") + ({16:"墓地",32:"除外",128:"超量素材",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
+    readonly property string title: browsing
+        ? (player ? "对方" : "我方") + ({1:"主卡组",16:"墓地",32:"除外",128:"超量素材",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
     readonly property int chosenCount: iterative ? (materialLayout?.count || 0) : controller.selected.length
@@ -141,7 +148,7 @@ Control {
     readonly property bool fitExtra: !browsing && entries.length > 0 && entries.length <= 15
         && !bothSides && entries.every(e => e.location === 64)
     readonly property real labelSpace: showSources ? 24 : 0
-    // 主卡组同卡号合并，最多四排。整张展示，避免读数量时还要逐张移开叠牌。
+    // 主卡组最多四排，录像逐张展示，实战和练习合并同卡号。
     readonly property int deckColumns: Math.min(Math.max(1,entries.length),Math.max(10,Math.ceil(entries.length/4)))
     readonly property int deckRows: Math.max(1,Math.ceil(entries.length/deckColumns))
     readonly property real deckGap: 5
@@ -443,13 +450,16 @@ Control {
                         function choiceBounds(host) {
                             return rail.contentItem.mapToItem(host,Qt.rect(slot.x+x,slot.y+y,width,height))
                         }
-                        objectName: tray.overlay ? "overlayCard-" + slot.entry.card.instance : tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
+                        objectName: tray.replayDeck ? "replayDeckCard-" + slot.index
+                            : tray.overlay ? "overlayCard-" + slot.entry.card.instance : tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
                         width: tray.tileWidth; height: tray.tileHeight
                         anchors.horizontalCenter: parent.horizontalCenter
                         compact: true
+                        // 场面快照会重建条目。卡号不变时保留原卡图和悬停详情。
+                        readonly property int lookupCode: slot.entry.code || 0
                         cardData: tray.browsing && !tray.mainDeck ? slot.entry.card || ({empty:true})
-                            : slot.entry.code ? client.cardInfo(slot.entry.code)
+                            : lookupCode ? client.cardInfo(lookupCode)
                             : ({code:0,kind:"hidden",name:"未公开卡片",known:false})
                         backIndex: Theme.backIndex(tray.browsing ? tray.player : slot.entry.relativePlayer,
                             tray.browsing ? tray.location : slot.entry.location, cardData)
@@ -459,6 +469,8 @@ Control {
                         waveSurface: wave
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra || tray.mainDeck
+                        // 回放洗牌时卡位不动，指针下的卡变了也要同步左栏。
+                        onCardDataChanged: if (tray.replayDeck && hovered && cardData.code) refreshHoverPreview()
                         previewContext: tray.extra || tray.mainDeck ? {player:tray.player, instance:cardData.instance || 0}
                             : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
                             ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null

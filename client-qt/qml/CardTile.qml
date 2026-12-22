@@ -71,7 +71,8 @@ AbstractButton {
     readonly property bool readingDetail: visible && detailHovered && !emptySlot
         && !!cardData.code && !cardData.viewLocked && cardData.known !== false
     onReadingDetailChanged: Window.window?.trackReading?.(tile,readingDetail)
-    onHoveredChanged: {
+    onHoveredChanged: refreshHoverPreview()
+    function refreshHoverPreview() {
         if(hovered && previewByCode && cardData.code && !emptySlot) {
             // 选卡时同名卡也要查询这一方已用的次数，单卡次数仍按实例区分。
             Window.window.previewOnHover(tile, () => {

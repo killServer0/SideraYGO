@@ -3245,6 +3245,75 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayDeckOrder(){
+            const session=client.session
+            try {
+                verify(testDriver.startReplayDeckFixture())
+                session.seekReplay(1)
+                const tray=item("pileTray")
+                tryVerify(()=>!item("homeTransition").moving)
+                function openDeck(player,top,next,size) {
+                    waitForRendering(ui.contentItem)
+                    mouseClick(item("pile-"+player+"-1"))
+                    tryCompare(tray,"mainDeck",true)
+                    compare(tray.title,player?"对方主卡组":"我方主卡组")
+                    compare(tray.remaining.size,size)
+                    compare(tray.entries.length,size)
+                    compare(tray.entries[0].code,top)
+                    compare(tray.entries[1].code,next)
+                    compare(tray.entries[size-1].code,14558127)
+                    compare(item("replayDeckCard-0").cardData.code,top)
+                    const last=item("replayDeckCard-"+(size-1))
+                    const edge=last.mapToItem(tray,last.width,last.height)
+                    verify(edge.x<=tray.width && edge.y<=tray.height)
+                    verify(!session.replayPlaying)
+                }
+                openDeck(0,89631139,89631139,40)
+                const first=item("replayDeckCard-0")
+                mouseMove(first,first.width/2,first.height/2)
+                tryCompare(first,"artworkReady",true)
+                tryVerify(()=>client.detail.code===89631139)
+                mouseClick(first)
+                compare(session.replayPosition,1)
+                verify(tray.mainDeck)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-deck.png")
+                session.stepReplay()
+                compare(tray.entries.length,39)
+                compare(client.scene.ownHand[0].code,89631139)
+                tryCompare(item("duelAnimations"),"activeCount",0)
+                const top=item("replayDeckCard-0")
+                mouseMove(top,top.width/2,top.height/2)
+                tryCompare(top,"hovered",true)
+                session.stepReplay()
+                compare(tray.entries[0].code,14558127)
+                tryCompare(item("duelAnimations"),"activeCount",0)
+                tryVerify(()=>client.detail.code===14558127,500)
+                mouseClick(item("replayDeckCard-0"),4,4,Qt.RightButton)
+                tryCompare(tray,"opened",false)
+                openDeck(1,53129443,46986414,40)
+                session.swapReplayView()
+                tryCompare(tray,"opened",false)
+                openDeck(1,14558127,83764718,39)
+                session.stepReplay()
+                compare(client.scene.opponentHand[1].code,14558127)
+                compare(tray.entries[0].code,83764718)
+                session.seekReplay(1)
+                tryCompare(tray,"opened",false)
+                openDeck(0,53129443,46986414,40)
+                mouseClick(findChild(tray,"trayPrimary"))
+                tryCompare(tray,"opened",false)
+                session.replaySpeed=1
+                session.playReplay(true)
+                mouseClick(item("pile-0-1"))
+                verify(session.replayPlaying && tray.mainDeck)
+                let refreshes=0
+                item("replayDeckCard-0").cardDataChanged.connect(()=>++refreshes)
+                tryCompare(session,"replayPosition",session.replayLength)
+                verify(tray.mainDeck)
+                compare(tray.entries[0].code,53129443)
+                compare(refreshes,0,"另一方抽牌和洗牌不应刷新正在查看的卡图")
+            } finally { session.leave() }
+        }
         function test_zzzReplayHandsStayVisible(){
             const session=client.session
             try {

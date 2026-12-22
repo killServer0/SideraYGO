@@ -809,7 +809,18 @@ end
         QVERIFY(service->openingCodes().isEmpty());QVERIFY(!service->retrySameDeal());
         for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{advanced,later}}){
             QVERIFY(service->openReplay(pair.first));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
-            QVERIFY2(session.replayMode(),qPrintable(service->error()));session.seekReplay(session.replayLength());
+            QVERIFY2(session.replayMode(),qPrintable(service->error()));
+            session.seekReplay(1);
+            const auto openingScene=client.scene();
+            for(const QString side:{"own","opponent"}) {
+                auto stack=openingScene[side+"Deck"].toList();
+                const auto hand=initial[side+"Hand"].toList();
+                const auto rest=initial[side+"Deck"].toList();
+                QCOMPARE(stack.size(),hand.size()+rest.size());
+                for(const auto& card:hand)QCOMPARE(stack.takeLast().toMap()["code"].toUInt(),card.toMap()["code"].toUInt());
+                for(int i=0;i<rest.size();++i)QCOMPARE(stack[i].toMap()["code"].toUInt(),rest[i].toMap()["code"].toUInt());
+            }
+            session.seekReplay(session.replayLength());
             QCOMPARE(session.state().scene(),pair.second);session.leave();
         }
     }

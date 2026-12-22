@@ -350,7 +350,7 @@ Item {
         return location === 64 && !client.session.takeoverMode ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
     function canBrowseZone(player, location) {
-        if (location === 1) return player === 0 && client.canInspectDeck
+        if (location === 1) return client.session.replayMode || (player === 0 && client.canInspectDeck)
         return [16,32,64].includes(location) && (classic || pileCards(player, location).length > 0)
     }
     function browseZone(player, location, instance = 0) {
@@ -499,7 +499,7 @@ Item {
             interaction.lastZone=null
         }
         function onChanged() {
-            if (pileTray.mainDeck && !client.canInspectDeck) pileTray.close()
+            if (pileTray.mainDeck && !interaction.canBrowseZone(pileTray.player,1)) pileTray.close()
             if(!interaction.session.active || interaction.session.reconnecting || !interaction.session.joined) {
                 interaction.pendingAttacker=0
                 if (!interaction.session.active) pileTray.close()
