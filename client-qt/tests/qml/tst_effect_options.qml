@@ -365,6 +365,44 @@ TestCase {
         }
     }
 
+    function test_duelReadingPositionSurvivesRefresh() {
+        const id=46986414
+        const card=Object.assign({},client.cardInfo(id),{text:"卡片说明\n".repeat(20)
+            +"①：这张卡召唤成功的场合才能发动。特殊召唤。\n②：以1张卡为对象才能发动。那张卡破坏。"})
+        const panel=createTemporaryObject(detail,this,{card,stacked:true,width:310,height:690})
+        const view=panel.effectView, body=findChild(panel,"cardEffectText")
+        tryVerify(()=>view.contentHeight>view.height+120)
+        waitForRendering(panel)
+        mouseWheel(view,40,40,0,-120)
+        tryVerify(()=>view.contentY>0 && !view.moving)
+        const moves=[], writes=[]
+        view.contentYChanged.connect(()=>moves.push(view.contentY))
+        body.textChanged.connect(()=>writes.push(body.length))
+        function refresh(update) {
+            view.contentY=60
+            moves.length=writes.length=0
+            update()
+            wait(30)
+            compare(moves,[],"场面刷新不应让卡文短暂跳回顶部或重新定位")
+            compare(writes,[],"相同卡文不应重建富文本")
+        }
+        refresh(()=>panel.card=Object.assign({},card))
+        const link={code:id,description:id*16,number:1}
+        panel.effectLink=link
+        tryVerify(()=>panel.highlight?.start===card.text.indexOf("②") && view.contentY>120)
+        refresh(()=>panel.effectLink=Object.assign({},link,{resolving:true}))
+        refresh(()=>panel.card=Object.assign({},card,{effectUses:[{description:id*16,sameInstance:true}]}))
+        panel.effectLink=null
+        tryVerify(()=>!!findChild(panel,"usedEffect-"+card.text.indexOf("②")))
+        waitForRendering(panel)
+        compare(view.contentY,60,"结算后保留阅读位置")
+        panel.effectLink={code:id,description:id*16+1,number:2}
+        tryVerify(()=>panel.highlight?.start===card.text.indexOf("①") && view.contentY>120)
+        panel.effectLink=null
+        panel.card={name:"另一张卡",text:"另一张卡的效果\n".repeat(20)}
+        tryCompare(view,"contentY",0)
+    }
+
     function test_markerKeepsOriginalTextAndScroll() {
         const id=46986414
         const card=Object.assign({},client.cardInfo(id),{text:"<说明>  &\n\n"+"卡片说明\n".repeat(8)

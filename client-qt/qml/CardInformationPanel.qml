@@ -169,113 +169,122 @@ Rectangle {
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            TextArea {
-                id: body
-                objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
-                readonly property var series: facts.card.textSeries || []
-                readonly property var documentLayout: EffectText.layout(panel.plainText, panel.highlight,
-                    panel.visibleUsedSpans, font.pixelSize, series, facts.card.textCards || {}, facts.pendulum, panel.stacked)
-                text: documentLayout.html
-                onLinkActivated: link => {
-                    const match = /^(card|series):(\d+)$/.exec(link)
-                    if (!match) return
-                    const id = Number(match[2])
-                    if (match[1] === "card") panel.Window.window?.showCardReference?.(panel,id)
-                    else if (series[id]) panel.seriesRequested(series[id])
-                }
-                HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
-                placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
-                readOnly: true
-                selectByMouse: true
-                activeFocusOnPress: false
-                cursorVisible: false
-                cursorDelegate: Item {}
-                textFormat: TextEdit.RichText
-                wrapMode: TextEdit.Wrap
-                color: Theme.secondary
-                font.weight: Font.Normal
-                font.letterSpacing: panel.stacked ? 0.4 : 0
-                font.pixelSize: panel.inSidebar ? Math.round((panel.stacked ? 22 : 18) * panel.effectPercent / 100) : 14
-                padding: 0
-                rightPadding: panel.inSidebar ? 5 : 6
-                background: null
-                function sourceLine(start) {
-                    // 换行、字号或高亮变化都会更新富文本布局。
-                    const layout = [text, width, contentHeight]
-                    return positionToRectangle(Math.min(length, documentLayout.positions[start] ?? 0))
-                }
-                Repeater {
-                    model: body.documentLayout.dividers
-                    delegate: Rectangle {
-                        required property var modelData
-                        objectName: modelData.split ? "pendulumDivider" : "effectDivider"
-                        y: Math.round(body.sourceLine(modelData.start).y - modelData.gap / 2)
-                        width: body.width - body.rightPadding
-                        height: 1
-                        color: modelData.split ? "#6395ae" : "#3a506b"
-                        Rectangle {
-                            visible: parent.modelData.split
-                            anchors.centerIn: parent
-                            width: 7; height: 7; rotation: 45
-                            color: "#79daca"; border.color: Theme.panel
-                        }
+            // 隔开 ScrollView 对 TextArea 光标的自动跟随，结算换色时保留阅读位置。
+            Item {
+                implicitHeight: body.contentHeight
+                width: scroll.availableWidth
+                TextArea {
+                    id: body
+                    width: parent.width
+                    objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
+                    readonly property var series: facts.card.textSeries || []
+                    readonly property var documentLayout: EffectText.layout(panel.plainText, panel.highlight,
+                        panel.visibleUsedSpans, font.pixelSize, series, facts.card.textCards || {}, facts.pendulum, panel.stacked)
+                    // 同一份富文本写回 TextArea 也会重置滚动位置。先按字符串值过滤场面刷新。
+                    readonly property string effectHtml: documentLayout.html
+                    text: effectHtml
+                    onLinkActivated: link => {
+                        const match = /^(card|series):(\d+)$/.exec(link)
+                        if (!match) return
+                        const id = Number(match[2])
+                        if (match[1] === "card") panel.Window.window?.showCardReference?.(panel,id)
+                        else if (series[id]) panel.seriesRequested(series[id])
                     }
-                }
-                component EffectMark: Item {
-                    required property var span
-                    property bool active: false
-                    visible: !!span
-                    width: body.font.pixelSize
-                    height: line.height
-                    y: line.y
-                    readonly property rect line: body.sourceLine(span?.start || 0)
-                    Rectangle {
-                        width:16; height:16; radius:8; scale: parent.width / 20
-                        anchors.centerIn: parent
-                        visible: !parent.active
-                        color: "#70e6bd"
+                    HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
+                    placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""
+                    readOnly: true
+                    selectByMouse: true
+                    activeFocusOnPress: false
+                    cursorVisible: false
+                    cursorDelegate: Item {}
+                    textFormat: TextEdit.RichText
+                    wrapMode: TextEdit.Wrap
+                    color: Theme.secondary
+                    font.weight: Font.Normal
+                    font.letterSpacing: panel.stacked ? 0.4 : 0
+                    font.pixelSize: panel.inSidebar ? Math.round((panel.stacked ? 22 : 18) * panel.effectPercent / 100) : 14
+                    padding: 0
+                    rightPadding: panel.inSidebar ? 5 : 6
+                    background: null
+                    function sourceLine(start) {
+                        // 换行、字号或高亮变化都会更新富文本布局。
+                        const layout = [text, width, contentHeight]
+                        return positionToRectangle(Math.min(length, documentLayout.positions[start] ?? 0))
                     }
-                    Canvas {
-                        anchors.centerIn: parent
-                        width:16; height:16; scale: parent.width / 20
-                        onPaint: {
-                            const c=getContext("2d")
-                            c.reset()
-                            c.beginPath()
-                            if (parent.active) {
-                                c.fillStyle="#ffda78"
-                                c.moveTo(2,1.5); c.lineTo(13,8); c.lineTo(2,14.5); c.fill()
-                            } else {
-                                c.strokeStyle="#0d2934"; c.lineWidth=2.2; c.lineCap="round"; c.lineJoin="round"
-                                c.moveTo(3.5,8.5); c.lineTo(6.5,11.5); c.lineTo(12.5,4.5); c.stroke()
+                    Repeater {
+                        model: body.documentLayout.dividers
+                        delegate: Rectangle {
+                            required property var modelData
+                            objectName: modelData.split ? "pendulumDivider" : "effectDivider"
+                            y: Math.round(body.sourceLine(modelData.start).y - modelData.gap / 2)
+                            width: body.width - body.rightPadding
+                            height: 1
+                            color: modelData.split ? "#6395ae" : "#3a506b"
+                            Rectangle {
+                                visible: parent.modelData.split
+                                anchors.centerIn: parent
+                                width: 7; height: 7; rotation: 45
+                                color: "#79daca"; border.color: Theme.panel
                             }
                         }
                     }
-                }
-                EffectMark { objectName: "effectHighlight"; active: true; span: panel.highlight }
-                Repeater {
-                    model: panel.visibleUsedSpans
-                    delegate: EffectMark {
-                        required property var modelData
-                        objectName: "usedEffect-" + modelData.start
-                        span: modelData
+                    component EffectMark: Item {
+                        required property var span
+                        property bool active: false
+                        visible: !!span
+                        width: body.font.pixelSize
+                        height: line.height
+                        y: line.y
+                        readonly property rect line: body.sourceLine(span?.start || 0)
+                        Rectangle {
+                            width:16; height:16; radius:8; scale: parent.width / 20
+                            anchors.centerIn: parent
+                            visible: !parent.active
+                            color: "#70e6bd"
+                        }
+                        Canvas {
+                            anchors.centerIn: parent
+                            width:16; height:16; scale: parent.width / 20
+                            onPaint: {
+                                const c=getContext("2d")
+                                c.reset()
+                                c.beginPath()
+                                if (parent.active) {
+                                    c.fillStyle="#ffda78"
+                                    c.moveTo(2,1.5); c.lineTo(13,8); c.lineTo(2,14.5); c.fill()
+                                } else {
+                                    c.strokeStyle="#0d2934"; c.lineWidth=2.2; c.lineCap="round"; c.lineJoin="round"
+                                    c.moveTo(3.5,8.5); c.lineTo(6.5,11.5); c.lineTo(12.5,4.5); c.stroke()
+                                }
+                            }
+                        }
                     }
-                }
-                function revealEffect() {
-                    const span = panel.highlight
-                    if (!span) return
-                    const first = sourceLine(span.start)
-                    const view = scroll.contentItem
-                    view.contentY = Math.max(0, Math.min(first.y, view.contentHeight - view.height))
-                }
-                onContentHeightChanged: if (panel.highlight) Qt.callLater(revealEffect)
-                // 同名卡切换选项或确认次数时，富文本换色可能重建文档但不改变高度。
-                onTextChanged: if (panel.highlight) Qt.callLater(revealEffect)
-                onWidthChanged: if (panel.highlight) Qt.callLater(revealEffect)
-                Connections {
-                    target: panel
-                    function onHighlightChanged() { Qt.callLater(body.revealEffect) }
-                    function onPlainTextChanged() { scroll.contentItem.contentY = 0 }
+                    EffectMark { objectName: "effectHighlight"; active: true; span: panel.highlight }
+                    Repeater {
+                        model: panel.visibleUsedSpans
+                        delegate: EffectMark {
+                            required property var modelData
+                            objectName: "usedEffect-" + modelData.start
+                            span: modelData
+                        }
+                    }
+                    function revealEffect() {
+                        const span = panel.highlight
+                        if (!span) return
+                        const first = sourceLine(span.start)
+                        const view = scroll.contentItem
+                        view.contentY = Math.max(0, Math.min(first.y, view.contentHeight - view.height))
+                    }
+                    readonly property string revealKey: panel.highlight
+                        ? [panel.effectCode, panel.effectLink?.instance, panel.effectLink?.number,
+                           panel.highlight.start, panel.highlight.end].join("/") : ""
+                    onRevealKeyChanged: if (revealKey) Qt.callLater(revealEffect)
+                    onContentHeightChanged: if (panel.highlight) Qt.callLater(revealEffect)
+                    onWidthChanged: if (panel.highlight) Qt.callLater(revealEffect)
+                    Connections {
+                        target: panel
+                        function onPlainTextChanged() { scroll.contentItem.contentY = 0 }
+                    }
                 }
             }
         }
