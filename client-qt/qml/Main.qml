@@ -1252,7 +1252,21 @@ ApplicationWindow {
             intermission.idle=true
             if(window.session.siding && !window.session.sideSubmitted)deckEditorDialog.open()
         }
-        onTransitionBusyChanged:window.session.setAnimationBusy(transitionBusy)
+        // 动画结束时落地帧尚未交给窗口。等这一帧显示后再让消息队列刷新场面。
+        // 录像和离屏导出由各自的播放时钟推进。
+        property bool pendingLandingFrame: false
+        onTransitionBusyChanged: {
+            pendingLandingFrame = !transitionBusy && window.session.inDuel && !window.session.replayMode
+            if (!pendingLandingFrame) window.session.setAnimationBusy(transitionBusy)
+        }
+        Connections {
+            target: duelAnimations.pendingLandingFrame ? window : null
+            function onFrameSwapped() {
+                if (!duelAnimations.pendingLandingFrame) return
+                duelAnimations.pendingLandingFrame = false
+                window.session.setAnimationBusy(false)
+            }
+        }
         locate: (location, motion) => {
             if(location.location!==2)return duelField.pointFor(location,duelAnimations)
             // 直击事件用受击方手牌区代表玩家，不能按手牌序号取第一张牌。

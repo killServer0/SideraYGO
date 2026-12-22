@@ -274,6 +274,8 @@ private:
 
     QTimer timeout_;
     QTimer presentationTimer_;
+    bool waitingForLanding_=false;
+    void startPresentationTimer(int duration,bool moving);
     QTimer clockTimer_;
     void clearReplyWait();
     QElapsedTimer replyElapsed_;

@@ -423,6 +423,54 @@ private slots:
         s.seekReplay(begin);events.clear();s.stepReplay();
         QCOMPARE(s.replayPosition(),begin+1);QCOMPARE(events.size(),1);
     }
+    void summonLandingRefreshesOnceBeforeNextPlacement() {
+        DuelSession s;
+        s.setPresentationEnabled(true);
+        QByteArray initial="YQPR1\n";
+        wire::u32(initial,start().size());initial+=start();
+        QVERIFY(s.loadPractice(initial,true));
+        QSignalSpy scenes(&s,&DuelSession::stateChanged),events(&s,&DuelSession::animationRequested);
+        connect(&s,&DuelSession::animationRequested,&s,[&](const QVariantMap& event) {
+            if(event["kind"]=="move")s.setAnimationBusy(true);
+        });
+        // 增速者连续特召。飞牌后依次同步卡组和怪兽区，再询问下一张的落点。
+        QByteArray summon(1,char(62));wire::u32(summon,63977008);summon+=QByteArray::fromHex("00040004");
+        QByteArray delta="YQPD1\n";
+        for(const auto& frame:{move(0,1,39,0,4,0,4,63977008),QByteArray::fromHex("06000104000000"),
+                QByteArray::fromHex("0600040c0000000001000014050000"),summon,
+                QByteArray::fromHex("02030000000000"),QByteArray::fromHex("120001fdffffff")}) {
+            wire::u32(delta,frame.size());delta+=frame;
+        }
+        QVERIFY(s.loadPractice(delta,false));
+        QCOMPARE(events.size(),1);
+        QTest::qWait(events.first()[0].toMap()["duration"].toInt()+35);
+        QVERIFY(s.request().isEmpty());
+        QCOMPARE(scenes.size(),1);
+        s.setAnimationBusy(false);
+        QTRY_COMPARE(s.request()["message"].toInt(),18);
+        QCOMPARE(scenes.size(),2);
+        QCOMPARE(events.size(),2);
+        const auto cue=events.last()[0].toMap();
+        QCOMPARE(cue["style"].toString(),QString("special"));
+        QCOMPARE(cue["card"].toMap()["attack"].toInt(),1300);
+        QCOMPARE(s.request()["options"].toList().first().toMap()["sequence"].toInt(),1);
+    }
+    void landingWithoutRenderCallbackStillShufflesOnce() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession s;s.setPresentationEnabled(true);
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(1,start()));QTRY_VERIFY(s.state().started);
+        QSignalSpy events(&s,&DuelSession::animationRequested),scenes(&s,&DuelSession::stateChanged);
+        s.setAnimationBusy(true);
+        peer->write(wire::packet(1,move(0,1,39,0,4,0,4,63977008))
+            +wire::packet(1,QByteArray::fromHex("3f"))+wire::packet(1,QByteArray::fromHex("2000"))+wire::packet(3,{}));
+        QTRY_VERIFY_WITH_TIMEOUT(!s.request().isEmpty(),2000);
+        QCOMPARE(events.size(),2);
+        QCOMPARE(events.last()[0].toMap()["kind"].toString(),QString("shuffle"));
+        QCOMPARE(scenes.size(),2);
+    }
     void batchBanishStopsAtInput() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());

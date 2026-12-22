@@ -167,6 +167,10 @@ void DuelSession::playReplay(bool playing) {
 }
 void DuelSession::setAnimationBusy(bool busy) {
     animationBusy_=busy;
+    if(!busy && waitingForLanding_ && presentationTimer_.isActive()) {
+        waitingForLanding_=false;
+        presentationTimer_.start(0);
+    }
     // 步间计时已到时由动画结束通知续播，避免高速播放每步额外轮询一帧。
     if(!busy && replayPlaying_ && videoDelay_<0 && !replayTimer_.isActive())replayTimer_.start(0);
 }

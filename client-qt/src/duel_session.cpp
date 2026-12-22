@@ -309,6 +309,12 @@ void DuelSession::receive() {
         if(incoming_.size()>65537) throw Error("网络缓冲区超过限制");
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
+void DuelSession::startPresentationTimer(int duration,bool moving) {
+    // 飞牌首帧可能晚于消息计时。界面已接手移动时由动画结束续播，
+    // 窗口隐藏或渲染暂停时仍有超时兜底。其他演出保留各自的放行时间。
+    waitingForLanding_=moving && animationBusy_;
+    presentationTimer_.start(duration+(waitingForLanding_?250:0));
+}
 void DuelSession::drainPresentation() {
     try {
         while(active_ && !presentationTimer_.isActive() && (drainingDisconnect_ || !request_.value("localOnly").toBool()) && !pendingPresentation_.isEmpty()) {
@@ -377,7 +383,7 @@ bool DuelSession::presentMoveBatch() {
         duration=qMax(duration,delay+flight);
         emit animationRequested(event);
     }
-    if(!replayMode_)presentationTimer_.start(duration);
+    if(!replayMode_)startPresentationTimer(duration,true);
     else if(replayPlaying_)scheduleReplayStep(duration);
     emit changed();
     return true;
@@ -630,6 +636,17 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 if(!practiceMode_) {resultPending_=true;clearRequest();}
             }
             updateEvent(body,&before);
+            // 区域同步与随后的召唤、特召完成与随后的洗牌各共用一次刷新。
+            // 只合并已排队的场面通知，不跨收包等待，也不越过下一条操作请求。
+            if((msg==6 || msg==7 || msg==63) && !pendingPresentation_.isEmpty()) {
+                const auto& next=pendingPresentation_.constFirst();
+                if(next.first==1 && !next.second.isEmpty()) {
+                    const int kind=quint8(next.second[0]);
+                    if(msg==63 ? kind==32 : (kind==6 || kind==7 || kind==60 || kind==62 || kind==64))return;
+                }
+            }
+            // HINT_SELECTMSG 只提供下一条询问的提示，不改变牌桌。
+            if(msg==2 && body[1]==3)break;
             playMessageSound(body);
             emit stateChanged();
             int duration=0;
@@ -639,7 +656,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body) {
                 const int hold=event.value("hold",event.value("duration")).toInt();
                 duration=qMax(duration,hold+event.value("delay").toInt());
             }
-            if(presentationEnabled_ && duration>0) presentationTimer_.start(duration);
+            if(presentationEnabled_ && duration>0)startPresentationTimer(duration,msg==50);
             Reader notice(body);notice.u8();
             if(msg==2) {
                 const int type=notice.u8();notice.u8();const auto value=notice.u32();
@@ -921,6 +938,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
             auto concealed=card;concealed["code"]=0;concealed["known"]=false;
             events.append(QVariantMap{{"kind",l==2?"shuffleHand":"shuffle"},{"from",location(p,l,i,l==2?1:8)},
                 {"to",location(p,l,i,l==2?1:8)},{"card",card},{"fromCard",concealed},{"duration",l==2?417:500},{"delay",afterReturn}});
+            // 主卡组和额外整叠洗牌，只需向界面发一次动画。手牌仍逐张换位。
+            if(l!=2)break;
         }
     } else if(msg==37 || msg==38) {
         for(int p=0;p<2;++p) {
