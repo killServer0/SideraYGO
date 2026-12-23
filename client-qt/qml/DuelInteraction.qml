@@ -71,8 +71,6 @@ Item {
         ? positions.hoveredOption : null
     readonly property bool handlesRequest: revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
-    // 中央选卡按这次允许选择的上限决定手动确认，排序仍在排完时提交。
-    readonly property bool confirmInTray: needsGallery && request.message !== 25 && request.max > 1
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var shuffleOption: request.message === 11 ? options.find(o => o.shuffleHand) : undefined
@@ -88,6 +86,9 @@ Item {
     readonly property bool canConfirm: (cardRequest || placeRequest) && request.message !== 26 && selected.length >= request.min && selected.length <= request.max
         && (request.message !== 23 || session.sumSelectionValid(request.serial, selected))
         && (request.message !== 20 || session.tributeSelectionValid(request.serial, selected))
+    // 能提前结束才显示确认。允许空选时保留放弃入口。
+    readonly property bool canFinishEarly: canConfirm
+        && (!selected.length || selected.length < Math.min(request.max, options.length))
     property var selected: []
     // 预选按点击顺序保存实例号，协议中的调整则由可行组合的首项确定。
     property var materialDraft: []
@@ -256,7 +257,7 @@ Item {
         else if(next.length < request.max) next.push(index)
         else return
         selected = next
-        if(at<0 && !confirmInTray) {
+        if(at<0) {
             if(request.message === 20 || request.message === 23) {
                 if(session.materialSelectionComplete(request.serial,next)) confirm()
             } else if(next.length === request.max || (request.message === 15 && next.length === options.length)) confirm()
@@ -482,9 +483,8 @@ Item {
             pickHistory=request.message===26 ? pickHistory.filter(p=>
                 options.some(o=>o.alreadySelected && o.instance===p.instance)) : []
         }
-        // 逐张选材每次只回传一个索引。多张都选完时仍可在列表里撤选或确认。
-        if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)
-            && !(needsGallery && options.length > 1)) {
+        // 逐张选材由服务端重发候选，只剩已选项且允许结束时自动完成。
+        if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
             session.cancelRequest(request.serial)
             return
         }

@@ -3012,9 +3012,7 @@ Item {
             tryCompare(control.gallery,"visible",true)
             verify(findChild(control.gallery.contentItem,"galleryCard-6").chosen)
             mouseClick(findChild(control.gallery.contentItem,"galleryCard-7"))
-            compare(control.selected,[6,7])
-            compare(testSession.answerCount,2)
-            mouseClick(findChild(gallery,"trayPrimary"))
+            compare(testSession.answerCount,3)
             compare(testSession.answeredChoices,[6,7]);compare(testSession.answeredSerial,412)
             tryCompare(control.gallery,"visible",false)
         }
@@ -8652,10 +8650,6 @@ Item {
             compare(testSession.answeredSerial,-1)
             mouseClick(findChild(control.gallery,"galleryCard-5"))
             mouseClick(tile(984))
-            compare(control.selected,[6,5,7])
-            waitForRendering(control.gallery)
-            compare(testSession.answerCount,0)
-            mouseClick(findChild(control.gallery,"trayPrimary"))
             compare(testSession.answeredChoices,[6,5,7])
             compare(testSession.answerCount,1)
             testSession.request={serial:7301,message:26,min:1,max:1,options}
@@ -8864,7 +8858,7 @@ Item {
                 }
             }
         }
-        function test_trayWaitsForConfirmationAtLimit() {
+        function test_trayConfirmsOnlyBeforeLimit() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
             const tray=ctl.gallery, confirm=findChild(tray,"trayPrimary")
             const options=[7,4,9].map((index,i)=>({index,instance:440+i,location:16,code:89631139}))
@@ -8872,29 +8866,38 @@ Item {
             testSession.request={serial:374,message:15,min:2,max:2,options}
             tryCompare(tray,"visible",true)
             waitForRendering(board)
-            pick(9);pick(7)
-            compare(ctl.selected,[9,7])
-            verify(confirm.visible && confirm.enabled && !findChild(board,"nearConfirm").visible)
-            pick(4)
-            compare(ctl.selected,[9,7])
+            verify(!confirm.visible)
+            pick(9)
+            verify(!confirm.visible && !findChild(board,"nearConfirm").visible)
             mouseClick(board,60,520,Qt.RightButton)
-            compare(ctl.selected,[9])
-            verify(!confirm.enabled)
-            pick(4);pick(9);pick(7)
-            compare(ctl.selected,[4,7])
-            compare(testSession.answerCount,0)
-            mouseClick(confirm)
+            compare(ctl.selected,[])
+            pick(4);pick(7)
             compare(testSession.answeredChoices,[4,7])
             compare(testSession.answerCount,1)
 
+            // 还有名额，但没有剩余候选时也直接提交。
             testSession.request={serial:375,message:15,min:1,max:3,options:options.slice(0,2)}
             tryCompare(tray,"requestSerial",375)
-            pick(7);pick(4)
-            compare(ctl.selected,[7,4])
-            compare(testSession.answerCount,1)
-            mouseClick(confirm)
+            pick(7)
+            verify(confirm.visible && confirm.enabled && confirm.text==="确认选择")
+            pick(4)
             compare(testSession.answeredChoices,[7,4])
             compare(testSession.answerCount,2)
+
+            testSession.request={serial:380,message:15,min:2,max:3,options}
+            tryCompare(tray,"requestSerial",380)
+            pick(9)
+            verify(!confirm.visible)
+            pick(4)
+            verify(confirm.visible && confirm.enabled)
+            mouseClick(board,60,520,Qt.RightButton)
+            compare(ctl.selected,[9])
+            verify(!confirm.visible)
+            pick(7)
+            compare(testSession.answerCount,2)
+            mouseClick(confirm)
+            compare(testSession.answeredChoices,[9,7])
+            compare(testSession.answerCount,3)
         }
         function test_traySingleClickAndOptionalSkip() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), tray=board.control.gallery
@@ -8917,10 +8920,11 @@ Item {
             compare(testSession.answeredChoices,[])
             compare(testSession.answerCount,3)
         }
-        function test_trayIterativeMaterialsWaitForFinish() {
+        function test_trayIterativeMaterialsFinishAtLimit() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), tray=board.control.gallery
             const options=[7,4].map((index,i)=>({index,instance:440+i,location:16,code:89631139,alreadySelected:true}))
-            testSession.request={serial:379,message:26,min:1,max:1,finishable:true,cancelable:true,options}
+            testSession.request={serial:379,message:26,min:1,max:1,finishable:true,cancelable:true,
+                options:options.concat({index:9,instance:442,location:16,code:89631139})}
             tryCompare(tray,"visible",true)
             waitForRendering(board)
             compare(testSession.answeredSerial,-1)
@@ -8929,25 +8933,29 @@ Item {
             mouseClick(confirm)
             compare(testSession.answeredSerial,379)
             compare(testSession.answeredChoices,[])
+            testSession.request={serial:381,message:26,min:1,max:1,finishable:true,cancelable:true,options}
+            tryCompare(testSession,"answeredSerial",381)
+            compare(testSession.answeredChoices,[])
+            tryCompare(tray,"visible",false)
         }
         function test_trayClearKeepsActionsInPlace() {
             const board=createTemporaryObject(boardFixture,ui.contentItem,{visible:false}), ctl=board.control
             ctl.trayHost=item("centerOverlay")
             const options=[10045474,89631139,14558127,46986414,89631139,89631139,46986414].map((code,i)=>({
                 index:i,instance:440+i,sequence:i,location:1,relativePlayer:0,code}))
-            testSession.request={serial:372,message:15,min:2,max:2,options}
+            testSession.request={serial:372,message:15,min:1,max:2,options}
             tryCompare(ctl.gallery,"opened",true)
             waitForRendering(ctl.gallery)
             const tile=findChild(ctl.gallery,"galleryCard-1")
             const confirm=findChild(ctl.gallery,"trayPrimary"), clear=findChild(ctl.gallery,"trayClear")
             const position=item=>item.mapToItem(ctl.gallery,item.width/2,item.height/2)
             const start=position(confirm), reset=position(clear)
-            verify(confirm.visible && !confirm.enabled && clear.visible && !clear.enabled)
+            verify(!confirm.visible && !confirm.enabled && clear.visible && !clear.enabled)
             compare(start.x,reset.x)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/tray-empty.png")
             mouseClick(tile)
             waitForRendering(ctl.gallery)
-            verify(tile.chosen && clear.enabled && !confirm.enabled)
+            verify(tile.chosen && clear.enabled && confirm.visible && confirm.enabled)
             compare(position(confirm),start)
             compare(position(clear),reset)
             compare(findChild(tile,"copyCount").text,"1/3")
@@ -8955,7 +8963,7 @@ Item {
             mouseClick(clear)
             waitForRendering(ctl.gallery)
             compare(ctl.selected,[])
-            verify(!tile.chosen && clear.visible && !clear.enabled)
+            verify(!tile.chosen && clear.visible && !clear.enabled && !confirm.visible)
             compare(position(confirm),start)
             compare(position(clear),reset)
             testSession.request={serial:373,message:15,min:1,max:1,options}
@@ -8985,15 +8993,7 @@ Item {
             compare(counter.text,"1/3")
             mouseClick(tile)
             mouseClick(findChild(ctl.gallery,"galleryCard-9"))
-            compare(ctl.selected,[8,10,9])
-            compare(testSession.answerCount,0)
-            mouseClick(tile)
-            compare(ctl.selected,[8,9])
-            mouseClick(board,60,520,Qt.RightButton)
-            mouseClick(tile)
-            mouseClick(findChild(ctl.gallery,"galleryCard-9"))
-            compare(ctl.selected,[8,10,9])
-            mouseClick(findChild(ctl.gallery,"trayPrimary"))
+            compare(testSession.answerCount,1)
             compare(testSession.answeredChoices,[8,10,9])
             testSession.request={serial:371,message:15,min:1,max:2,options:options.map(o=>Object.assign({},o,{location:16}))}
             tryCompare(ctl.gallery,"requestSerial",371)
@@ -9868,8 +9868,6 @@ Item {
             compare(grid.contentX,78)
             grid.contentX=0
             mouseClick(findChild(grid,"galleryCard-1"),8,40)
-            compare(ctl.selected,[0,1])
-            mouseClick(findChild(ctl.gallery,"trayPrimary"))
             tryVerify(()=>client.session.request.serial===undefined)
             testDriver.sendFixtureMessage("4802")
             tryVerify(()=>second.link.resolving)
@@ -10201,7 +10199,7 @@ Item {
                     }
                 }
             }
-            // 合计和解放都能在达到目标时判定选材完成。弹窗仍须等右侧确认。
+            // 合计和解放在没有合法追加素材时自动完成。
             for(const packet of [
                 "1700000800000001020002a3a9570500100004000000a3a9570500100104000000",
                 "140000020202a3a9570500010001a3a9570500010101"
@@ -10212,11 +10210,8 @@ Item {
                 waitForRendering(ctl.gallery)
                 const confirm=findChild(ctl.gallery,"trayPrimary")
                 mouseClick(findChild(ctl.gallery,"galleryCard-0"))
-                verify(confirm.visible && !confirm.enabled)
+                verify(!confirm.visible && !confirm.enabled)
                 mouseClick(findChild(ctl.gallery,"galleryCard-1"))
-                compare(ctl.selected,[0,1])
-                verify(confirm.enabled)
-                mouseClick(confirm)
                 tryCompare(ctl.gallery,"visible",false)
                 compare(client.session.request.serial,undefined)
             }

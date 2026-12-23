@@ -540,6 +540,9 @@ Control {
             anchors.rightMargin: tray.controller.chainInset ? tray.spare : tray.spare/2
             width: tray.extraGrid && !tray.pending ? 76 : 116
             spacing: 7
+            // 提前确认出现或收起时，取消和清空仍留在原位。
+            topPadding: tray.selecting && !tray.iterative && tray.request.min < tray.limit && !primaryAction.visible
+                ? primaryAction.height + spacing : 0
             UiButton {
                 id: primaryAction
                 objectName: "trayPrimary"
@@ -547,13 +550,11 @@ Control {
                 font.pixelSize: 18; font.weight: Font.DemiBold
                 primary: !tray.browsing && !tray.sortRequest
                 readonly property bool finish: tray.iterative && tray.request.finishable === true
-                readonly property bool skipSingle: tray.selecting && !tray.iterative && tray.limit <= 1
-                    && tray.request.min === 0 && !tray.chosenCount && tray.controller.canConfirm
-                visible: tray.browsing || tray.reveal || tray.sortRequest || finish || skipSingle
-                    || (tray.selecting && tray.controller.confirmInTray)
+                visible: tray.browsing || tray.reveal || tray.sortRequest || finish
+                    || (tray.selecting && tray.controller.canFinishEarly)
                 enabled: tray.browsing || tray.reveal || finish || (tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
                 text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定"
-                    : tray.sortRequest ? "撤回" : skipSingle ? "不选" : "确认选择"
+                    : tray.sortRequest ? "撤回" : tray.chosenCount ? "确认选择" : "不选"
                 onClicked: {
                     if (tray.browsing) tray.close()
                     else if (tray.requestSerial === tray.request.serial) {

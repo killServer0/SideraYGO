@@ -133,7 +133,7 @@ F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 �
 
 - `test_parallelTunerChoicesStayLocal` 分别用攻击和守备完成同调召唤。测试资源中有 `pics/90953320.jpg` 时可对照同一卡图的竖放与横放，截图为 `summon-position.png`、`summon-attack.png` 和 `summon-defense.png`。
 - `test_centeredPositionFollowsZone` 检查双方怪兽区和共享额外区的中央攻守选择、缩放、卡图与文字点击及跨区取消，交换选项顺序后仍提交原始索引。`test_zoneDoubleClickDoesNotChoosePosition` 模拟选区后立刻返回询问，验证双击只选格、下一次单击可直接落牌。`test_positionCoverAndRequestChange` 检查里侧卡背、按下后请求变化及独立询问。`test_positionChoiceAvailability` 检查临时看牌后恢复、落点被占和同方向选表里。`test_positionDockPreviewsChosenZone` 和 `test_faceDownPositionUsesCover` 检查三、四项选择的落点预览和卡背。
-- 场上、手牌与中央多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。场上直选保留卡旁确认。中央弹窗单选点卡即提交，可选零张时提供「不选」。可选两张及以上时只用右侧「确认选择」，选满或选尽候选仍能修改。用 `test_trayWaitsForConfirmationAtLimit`、`test_traySingleClickAndOptionalSkip` 和 `test_trayIterativeMaterialsWaitForFinish` 检查这三种情况。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回列表和逐次选材时的索引重排。
+- 场上、手牌与中央多选共用请求序号和原始选项索引。达到下限后仍可右键撤回，逐张往返的请求只撤回服务器仍允许取消的实例。场上直选保留卡旁确认。中央选卡和翻牌选卡只在可以提前结束时显示右侧「确认选择」，允许空选时提供「不选」。选满或选尽候选后自动提交。用 `test_trayConfirmsOnlyBeforeLimit`、`test_traySingleClickAndOptionalSkip` 和 `test_trayIterativeMaterialsFinishAtLimit` 检查张数边界、单选和逐张选材。`test_spreadDirectChoiceAcrossZones` 检查同名卡、混合区域、返回列表和逐次选材时的索引重排。
 - 普通选卡请求仅在全部候选来自我方主卡组、卡号已知且位置可区分时按卡号合并，按组卡器默认顺序排列。每组保留原始响应索引和组内顺序。角标分母是请求中该卡号的可选张数，不能据此推断未列出的副本。每次点击依次取一个未选序号，可多选同名卡。用 `test_deckSearchPicksMultipleCopies` 和 `test_zLiveLayoutAndGraveRefresh` 检查，截图为 `deck-choice.png` 和 `grave-choice.png`。
 - 中键锁定左栏当时的详情，悬停仍更新场上关系。再次中键、点击图钉、回到首页或重置录像解除。见 `test_middlePinsDuelDetail`。再次点击当前时点按钮回到默认时点，自动略过部分普通可选窗口。「可用」在有可发动效果时询问。见 `test_timingButtonsIgnoreLetterKeys`。
 
