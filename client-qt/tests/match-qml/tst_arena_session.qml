@@ -32,6 +32,11 @@ Item {
             testDriver.roomPacket(1, watch ? "041005401f0000401f00002800000028000000"
                                            : "040005401f0000401f00002800000028000000")
             tryVerify(() => session.info.gameNumber === 1 && !findChild(ui, "homeTransition").moving)
+            const hud = findChild(ui, "fieldStatusPanel")
+            const flag = findChild(hud, "surrenderButton")
+            tryCompare(flag, "visible", !watch)
+            compare(hud.surrenderHeight, watch ? 0 : 34)
+            if (!watch) verify(flag.enabled && findChild(flag, "surrenderCaption").visible)
             testDriver.roomPacket(1, "050001")
             tryCompare(session, "resultPending", true)
             testDriver.roomPacket(watch ? 8 : 7, "")

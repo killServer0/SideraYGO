@@ -1462,13 +1462,16 @@ Item {
                     const timeBar=findChild(hud,"playerTimeBar-"+player)
                     verify(timeBar.visible)
                     compare(timeBar.parent.width,lifeTrack.width)
-                    fuzzyCompare(timeBar.parent.y+timeBar.parent.height,score.height-11*hud.hudScale,0.01)
+                    fuzzyCompare(timeBar.parent.y+timeBar.parent.height,score.height-12*hud.hudScale,0.01)
                     fuzzyCompare(timeBar.width/timeBar.parent.width,(player===0?19:206)/300,0.001)
                     compare(lifeTrack.x,timeBar.parent.x)
                     const name=findChild(hud,"playerName-"+player)
                     verify(portrait.y+portrait.height<=name.y)
                     fuzzyCompare(portrait.x+portrait.width/2,name.x+name.width/2,0.01,"头像和昵称居中对齐")
                     const area=findChild(hud,"playerLifeArea-"+player),label=findChild(hud,"playerLife-"+player)
+                    const clock=findChild(hud,"playerTime-"+player)
+                    for(const metric of [area,lifeTrack,clock,timeBar.parent])
+                        fuzzyCompare(metric.x+metric.width/2,portrait.x+portrait.width/2,0.01,"同一玩家各项读数共用中线")
                     verify(label.y>=0 && label.y+label.height<=area.height+1,"数字上下保留空间")
                     compare(String(findChild(hud,"playerAvatar-"+player).imageSource),"")
                 }
@@ -1670,9 +1673,12 @@ Item {
                     const flag=item("surrenderButton"), center=flag.mapToItem(hud,flag.width/2,flag.height/2)
                     verify(flag.visible)
                     fuzzyCompare(center.x,hud.width/2,0.1)
-                    fuzzyCompare(center.y,own.mapToItem(hud,0,own.height/2).y,0.1)
-                    verify(own.mapToItem(flag,own.width,0).x<0 && other.mapToItem(flag,0,0).x>flag.width,
-                           "投降命中区不遮挡双方计时")
+                    for(const side of [0,1]) {
+                        const bar=item("playerTimeBar-"+side).parent
+                        fuzzyCompare(bar.mapToItem(flag,0,bar.height).y,-12*hud.hudScale,0.1,"投降行和倒计时条之间留白")
+                    }
+                    fuzzyCompare(center.y+flag.height/2,hud.height,0.1)
+                    verify(item("duelHistory").mapToItem(flag,0,0).y>flag.height,"投降行不遮挡对局记录")
                     verify(item("activityGlass").visible && hud.embedded)
                     fuzzyCompare(phase.y+phase.height/2,360,0.01,"阶段始终在格子正中")
                     compare(clock.parent,item("duelPlane"))
@@ -3532,6 +3538,7 @@ Item {
                 verify(testDriver.startFastReplayFixture(false,40))
                 session.playReplay(false)
                 tryCompare(panel,"visible",true)
+                verify(!item("surrenderButton").visible && item("fieldStatusPanel").surrenderHeight===0)
                 verify(item("replaySwap").caption && item("replayExit").caption)
                 verify(!item("replayPreviousTurn").iconAfter && item("replayNextTurn").iconAfter)
                 verify(!item("chatPanel").visible && !item("chatInput").visible)
@@ -5819,7 +5826,7 @@ Item {
                 ui.width=w;ui.height=h
                 waitForRendering(ui.contentItem)
                 fuzzyCompare(ui.uiScale,ratio,0.00001)
-                fuzzyCompare(hud.height,162*hud.hudScale,0.001)
+                fuzzyCompare(hud.height,(162+34)*hud.hudScale,0.001)
                 const buttons=item("handTimingControls")
                 verify(buttons.buttonHeight>=34 && buttons.width<=buttons.parent.width+0.01)
                 verify(buttons.spacing>=4)
@@ -5972,8 +5979,14 @@ Item {
                 verify(flag.mapToItem(stage,0,0).x>stage.width)
                 const anchor=flag.mapToItem(hud,flag.width/2,flag.height/2)
                 fuzzyCompare(anchor.x,hud.width/2,0.1)
-                fuzzyCompare(anchor.y,(hud.lifeTop+19.5)*hud.hudScale,0.1,"不限时复用 LP 中间的位置")
-                verify(anchor.y+flag.height/2<=hud.height)
+                verify(item("lifeLabel").visible,"无计时保留 LP 标签")
+                for(const side of [0,1]) {
+                    const track=item("playerLifeBar-"+side).parent
+                    fuzzyCompare(track.mapToItem(flag,0,track.height).y,-12*hud.hudScale,0.1,"无计时在血条下方投降")
+                }
+                fuzzyCompare(anchor.y+flag.height/2,hud.height,0.1)
+                fuzzyCompare(flag.width,106*hud.hudScale,0.01)
+                fuzzyCompare(flag.height,34*hud.hudScale,0.01)
                 compare(flag.ToolTip.text,"投降")
                 const buttons=[findChild(controls,"shuffleHandButton"),...([1,2,3].map(mode=>findChild(controls,"timingMode-"+mode)))]
                 for(let i=0;i<buttons.length;++i) {
@@ -6003,14 +6016,32 @@ Item {
             }
             client.cancelSelection();verify(!prompt.visible)
         }
+        function test_surrenderRowOnlyMovesHistory() {
+            const hud=item("fieldStatusPanel"),history=item("duelHistory"),chat=item("chatPanel")
+            const bounds=()=>boundsOf(chat,ui.contentItem)
+            const chatBefore=bounds(),top=history.mapToItem(hud,0,0).y
+            const row=item("surrenderButton").height
+            verify(row>0 && item("surrenderButton").visible)
+            const hide=createTemporaryObject(temporaryBinding,ui.contentItem,{target:hud,property:"showSurrender",value:false})
+            try {
+                waitForRendering(hud)
+                verify(!item("surrenderButton").visible)
+                fuzzyCompare(top-history.mapToItem(hud,0,0).y,row,1,"不显示投降时记录收回整行")
+                compare(bounds(),chatBefore)
+            } finally { hide.destroy() }
+        }
         function test_whiteFlagOpensConfirmation() {
             const flag=item("surrenderButton"),dialog=item("surrenderDialog")
             const savedMode=client.session.chainMode
             verify(!flag.enabled,"离线预览不能直接投降")
             const allow=createTemporaryObject(temporaryBinding,ui.contentItem,{target:flag,property:"enabled",value:true})
             try {
+                const caption=item("surrenderCaption")
+                verify(caption.visible && caption.text==="投降","不悬停也能直接读到投降")
+                verify(caption.mapToItem(flag,caption.width,0).x<=flag.width)
                 mouseMove(flag,flag.width/2,flag.height/2)
-                tryCompare(item("surrenderHint"),"visible",true)
+                tryCompare(flag,"hovered",true)
+                verify(caption.visible && !flag.ToolTip.visible,"悬停不重复显示投降提示")
                 for(const side of [0,1])verify(!item("playerFrame-"+side).ToolTip.visible)
                 mouseClick(flag);tryCompare(dialog,"opened",true)
                 verifyFieldCenter(dialog.background)

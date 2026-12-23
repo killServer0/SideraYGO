@@ -165,6 +165,12 @@ Canvas {
         } else if(kind==="exit-practice") {
             ctx.beginPath();ctx.moveTo(10,3);ctx.lineTo(4,3);ctx.lineTo(4,21);ctx.lineTo(10,21)
             ctx.moveTo(10,12);ctx.lineTo(21,12);ctx.moveTo(16,7);ctx.lineTo(21,12);ctx.lineTo(16,17);ctx.stroke()
+        } else if(kind==="surrenderFilled") {
+            ctx.lineWidth=2.1
+            stroke(4.5,22,4.5,2.8)
+            ctx.beginPath();ctx.moveTo(4.5,3.2);ctx.bezierCurveTo(10,-0.3,15,7,20,3.1)
+            ctx.lineTo(20,14.4);ctx.bezierCurveTo(15,18,10,11.5,4.5,14.5)
+            ctx.closePath();ctx.fill();ctx.stroke()
         } else if(kind==="surrender") {
             ctx.beginPath();ctx.moveTo(6,21);ctx.lineTo(6,3);ctx.stroke()
             ctx.beginPath();ctx.moveTo(6,4);ctx.bezierCurveTo(11,1,14,7,20,4)

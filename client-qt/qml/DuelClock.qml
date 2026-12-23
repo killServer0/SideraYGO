@@ -32,15 +32,28 @@ Rectangle {
             kind: "waiting"; ink: clock.foreground
         }
     }
-    Text {
-        objectName: "clockSeconds"
+    Item {
         anchors.left: dial.visible ? dial.right : parent.left; anchors.leftMargin: dial.visible ? parent.height * 0.06 : 0
         anchors.right: parent.right; anchors.rightMargin: dial.visible ? parent.height * 0.13 : 0
         height: parent.height
-        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-        text: clock.value; color: clock.foreground
-        font.family: numberFont.name; font.weight: clock.urgent ? Font.Bold : Font.Medium
-        font.pixelSize: Math.round(height * (clock.urgent ? 0.80 : 0.63))
-        fontSizeMode: Text.Fit; minimumPixelSize: 1
+        Text {
+            id: digits
+            objectName: "clockSeconds"
+            x: (parent.width - width - suffix.width) / 2
+            width: Math.min(implicitWidth, Math.max(0, parent.width - suffix.width))
+            height: parent.height
+            verticalAlignment: Text.AlignVCenter
+            text: clock.seconds; color: clock.foreground
+            font.family: numberFont.name; font.weight: clock.urgent ? Font.Bold : Font.DemiBold
+            font.pixelSize: Math.round(height * (clock.urgent ? 0.79 : 0.74))
+            fontSizeMode: Text.Fit; minimumPixelSize: 1
+        }
+        Text {
+            id: suffix
+            anchors.left: digits.right; anchors.baseline: digits.baseline
+            text: "s"; color: clock.foreground
+            font.family: numberFont.name; font.weight: digits.font.weight
+            font.pixelSize: Math.round(digits.font.pixelSize * 0.75)
+        }
     }
 }

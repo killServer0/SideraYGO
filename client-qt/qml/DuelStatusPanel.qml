@@ -16,8 +16,8 @@ Item {
     readonly property url ownAvatar: own.avatarSource
     readonly property real homeAccountWidth: own.width
     readonly property url opponentAvatar: other.avatarSource
-    readonly property real clockTop: lifeTop + 54
-    readonly property real clockHeight: 33
+    readonly property real clockTop: lifeTop + 49
+    readonly property real clockHeight: 31
     readonly property string uiFontFamily: "Microsoft YaHei UI"
     property var account: null
     property bool accountLoggedIn: account?.loggedIn ?? false
@@ -29,7 +29,10 @@ Item {
     readonly property bool showRating: !homeProfile && !practiceMode && account?.arenaDuel === true
     readonly property real ratingHeight: showRating ? 21 : 0
     readonly property real lifeTop: 105 + ratingHeight
-    readonly property real designHeight: lifeTop + (timed ? 104 : 57)
+    // 玩家栏只包含对局信息。投降单独占行，不给练习、录像和观战留空位。
+    readonly property real scoreHeight: lifeTop + (timed ? 99 : 57)
+    readonly property real surrenderHeight: showSurrender && !homeProfile ? 34 : 0
+    readonly property real designHeight: scoreHeight + surrenderHeight
     property real maximumHeight: Infinity
     readonly property real hudScale: Math.min(width / 280, maximumHeight / designHeight)
     implicitHeight: homeProfile ? (accountLoggedIn ? 68 : 48) * homeScale : designHeight * hudScale
@@ -76,15 +79,16 @@ Item {
             verticalAlignment: Text.AlignVCenter
         }
         Rectangle {
-            y: 83 * status.hudScale; height: (18 + status.ratingHeight) * status.hudScale
+            y: 85 * status.hudScale; height: (14 + status.ratingHeight) * status.hudScale
             anchors.horizontalCenter: parent.horizontalCenter
-            width: 1; color: "#508faed2"
+            width: 0.65 * status.hudScale; color: "#458faed2"
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             y: status.lifeTop * status.hudScale; height: 39 * status.hudScale
-            visible: !status.info.openingDeckCounts && (status.timed || !status.showSurrender)
-            text: "LP"; color: Theme.secondary
+            objectName: "lifeLabel"
+            visible: !status.info.openingDeckCounts
+            text: "LP"; color: "#b2c3dd"
             font.family: numberFont.name; font.weight: Font.DemiBold
             font.pixelSize: 14 * status.hudScale; verticalAlignment: Text.AlignVCenter
         }
@@ -139,7 +143,9 @@ Item {
         }
         objectName: "playerFrame-" + relativePlayer
         width: status.homeProfile ? (status.accountLoggedIn ? 232 : 184) * unit : status.width / 2
-        height: status.height
+        height: status.homeProfile ? status.height : status.scoreHeight * unit
+        // 两条进度条外侧留 10，内侧留 6，所有读数共用进度条中线。
+        readonly property real columnCenter: width / 2 + (opponent ? -2 : 2) * unit
         AccountRating {
             id: rating
             objectName: "playerRating-" + player.relativePlayer
@@ -165,7 +171,7 @@ Item {
             readonly property real imageRadius: status.homeProfile ? 0 : 12 * player.unit
             width: status.homeProfile ? (status.accountLoggedIn ? 48 : 36) * player.unit : 58 * player.unit
             height: width
-            x: status.homeProfile ? 7 * player.unit : (parent.width-width)/2 + (player.opponent ? 5 : -5) * player.unit
+            x: status.homeProfile ? 7 * player.unit : player.columnCenter - width / 2
             y: status.homeProfile ? (parent.height-height)/2 : 15 * player.unit
             Rectangle {
                 visible: !status.homeProfile
@@ -213,12 +219,12 @@ Item {
             objectName: "playerScore-" + player.relativePlayer
             visible: !status.homeProfile
             anchors.fill: parent
-            readonly property real center: portrait.x + portrait.width/2
+            readonly property real center: player.columnCenter
             Text {
                 id: nameLabel
                 objectName: "playerName-" + player.relativePlayer
                 y: 79 * player.unit; height: 24 * player.unit
-                width: parent.width - 20 * player.unit; x: score.center-width/2
+                width: parent.width - 23 * player.unit; x: score.center-width/2
                 text: player.playerName; textFormat: Text.PlainText
                 color: Theme.text; elide: Text.ElideRight
                 font.family: status.uiFontFamily; font.pixelSize: 16 * player.unit; font.weight: Font.Bold
@@ -263,7 +269,7 @@ Item {
                 visible: !score.deckCounts
                 objectName: "playerLifeArea-" + player.relativePlayer
                 y: status.lifeTop * player.unit; height: 39 * player.unit
-                width: parent.width - 32 * player.unit; x: score.center-width/2
+                width: parent.width - 36 * player.unit; x: score.center-width/2
                 Text {
                     id: lifeValue
                     objectName: "playerLife-" + player.relativePlayer
@@ -292,8 +298,8 @@ Item {
             Rectangle {
                 id: lifeTrack
                 visible: !score.deckCounts
-                x: player.opponent ? 4 * player.unit : 12 * player.unit
-                y: (status.lifeTop + 39) * player.unit; width: parent.width - 16 * player.unit
+                x: score.center - width / 2
+                y: (status.lifeTop + 40) * player.unit; width: parent.width - 16 * player.unit
                 height: 5 * player.unit; color: Qt.alpha(player.accent, 0.16); radius: height/2
                 Rectangle {
                     objectName: "playerLifeBar-" + player.relativePlayer
@@ -307,13 +313,13 @@ Item {
                 objectName: "playerTime-" + player.relativePlayer
                 info: status.info; side: player.relativePlayer
                 timed: status.timed
-                anchors.horizontalCenter: lifeTrack.horizontalCenter
-                width: lifeTrack.width - 32 * player.unit
+                x: score.center - width / 2
+                width: urgent ? 72 * player.unit : lifeTrack.width
                 height: status.clockHeight * player.unit; y: status.clockTop * player.unit
             }
             Rectangle {
                 visible: status.timed
-                x: lifeTrack.x; y: (status.lifeTop + 90) * player.unit
+                x: lifeTrack.x; y: (status.lifeTop + 84) * player.unit
                 width: lifeTrack.width; height: 3 * player.unit
                 color: Qt.alpha(timeMetric.ink, 0.18); radius: height/2
                 Rectangle {
@@ -370,7 +376,7 @@ Item {
         ToolTip {
             id: playerTip
             objectName: "playerHints-" + player.relativePlayer
-            visible: playerHover.hovered && !flag.hovered
+            visible: playerHover.hovered
             text: status.homeProfile ? (status.accountLoggedIn ? "MyCard 账号 · "+player.playerName : "登录 MyCard")
                 : (player.opponent ? "对方 · " : "我方 · ") + player.playerName
                   + (player.first ? " · 先攻" : "")
@@ -385,38 +391,46 @@ Item {
             + (status.timed ? "，剩余 " + timeMetric.seconds + " 秒" : "")
             + (status.match ? "，小局 " + wins + " 胜" : "")
     }
-    // 无限时房间复用 LP 字样的位置，保持两侧的数字、生命条与面板高度不变。
     IconAction {
-        id: flag; z: 2
+        id: flag
         objectName: "surrenderButton"
+        readonly property real unit: status.hudScale
+        readonly property bool highlighted: hovered || visualFocus
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.alignWhenCentered: false
-        width: 36 * status.hudScale
-        height: (status.timed ? 36 : 32) * status.hudScale
-        y: (status.timed ? status.clockTop + status.clockHeight / 2 : status.lifeTop + 19.5) * status.hudScale - height / 2
-        iconSize: Math.round(20 * status.hudScale)
-        visible: !status.homeProfile && status.showSurrender
+        y: status.scoreHeight * unit
+        width: 106 * unit
+        height: status.surrenderHeight * unit
+        visible: status.surrenderHeight > 0
         enabled: status.surrenderEnabled
-        text: "投降"; symbol: "surrender"; dangerous: true
-        idleInk: Theme.quietFlag
+        opacity: enabled ? 1 : 0.5
+        text: "投降"; symbol: "surrenderFilled"; dangerous: true
         onClicked: status.surrenderRequested()
         ToolTip.visible: false
         background: Rectangle {
-            radius: 6 * status.hudScale
-            color: Qt.alpha(Theme.flagHover, flag.down ? 0.22 : flag.hovered ? 0.10 : 0)
+            radius: 10 * flag.unit
+            gradient: Gradient {
+                GradientStop { position: 0; color: flag.down ? "#62ff859e" : flag.highlighted ? "#56fa91a2" : "#3bfa91a2" }
+                GradientStop { position: 1; color: flag.down ? "#48fc849d" : flag.highlighted ? "#36fc849d" : "#20fc849d" }
+            }
+            border.width: 0.8 * flag.unit
+            border.color: flag.highlighted ? Theme.flagHover : "#94ffa7b6"
         }
-        Rectangle {
-            objectName: "surrenderHint"
-            visible: flag.hovered && flag.enabled
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: parent.height + 2 * status.hudScale
-            width: hintLabel.implicitWidth + 16 * status.hudScale
-            height: hintLabel.implicitHeight + 6 * status.hudScale
-            radius: 5 * status.hudScale
-            color: "#f4311f30"; border.color: Qt.alpha(Theme.flagHover, 0.35)
+        contentItem: Item {
+            ControlIcon {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: -21.5 * flag.unit
+                width: 63 * flag.unit; height: width; scale: 1/3
+                kind: flag.symbol; ink: "#fff9f5"
+            }
             Text {
-                id: hintLabel; anchors.centerIn: parent
-                text: flag.text; font.pixelSize: 14 * status.hudScale; color: "#ffe5e3"
+                objectName: "surrenderCaption"
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: 14.5 * flag.unit
+                anchors.verticalCenterOffset: -0.5 * flag.unit
+                text: flag.text; color: flag.highlighted ? "white" : "#ffd6da"
+                font.family: status.uiFontFamily; font.letterSpacing: flag.unit
+                font.pixelSize: 17 * flag.unit; font.weight: Font.DemiBold
             }
         }
     }

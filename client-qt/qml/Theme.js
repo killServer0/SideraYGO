@@ -35,7 +35,6 @@ var glassRailOpacity = 0.54
 var glassReadOpacity = 0.68
 var glassControlOpacity = 0.62
 var handDockInset = 12
-var quietFlag = "#b5c5d6"
 var flagHover = "#ff9ca7"
 var bubbleSelf = "#3861c8ec"
 var bubblePeer = "#24c7cfee"
