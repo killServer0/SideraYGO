@@ -12,7 +12,9 @@ Item {
 
     readonly property bool exchanging: !!opening || editor.siding
     property bool retainSlots: false
-    readonly property var sections: !retainSlots && !visible ? [] : opening ? opening.sections : editor.sections
+    property int warmSlots: 0
+    readonly property bool hasSlots: retainSlots || visible || warmSlots > 0
+    readonly property var sections: !hasSlots ? [] : opening ? opening.sections : editor.sections
     readonly property int gap: height >= 760 ? 5 : 4
     readonly property int inset: exchanging ? 7 : 10
     readonly property int rail: exchanging ? (width < 620 ? 72 : 88) : 0
@@ -68,11 +70,15 @@ Item {
             property alias tiles: tiles
             // 卡位与卡片数据分离。拖动换位只更新各位置的内容，增删只影响末尾。
             ListModel { id: slots }
-            readonly property int cardCount: modelData?.cards.length ?? 0
-            function syncSlots() {
-                if (slots.count>cardCount) slots.remove(cardCount,slots.count-cardCount)
-                while (slots.count<cardCount) slots.append({position:slots.count})
+            readonly property int cardCount: {
+                const count = modelData?.cards.length ?? 0
+                if (grid.retainSlots || grid.visible) return count
+                // 用户提前打开时立即补齐，已准备好的卡位继续复用。
+                let remaining = grid.warmSlots
+                for (let i=0; i<index; ++i) remaining -= grid.sections[i]?.cards.length ?? 0
+                return Math.min(count, Math.max(0, remaining))
             }
+            function syncSlots() { Geometry.syncDeckSlots(slots, cardCount) }
             onCardCountChanged: syncSlots()
             Component.onCompleted: syncSlots()
             readonly property int zoneIndex: index
@@ -175,8 +181,8 @@ Item {
                         required property int index
                         x: Math.round((index % cards.columns) * cards.step)
                         y: Math.floor(index / cards.columns) * cards.cellHeight
-                        readonly property bool covered: cards.step < width && (index + 1) % cards.columns !== 0 && index + 1 < tiles.count
-                        z: covered && mouse.containsMouse && !mouse.drag.active ? tiles.count : index
+                        readonly property bool covered: cards.step < width && (index + 1) % cards.columns !== 0 && index + 1 < section.cardCount
+                        z: covered && mouse.containsMouse && !mouse.drag.active ? section.cardCount : index
                         width: grid.tileWidth
                         height: grid.tileHeight
                         Item {
@@ -212,7 +218,7 @@ Item {
                             // 命中层始终按原来的叠放顺序排列，卡面置顶后仍能顺畅扫到右邻。
                             parent: cards.contentItem
                             anchors.fill: deckCard
-                            z: tiles.count + 1 + deckCard.index
+                            z: section.cardCount + 1 + deckCard.index
                             preventStealing: true
                             hoverEnabled: true
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | (grid.exchanging ? 0 : Qt.MiddleButton)

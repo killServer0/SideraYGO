@@ -3,6 +3,16 @@
 // 手牌正常展开时的卡间距，额外卡组弹窗也沿用这个值。
 var handGap = 8
 
+// 卡位只用稳定的索引，卡片内容独立更新。一次增删整段，避免重复触发布局。
+function syncDeckSlots(slots, count) {
+    if (slots.count > count) slots.remove(count, slots.count - count)
+    else if (slots.count < count) {
+        const added = []
+        for (let i = slots.count; i < count; ++i) added.push({position: i})
+        slots.append(added)
+    }
+}
+
 // 换备时允许临时超量，继续缩短横向步长，避免增加行数或藏住最后一张卡。
 function deckColumns(count, main, exchanging) {
     const columns = Math.max(10, main ? Math.ceil(count / 4) : count)

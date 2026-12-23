@@ -137,7 +137,7 @@ Item {
                 return true
             }
             Repeater {
-                // 两个缓冲区各自复用同样大小的卡位，切换卡组只替换后台卡位的内容。
+                // 两个缓冲区各自保留已有卡位，切换卡组只增删尾部的差额。
                 id:groups;model:table.cards.length
                 delegate:Item {
                     id:section
@@ -167,8 +167,12 @@ Item {
                             fontSizeMode:Text.Fit;minimumPixelSize:8
                         }
                     }
+                    ListModel { id: slots }
+                    readonly property int cardCount: modelData.cards.length
+                    onCardCountChanged: Geometry.syncDeckSlots(slots, cardCount)
+                    Component.onCompleted: Geometry.syncDeckSlots(slots, cardCount)
                     Repeater {
-                        id:tiles;model:section.modelData.cards.length
+                        id:tiles;model:slots
                         onItemAdded:Qt.callLater(projection.publishIfReady)
                         delegate:Item {
                             id:tile

@@ -85,6 +85,22 @@ Item {
             compare(tile().cardData.code,3)
             compare(findChild(tile(),"projectedArtwork").source.toString(),base+"slow-C")
         }
+        function test_projectionResizesOnlyAtTail() {
+            const data = client.cardInfo(46986414)
+            const list = n => [{cards: Array(n).fill(data)}]
+            const home = createTemporaryObject(projection, scene, {sections: list(3)})
+            const first = () => findChild(home, "projectedDeckCard-0-0")
+            tryVerify(() => !home.loading && first()?.artworkReady)
+            const slot = first()
+            for (const count of [1, 2, 3, 4]) {
+                home.sections = list(count)
+                tryVerify(() => !home.loading && home.mainCount === count)
+                verify(!!findChild(home, "projectedDeckCard-0-" + (count - 1)))
+                compare(findChild(home, "projectedDeckCard-0-" + count), null)
+                // 两个缓冲区轮流显示，第二次回到同一缓冲区时先缩短、再扩长。
+                if (count === 2 || count === 4) compare(first(), slot)
+            }
+        }
         function test_retargetDuringRetraction() {
             const base=testDriver.avatarFixtureEndpoint()+"art/"
             const list=name=>[{cards:[{code:1,name,image:base+name}]}]
