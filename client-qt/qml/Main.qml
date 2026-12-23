@@ -218,7 +218,7 @@ ApplicationWindow {
     readonly property bool unfinishedDuel: !session.practiceMode && !session.observer && !session.replayMode
         && (session.siding || (session.inDuel && (session.info.match || !session.info.finished)))
     onClosing: event => {
-        if (clientPhase === "installing") {
+        if (clientPhase === "installing" || clientPhase === "pausing") {
             event.accepted = false
             return
         }
@@ -384,9 +384,15 @@ ApplicationWindow {
     AnimatedDialog {
         id: clientNotice
         objectName: "clientUpdateNotice"
-        readonly property bool busy: window.clientPhase === "installing" || window.clientPhase === "ready"
+        readonly property bool pausing: window.clientPhase === "pausing"
+        readonly property bool paused: window.clientPhase === "paused"
+        readonly property bool busy: window.clientPhase === "installing" || window.clientPhase === "ready" || pausing
+        readonly property bool downloading: window.clientPhase === "installing" && !window.clientUpdater?.updateStep
+        property bool manual: false
+        onVisibleChanged: if (!visible) manual = false
+        onDownloadingChanged: if (!downloading && !pausing && !paused) manual = false
         readonly property bool failed: window.clientPhase === "failed"
-        visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed)
+        visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed || paused)
         modal: true
         focus: true
         readonly property string notes: window.clientPhase === "available" ? (window.clientUpdater?.notes ?? "") : ""
@@ -394,10 +400,13 @@ ApplicationWindow {
         confirmation: !expanded
         closePolicy: Popup.NoAutoClose
         rightClickEnabled: !busy
-        onRightClicked: window.clientUpdater.dismiss()
-        title: failed ? "更新未完成" : busy ? "正在更新 Sidera YGO" : expanded
+        onRightClicked: {
+            if (manual) manual = false
+            else window.clientUpdater.dismiss()
+        }
+        title: pausing ? "正在暂停下载…" : paused ? "下载已暂停" : failed ? "更新未完成" : busy ? "正在更新 Sidera YGO" : expanded
             ? "发现新版本  ·  Build " + window.clientUpdater.build : "发现新版本"
-        width: expanded ? 548 : 392
+        width: expanded ? 548 : 442
         contentItem: ColumnLayout {
             spacing: 18
             ReleaseNotes {
@@ -411,30 +420,75 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: clientNotice.failed ? Theme.error : clientNotice.expanded ? Theme.muted : Theme.secondary
                 font.pixelSize: clientNotice.expanded ? 14 : 15
-                visible: !clientNotice.busy
+                visible: !clientNotice.busy && !clientNotice.paused && !clientNotice.manual
                 text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
                     : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
                     : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
             }
             ClientUpdateProgress {
-                visible: clientNotice.busy
+                visible: clientNotice.busy || clientNotice.paused
                 Layout.fillWidth: true
                 updater: window.clientUpdater
             }
             RowLayout {
-                visible: !clientNotice.busy
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 16
+                visible: clientNotice.manual && !clientNotice.busy
+                Layout.fillWidth: true
+                spacing: 6
+                Text {
+                    text: "退出游戏后，安装到原目录。"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: Theme.secondary
+                    font.pixelSize: 14
+                }
                 UiButton {
+                    objectName: "githubInstaller"
+                    text: "GitHub"
+                    outlined: true
+                    onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe")
+                }
+                UiButton {
+                    objectName: "giteeInstaller"
+                    visible: !!window.clientUpdater?.mirror
+                    text: "Gitee"
+                    outlined: true
+                    onClicked: Qt.openUrlExternally("https://gitee.com/" + window.clientUpdater.mirror + "/releases/tag/build-" + window.clientUpdater.build)
+                }
+            }
+            RowLayout {
+                visible: !clientNotice.busy || clientNotice.downloading
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 12
+                UiButton {
+                    objectName: "pauseClientUpdate"
+                    visible: clientNotice.downloading
+                    text: "暂停"
+                    onClicked: window.clientUpdater.pause()
+                }
+                UiButton {
+                    objectName: "manualClientUpdate"
+                    text: clientNotice.manual ? "收起" : "手动下载"
+                    outlined: !clientNotice.manual
+                    onClicked: {
+                        clientNotice.manual = !clientNotice.manual
+                        if (clientNotice.manual && clientNotice.downloading) window.clientUpdater.pause()
+                    }
+                }
+                UiButton {
+                    visible: !clientNotice.busy
                     objectName: "deferClientUpdate"
                     text: "稍后再说"
                     onClicked: window.clientUpdater.dismiss()
                 }
                 UiButton {
                     objectName: "installClientUpdate"
-                    text: clientNotice.failed ? "重试" : "立即更新"
+                    visible: !clientNotice.busy
+                    text: clientNotice.paused ? "继续下载" : clientNotice.failed ? "重试" : "立即更新"
                     primary: true
-                    onClicked: if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    onClicked: {
+                        clientNotice.manual = false
+                        if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    }
                 }
             }
         }

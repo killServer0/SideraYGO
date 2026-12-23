@@ -10,6 +10,12 @@
 
 namespace sidera {
 ClientRelease::ClientRelease() {
+    poll_.setInterval(15 * 60 * 1000);
+    connect(&poll_, &QTimer::timeout, this, [this] {
+        if (!phase_.isEmpty() || helper_.state()!=QProcess::NotRunning) return;
+        checkNow();
+        automatic_ = true;
+    });
     connect(&helper_, &QProcess::readyReadStandardOutput, this, &ClientRelease::readOutput);
     connect(&helper_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         completed(code == 0 && status == QProcess::NormalExit);
@@ -44,12 +50,15 @@ void ClientRelease::check() {
         args->flags |= CREATE_NO_WINDOW;
     });
     checkNow();
+    poll_.start();
 #endif
 }
 
 void ClientRelease::checkNow() {
     if(!enabled() || !phase_.isEmpty() || helper_.state()!=QProcess::NotRunning)return;
+    automatic_=false;
     build_=0;
+    mirror_.clear();
     notes_.clear();
     checkResult_.clear();
     run(true);
@@ -66,7 +75,11 @@ void ClientRelease::run(bool checkOnly) {
     QStringList args{"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
                      "-File", QDir::toNativeSeparators(helper_.workingDirectory() + "/update-runtime.ps1")};
     if (checkOnly) args << "-CheckOnly";
-    else args << "-ExpectedBuild" << QString::number(build_);
+    else {
+        args << "-ExpectedBuild" << QString::number(build_);
+        pauseDir_ = std::make_unique<QTemporaryDir>();
+        if (pauseDir_->isValid()) args << "-PauseFile" << QDir::toNativeSeparators(pauseDir_->filePath("pause"));
+    }
     helper_.setArguments(args);
     output_.clear();
     step_ = received_ = total_ = 0;
@@ -101,10 +114,16 @@ void ClientRelease::readOutput() {
 
 void ClientRelease::completed(bool successful) {
     const bool checking = phase_ == "checking";
+    pauseDir_.reset();
+    if (checking) poll_.setInterval(successful ? 15 * 60 * 1000 : 2 * 60 * 1000);
     readOutput();
     const auto output = QString::fromLatin1(output_).trimmed();
     // 助手可输出维护日志，只接受最后一行的明确结果。无更新也是正常退出。
     static const QRegularExpression result(R"((?:^|\n)SIDERA_(AVAILABLE|READY)=([1-9][0-9]*)$)");
+    if (!checking && successful && output.section('\n', -1) == "SIDERA_PAUSED") {
+        setPhase("paused");
+        return;
+    }
     const auto match = result.match(output);
     const int target = match.captured(2).toInt();
     if (successful && target > 0) {
@@ -117,6 +136,10 @@ void ClientRelease::completed(bool successful) {
                 const auto bytes = QByteArray::fromBase64(line.mid(13).toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
                 if (bytes.size() <= 16384 && bytes.isValidUtf8()) notes_ = QString::fromUtf8(bytes).trimmed();
             }
+            // 仅接收已验签的公开项目路径。下载地址的主机和标签由客户端构造。
+            static const QRegularExpression project(R"((?:^|\n)SIDERA_GITEE=([A-Za-z0-9_-]{1,64}/SideraYGO)\r?(?:\n|$))");
+            mirror_ = project.match(lines).captured(1);
+            if (automatic_ && target <= deferred_) { setPhase({}); return; }
             build_ = target;
             setPhase("available");
             return;
@@ -132,11 +155,20 @@ void ClientRelease::completed(bool successful) {
 }
 
 void ClientRelease::install() {
-    if (phase_ == "available" || phase_ == "failed") run(false);
+    if (phase_ == "available" || phase_ == "failed" || phase_ == "paused") run(false);
+}
+
+void ClientRelease::pause() {
+    if (phase_ != "installing" || step_ != 0 || !pauseDir_ || !pauseDir_->isValid()) return;
+    QFile marker(pauseDir_->filePath("pause"));
+    if (marker.open(QIODevice::WriteOnly)) setPhase("pausing");
 }
 
 void ClientRelease::dismiss() {
-    if (phase_ == "available" || phase_ == "failed" || phase_ == "ready") setPhase({});
+    if (phase_ == "available" || phase_ == "failed" || phase_ == "paused" || phase_ == "ready") {
+        deferred_ = build_;
+        setPhase({});
+    }
 }
 
 void ClientRelease::restart() {

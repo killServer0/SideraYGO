@@ -1,6 +1,12 @@
 ﻿#requires -Version 5.1
 # Windows 内置 PowerShell 后台运行。只处理程序版本目录，绝不访问游戏资源目录。
-param([switch]$CheckOnly, [int]$ExpectedBuild)
+param([switch]$CheckOnly, [int]$ExpectedBuild, [string]$PauseFile)
+
+function Test-ReleasePaused {
+    if ($PauseFile -and [IO.File]::Exists($PauseFile)) {
+        throw [OperationCanceledException]::new('下载已暂停')
+    }
+}
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 
@@ -77,14 +83,37 @@ function Select-ReleaseRoute($Sites,[string]$Relative,[long]$Size,[int]$Timeout=
     }
 }
 
+# 仅复用与本次签名清单中压缩包摘要一致的缓存。完整包仍由调用方验签、验大小和 SHA-256。
 function Read-ReleaseComponent([string]$Relative,[long]$Size,$Transfer) {
+    $partial = $null
+    try {
+        if ($Transfer.partial) {
+            Assert-ReleasePath $Transfer.partial
+            $partial = [IO.File]::Open($Transfer.partial,'OpenOrCreate','ReadWrite','None')
+            if ($partial.Length -gt $Size) { $partial.SetLength(0) }
+        }
+        return ,(Receive-ReleaseBytes $Relative $Size $Transfer $partial)
+    } finally { if ($partial) { $partial.Dispose() } }
+}
+
+function Receive-ReleaseBytes([string]$Relative,[long]$Size,$Transfer,$Partial) {
+    Test-ReleasePaused
+    $bytes = [byte[]]::new($Size)
+    $cursor = 0L
+    if ($Partial -and $Partial.Length) {
+        while ($cursor -lt $Partial.Length) {
+            $n = $Partial.Read($bytes,[int]$cursor,[int]($Partial.Length - $cursor))
+            if (!$n) { throw '无法读取已保存的进度' }
+            $cursor += $n
+        }
+        Send-ReleaseProgress 0 ($Transfer.done + $cursor) $Transfer.total
+        if ($cursor -eq $Size) { return ,$bytes }
+    }
     $sites = @('download-hk','download-jp')
     if (!$Transfer.route) {
         $Transfer.route = Select-ReleaseRoute $sites $Relative $Size
         if (!$Transfer.route) { $Transfer.route = 'download-jp' }
     }
-    $bytes = [byte[]]::new($Size)
-    $cursor = 0L
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $lastReport = 0L
     $retested = $false
@@ -92,6 +121,7 @@ function Read-ReleaseComponent([string]$Relative,[long]$Size,$Transfer) {
     try {
         # 专用线路都不可用时，原站仍可按版本路径续传。
         for ($attempt=0; $attempt -lt 3; $attempt++) {
+            Test-ReleasePaused
             $site = if ($attempt -eq 2) { 'ygo' } else { $Transfer.route }
             $other = if ($site -eq $sites[0]) { $sites[1] } else { $sites[0] }
             $item = $response = $null
@@ -107,9 +137,10 @@ function Read-ReleaseComponent([string]$Relative,[long]$Size,$Transfer) {
                     $read = $stream.ReadAsync($buffer,0,[int][Math]::Min(65536L,$Size - $cursor))
                     if (!$read.Wait(10000) -or !$read.Result) { throw '程序包传输中断' }
                     [Array]::Copy($buffer,0L,$bytes,$cursor,[long]$read.Result)
+                    if ($Partial) { $Partial.Write($buffer,0,$read.Result) }
                     $cursor += $read.Result
                     $now = $timer.ElapsedMilliseconds
-                    if ($now -ge 300000) { throw '程序包下载超时' }
+                    Test-ReleasePaused
                     if ($now - $lastReport -ge 80) {
                         Send-ReleaseProgress 0 ($Transfer.done + $cursor) $Transfer.total
                         $lastReport = $now
@@ -131,7 +162,8 @@ function Read-ReleaseComponent([string]$Relative,[long]$Size,$Transfer) {
                 }
                 if ($cursor -eq $Size) { return ,$bytes }
             } catch {
-                if ($attempt -eq 2 -or $timer.ElapsedMilliseconds -ge 300000) { throw }
+                Test-ReleasePaused
+                if ($attempt -eq 2) { throw }
                 $Transfer.route = $other
             } finally {
                 if ($response) { $response.Dispose() }
@@ -257,13 +289,18 @@ function Copy-ReleaseComponent($Component,[string]$Program,[string]$Stage,[int]$
                 # 只报告实际替换的文件，供安装完成后判断当前窗口能否切换引擎。
                 $file
                 if (-not $archive) {
+                    $Transfer.partial = Join-Path $Transfer.cache ($Component.sha256 + '.part')
                     $bytes = Read-ReleaseAsset "win-$Build/$($Component.name).zip" $Component.size $Transfer
                     $Transfer.done += $bytes.Length
                     Send-ReleaseProgress 0 $Transfer.done $Transfer.total
                     $hash = [Security.Cryptography.SHA256]::Create()
                     try { $sum = [BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-','') }
                     finally { $hash.Dispose() }
-                    if ($bytes.Length -ne $Component.size -or $sum -ne $Component.sha256) { throw '程序包校验失败' }
+                    if ($bytes.Length -ne $Component.size -or $sum -ne $Component.sha256) {
+                        Assert-ReleasePath $Transfer.partial
+                        [IO.File]::Delete($Transfer.partial)
+                        throw '程序包校验失败'
+                    }
                     $memory = [IO.MemoryStream]::new($bytes,$false)
                     $archive = [IO.Compression.ZipArchive]::new($memory,[IO.Compression.ZipArchiveMode]::Read)
                 }
@@ -333,6 +370,9 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
         }
         # 检查只读取签名清单。确认后重新验签，目标变化时再次询问。
         if ($CheckOnly -or ($ExpectedBuild -and $ExpectedBuild -ne $build)) {
+            if ($release.gitee -is [string] -and $release.gitee -cmatch '\A[A-Za-z0-9_-]{1,64}/SideraYGO\z') {
+                Write-Output "SIDERA_GITEE=$($release.gitee)"
+            }
             if ($release.notes -is [string] -and $release.notes.Trim() -and [Text.Encoding]::UTF8.GetByteCount($release.notes) -le 16384) {
                 Write-Output ('SIDERA_NOTES=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($release.notes)))
             }
@@ -345,10 +385,14 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
         [IO.Directory]::CreateDirectory($stage) | Out-Null
         try {
             $transfer = Get-ReleaseTransfer $release.components $Program
+            $transfer.cache = "$install\.update-cache"
+            Assert-ReleasePath $transfer.cache
+            [void][IO.Directory]::CreateDirectory($transfer.cache)
             Send-ReleaseProgress 0 0 $transfer.total
             $changed = @(foreach ($component in $release.components) {
                 Copy-ReleaseComponent $component $Program $stage $build $transfer
             })
+            Test-ReleasePaused
             Send-ReleaseProgress 1
             foreach ($component in $release.components) {
                 foreach ($file in $component.files) {
@@ -372,6 +416,16 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
             Test-ReleaseStartup $stage
             Send-ReleaseProgress 3
             & "$Program\publish-runtime.ps1" -InstallPath $install -StagingPath $stage -Version $next -ExpectedCurrent $version
+            # 已切换后只清理本更新器的缓存，清理失败不能将成功误报成安装失败。
+            try {
+                Assert-ReleasePath $transfer.cache
+                foreach ($part in [IO.Directory]::EnumerateFiles($transfer.cache,'*.part')) {
+                    if ([IO.Path]::GetFileName($part) -match '^[a-f0-9]{64}\.part$') {
+                        Assert-ReleasePath $part
+                        [IO.File]::Delete($part)
+                    }
+                }
+            } catch {}
             Write-Output "SIDERA_READY=$build"
         } finally {
             if ((Test-Path -LiteralPath $stage) -and [IO.Path]::GetDirectoryName($stage) -eq $install -and
@@ -397,5 +451,9 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
 
 if ($MyInvocation.InvocationName -ne '.') {
     try { Install-ClientRelease $PSScriptRoot -CheckOnly:($CheckOnly -or !$ExpectedBuild) -ExpectedBuild $ExpectedBuild }
+    catch [OperationCanceledException] {
+        if (!$PauseFile -or ![IO.File]::Exists($PauseFile)) { exit 1 }
+        Write-Output 'SIDERA_PAUSED'
+    }
     catch { Write-Warning '本次程序更新未完成，下次启动重试。'; exit 1 }
 }

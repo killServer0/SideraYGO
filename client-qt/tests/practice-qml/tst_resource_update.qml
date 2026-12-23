@@ -12,6 +12,8 @@ Item {
         property string phase: ""
         property int build: 3
         property string notes: ""
+        property string mirror: ""
+        function pause() { phase = "pausing" }
         property string installedNotes: ""
         property int updateStep: 0
         property real receivedBytes: 0
@@ -131,6 +133,58 @@ Item {
                 settings.close()
                 updater.phase = updater.notes = updater.installedNotes = ""
                 ui.runningBuild = 0
+                ui.clientUpdater = null
+            }
+        }
+        function test_manualFallbackDuringDownload() {
+            client.enableHome()
+            const dialog = findChild(ui, "clientUpdateNotice")
+            const button = name => findChild(dialog.contentItem, name)
+            const initial = updater.downloads
+            ui.clientUpdater = updater
+            try {
+                updater.phase = "available"
+                tryCompare(dialog,"opened",true)
+                mouseClick(button("installClientUpdate"))
+                updater.totalBytes = 40000000
+                updater.receivedBytes = 24800000
+                const progress = button("clientUpdateProgress")
+                progress.speed = 56000
+                verify(button("clientUpdateSpeed").text.includes("56 KB/s"))
+                verify(button("clientUpdateSpeed").text.includes("分钟"))
+                if (captureDirectory) {
+                    wait(200)
+                    grabImage(ui.contentItem).save(captureDirectory+"/downloading.png")
+                }
+                mouseClick(button("manualClientUpdate"))
+                compare(updater.phase, "pausing")
+                verify(!button("githubInstaller").visible)
+                updater.phase = "paused"
+                tryCompare(button("githubInstaller"), "visible", true)
+                verify(!button("giteeInstaller").visible)
+                updater.mirror = "demo/SideraYGO"
+                verify(button("giteeInstaller").visible)
+                compare(button("clientUpdatePercent").text, "62%")
+                verify(!button("clientUpdateSpeed").visible)
+                compare(button("installClientUpdate").text,"继续下载")
+                if (captureDirectory) {
+                    wait(200)
+                    grabImage(ui.contentItem).save(captureDirectory+"/manual.png")
+                }
+                mouseClick(button("installClientUpdate"))
+                compare(updater.phase, "installing")
+                compare(updater.downloads, initial+2)
+                updater.updateStep = 1
+                verify(!button("manualClientUpdate").visible)
+                updater.phase = "failed"
+                mouseClick(button("manualClientUpdate"))
+                verify(button("githubInstaller").visible)
+                mouseClick(button("deferClientUpdate"))
+                tryCompare(dialog, "visible", false)
+            } finally {
+                updater.mirror = updater.phase = ""
+                updater.updateStep = updater.receivedBytes = updater.totalBytes = 0
+                updater.downloads = initial
                 ui.clientUpdater = null
             }
         }

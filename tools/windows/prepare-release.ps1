@@ -95,7 +95,15 @@ $components = foreach ($group in $files) {
     } finally { $zip.Dispose() }
     @{ name=$group.Name; files=@($entries); size=([IO.FileInfo]$archive).Length; sha256=(Get-FileHash -LiteralPath $archive).Hash }
 }
-$manifest = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; notes=$notes; components=@($components) } | ConvertTo-Json -Depth 6 -Compress
+$payload = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; notes=$notes; components=@($components) }
+# 每次发行显式启用，避免沿用上版镜像链接。只签署项目路径，不接受自定义下载域名。
+$mirror = [IO.Path]::ChangeExtension($NotesPath,'gitee.txt')
+if (Test-Path -LiteralPath $mirror -PathType Leaf) {
+    $project = [IO.File]::ReadAllText($mirror).Trim()
+    if ($project -cnotmatch '\A[A-Za-z0-9_-]{1,64}/SideraYGO\z') { throw 'Gitee 镜像项目路径错误' }
+    $payload.gitee = $project
+}
+$manifest = $payload | ConvertTo-Json -Depth 6 -Compress
 $bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
 if ($BuildNumber -ge 13) {
     $inputs = Get-Content -Raw -LiteralPath "$output/inputs.json" | ConvertFrom-Json

@@ -9,6 +9,7 @@ function Send-ReleaseProgress($Step,$Received,$Total) { $progress.Add($Received)
 function Start-ReleaseRange($Http,$Site,$Relative,$Start,$End,[switch]$Probe) {
     $requests.Add("$Site/$Start/$End/$Probe")
     if ($Probe -and $Site -eq 'download-hk') { throw 'offline' }
+    if ($fault -eq 'pause' -and !$Probe) { [IO.File]::WriteAllText($PauseFile,'') }
     if ($fault -eq 'fail') { throw 'offline' }
     $message = [Net.Http.HttpRequestMessage]::new()
     $response = [Net.Http.HttpResponseMessage]::new([Net.HttpStatusCode]::PartialContent)
@@ -43,3 +44,34 @@ foreach ($path in 'win-1/other.zip','../client.zip','https://example.com','win-2
 }
 if ($requests.Count -ne 3) { throw 'unexpected network request' }
 Write-Output 'PASS bounded fallback, route reuse and path validation'
+
+# Stop during a read and simulate a fresh helper, retaining only the partial file.
+$temp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($temp)
+$PauseFile = Join-Path $temp 'pause'
+$file = Join-Path $temp 'payload.part'
+try {
+    $fault = 'pause'
+    $paused = $false
+    try {
+        Read-ReleaseAsset 'win-14/client.zip' $payload.Length @{partial=$file;route='download-jp';done=0;total=$payload.Length}
+    } catch [OperationCanceledException] { $paused = $true }
+    if (!$paused -or (Get-Item $file).Length -ne 51411) { throw 'partial not saved on pause' }
+    [IO.File]::Delete($PauseFile)
+    $requests.Clear()
+    $fault = 'resume'
+    $fresh = @{partial=$file;route='download-hk';done=0;total=$payload.Length}
+    $result = Read-ReleaseAsset 'win-14/client.zip' $payload.Length $fresh
+    if (($requests -join ',') -cne 'download-hk/51411/350000/False' -or
+        [Convert]::ToBase64String($result) -cne [Convert]::ToBase64String($payload)) { throw 'fresh helper did not resume' }
+    $requests.Clear()
+    $result = Read-ReleaseAsset 'win-14/client.zip' $payload.Length $fresh
+    if ($requests.Count -or [Convert]::ToBase64String($result) -cne [Convert]::ToBase64String($payload)) {
+        throw 'completed download not reused'
+    }
+    Write-Output 'PASS pause, persistent Range resume, complete file reuse'
+} finally {
+    [IO.File]::Delete($PauseFile)
+    [IO.File]::Delete($file)
+    [IO.Directory]::Delete($temp)
+}

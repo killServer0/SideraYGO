@@ -11,6 +11,28 @@ ColumnLayout {
     readonly property real received: updater?.receivedBytes ?? 0
     readonly property real total: updater?.totalBytes ?? 0
     readonly property bool measured: step === 0 && total > 0
+    property real speed: 0
+    property real sampledAt: 0
+    property real sampledBytes: 0
+    readonly property bool sampling: measured && updater?.phase === "installing" && received < total
+    onSamplingChanged: {
+        sampledAt = Date.now()
+        sampledBytes = received
+        speed = 0
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: progress.sampling
+        onTriggered: {
+            const now = Date.now()
+            const delta = now - progress.sampledAt
+            const rate = delta > 0 ? Math.max(0, progress.received - progress.sampledBytes) * 1000 / delta : 0
+            progress.speed = !rate || !progress.speed ? rate : 0.65 * progress.speed + 0.35 * rate
+            progress.sampledAt = now
+            progress.sampledBytes = progress.received
+        }
+    }
     readonly property color accent: Theme.accent(Window.window)
     Layout.leftMargin: 7
     Layout.rightMargin: 7
@@ -81,6 +103,19 @@ ColumnLayout {
             text: progress.measured
                 ? (progress.received / 1000000).toFixed(1) + " / " + (progress.total / 1000000).toFixed(1) + " MB"
                 : ["正在准备下载…", "正在校验程序文件…", "正在检查启动状态…", "正在应用新版本…"][progress.step]
+        }
+        Label {
+            objectName: "clientUpdateSpeed"
+            visible: progress.sampling
+            color: Theme.muted
+            font.pixelSize: 13
+            text: {
+                const rate = progress.speed
+                if (rate <= 0) return "正在连接…"
+                const sec = Math.ceil((progress.total - progress.received) / rate)
+                const estimate = sec < 60 ? sec + " 秒" : Math.ceil(sec / 60) + " 分钟"
+                return (rate < 1000000 ? Math.max(1,Math.round(rate/1000)) + " KB/s" : (rate/1000000).toFixed(1) + " MB/s") + "  ·  约 " + estimate
+            }
         }
         Label {
             objectName: "clientUpdatePercent"
