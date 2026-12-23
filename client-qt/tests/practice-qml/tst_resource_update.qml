@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml" as App
+import "../../qml/Theme.js" as Theme
 
 Item {
     App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false }
@@ -41,15 +42,18 @@ Item {
                 mouseClick(findChild(settings.contentItem,"settingsTab-2"))
                 const check=findChild(settings.contentItem,"settingsCheckUpdate")
                 tryCompare(check,"visible",true)
+                waitForRendering(ui.contentItem)
                 compare(check.text,"检查更新")
                 mouseClick(check)
                 compare(updater.phase,"checking")
                 verify(!check.enabled)
                 updater.checkResult="error";updater.phase=""
                 compare(check.text,"检查失败，重试")
+                compare(check.labelInk,Qt.color(Theme.error))
                 mouseClick(check)
                 updater.checkResult="current";updater.phase=""
                 compare(check.text,"已是最新")
+                verify(!Qt.colorEqual(check.labelInk,Theme.error))
                 mouseClick(check)
                 updater.phase="available"
                 compare(check.text,"查看更新")

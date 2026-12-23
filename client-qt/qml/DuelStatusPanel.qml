@@ -408,13 +408,15 @@ Item {
         onClicked: status.surrenderRequested()
         ToolTip.visible: false
         background: Rectangle {
-            radius: 10 * flag.unit
+            // 保留整行点击范围，悬停和按下时只在文字后方轻微提亮。
+            opacity: flag.down ? 0.24 : flag.highlighted ? 0.14 : 0
             gradient: Gradient {
-                GradientStop { position: 0; color: flag.down ? "#62ff859e" : flag.highlighted ? "#56fa91a2" : "#3bfa91a2" }
-                GradientStop { position: 1; color: flag.down ? "#48fc849d" : flag.highlighted ? "#36fc849d" : "#20fc849d" }
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Qt.alpha(Theme.danger, 0) }
+                GradientStop { position: 0.5; color: Theme.danger }
+                GradientStop { position: 1; color: Qt.alpha(Theme.danger, 0) }
             }
-            border.width: 0.8 * flag.unit
-            border.color: flag.highlighted ? Theme.flagHover : "#94ffa7b6"
+            Behavior on opacity { NumberAnimation { duration: 90 } }
         }
         contentItem: Item {
             ControlIcon {
@@ -428,7 +430,7 @@ Item {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: 14.5 * flag.unit
                 anchors.verticalCenterOffset: -0.5 * flag.unit
-                text: flag.text; color: flag.highlighted ? "white" : "#ffd6da"
+                text: flag.text; color: flag.ink
                 font.family: status.uiFontFamily; font.letterSpacing: flag.unit
                 font.pixelSize: 17 * flag.unit; font.weight: Font.DemiBold
             }

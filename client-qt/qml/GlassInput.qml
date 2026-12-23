@@ -11,7 +11,7 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: parent.width
         height: field.parent?.activeFocus || field.invalid ? 1.5 : 1
-        color: field.invalid ? Theme.opponent : field.parent?.activeFocus ? field.accent
+        color: field.invalid ? Theme.error : field.parent?.activeFocus ? field.accent
             : Qt.alpha(field.accent, field.parent?.hovered ? 0.66 : 0.36)
         Behavior on color { ColorAnimation { duration: 90 } }
     }

@@ -10,6 +10,7 @@ UiButton {
     readonly property string result: requested || showAutomatic ? updater?.checkResult ?? "" : ""
     visible: !!updater?.enabled
     enabled: phase === "" || phase === "available" || phase === "failed"
+    dangerous: phase === "" && result === "error"
     text: phase === "checking" ? "正在检查…"
         : phase === "available" || phase === "failed" ? "查看更新"
         : phase === "ready" ? "更新已就绪"

@@ -12,9 +12,9 @@ Rectangle {
     readonly property bool selected: control.checked
     readonly property bool filled: primary && !dangerous && !selected
     readonly property bool lit: control.enabled && (control.hovered || control.visualFocus)
-    property color tone: dangerous ? Theme.opponent : Theme.accent(Window.window)
+    property color tone: dangerous ? Theme.danger : Theme.accent(Window.window)
     readonly property color ink: !control.enabled ? Theme.disabledText : filled ? Theme.primaryInk
-        : lit ? "white" : dangerous || selected ? tone : Theme.text
+        : dangerous ? tone : lit ? "white" : selected ? tone : Theme.text
     radius: Math.min(height / 2, Theme.actionRadius)
     color: filled ? (!control.enabled ? "#30435b" : control.down ? Qt.darker(tone, 1.18)
             : lit ? Qt.lighter(tone, 1.09) : tone)

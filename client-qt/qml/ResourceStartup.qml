@@ -1,4 +1,5 @@
 import QtQuick
+import "Theme.js" as Theme
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -77,7 +78,7 @@ ApplicationWindow {
                     readonly property bool active:index+1===startup.currentPack
                     Layout.fillWidth:true
                     text:modelData+"  ·  "+(ready?"已就绪":active?(startup.failed?"待重试":"处理中"):"待处理")
-                    color:ready?"#89e6c8":active?(startup.failed?"#ffad9f":"#9de9ff"):"#b4c8e5"
+                    color:ready?"#89e6c8":active?(startup.failed?Theme.error:"#9de9ff"):"#b4c8e5"
                     font.pixelSize:14
                 }
             }
@@ -89,7 +90,7 @@ ApplicationWindow {
                 objectName: "resourceStatus"
                 text: startup.startupError || (startup.failed ? startup.recovery : startup.delayed ? "正在等待"+startup.waitingPack+"下载…" : startup.statusText)
                 textFormat: Text.PlainText
-                color: startup.failed ? "#ffad9f" : "#edf3ff"; font.pixelSize: 15
+                color: startup.failed || startup.startupError ? Theme.error : "#edf3ff"; font.pixelSize: 15
                 Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; maximumLineCount: 2; elide: Text.ElideRight
             }
             Text {

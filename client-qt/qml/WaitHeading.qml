@@ -9,7 +9,7 @@ Item {
     property bool cards: false
     property bool syncing: false
     readonly property bool slow: seconds>=3
-    readonly property color accent: disconnected ? "#ffa18e" : slow ? "#ffcb82" : Theme.own
+    readonly property color accent: disconnected ? Theme.error : slow ? Theme.caution : Theme.own
     readonly property string text: title+(seconds>0 ? " "+seconds+" 秒" : "")
     implicitWidth: content.implicitWidth
     implicitHeight: content.implicitHeight+(cards || syncing ? 15 : 0)

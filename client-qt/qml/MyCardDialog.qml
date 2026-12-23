@@ -213,7 +213,11 @@ AnimatedDialog {
                     AbstractButton {
                         objectName:"mycardHistoryMore";visible:!dialog.account.historyLoading && dialog.account.historyHasMore
                         text:dialog.account.historyError?"加载失败，点击重试":"加载更早战绩 ↓";hoverEnabled:true
-                        contentItem:Text {text:parent.text;color:parent.hovered?Theme.own:Theme.muted;font.pixelSize:12}
+                        contentItem: Text {
+                            text: parent.text
+                            color: dialog.account.historyError ? Theme.error : parent.hovered ? Theme.own : Theme.muted
+                            font.pixelSize: 12
+                        }
                         onClicked:historyList.fetchMore()
                     }
                     Item {Layout.fillWidth:true}

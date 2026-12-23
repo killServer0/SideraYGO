@@ -48,7 +48,7 @@ ColumnLayout {
     RowLayout {
         Label { text: "卡背"; font.pixelSize: 15; font.bold: true }
         Label {
-            visible: !!text; color: Theme.secondary; font.pixelSize: 12
+            visible: !!text; color: picker.selected ? Theme.error : Theme.secondary; font.pixelSize: 12
             text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
         }
     }

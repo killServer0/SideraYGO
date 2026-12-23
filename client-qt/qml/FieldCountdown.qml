@@ -1,4 +1,5 @@
 import QtQuick
+import "Theme.js" as Theme
 
 // 只读房间时钟。提交后短暂保留上一帧，补时按新读数直接替换。
 Item {
@@ -10,7 +11,7 @@ Item {
     readonly property int seconds: Math.max(0, info.ownTime || 0)
     readonly property bool running: available && info.timePlayer === 0
     readonly property bool urgent: running && seconds <= 30
-    readonly property color ink: seconds <= 5 ? "#ff737c" : "#ffbd61"
+    readonly property color ink: seconds <= 5 ? Theme.danger : Theme.caution
     property int countdownTurn: -1
     readonly property bool active: available && countdownTurn === info.turn
         && (running || (info.timePlayer === -1 && hold.running))

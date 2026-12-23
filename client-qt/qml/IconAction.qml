@@ -15,7 +15,7 @@ AbstractButton {
     property int iconSize: 19
     readonly property color accent: Theme.accent(Window.window)
     readonly property color ink: !enabled ? Theme.disabledText : primary && !dangerous && !checked ? Theme.primaryInk
-        : hovered || visualFocus ? "white" : dangerous ? Theme.opponent : checked ? accent : idleInk
+        : dangerous ? Theme.danger : hovered || visualFocus ? "white" : checked ? accent : idleInk
     implicitWidth: caption ? label.implicitWidth + iconSize + (compactCaption ? 12 : 30) : 34
     implicitHeight: 34
     hoverEnabled: true

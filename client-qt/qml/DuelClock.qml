@@ -11,8 +11,8 @@ Rectangle {
     readonly property string value: timed ? seconds + "s" : "—"
     readonly property bool running: timed && info.timePlayer === side && !info.finished
     readonly property color accent: side ? Theme.opponent : Theme.own
-    readonly property color ink: !timed ? Theme.muted : seconds <= 5 ? "#ff737c"
-        : seconds <= 30 ? "#ffbd61" : running ? accent : Theme.secondary
+    readonly property color ink: !timed ? Theme.muted : seconds <= 5 ? Theme.danger
+        : seconds <= 30 ? Theme.caution : running ? accent : Theme.secondary
     readonly property bool urgent: running && seconds <= 30
     readonly property bool filled: urgent
     readonly property color foreground: filled ? "#101b2f" : ink

@@ -507,6 +507,7 @@ Item {
                 mouseClick(login)
                 compare(accountFixture.error,"密码不正确")
                 waitForRendering(ui.contentItem)
+                compare(findChild(dialog,"mycardFeedback").color,Qt.color(Theme.danger))
                 fuzzyCompare(login.mapToItem(ui.contentItem,0,0).y,before.y,1)
                 if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/login-error.png")}
                 dialog.close();tryCompare(dialog,"visible",false)
@@ -664,6 +665,11 @@ Item {
                 compare(findChild(dialog,"mycardSubtitle").text,"最近战绩")
                 compare(findChild(dialog,"mycardProfileName").text,accountFixture.username)
                 compare(findChild(dialog,"mycardHistoryRefresh"),null)
+                const more=findChild(dialog,"mycardHistoryMore")
+                accountFixture.historyError="加载失败"
+                try { compare(more.contentItem.color,Qt.color(Theme.error)) }
+                finally { accountFixture.historyError="" }
+                verify(!Qt.colorEqual(more.contentItem.color,Theme.error))
                 verify(findChild(dialog,"mycardHeaderLogout").visible);verify(findChild(dialog,"mycardHeaderClose").visible)
                 verify(!findChild(dialog,"mycardStartMatch").visible)
                 mouseWheel(list,40,40,0,-120);compare(accountFixture.historyMoreCalls,1)
@@ -1758,7 +1764,10 @@ Item {
                     compare(clock.visible,seconds<=15)
                     compare(digits.text,seconds<=15 ? String(seconds) : "")
                     compare(own.value,seconds+"s")
-                    if(seconds<=30)compare(clock.ink,own.ink)
+                    if(seconds<=30) {
+                        compare(clock.ink,own.ink)
+                        compare(clock.ink,Qt.color(seconds<=5 ? "#ff737c" : "#ffbd61"))
+                    }
                     compare(own.filled,seconds<=30)
                     compare(item("clockWarning").visible,seconds<=30)
                     compare(boundsOf(clock,stage),layout)
@@ -6118,10 +6127,15 @@ Item {
             try {
                 const caption=item("surrenderCaption")
                 verify(caption.visible && caption.text==="投降","不悬停也能直接读到投降")
+                compare(caption.color,Qt.color(Theme.danger))
+                verify(!Qt.colorEqual(caption.color,item("playerFrame-1").accent),"警示红和对方归属色分开")
+                compare(flag.background.opacity,0)
                 verify(caption.mapToItem(flag,caption.width,0).x<=flag.width)
                 mouseMove(flag,flag.width/2,flag.height/2)
                 tryCompare(flag,"hovered",true)
                 verify(caption.visible && !flag.ToolTip.visible,"悬停不重复显示投降提示")
+                compare(caption.color,Qt.color(Theme.danger))
+                tryVerify(()=>flag.background.opacity>0)
                 for(const side of [0,1])verify(!item("playerFrame-"+side).ToolTip.visible)
                 mouseClick(flag);tryCompare(dialog,"opened",true)
                 verifyFieldCenter(dialog.background)
@@ -10378,6 +10392,7 @@ Item {
             verify(background.visible && !background.framed && background.openSides)
             verify(reconnect.background.filled && !sendTip.background.filled)
             const waitTitle=item("replyWaitHeading")
+            compare(waitTitle.accent,Qt.color(Theme.caution))
             verify(sendTip.mapToItem(replyWait,0,0).y>=waitTitle.height)
             for(const button of [sendTip,reconnect]) {
                 const at=button.mapToItem(replyWait,0,0)
@@ -10411,6 +10426,7 @@ Item {
             mouseClick(reconnect)
             tryVerify(()=>client.session.reconnectFailed && reconnect.visible)
             verify(replyWait.text.includes("重连失败"))
+            compare(waitTitle.accent,Qt.color(Theme.danger))
             compare(chatInput.text,"保留草稿")
             compare(layout(),resting)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/duel-reconnect-retry.png")
