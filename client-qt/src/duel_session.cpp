@@ -430,7 +430,7 @@ bool DuelSession::presentMoveBatch() {
     if(replayMode_){replayPosition_+=steps;syncReplayChat();}
     else {
         pendingPresentation_.remove(0,steps);
-        nextSynchro_={};
+        nextSynchro_={};summonDraft_={};
     }
     playMessageSound(messages.first());
     emit stateChanged();
@@ -678,7 +678,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
         if(body.isEmpty()) throw Error("决斗消息为空");
         const int msg=quint8(body[0]);
         if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=18 && handPlacement_.zone>=0)handPlacement_={};
-        if(msg==1) { nextSynchro_={};if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
+        if(msg==1) { nextSynchro_={};summonDraft_={};if(lastPrompt_.isEmpty()) throw Error("无法恢复服务器重试请求"); prompt(lastPrompt_); log(QStringLiteral("服务器拒绝了上次响应，请重新选择")); }
         else if(!prompt(body)) {
             const auto before=state_;
             state_.cardType=cardType;
@@ -1420,7 +1420,7 @@ void DuelSession::updateEvent(const QByteArray& message,const DuelState* before)
         if(!eventText_.isEmpty() && eventText_!=QStringLiteral("描述未收录")) log(eventText_);
     }
 }
-void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};handPlacement_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
+void DuelSession::clearRequest() {cancelLiveProbe();nextSynchro_={};handPlacement_={};summonDraft_={};request_.clear();responses_.clear();++serial_;emit requestChanged();}
 QVariantMap DuelSession::option(const QString& label,const QByteArray& response,quint32 code,quint32 descriptionId) {
     const int index=int(responses_.size());
     responses_.append(response); return {{"index",index},{"label",label},{"code",code & 0x7fffffff},
@@ -1472,9 +1472,15 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
     const int msg=quint8(body[0]);
     // 正常推进与练习重建都只允许提示、等待和场面刷新穿插在两步选材之间。
     if(msg!=2 && msg!=3 && msg!=6 && msg!=7 && msg!=15 && msg!=23 && msg!=26) nextSynchro_={};
+    if(!summonDraft_.selected.isEmpty() && msg!=3 && msg!=6 && msg!=7 && msg!=15) {
+        // 只跨过本次选卡的提示。新事件、其他玩家的提示都不能沿用已选实例。
+        if(msg!=2 || body.size()!=7 || body[1]!=3 || quint8(body[2])!=selectingPlayer_
+            || wire::Reader(body.mid(3)).u32()!=summonDraft_.hint)summonDraft_={};
+    }
     if(!((msg>=10&&msg<=26)||msg==132||(msg>=140&&msg<=143))) return false;
     if(observer()) throw Error("观战连接收到了需要对战玩家响应的请求");
     const auto previous=nextSynchro_;
+    const auto draft=summonDraft_;
     const auto placement=handPlacement_;
     clearRequest();waiting_=false;responseOpcode_=1;requestMessage_=msg;lastPrompt_=body;
     Reader r(body); r.u8();
@@ -1571,6 +1577,10 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
     } else if(msg==15) {
         bool cancel=r.u8()!=0; int min=r.u8(),max=r.u8(),n=r.u8();
         for(int i=0;i<n;++i) {auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8();int sub=r.u8(); options.append(located(option(code?name(code):QStringLiteral("未公开卡片"),QByteArray(1,char(i)),code),p,l,s,sub));}
+        if(!cancel && mode==PromptMode::Normal && !draft.selected.isEmpty()) {
+            r.end();
+            if(matchSummonChoice(draft,options,min,max))return true;
+        }
         auto details=cancel?extraChoice():QVariantMap{};
         if(mode!=PromptMode::History && selectionHint_==512 && !details.isEmpty() && min==1 && max==1) {
             r.end();
@@ -1957,6 +1967,9 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         if(!ok||index<0||index>=responses_.size()||used.contains(index)) return false;
         used.insert(index);response+=responses_[index];
     }
+    if(!summonDraft_.command.isEmpty()) {
+        commitSummon(choices);return true;
+    }
     if(mode=="tribute") {
         if(!tributeSelectionValid(serial,choices)) {error_=QStringLiteral("选择的解放数量不符合要求");emit changed();return false;}
     } else if(mode=="sort") {
@@ -1978,6 +1991,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     SynchroStep next;
     if((requestMessage_==10 || requestMessage_==11 || requestMessage_==16 || requestMessage_==26) && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
+        if(requestMessage_==11 && previewSummon(action,response))return true;
         next=summonStep(action);
         if(requestMessage_!=26 && previewHandPlacement(action,response))return true;
     }
@@ -2004,7 +2018,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
 }
 void DuelSession::cancelRequest(int serial) {
     if(!active_||request_.isEmpty()||serial!=serial_||!request_.value("cancelable").toBool()) return;
-    if(!handPlacement_.command.isEmpty()) {
+    if(!handPlacement_.command.isEmpty() || !summonDraft_.command.isEmpty()) {
         prompt(lastPrompt_,PromptMode::Restore);emit changed();return;
     }
     // 没有可加入的卡时，界面会自动结束选择。撤销应退回上一次点卡。

@@ -444,7 +444,11 @@ Item {
             declineChain()
             return
         }
-        if(commandRequest) { cardGallery.close(); return }
+        if(commandRequest) {
+            cardGallery.close()
+            if(request.summonPending)cancelSelection()
+            return
+        }
         // 即使已达最低数量，右键仍然只退一步。完成必须点按钮。
         switch(selectionShortcut) {
         case "draft":materialDraft=materialDraft.slice(0,-1);break

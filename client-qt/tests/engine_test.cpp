@@ -581,6 +581,101 @@ end
         QCOMPARE(sent.size(),0);
         s.leave();
     }
+    void summonPreviewRemapsDuplicateCards() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto* peer=server.nextPendingConnection();
+        const auto game=[](QByteArray b){return wire::packet(1,b);};
+        const auto monster=wire::integer(58143852),copy=wire::integer(89631139);
+        const auto idle=game(QByteArray::fromHex("0b010001")+monster+QByteArray::fromHex("01020000000000000000"));
+        peer->write(wire::packet(0x12,QByteArray(20,0))+wire::packet(0x13,QByteArray(1,0))
+            +game(QByteArray::fromHex("040105401f0000401f00002800000028000000"))
+            +game(QByteArray::fromHex("2801"))+game(QByteArray::fromHex("290400"))
+            +game(QByteArray::fromHex("5a0103")+monster+copy+copy)+idle);
+        QTRY_COMPARE(s.request()["message"].toInt(),11);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        const auto choose=[&](){return s.answer(s.request()["serial"].toInt(),{0});};
+        QVERIFY(choose());
+        QVERIFY(s.request()["summonPending"].toBool());
+        s.cancelRequest(s.request()["serial"].toInt());
+        QCOMPARE(s.request()["message"].toInt(),11);
+        QVERIFY(choose());
+        QTRY_VERIFY(s.request()["summonPreview"].toBool());
+        QVERIFY(s.request()["cancelable"].toBool());
+        const int old=s.request()["serial"].toInt();
+        s.cancelRequest(old);
+        QVERIFY(!s.answer(old,{0}));
+        QCOMPARE(s.request()["message"].toInt(),11);
+        QCOMPARE(sent.size(),0);
+        QVERIFY(choose());
+        QTRY_VERIFY(s.request()["summonPreview"].toBool());
+        const auto opts=s.request()["options"].toList();
+        QCOMPARE(opts.size(),2);
+        const auto entry=[&](int i){
+            return copy+QByteArray::fromHex("0102")+QByteArray(1,char(opts[i].toMap()["sequence"].toInt()))+QByteArray(1,10);
+        };
+        const auto hint=game(QByteArray::fromHex("020301f5010000"));
+        const auto reordered=game(QByteArray::fromHex("0f0100010102")+entry(1)+entry(0));
+        QVERIFY(choose());
+        QCOMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),wire::integer(1));
+        peer->write(hint+reordered);
+        QTRY_COMPARE(sent.size(),2);QCOMPARE(sent[1][1].toByteArray(),QByteArray::fromHex("0101"));
+        QVERIFY(s.request().isEmpty());
+        // 重试、候选变化、换题都不能重发旧选择。
+        peer->write(game(QByteArray(1,1)));
+        QTRY_COMPARE(s.request()["message"].toInt(),15);
+        QCOMPARE(sent.size(),2);QVERIFY(!s.request()["cancelable"].toBool());
+        peer->write(idle);
+        QTRY_COMPARE(s.request()["message"].toInt(),11);
+        QVERIFY(choose());
+        QTRY_VERIFY(s.request()["summonPreview"].toBool());
+        QVERIFY(choose());
+        peer->write(hint+game(QByteArray::fromHex("0f0100010101")+entry(0)));
+        QTRY_COMPARE(s.request()["message"].toInt(),15);
+        QCOMPARE(sent.size(),3);QVERIFY(!s.request()["cancelable"].toBool());
+        peer->write(idle);
+        QTRY_COMPARE(s.request()["message"].toInt(),11);
+        QVERIFY(choose());
+        peer->write(game(QByteArray::fromHex("0d0100000000")));
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        QTest::qWait(150);
+        QCOMPARE(s.request()["message"].toInt(),13);QCOMPARE(sent.size(),3);
+    }
+    void practiceSummonPreviewUndo() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* engine=qobject_cast<EngineService*>(client.engine());
+        auto& s=client.duelSession();s.setChainMode(1);
+        DeckList deck;deck.zones[0].append(58143852);
+        for(int i=1;i<40;++i)deck.zones[0].append(89631139);
+        QVERIFY(engine->startCustomPractice(deck.data(),{58143852,89631139}));
+        QTRY_COMPARE_WITH_TIMEOUT(s.request()["message"].toInt(),11,10000);
+        const auto idle=s.request();
+        int index=-1;
+        for(const auto& value:idle["options"].toList()) {
+            const auto option=value.toMap();
+            if(option["handSummon"].toBool())index=option["index"].toInt();
+        }
+        QVERIFY(index>=0);
+        QSignalSpy sent(&s,&DuelSession::practiceResponse);
+        QVERIFY(s.answer(idle["serial"].toInt(),{index}));
+        QTRY_VERIFY(s.request()["summonPreview"].toBool());
+        s.cancelRequest(s.request()["serial"].toInt());
+        QVERIFY(!engine->canUndo());QCOMPARE(sent.size(),0);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{index}));
+        QTRY_VERIFY(s.request()["summonPreview"].toBool());
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QTRY_COMPARE_WITH_TIMEOUT(s.request()["message"].toInt(),18,10000);
+        QCOMPARE(sent.size(),2);
+        QVERIFY(sent[0][1].toBool());QVERIFY(!sent[1][1].toBool());
+        QVERIFY(engine->undoPractice());
+        QTRY_COMPARE_WITH_TIMEOUT(s.request()["message"].toInt(),11,10000);
+        QCOMPARE(s.state().handSize(0),2);QVERIFY(!engine->canUndo());
+        engine->stopPractice();
+    }
     void networkSynchroUsesCurrentLevelAndMaterialScript() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
         ClientController client;QVERIFY(client.loadData(QUrl::fromLocalFile(root)));

@@ -37,6 +37,33 @@ void DuelSession::cancelLiveProbe() {
     }
 }
 
+void DuelSession::runChoiceProbe(const QString& flag,const QJsonObject& scene,
+                                 std::function<void(bool,const QByteArray&)> callback) {
+    auto* job=new QProcess(this);
+    liveProbe_=job;
+#ifdef Q_OS_WIN
+    job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
+#endif
+    // 异步等待这一道题的试选，聊天与网络计时照常处理。换题、离房或重试时丢弃旧结果。
+    const auto finish=[this,job,serial=serial_,callback=std::move(callback)](bool ok) {
+        if(job!=liveProbe_ || serial!=serial_)return;
+        const auto output=ok?job->readAllStandardOutput():QByteArray{};
+        cancelLiveProbe();
+        callback(ok,output);
+    };
+    connect(job,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){
+        finish(code==0 && status==QProcess::NormalExit);
+    });
+    connect(job,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){
+        if(error==QProcess::FailedToStart)finish(false);
+    });
+    QTimer::singleShot(800,job,[finish]{finish(false);});
+    job->start(engineProgram(),
+        {"--data",probeRoot_,"--super-pre",probeSuperPre_,flag});
+    job->write(QJsonDocument(scene).toJson(QJsonDocument::Compact)+'\n');
+    job->closeWriteChannel();
+}
+
 bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details) {
     if(practiceMode_ || replayMode_ || probeRoot_.isEmpty() || !cardType || !(cardType(target)&0x2000)
         || tuners.isEmpty() || tuners.size()>7)return false;
@@ -50,17 +77,8 @@ bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tu
     auto scene=state_.synchroSnapshot(target,extra);
     if(scene.isEmpty())return false;
     scene["tuners"]=positions;
-    auto* job=new QProcess(this);
-    liveProbe_=job;
     selectionHint_=0;
-#ifdef Q_OS_WIN
-    job->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
-#endif
-    // 异步等待这一道题的试选，聊天与网络计时照常处理。换题、离房或重试时丢弃旧结果。
-    const auto finish=[this,job,serial=serial_,target,tuners,details](bool ok) {
-        if(job!=liveProbe_ || serial!=serial_)return;
-        const auto output=ok?job->readAllStandardOutput():QByteArray{};
-        cancelLiveProbe();
+    runChoiceProbe("--synchro-probe",scene,[this,target,tuners,details](bool ok,const QByteArray& output){
         if(!active_ || requestMessage_!=15)return;
         auto result=details;
         const auto sumsJson=QJsonDocument::fromJson(output).array();
@@ -75,18 +93,7 @@ bool DuelSession::startLiveProbe(quint32 target,int extra,const QVariantList& tu
         selectionHint_=512;
         publishRequest(QStringLiteral("选择 1–1 张卡"),tuners,1,1,true,"cards",result);
         emit changed();
-    };
-    connect(job,&QProcess::finished,this,[finish](int code,QProcess::ExitStatus status){
-        finish(code==0 && status==QProcess::NormalExit);
     });
-    connect(job,&QProcess::errorOccurred,this,[finish](QProcess::ProcessError error){
-        if(error==QProcess::FailedToStart)finish(false);
-    });
-    QTimer::singleShot(800,job,[finish]{finish(false);});
-    job->start(engineProgram(),
-        {"--data",probeRoot_,"--super-pre",probeSuperPre_,"--synchro-probe"});
-    job->write(QJsonDocument(scene).toJson(QJsonDocument::Compact)+'\n');
-    job->closeWriteChannel();
     return true;
 }
 

@@ -24,6 +24,7 @@ qt_add_library(sidera_client_model STATIC
     src/mycard_service.cpp src/mycard_service.h src/mycard_month.cpp src/mycard_month.h
     src/selection_session.h src/duel_protocol.h
     src/practice_probe.cpp src/practice_probe.h
+    src/summon_preview.cpp
     src/synchro_preview.cpp
     src/duel_journal.cpp src/duel_journal.h
     src/duel_session.cpp src/duel_session.h src/duel_reconnect.cpp src/duel_state.cpp src/duel_state.h)

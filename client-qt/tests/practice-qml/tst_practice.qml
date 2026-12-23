@@ -2190,6 +2190,46 @@ Item {
                 verify(session.request.options.some(o=>o.code===dragon))
             } finally {client.engine.stopPractice()}
         }
+        function test_zSummonPreviewCanCancel() {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,control=item("duelInteraction")
+            const cards=[58143852,89631139,89631139]
+            verify(client.engine.startCustomPractice({main:cards.concat(Array(37).fill(89631139)),extra:[],side:[]},cards))
+            try {
+                function begin() {
+                    tryVerify(()=>!client.engine.busy && session.request.message===11,10000)
+                    tryCompare(item("duelAnimations"),"presentationBusy",false)
+                    waitForRendering(ui.contentItem)
+                    const r=session.request,option=r.options.find(o=>o.handSummon)
+                    verify(!!option,JSON.stringify(r))
+                    mouseClick(item("card-"+option.instance))
+                    tryCompare(control.menu,"opened",true)
+                    mouseClick(findChild(control.menu.contentItem,"cardAction-"+option.index))
+                    tryVerify(()=>session.request.summonPreview===true,5000)
+                    compare(session.request.options.length,2)
+                    tryCompare(control.menu,"visible",false)
+                    const cancel=item("directCancel")
+                    tryCompare(cancel,"visible",true)
+                    tryCompare(cancel,"enabled",true)
+                    waitForRendering(ui.contentItem)
+                }
+                begin()
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/summon-preview.png")
+                mouseClick(ui.contentItem,180,520,Qt.RightButton)
+                tryVerify(()=>session.request.message===11)
+                verify(!client.engine.canUndo)
+                begin()
+                mouseClick(item("directCancel"))
+                tryVerify(()=>session.request.message===11)
+                verify(!client.engine.canUndo)
+                begin()
+                mouseClick(item("card-"+session.request.options[1].instance))
+                tryVerify(()=>session.request.message===18,10000)
+                verify(client.engine.canUndo)
+            } finally {client.engine.stopPractice()}
+        }
         function test_zMonsterSetCancelBeforePlacement() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))

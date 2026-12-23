@@ -202,6 +202,21 @@ private:
     QVariantMap simulatedSynchroPlans(const QVariantList& tuners,const QList<QByteArray>& sums) const;
     QString probeRoot_,probeSuperPre_;
     QProcess* liveProbe_=nullptr;
+    void runChoiceProbe(const QString& flag,const QJsonObject& scene,
+                        std::function<void(bool,const QByteArray&)> callback);
+    struct SummonDraft {
+        QVariantMap action;
+        QByteArray command;
+        quint32 hint=0;
+        int min=0,max=0;
+        QVariantList options;
+        QList<int> selected;
+    };
+    SummonDraft summonDraft_;
+    bool previewSummon(const QVariantMap& action,const QByteArray& command);
+    bool showSummonChoice(const QByteArray& result);
+    void commitSummon(const QVariantList& choices);
+    bool matchSummonChoice(const SummonDraft& draft,const QVariantList& options,int min,int max);
     ShadowFeed shadowFeed_;
     struct ShadowRequest {QJsonObject input;std::shared_ptr<DuelJournal::DrawTrial> trial;};
     QList<ShadowRequest> shadowRequests_;
