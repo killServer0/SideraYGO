@@ -374,8 +374,10 @@ FocusScope {
             Choice {
                 objectName: "editorBanlist"
                 id: editorList
+                readonly property int rowHeight: 42
+                popup.height: Math.min(count, 9) * rowHeight
                 popup.background: AstralGlass { floating: true; tintOpacity: 1 }
-                delegate: GlassInput.ChoiceRow { owner: editorList }
+                delegate: GlassInput.ChoiceRow { owner: editorList; height: editorList.rowHeight }
                 Layout.preferredWidth: 212; Layout.maximumWidth: 242; Layout.minimumWidth: 176
                 leftPadding: 60
                 Label {

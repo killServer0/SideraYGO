@@ -30,6 +30,53 @@ Item {
             item("deckEditorDialog").close()
             client.deckEditor.clear()
         }
+        function test_banlistPopup_data() {
+            return [{tag:"wide", width:1600, height:840}, {tag:"large", width:2400, height:1280}]
+        }
+        function test_banlistPopup(data) {
+            const list = item("editorBanlist"), dialog = item("deckEditorDialog")
+            const previousWidth = ui.width, previousHeight = ui.height
+            try {
+                ui.width = data.width
+                ui.height = data.height
+                list.model = Array.from({length:40}, (_, i) => ({
+                    name: (2026 - Math.floor(i / 4)) + "." + (10 - i % 4 * 3), value:i
+                }))
+                waitForRendering(ui.contentItem)
+                mouseClick(list)
+                tryCompare(list.popup, "opened", true)
+                const view = list.popup.contentItem
+                tryVerify(() => !!view.itemAtIndex(0))
+                waitForRendering(ui.contentItem)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/banlist-"+data.tag+".png")
+                const top = view.mapToItem(list, 0, 0).y
+                verify(top >= list.height - 1)
+                compare(view.height, view.itemAtIndex(0).height * 9)
+                const last = list.count - 1
+                view.positionViewAtEnd()
+                tryVerify(() => !!view.itemAtIndex(last))
+                mouseClick(view.itemAtIndex(last))
+                tryCompare(list.popup, "visible", false)
+                compare(list.currentIndex, last)
+                mouseClick(list)
+                tryCompare(list.popup, "opened", true)
+                view.positionViewAtBeginning()
+                tryVerify(() => !!view.itemAtIndex(0))
+                mouseClick(view.itemAtIndex(0))
+                tryCompare(list.popup, "visible", false)
+                compare(list.currentIndex, 0)
+                list.model = list.model.slice(0, 2)
+                mouseClick(list)
+                tryCompare(list.popup, "opened", true)
+                tryVerify(() => !!view.itemAtIndex(0))
+                compare(view.height, view.itemAtIndex(0).height * 2)
+            } finally {
+                list.popup.close()
+                list.model = Qt.binding(() => dialog.editor.banlists)
+                ui.width = previousWidth
+                ui.height = previousHeight
+            }
+        }
         function test_renameCurrentDeck() {
             const editor=client.deckEditor, list=item("editorDeckList")
             const popup=item("deckLibraryDialog"), rename=item("renameDeckButton")
