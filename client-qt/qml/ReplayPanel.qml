@@ -16,15 +16,21 @@ Rectangle {
     readonly property bool clipped: firstStep>1 || endStep<session.replayLength
     readonly property bool exporting: !!exporter && exporter.busy
     readonly property bool hasVideo: !!exporter && !!String(exporter.folder)
+    readonly property string savedPath: exporter?.savedPath || ""
+    property bool showingSaved: false
+    onSavedPathChanged: showingSaved = visible && savedPath.length > 0
     function atClipBoundary(source, x, y) {
-        return clipped && (startMark.contains(startMark.mapFromItem(source,x,y))
+        return !showingSaved && clipped && (startMark.contains(startMark.mapFromItem(source,x,y))
             || endMark.contains(endMark.mapFromItem(source,x,y)))
     }
     function resetRange() {
         firstStep=1
         lastStep=0
     }
-    onVisibleChanged: if(!visible && exporter)exporter.clearError()
+    onVisibleChanged: if(!visible) {
+        showingSaved=false
+        if(exporter)exporter.clearError()
+    }
     ToolTip.visible: visible && !!exporter?.error
     ToolTip.text: exporter?.error || ""
     ToolTip.timeout: 6000
@@ -219,12 +225,6 @@ Rectangle {
                 text:Math.round(slider.value)+" / "+panel.session.replayLength+" 步"
                 font.pixelSize:13;color:slider.pressed?panel.accent:panel.frost
             }
-            IconAction {
-                objectName:"openVideoFolder";visible:panel.hasVideo && !panel.exporting
-                Layout.preferredWidth:24; Layout.preferredHeight:24
-                text:"打开视频目录";symbol:"folder";iconSize:16
-                onClicked:Qt.openUrlExternally(panel.exporter.folder)
-            }
         }
         Slider {
             id: slider
@@ -366,6 +366,7 @@ Rectangle {
         }
         Item { Layout.fillHeight:true;Layout.preferredHeight:10 }
         Rectangle {
+            objectName:"videoExportArea"
             Layout.preferredHeight:82;Layout.fillWidth:true
             // 提示随悬停显示，不用弹窗遮住起止点或拦截下一次点击。
             Rectangle {
@@ -393,6 +394,7 @@ Rectangle {
                 GradientStop{position:1;color:"#151f38"}
             }
             ColumnLayout {
+                visible:!panel.showingSaved
                 anchors.fill:parent;anchors.margins:4;spacing:0
                 RowLayout {
                     Layout.fillWidth:true;Layout.preferredHeight:35;Layout.fillHeight:false;spacing:1
@@ -431,6 +433,14 @@ Rectangle {
                         Accessible.description: hint
                         onClicked:if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,panel.session.replaySpeed,panel.availableChat && withChat.checked)
                     }
+                    Rectangle{visible:videoFolder.visible;Layout.preferredWidth:panel.dividerHeight;Layout.preferredHeight:16;color:"#426e92af"}
+                    IconAction {
+                        id:videoFolder;objectName:"openVideoFolder"
+                        visible:panel.hasVideo && !panel.exporting
+                        Layout.preferredWidth:panel.narrow?30:37;Layout.fillHeight:true
+                        text:"打开视频目录";symbol:"folder";iconSize:18;idleInk:panel.cool
+                        onClicked:Qt.openUrlExternally(panel.exporter.folder)
+                    }
                     Rectangle{visible:!panel.exporting;Layout.preferredWidth:panel.dividerHeight;Layout.preferredHeight:16;color:"#426e92af"}
                     AbstractButton{
                         id:withChat;objectName:"videoWithChat";text:"附带聊天"
@@ -457,6 +467,48 @@ Rectangle {
                         Rectangle{y:27;height:3;radius:2;width:parent.width;color:"#526884";Rectangle{height:3;radius:2;width:panel.exporting?parent.width*panel.exporter.progress/100:0;color:panel.accent}}
                     }
                     UiButton {visible:panel.exporting;text:"取消导出";onClicked:panel.exporter.cancel()}
+                }
+            }
+            // 只替换这两行的内容，保留选段和聊天开关的状态。
+            Item {
+                objectName:"videoSaved"
+                anchors.fill:parent
+                visible:panel.showingSaved
+                Row {
+                    x:12;y:6;height:32;spacing:6
+                    ControlIcon {
+                        anchors.verticalCenter:parent.verticalCenter
+                        width:18;height:18;kind:"confirm";ink:panel.cool
+                    }
+                    Text {
+                        anchors.verticalCenter:parent.verticalCenter
+                        text:"视频已保存";color:Theme.text;font.pixelSize:16;font.weight:Font.DemiBold
+                    }
+                }
+                IconAction {
+                    objectName:"dismissVideoSaved"
+                    anchors.right:parent.right;anchors.rightMargin:4;y:4
+                    symbol:"close";text:"关闭";iconSize:16
+                    onClicked:panel.showingSaved=false
+                }
+                RowLayout {
+                    anchors.left:parent.left;anchors.right:parent.right
+                    anchors.leftMargin:13;anchors.rightMargin:7;y:40;height:34;spacing:8
+                    Text {
+                        Layout.fillWidth:true;Layout.minimumWidth:0
+                        text:panel.savedPath.split(/[\\/]/).slice(-3,-1).join(" / ")
+                        textFormat:Text.PlainText;elide:Text.ElideLeft
+                        color:panel.frost;font.pixelSize:panel.narrow?12:13
+                        HoverHandler {id:pathHover}
+                        ToolTip.visible:pathHover.hovered;ToolTip.text:panel.savedPath;ToolTip.delay:250
+                    }
+                    IconAction {
+                        objectName:"revealVideo"
+                        symbol:"folder";text:"打开位置";hint:panel.savedPath
+                        caption:true;compactCaption:true;iconSize:16
+                        idleInk:panel.cool
+                        onClicked:panel.exporter.revealVideo()
+                    }
                 }
             }
         }

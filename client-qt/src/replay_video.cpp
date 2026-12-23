@@ -1,10 +1,14 @@
 #include "replay_video.h"
 #include "client_controller.h"
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
 #include <QFile>
 #include <QStandardPaths>
+#ifdef Q_OS_WIN
+#include <shlobj.h>
+#endif
 
 namespace sidera {
 using namespace video;
@@ -41,6 +45,22 @@ ReplayVideo::ReplayVideo(ClientController& client,QString movies,QString program
 ReplayVideo::~ReplayVideo() {
     cancel();
     if(process_.state()!=QProcess::NotRunning)process_.waitForFinished();
+}
+QString ReplayVideo::savedPath() const {
+    return QDir::toNativeSeparators(result_.toLocalFile());
+}
+bool ReplayVideo::revealVideo() const {
+    if(result_.isEmpty())return false;
+#ifdef Q_OS_WIN
+    // 使用最终落盘的路径，包含片段范围及重名时追加的序号。
+    const auto path=savedPath();
+    if(auto* item=ILCreateFromPathW(path.toStdWString().c_str())) {
+        const auto status=SHOpenFolderAndSelectItems(item,0,nullptr,0);
+        ILFree(item);
+        if(SUCCEEDED(status))return true;
+    }
+#endif
+    return QDesktopServices::openUrl(folder());
 }
 void ReplayVideo::clearError() {
     if(!error_.isEmpty()){error_.clear();emit changed();}

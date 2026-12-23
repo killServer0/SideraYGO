@@ -42,6 +42,7 @@ class ReplayVideo final : public QObject {
     Q_PROPERTY(int progress READ progress NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QUrl folder READ folder NOTIFY changed)
+    Q_PROPERTY(QString savedPath READ savedPath NOTIFY changed)
 public:
     explicit ReplayVideo(ClientController& client,QString movies={},QString program={});
     ~ReplayVideo() override;
@@ -50,6 +51,8 @@ public:
     QString error() const {return error_;}
     QUrl result() const {return result_;}
     QUrl folder() const {return result_.adjusted(QUrl::RemoveFilename);}
+    QString savedPath() const;
+    Q_INVOKABLE bool revealVideo() const;
     Q_INVOKABLE void start(int first,int last,double speed,bool chat=false);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void clearError();

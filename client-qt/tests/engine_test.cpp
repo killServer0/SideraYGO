@@ -1472,6 +1472,8 @@ end
         video.cancel();
         QTRY_VERIFY_WITH_TIMEOUT(!video.busy(),10000);
         QVERIFY(video.error().isEmpty() && video.result().isEmpty());
+        QVERIFY(video.savedPath().isEmpty());
+        QVERIFY(!video.revealVideo());
         QDir folder(temp.filePath("Sidera YGO"));
         QVERIFY(folder.entryList(QDir::AllEntries|QDir::Hidden|QDir::NoDotAndDotDot).isEmpty());
         const auto original=folder.filePath(QFileInfo(file).completeBaseName().left(90)+" (2-4).mp4");
@@ -1487,6 +1489,8 @@ end
         QVERIFY(existing.open(QIODevice::ReadOnly));
         QCOMPARE(existing.readAll(),QByteArray("original"));
         QFile output(video.result().toLocalFile());
+        QCOMPARE(video.savedPath(),QDir::toNativeSeparators(
+            folder.filePath(QFileInfo(original).completeBaseName()+" (2).mp4")));
         QVERIFY(output.open(QIODevice::ReadOnly));
         QVERIFY(output.size()>1024 && output.size()<=30000000);
         const auto bytes=output.readAll();
