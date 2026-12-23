@@ -10,40 +10,158 @@ function Send-ReleaseProgress([int]$Step,[long]$Received=0,[long]$Total=0) {
     [Console]::Out.Flush()
 }
 
-function Read-ReleaseAsset([string]$Relative,[long]$Limit,$Transfer) {
-    # 只认固定源。首装包由群文件还是 GitHub 分发，不影响检查地址。
-    $manifest = $Relative -ceq 'sidera-win-x64.json'
-    if (-not $manifest -and $Relative -cnotmatch '\Awin-[1-9][0-9]*/(client|engine|runtime|updater)\.zip\z') {
-        throw '不支持的程序更新文件'
-    }
-    $uri = [uri]("https://ygo.xyk.one/sidera/updates/" + $Relative)
-    $elapsed = [Diagnostics.Stopwatch]::StartNew()
-    $timeout = if ($manifest) { 15000 } else { 300000 }
-    $request = [Net.HttpWebRequest]::Create($uri)
-    $request.AllowAutoRedirect = $false
-    $request.UserAgent = 'SideraYGO-Windows'
-    $request.Timeout = 10000
-    $request.ReadWriteTimeout = 15000
-    $response = $request.GetResponse()
+# 探测只在确认更新后进行。每次更新共享一次选择，失败时保留已收字节。
+Add-Type -AssemblyName System.Net.Http
+function New-ReleaseHttp([int]$Timeout) {
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $http = [Net.Http.HttpClient]::new($handler)
+    $http.DefaultRequestHeaders.UserAgent.ParseAdd('SideraYGO-Windows')
+    $http.Timeout = [TimeSpan]::FromMilliseconds($Timeout)
+    $http.MaxResponseContentBufferSize = 128KB
+    return $http
+}
+
+function Start-ReleaseRange($Http,[string]$Site,[string]$Relative,[long]$Start,[long]$End,[switch]$Probe) {
+    $uri = [uri]("https://$Site.xyk.one/sidera/updates/$Relative")
+    $message = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $uri)
+    $message.Headers.Range = [Net.Http.Headers.RangeHeaderValue]::new($Start, $End)
+    $mode = if ($Probe) { 'ResponseContentRead' } else { 'ResponseHeadersRead' }
     try {
-        if ($manifest -and [int]$response.StatusCode -eq 204) { return }
-        if ([int]$response.StatusCode -ne 200 -or $response.ContentLength -gt $Limit) { throw '更新响应异常' }
-        $stream = $response.GetResponseStream()
-        $data = [IO.MemoryStream]::new()
-        try {
-            $buffer = [byte[]]::new(65536)
-            $lastReport = 0L
-            while (($count = $stream.Read($buffer,0,$buffer.Length)) -gt 0) {
-                if ($data.Length + $count -gt $Limit -or $elapsed.ElapsedMilliseconds -gt $timeout) { throw '下载超时或超过大小限制' }
-                $data.Write($buffer,0,$count)
-                if ($Transfer -and $elapsed.ElapsedMilliseconds - $lastReport -ge 80) {
-                    Send-ReleaseProgress 0 ($Transfer.done + $data.Length) $Transfer.total
-                    $lastReport = $elapsed.ElapsedMilliseconds
+        return @{ message=$message; task=$Http.SendAsync($message,[Net.Http.HttpCompletionOption]$mode) }
+    } catch { $message.Dispose(); throw }
+}
+
+function Assert-ReleaseRange($Response,[long]$Start,[long]$End,[long]$Size) {
+    $range = $Response.Content.Headers.ContentRange
+    if ([int]$Response.StatusCode -ne 206 -or !$range -or $range.Unit -ne 'bytes' -or
+        $range.From -ne $Start -or $range.To -ne $End -or $range.Length -ne $Size -or
+        $Response.Content.Headers.ContentLength -ne ($End - $Start + 1)) {
+        throw '更新包版本或范围不符'
+    }
+}
+
+function Select-ReleaseRoute($Sites,[string]$Relative,[long]$Size,[int]$Timeout=4500) {
+    $http = New-ReleaseHttp $Timeout
+    $length = [Math]::Min([long]128KB,$Size)
+    $pending = @{}
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        foreach ($site in $Sites) {
+            try { $pending[$site] = Start-ReleaseRange $http $site $Relative 0 ($length - 1) -Probe }
+            catch { continue }
+        }
+        while ($pending.Count -and $timer.ElapsedMilliseconds -lt $Timeout) {
+            $names = @($pending.Keys)
+            $tasks = [Threading.Tasks.Task[]]@($names | ForEach-Object { $pending[$_].task })
+            $index = [Threading.Tasks.Task]::WaitAny($tasks,[int][Math]::Max(1L,$Timeout - $timer.ElapsedMilliseconds))
+            if ($index -lt 0) { break }
+            $site = $names[$index]
+            $item = $pending[$site]
+            $pending.Remove($site)
+            try {
+                $response = $item.task.GetAwaiter().GetResult()
+                try {
+                    Assert-ReleaseRange $response 0 ($length - 1) $Size
+                    if ($response.Content.ReadAsByteArrayAsync().Result.Length -eq $length) { return $site }
+                } finally { $response.Dispose() }
+            } catch { continue } finally { $item.message.Dispose() }
+        }
+    } finally {
+        $http.Dispose()
+        foreach ($item in $pending.Values) {
+            $item.message.Dispose()
+            if ($item.task.Status -eq 'RanToCompletion') { $item.task.Result.Dispose() }
+        }
+    }
+}
+
+function Read-ReleaseComponent([string]$Relative,[long]$Size,$Transfer) {
+    $sites = @('download-hk','download-jp')
+    if (!$Transfer.route) {
+        $Transfer.route = Select-ReleaseRoute $sites $Relative $Size
+        if (!$Transfer.route) { $Transfer.route = 'download-jp' }
+    }
+    $bytes = [byte[]]::new($Size)
+    $cursor = 0L
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $lastReport = 0L
+    $retested = $false
+    $http = New-ReleaseHttp 10000
+    try {
+        # 专用线路都不可用时，原站仍可按版本路径续传。
+        for ($attempt=0; $attempt -lt 3; $attempt++) {
+            $site = if ($attempt -eq 2) { 'ygo' } else { $Transfer.route }
+            $other = if ($site -eq $sites[0]) { $sites[1] } else { $sites[0] }
+            $item = $response = $null
+            try {
+                $item = Start-ReleaseRange $http $site $Relative $cursor ($Size - 1)
+                $response = $item.task.GetAwaiter().GetResult()
+                Assert-ReleaseRange $response $cursor ($Size - 1) $Size
+                $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+                $buffer = [byte[]]::new(65536)
+                $since = $timer.ElapsedMilliseconds
+                $base = $cursor
+                while ($cursor -lt $Size) {
+                    $read = $stream.ReadAsync($buffer,0,[int][Math]::Min(65536L,$Size - $cursor))
+                    if (!$read.Wait(10000) -or !$read.Result) { throw '程序包传输中断' }
+                    [Array]::Copy($buffer,0L,$bytes,$cursor,[long]$read.Result)
+                    $cursor += $read.Result
+                    $now = $timer.ElapsedMilliseconds
+                    if ($now -ge 300000) { throw '程序包下载超时' }
+                    if ($now - $lastReport -ge 80) {
+                        Send-ReleaseProgress 0 ($Transfer.done + $cursor) $Transfer.total
+                        $lastReport = $now
+                    }
+                    if (!$attempt -and !$retested -and $now - $since -ge 6000 -and $Size - $cursor -gt 128KB) {
+                        $speed = ($cursor - $base) * 1000 / ($now - $since)
+                        $since = $now
+                        $base = $cursor
+                        if ($speed -lt 96KB) {
+                            $retested = $true
+                            # 备线需在原速度的 1.5 倍所需时间内完成样本。
+                            $budget = [int][Math]::Min(4500.0,128KB * 1000 / (1.5 * $speed))
+                            if ((Select-ReleaseRoute @($other) $Relative $Size $budget) -eq $other) {
+                                $Transfer.route = $other
+                                break
+                            }
+                        }
+                    }
                 }
+                if ($cursor -eq $Size) { return ,$bytes }
+            } catch {
+                if ($attempt -eq 2 -or $timer.ElapsedMilliseconds -ge 300000) { throw }
+                $Transfer.route = $other
+            } finally {
+                if ($response) { $response.Dispose() }
+                if ($item) { $item.message.Dispose() }
             }
-            return ,$data.ToArray()
-        } finally { $data.Dispose(); $stream.Dispose() }
-    } finally { $response.Dispose() }
+        }
+    } finally { $http.Dispose() }
+}
+
+function Read-ReleaseAsset([string]$Relative,[long]$Limit,$Transfer) {
+    if ($Relative -cne 'sidera-win-x64.json') {
+        if ($Relative -cnotmatch '\Awin-[1-9][0-9]*/(client|engine|runtime|updater)\.zip\z' -or
+            $Limit -lt 1 -or $Limit -gt 256MB) { throw '不支持的程序更新文件' }
+        return ,(Read-ReleaseComponent $Relative $Limit $Transfer)
+    }
+    # 清单始终从原站读取，网络失败时改直连日本。验签仍由调用方完成。
+    $http = New-ReleaseHttp 7000
+    try {
+        $http.MaxResponseContentBufferSize = $Limit
+        foreach ($site in 'ygo','download-jp') {
+            try {
+                $response = $http.GetAsync("https://$site.xyk.one/sidera/updates/$Relative").GetAwaiter().GetResult()
+                try {
+                    if ([int]$response.StatusCode -eq 204) { return }
+                    if ([int]$response.StatusCode -ne 200) { throw '更新响应异常' }
+                    return ,$response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                } finally { $response.Dispose() }
+            } catch { if ($site -eq 'download-jp') { throw } }
+        }
+    } finally { $http.Dispose() }
 }
 
 function Test-ReleaseStartup([string]$Program) {
