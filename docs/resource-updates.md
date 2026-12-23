@@ -92,10 +92,14 @@ CI 在编译缓存中单独保存第三方库的 CMake 能力检查和类型大�
 
 #### 下次推送内容
 
-- 新询问出现后，右键跳过的保护时间从 200 毫秒缩短到 120 毫秒。
-- 安装更新时，如果新版本文件被短暂占用，客户端会自动重试。持续占用时保留原版本。
+暂无。
 
 #### 已发布版本
+
+- 2026-12-24 · Build 16 · [玩家更新日志](release-notes/16.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/bb4d10374806065ade001ab75543d0bda2a35eb6) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51439172209) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-16) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-16)
+- 新询问首帧显示后 120 毫秒允许右键跳过，保留提前按下、跨询问松开拦截和即时撤回。本版更新助手在之后安装更新时，对短暂占用的暂存文件限时重试。
+- Build 15 正式安装包在隔离目录从线上更新四个组件，共 64,416,220 字节。核对 1,402 个文件、上版指针、引擎和首页启动、卡组、录像及设置保留。另用官网安装包解包模拟覆盖原目录，未执行 NSIS 注册表和快捷方式写入。
+- GitHub、Gitee 和官网匿名下载的 `SideraYGO-Setup-Build-16.exe` 均为 46,529,437 字节，SHA-256 为 `d2e2c326f7228ef49ca604c4c54a0b9fe941410dc05e69ca53c2adcb7df68a74`。两站标签均指向同一发布提交。
 
 - 2026-12-24 · Build 15 · [玩家更新日志](release-notes/15.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/f94703bb653fcce9f241ef71b65d9c7e7986ea3e) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51417879055) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-15) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-15)
 - 修复部分联机房间里对方思考时系统提示重复响铃和飘字的问题。自动 `/tip` 按发送顺序匹配回复，手动提示和聊天音效保留，重连成功后清空旧连接的待回复记录。
