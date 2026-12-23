@@ -402,6 +402,7 @@ private:
     };
     SynchroStep nextSynchro_;
     SynchroStep summonStep(const QVariantMap& choice);
+    void rememberActivation(const QVariantMap& choice);
     QVariantMap synchroPreview(quint32 target, const QVariantList& tuners) const;
     bool finishSynchro(const SynchroStep& step);
 };

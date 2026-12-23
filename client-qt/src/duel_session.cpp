@@ -1565,6 +1565,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
                 if(msg==11 && group==1 && l==2 && p==selectingPlayer)
                     item.insert("handSummon",true);
                 item.insert("action",labels[group]);
+                if(msg==11 && activate && !(rawCode&0x80000000))item.insert("activationCommand",true);
                 item.insert("operationEffect",activate && (rawCode&0x80000000)!=0);
                 if(l==2 && p==selectingPlayer && p==state_.perspectivePlayer) {
                     if(msg==11 && (group==0 || group==3))item.insert("placeLocation",4);
@@ -1668,6 +1669,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
             item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
             item.insert("operationEffect",(flag&1)!=0);
             item.insert("mandatoryEffect",mandatory!=0);
+            if(!flag)item.insert("activationCommand",true);
             if(!flag && l==2 && p==selectingPlayer && p==state_.perspectivePlayer)
                 item.insert("placeLocation",8);
             options.append(item);
@@ -1981,6 +1983,12 @@ bool DuelSession::previewHandPlacement(const QVariantMap& action,const QByteArra
     publishRequest(QStringLiteral("选择场地区域"),options,1,1,true,"places");
     return true;
 }
+void DuelSession::rememberActivation(const QVariantMap& choice) {
+    // 对手和旧录像没有本地响应，不能把缺失的操作当作连锁选择。
+    if(requestMessage_==11 || requestMessage_==16)
+        state_.selectActivation(choice.value("activationCommand").toBool()?choice.value("instance").toInt():0,
+                                requestMessage_==11);
+}
 DuelSession::SynchroStep DuelSession::summonStep(const QVariantMap& choice) {
     SynchroStep next;
     if(requestMessage_==11) {
@@ -2046,6 +2054,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
     if((requestMessage_==10 || requestMessage_==11 || requestMessage_==16 || requestMessage_==26) && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
         if(requestMessage_==11 && previewSummon(action,response))return true;
+        rememberActivation(action);
         next=summonStep(action);
         if(requestMessage_!=26 && previewHandPlacement(action,response))return true;
     }

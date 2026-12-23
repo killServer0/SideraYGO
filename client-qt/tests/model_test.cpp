@@ -622,6 +622,32 @@ private slots:
         state.apply(QByteArray::fromHex("a0000400010763d5e250"));
         QVERIFY(used(0).isEmpty());
     }
+    void spellActivationAndFieldEffect() {
+        DuelState state;
+        const auto send=[&](const char* frame){state.apply(QByteArray::fromHex(frame));};
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400","5a0001e322c001"})send(hex);
+        auto check=[&](bool activation) {
+            for(const auto* hex:{"46e322c001000802050008020000000001","4701","4901","4a"})send(hex);
+            const auto uses=state.effectUses(29369059,0,0);
+            QVERIFY(!uses.isEmpty());
+            QCOMPARE(uses.last().toMap()["cardActivation"],QVariant(activation));
+        };
+        send("32e322c001000200010008020100000000");
+        send("060008");
+        state.selectActivation(state.instanceAt(0,8,2),true);
+        check(true);
+        QCOMPARE(state.effectUses(29369059,0,0).last().toMap()["idleActivation"],QVariant(true));
+        check(false);
+        QVERIFY(!state.effectUses(29369059,0,0).last().toMap()["idleActivation"].isValid());
+        send("35e322c0010008020108");
+        send("35e322c0010008020801");
+        state.selectActivation(state.instanceAt(0,8,2),false);
+        check(true);
+        QCOMPARE(state.effectUses(29369059,0,0).last().toMap()["idleActivation"],QVariant(false));
+        state.selectActivation(999,true);
+        check(false);
+        QVERIFY(!state.effectUses(29369059,0,0).last().toMap()["idleActivation"].isValid());
+    }
     void effectTimingSurvivesPhaseChange() {
         DuelState state;
         for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400",

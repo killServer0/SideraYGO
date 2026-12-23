@@ -52,12 +52,13 @@ void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QB
         if(answered>=history.size())throw wire::Error("练习响应记录缺失");
         const auto& response=history[answered++];
         zone.clear();
-        if(kind!=11 && kind!=14 && kind!=18 && kind!=26)continue;
+        if(kind!=11 && kind!=14 && kind!=16 && kind!=18 && kind!=26)continue;
         // 逐张选择也按 cards 编码，单个选项前还有一字节张数。
         if(kind==26 && (response.size()!=2 || response[0]!=1))continue;
         const auto index=responses_.indexOf(kind==26?response.mid(1):response);
         if(index<0)continue; // 取消、结束或多格选择没有单个对应选项。
         const auto choice=request_.value("options").toList().at(index).toMap();
+        rememberActivation(choice);
         if(kind==11 || kind==26)nextSynchro_=summonStep(choice);
         if(kind==14)state_.selectChainOption(choice.value("player").toInt(),choice.value("descriptionId").toUInt());
         if(kind==18 && choice.value("location").toInt()==4)

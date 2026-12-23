@@ -570,7 +570,7 @@ void DuelState::resumeTurn(const DuelState& previous) {
         auto link=chainLinks_.find(it.key());
         if(link!=chainLinks_.end() && link->value("code")==old.value("code")
            && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
-            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase"})
+            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase","cardActivation","idleActivation"})
                 if(old.contains(key))link->insert(key,old.value(key));
         } else if(old.value("confirmed").toBool())turnEffects_.append(old);
     }
@@ -582,6 +582,7 @@ void DuelState::resetTurnUses() {
     procedureOrigins_[0].clear();
     procedureOrigins_[1].clear();
     selectedHandSummon_=0;
+    activationInstance_=openingSpell_=0;
     summonAttempt_={};
 }
 bool DuelState::mayPendulumSummon(int player) const {
@@ -606,6 +607,8 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player,
            || !matches(link.value("code").toUInt())) return;
         result.append(QVariantMap{{"description",link.value("description")},
             {"phase",link.value("phase")},{"chain",link.value("number")},
+            {"cardActivation",link.value("cardActivation")},
+            {"idleActivation",link.value("idleActivation")},
             {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
             {"sameInstance",instance && link.value("instance").toInt()==instance},
@@ -635,6 +638,9 @@ void DuelState::apply(const QByteArray& b) {
 }
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
+    // 保留中间的提示和区域查询。其他动作不能沿用前一次翻开的信息。
+    if(msg!=2 && msg!=6 && msg!=7 && msg!=70) openingSpell_=0;
+    if(msg==40 || msg==41 || msg==74) activationInstance_=0;
     if(msg!=6 && msg!=7)pendingImpermanence_={};
     // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
     const auto leaveGrave = [this](int id, int player=-1, int sequence=-1) {
@@ -713,6 +719,7 @@ void DuelState::parse(Reader& r) {
         c.fromFaceUpExtra=l==64 && (pos&5);
         if(l!=8 || nl!=8 || set)c.flippedFromSet=false;
         c.position = npos;
+        if(l==2 && nl==8 && p==np && (npos&5) && !resolvingEffect_) openingSpell_=c.id;
         c.values.remove("hintType");
         c.values.remove("hintValue");
         if(l!=nl || set) c.values.remove("currentNameCode");
@@ -728,6 +735,7 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); int oldPos=r.u8(),pos=r.u8();
         auto& c=at(p,l,s);
         c.flippedFromSet=l==8 && (oldPos&0xa) && (pos&5);
+        if(c.flippedFromSet && !resolvingEffect_) openingSpell_=c.id;
         for(int view:{0,1})c.historyCodes[view]=historyCode(c,p,l,view);
         reveal(p,c,code);
         if(pos&0xA) c.values.remove("currentNameCode");
@@ -922,6 +930,12 @@ void DuelState::parse(Reader& r) {
         chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);
         chainLinks_[link]={{"number",link},{"phase",phase},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
             {"player",cp},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};
+        if(cl==8 && l==8 && source && (source->position&5))
+            chainLinks_[link]["cardActivation"]=openingSpell_==activeEffect_;
+        if(activationInstance_ && activationInstance_==activeEffect_)
+            chainLinks_[link]["idleActivation"]=idleActivation_;
+        activationInstance_=0;
+        openingSpell_=0;
         if(cl==16) chainLinks_[link]["graveTop"]=int(zone(cp,16).size())-1;
         break;
     }

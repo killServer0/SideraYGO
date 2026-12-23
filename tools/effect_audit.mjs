@@ -47,23 +47,33 @@ function samples(e) {
     const single = /\bEFFECT_TYPE_SINGLE\b/.test(e.Type)
     const event = {EVENT_TO_GRAVE:16,EVENT_TO_HAND:2,EVENT_REMOVE:32,EVENT_SUMMON_SUCCESS:4,
         EVENT_FLIP_SUMMON_SUCCESS:4,EVENT_SPSUMMON_SUCCESS:4,EVENT_DESTROYED:16,EVENT_RELEASE:16,
-        EVENT_BE_MATERIAL:16,EVENT_LEAVE_FIELD:16,EVENT_BATTLE_DESTROYED:16}
+        EVENT_BE_MATERIAL:16,EVENT_LEAVE_FIELD:16,EVENT_BATTLE_DESTROYED:16,EVENT_BATTLE_DESTROYING:4,
+        EVENT_BATTLE_START:4,EVENT_BATTLED:4,EVENT_BE_BATTLE_TARGET:4,EVENT_ATTACK_ANNOUNCE:4,
+        EVENT_EQUIP:4,EVENT_BATTLE_DAMAGE:4}
     const locations = e.Range ? e.Range.split(/\s*[+|]\s*/).flatMap(z=>
         z==='LOCATION_ONFIELD' ? [4,8] : [zones[z.replace(/^LOCATION_/,'')] || 0])
-        : [e.Type==='EFFECT_TYPE_ACTIVATE' ? 8 : single ? event[e.Code] || 0 : 0]
+        : [e.Type==='EFFECT_TYPE_ACTIVATE' ? 8 : /\bEFFECT_TYPE_FLIP\b/.test(e.Type) ? 4 : single ? event[e.Code] || 0 : 0]
     const phase = e.Type==='EFFECT_TYPE_IGNITION' ? 4 : /PHASE_END$/.test(e.Code) ? 512
-        : /PHASE_STANDBY$/.test(e.Code) ? 2 : 0
+        : /PHASE_STANDBY$/.test(e.Code) ? 2 : /PHASE_BATTLE$/.test(e.Code) ? 128
+        : /PHASE_BATTLE_START$/.test(e.Code) ? 8 : /PHASE_DRAW$/.test(e.Code) ? 1 : 0
     const chain = e.Type==='EFFECT_TYPE_IGNITION' ? 1 : e.Code==='EVENT_CHAINING' ? 2 : 0
-    return [...new Set(locations)].map(location=>({location,phase,chain}))
+    return [...new Set(locations)].map(location=>({location,phase,chain,
+        cardActivation:location===8 ? e.Type==='EFFECT_TYPE_ACTIVATE' : undefined}))
 }
 
 function inspect(card, source, text, effects, parts, e) {
     const code = card.id, hint = e.id > 0 ? card[hints[e.id%16]] || '' : ''
     const options = parts.some(p=>isChoice(p) && /以下效果1回合各能(?:选择|使用)1次/.test(p.text))
-    const tests = samples(e).map(({location,phase,chain})=>{
-        const context = {code,source,hint,location}, use = {sameInstance:true,phase,chain}
+    const tests = samples(e).map(({location,phase,chain,cardActivation})=>{
+        const context = {code,source,hint,location}, use = {sameInstance:true,phase,chain,cardActivation}
         const find = selected => locate(text,context,e.id,selected,use)
-        const span = find(0)
+        // 只有本地玩家选过主阶段操作或连锁选项时才有这条证据，单独统计。
+        let span = find(0)
+        if (!span && (e.Type==='EFFECT_TYPE_IGNITION' || /\bEFFECT_TYPE_TRIGGER_[OF]\b/.test(e.Type))) {
+            use.idleActivation = e.Type==='EFFECT_TYPE_IGNITION'
+            span = find(0)
+            if (!span) delete use.idleActivation
+        }
         const label = p => (text.slice(0,p.start).split('\n').length)+'行 '+(p.text.match(/^[①-⑳●]/)?.[0] || '无编号')
         const branches = []
         if (!span && options) {
@@ -72,9 +82,10 @@ function inspect(card, source, text, effects, parts, e) {
                 if (p) branches.push([i,label(p)])
             }
         }
-        return {location,phase,chain,hit:span ? label(span) : '',branches}
+        return {location,phase,chain,cardActivation,idleActivation:use.idleActivation,
+            hit:span ? label(span) : '',start:span?.start,end:span?.end,branches}
     })
-    const found = new Set(tests.map(t=>t.hit))
+    const found = new Set(tests.map(t=>JSON.stringify([t.hit,t.start,t.end])))
     const hit = found.size===1 ? tests[0].hit : ''
     let reason = ''
     if (!hit) {
@@ -115,6 +126,7 @@ if (!rows.length) throw Error('没有可审计的注册，请检查快照')
 const unresolved = rows.filter(r=>!r.hit)
 const distinct = list => new Set(list.map(r=>r.code)).size
 const summary = {cards:cards.size,alternate,missing,registrationsTotal,limited:rows.length,
+    needsCommand:rows.filter(r=>r.hit && r.tests.some(t=>t.idleActivation!==undefined)).length,
     originals:distinct(rows),mapped:rows.length-unresolved.length,unresolved:unresolved.length,
     affected:distinct(unresolved),review:review.length}
 const reasons = {}

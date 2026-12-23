@@ -240,6 +240,53 @@ Item {
             ready()
             hover(item("card-"+ui.scene.ownMonsters[2].instance),code,data.first?"①②":"②",data.first?"terra-both":"terra-second")
         }
+        function test_continuousSpellActivation() {
+            room()
+            const code=897409, card=le(code)
+            send("5a0001"+card,"32"+card+"000200010008020100000000",
+                 "46"+card+"000802000008020000000001","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            client.inspectCode(code)
+            const spell=ui.scene.ownSpells[2]
+            hover(item("card-"+spell.instance),code,"①","galaxy-first")
+            send("46"+card+"000802000008020000000001","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.filter(r=>r.source===code && r.done).length===2)
+            ready()
+            hover(item("card-"+spell.instance),code,"①②","galaxy-both")
+        }
+        function test_sameZoneCommand() {
+            room()
+            const code=62895219,card=le(code),session=client.session
+            send("2800","290400","32"+card+"000000000004020100000000")
+            tryVerify(()=>ui.scene.ownMonsters[2]?.code===code)
+            const tile=item("card-"+ui.scene.ownMonsters[2].instance)
+            // 索普拉诺的回收和融合在同一区域发动，描述号都是 0。
+            function confirm(prompt,count) {
+                send(prompt)
+                tryVerify(()=>session.request.options?.some(o=>o.code===code))
+                const request=session.request
+                verify(session.answer(request.serial,[request.options.find(o=>o.code===code).index]))
+                send("46"+card+"000402000004020000000001","4701","4801","4901","4a")
+                tryVerify(()=>session.historyGroups.filter(r=>r.source===code && r.done).length===count)
+                ready()
+            }
+            confirm("1000010100000000000000000000"+card+"0004020000000000",1)
+            hover(tile,code,"①","soprano-chain")
+            confirm("0b00000000000001"+card+"00040200000000000000",2)
+            hover(tile,code,"①②","soprano-both")
+        }
+        function test_oldInlineLimit() {
+            room()
+            const code=770365,card=le(code)
+            send("32"+card+"000000000004020100000000",
+                 "46"+card+"00040200000402"+le(code*16)+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),code,"1","legacy-inline")
+            const panel=item("cardInformationPanel")
+            verify(panel.visibleUsedSpans[0].start>panel.plainText.indexOf("攻击力"))
+        }
         function test_distinguishLimitedDestruction() {
             // 两段都写了破坏，只有场上发动的①每回合限一次。
             room()

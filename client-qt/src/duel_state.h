@@ -39,6 +39,7 @@ public:
     bool selectChainOption(int player, quint32 option);
     void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
+    void selectActivation(int instance, bool idle) { activationInstance_=instance; idleActivation_=idle; }
     void clearAttackDeclaration() { attack_={}; }
     QVariantList effectUses(quint32 code, int instance, int player,
                             const std::function<quint32(quint32)>& scriptCode = {}) const;
@@ -115,6 +116,10 @@ private:
     QVector<QVariantMap> turnEffects_;
     QMap<quint32,int> procedureOrigins_[2];
     int selectedHandSummon_ = 0;
+    // 从手卡放入魔陷区或翻开盖卡后，下一环才会携带发动信息。
+    int openingSpell_ = 0;
+    int activationInstance_ = 0;
+    bool idleActivation_ = false;
     struct SummonAttempt {
         int instance = 0, origin = 0;
         bool announced = false;

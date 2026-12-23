@@ -27,7 +27,7 @@ function registrations(source, code, summon = false) {
             variables[m[1]] = Object.assign({}, m[2] ? variables[m[2]] : {})
             continue
         }
-        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Cost|Target|CountLimit|Property)\((.*)\)\s*;?$/.exec(line)
+        m = /^(\w+):Set(Description|Type|Category|Range|Operation|Code|Condition|Cost|Target|CountLimit|Property)\((.*)\)\s*;?$/.exec(line)
         if (m && variables[m[1]]) {
             variables[m[1]][m[2]] = m[3].trim()
             continue
@@ -46,6 +46,7 @@ function registrations(source, code, summon = false) {
     }
     for (let effect of result) {
         effect.body = operations[effect.Operation] || ""
+        effect.condition = operations[effect.Condition] || ""
         effect.target = operations[effect.Target] || ""
         effect.cost = (operations[effect.Cost] || "") + " " + effect.target
     }
@@ -67,7 +68,7 @@ function segments(text) {
             zone = "monster"
             parent = null
         } else if (effectNumber.test(line)) {
-            parent = {start, end, zone, text:line, grants:/(得到|获得).*以下效果/.test(line)}
+            parent = {start, end, zone, text:line, grants:/(得到|获得|持有(?!者)).*以下效果|各自效果1回合各能发动1次/.test(line)}
             parts.push(parent)
         } else if (parent && parent.grants && /^\s*●/.test(line)) {
             parts.push({start, end, zone, text:line})
@@ -108,7 +109,8 @@ const events = {
     EVENT_DESTROYED: /被.*破坏|把卡破坏/, EVENT_TO_GRAVE: /送去(?:自己|对方)?墓地|丢弃去墓地/, EVENT_REMOVE: /除外/,
     EVENT_DRAW: /抽卡|抽\d+张/,
     EVENT_LEAVE_FIELD: /从场上离开/, EVENT_ATTACK_ANNOUNCE: /攻击宣言/,
-    PHASE_END: /结束阶段/, PHASE_BATTLE: /战斗阶段/, PHASE_STANDBY: /准备阶段/
+    PHASE_END: /结束阶段/, PHASE_BATTLE: /战斗阶段/, PHASE_STANDBY: /准备阶段/,
+    PHASE_BATTLE_START: /战斗阶段开始/, PHASE_DRAW: /抽卡阶段/
 }
 
 // 只认直接特召效果持有者，或先用局部变量接收持有者再特召的写法。
@@ -339,6 +341,7 @@ function resolveChoice(part, effects, matches, code, selected, onlyPart) {
 // 只认单一发动注册与独占一行的旧卡文，材料说明和召唤条件不随之变暗。
 function legacyPart(text, effects) {
     if (effects.length !== 1 || !/^1(?:\s*,|$)/.test(effects[0].CountLimit || "")) return null
+    if (/^EVENT_PHASE/.test(effects[0].Code)) return null
     const lines = text.split("\n")
     const line = lines.pop()
     if (/此外，|另外，|●|①/.test(line) || lines.some(s => !/[＋×]/.test(s) || /。|发动/.test(s))) return null
@@ -349,8 +352,154 @@ function legacyPart(text, effects) {
     return {start:text.length-line.length, end:text.length, text:line}
 }
 
-// 脚本匹配保留原始行首位置，排版只隐藏完整的灵摆分区标题。
-function paragraphs(text, pendulum) {
+// 动作相近的多个段落，另核对脚本明确给出的时点、代价、处理及提示。
+// 仅用于原定位未命中且已确认次数限制的注册；没有证据时仍不作选择。
+const triggerCues = {
+    EVENT_BE_MATERIAL:/作为.*素材/,
+    EVENT_MOVE:/向其他的怪兽区域移动|移动到.*区域/,
+    EVENT_RELEASE:/被解放/,
+    EVENT_BATTLE_DESTROYING:/(?:战斗|攻击)破坏.*怪兽/,
+    EVENT_BATTLE_DESTROYED:/被战斗破坏/,
+    EVENT_BE_BATTLE_TARGET:/成为攻击.*对象|被选择作为攻击对象/,
+    EVENT_BECOME_TARGET:/成为.*效果.*对象/,
+    EVENT_BATTLE_DAMAGE:/战斗伤害/,
+    EVENT_DAMAGE:/受到.*伤害/,
+    EVENT_PRE_DAMAGE_CALCULATE:/伤害计算前/,
+    EVENT_ATTACK_ANNOUNCE:/攻击宣言/,
+    EVENT_FLIP:/这张卡反转/,
+    EVENT_CHANGE_POS:/表示形式.*变更|变更.*表示形式/,
+    EVENT_DRAW:/抽卡|抽到/,
+    EVENT_CHAINING:/效果发动时|卡发动时|发动的场合/,
+    PHASE_BATTLE_START:/战斗阶段开始/,
+    PHASE_DRAW:/抽卡阶段/,
+    PHASE_END:/结束阶段/,
+    PHASE_STANDBY:/准备阶段/
+}
+
+// 旧卡的阶段诱发多半没有编号或次数声明。只认该阶段唯一的时点句，
+// 「直到结束阶段」等持续时间不算发动时点。
+function legacyPhase(text,e,effects) {
+    const phase = /^EVENT_PHASE\s*\+\s*(PHASE_\w+)$/.exec(e.Code)?.[1]
+    if (!phase || !Object.prototype.hasOwnProperty.call(events,phase)
+        || effects.some(x => x !== e && x.Code === e.Code)) return null
+    const candidates = []
+    const sentence = /[^。\n]+。?/g
+    let m
+    while ((m=sentence.exec(text))) {
+        const line = m[0], at = events[phase].exec(line)
+        if (!at || /直到|到下|变成|跳过|不能进行|才可以进行/.test(line.slice(0,at.index))) continue
+        if (!/^(?:结束|开始)?(?:时|，|只有1次|才能发动|发动|可以|：)/.test(line.slice(at.index+at[0].length))) continue
+        if (phase === "PHASE_BATTLE" && !/战斗阶段结束/.test(line)) continue
+        if (/战斗阶段开始/.test(line) && phase !== "PHASE_BATTLE_START") continue
+        if (/^(?:那个|然后|那之后|这个效果|用这个效果|这个回合)/.test(line)) continue
+        let end = sentence.lastIndex
+        const rest = text.slice(end)
+        if (/发动(?:1次)?。$/.test(line)) {
+            const result = /^[^。\n]+。/.exec(rest)
+            if (!result || /^(?:此外|另外)/.test(result[0])) continue
+            end += result[0].length
+        }
+        const follow = /^(?:(?:这个效果在|这个效果持续|那之后，|这个时候，|然后，)[^。\n]+。)+/.exec(text.slice(end))
+        if (follow) end += follow[0].length
+        candidates.push({start:m.index,end,text:text.slice(m.index,end)})
+    }
+    return candidates.length === 1 ? candidates[0] : null
+}
+
+// 无编号卡文中的次数可能只限制某一句。先找明文边界，禁止把同一行的
+// 装备加成、召唤手续或下一个独立效果一起算入。
+function legacyLimit(text, effects, matches, hint) {
+    const e = matches[0], scope = limitScope(e)
+    if (!scope || !matches.every(x => x === e || sameTrigger(e,x))) return null
+    if (/^EVENT_PHASE/.test(e.Code)) return legacyPhase(text,e,effects)
+    const peers = effects.filter(x => limitScope(x) === scope && x !== e && !sameTrigger(e,x)
+        && !/^EVENT_PHASE/.test(x.Code))
+    if (e.Type === "EFFECT_TYPE_ACTIVATE" && e.Operation && effects.length === 1
+        && /(?:「[^」]+」在|这张卡)1回合只能(?:发动|使用)1张[，。]/.test(text) && !text.includes("\n"))
+        return {start:0,end:text.length,text}
+    if (effects.length === 1 && e.Type === "EFFECT_TYPE_ACTIVATE" && e.Operation
+        && /在1回合只能发动1张。(?:\n●[^\n]+)+$/.test(text)) return {start:0,end:text.length,text}
+    if (/(?:每个|以下|以上)效果1回合各能使用1次/.test(text)) {
+        // 部分卡按行或圆点分段，冒号之前是时点，分号之前是条件和代价。
+        const lines = [], bullets = /以下效果1回合各能使用1次/.test(text)
+        let start = 0
+        for (const line of text.split("\n")) {
+            if (bullets ? line.startsWith("●") : /[：；]|才能发动/.test(line)
+                || (e.Type === "EFFECT_TYPE_ACTIVATE" && !start && /。$/.test(line)))
+                lines.push({start,end:start+line.length,text:line})
+            start += line.length+1
+        }
+        if (e.Type === "EFFECT_TYPE_ACTIVATE" && !bullets && lines[0]?.start === 0 && e.Operation)
+            return lines[0]
+        const normalized = lines.map(p => {
+            const cut = Math.max(p.text.indexOf("；"),p.text.indexOf("："))
+            return cut < 0 ? p : {start:p.start,text:p.text.slice(0,cut)+"才能发动。"+p.text.slice(cut+1)}
+        })
+        const part = bestPart(normalized,matches,hint)
+        if (part) return lines[normalized.indexOf(part)]
+    }
+    const candidates = []
+    const add = (start, end) => {
+        if (end > start) candidates.push({start,end,text:text.slice(start,end),zone:""})
+    }
+    const prefix = /(?:^|。|\n|）)(?:此外，|另外，)?((?:●(?:[^。\n：]{1,15}：)?)?(?:[^。\n]*?的场合，|这张卡)?1回合(?:只有)?1次(?:[，、]|(?=选择|可以)))/g
+    let m
+    while (scope === "instance" && (m = prefix.exec(text))) {
+        const start = prefix.lastIndex-m[1].length
+        const sentences = text.slice(start).split("\n")[0].match(/[^。]+。?/g) || []
+        if (!sentences.length) continue
+        if (effects.length === 1 && /(?:此外|另外)，可以|^这张卡不会被/.test(sentences.slice(1).join(""))) continue
+        let consumed = 1
+        if (/发动。$/.test(sentences[0]) && sentences.length > 1) {
+            if (/^(?:此外|另外)，/.test(sentences[1])) continue
+            consumed++
+        }
+        let end = start+sentences.slice(0,consumed).join("").length
+        for (const line of sentences.slice(consumed)) {
+            if (!/^(?:那之后，|然后，|这个效果(?:特殊召唤|除外|发动|适用|使用)|这个回合，|用这个效果|这个效果在对方回合)/.test(line)) break
+            end += line.length
+        }
+        add(start,end)
+    }
+    if (!candidates.length) {
+        const suffix = /(?:「[^」\n]+」的)?(?:这个|此)?效果1个?回合(?:(?:只能|可以)(?:使用|发动)1次|只有1次在自己的主要阶段1?才能(?:使用|发动))(?:。|，这个效果发动的回合，[^。]+。)/g
+        while ((m = suffix.exec(text))) {
+            const left = text.slice(0,m.index)
+            if (scope === "instance" && m[0].startsWith("「")) continue
+            const start = left.length-left.split(/\n|此外，|另外，/).pop().length
+            const line = left.slice(start)
+            if (!line || !line.endsWith("。") || /1回合/.test(line) || line.slice(1).includes("●")) continue
+            const sentences = line.match(/[^。]+。/g)
+            if (!sentences) continue
+            // 去掉独立的出场条件与永续说明，保留发动条件、代价和处理。
+            let first = 0
+            while (first+1 < sentences.length && /不能通常召唤|才能特殊召唤|只能通过|不会被|不能作为|^只要|^这张卡不能/.test(sentences[first])) first++
+            const body = sentences.slice(first)
+            if (body.length > 1 && !/发动。$|支付|丢弃|除外|解放/.test(body[0])
+                && !/^(?:那之后|这个效果|然后|这次|这个回合)/.test(body[1])) {
+                if (/^这张卡.*(?:时|场合)[，：]/.test(body[1])) first++
+                else continue
+            }
+            if (body.length > 2 && body.slice(2).some(x => !/^(?:那之后|这个效果|这个时候|然后|这个回合)/.test(x))) continue
+            add(start+sentences.slice(0,first).join("").length,suffix.lastIndex)
+        }
+    }
+    if (candidates.length === 1 && !peers.length) return candidates[0]
+    if (candidates.length && peers.length) {
+        const triggers = Object.prototype.hasOwnProperty.call(triggerCues,e.Code)
+            ? candidates.filter(p => triggerCues[e.Code].test(p.text.split(/才能发动|可以发动|发动。/)[0])) : []
+        if (triggers.length === 1 && peers.every(x => x.Code !== e.Code)) return triggers[0]
+    }
+    if (e.Type === "EFFECT_TYPE_IGNITION" && candidates.length > 1
+        && !effects.some(x=>x!==e && x.Type===e.Type && limitScope(x)===scope)) {
+        const active = candidates.filter(p => /才能发动。/.test(p.text) && score(e,p,hint)>=3)
+        if (active.length === 1 && peers.every(x=>/TRIGGER/.test(x.Type))) return active[0]
+    }
+    const part = bestPart(candidates,matches,hint)
+    return part && !peers.some(x => bestPart(candidates,[x],"") === part) ? part : null
+}
+
+function paragraphs(text, pendulum, spans = []) {
     const rows = []
     let source = 0, section = 0, sawNumber = false, split = false
     for (const line of text.split("\n")) {
@@ -373,7 +522,17 @@ function paragraphs(text, pendulum) {
             for (let i = section; i < rows.length; ++i) rows[i].intro = true
             sawNumber = true
         }
-        rows.push({line, start, numbered, split:split && !!line.trim()})
+        // 旧卡的一行可能同时写有永续和起动效果。只在显示标记时拆行，
+        // 保留每一段在原文中的起点，不能让前面的永续效果一起变灰。
+        const cuts = [start]
+        for (const span of spans) {
+            for (const edge of [span.start,span.end])
+                if (edge > start && edge < start + line.length && !cuts.includes(edge)) cuts.push(edge)
+        }
+        cuts.sort((a,b) => a-b)
+        for (let i=0;i<cuts.length;++i)
+            rows.push({line:text.slice(cuts[i],cuts[i+1] ?? start+line.length),start:cuts[i],
+                numbered:!i && numbered,split:!i && split && !!line.trim()})
         if (line.trim()) split = false
     }
     return rows
@@ -389,7 +548,7 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
     for (const name of names) targets[escape(name)] = cards[name]
     const positions = {}, dividers = []
     let position = 0
-    const html = paragraphs(text, pendulum).map((row, index, rows) => {
+    const html = paragraphs(text, pendulum, active ? used.concat([active]) : used).map((row, index, rows) => {
         const {line, start, numbered, split, intro} = row
         positions[start] = position
         position += line.length + 1
@@ -457,15 +616,18 @@ function selfSummonTrigger(e) {
 }
 
 function activationZone(e) {
+    if (e.Range === undefined && /\bEFFECT_TYPE_FLIP\b/.test(e.Type)) return 4
     // 魔陷从手卡发动时，核心先放入魔陷区，再记录这次卡片发动的位置。
     if (e.Range === undefined && e.Type === "EFFECT_TYPE_ACTIVATE") return activationZones.LOCATION_SZONE
     if (e.Range === undefined && singleTrigger(e)) {
         if (selfSummonTrigger(e)) return activationZones.LOCATION_MZONE
+        if (/^EVENT_(?:BATTLE_DESTROYING|BATTLE_START|BATTLE_DAMAGE|BATTLED|BE_BATTLE_TARGET|ATTACK_ANNOUNCE|EQUIP)$/.test(e.Code))
+            return activationZones.LOCATION_MZONE
         if (e.Code === "EVENT_TO_GRAVE") return activationZones.LOCATION_GRAVE
         if (e.Code === "EVENT_REMOVE") return activationZones.LOCATION_REMOVED
         if (e.Code === "EVENT_TO_HAND") return activationZones.LOCATION_HAND
         // 破坏、解放后可能改送除外区或额外卡组，不能只按墓地处理。
-        if (/^EVENT_(?:DESTROYED|RELEASE|LEAVE_FIELD|BATTLE_DESTROYED)$/.test(e.Code))
+        if (/^EVENT_(?:DESTROYED|RELEASE|LEAVE_FIELD|BATTLE_DESTROYED|BE_MATERIAL)$/.test(e.Code))
             return 1 | 2 | 16 | 32 | 64
     }
     let mask = 0
@@ -476,11 +638,16 @@ function activationZone(e) {
     return mask
 }
 
-// 同一效果可分别注册召唤和特殊召唤。保留两个事件，由 bestPart 再核对是否指向同一段。
-function sameSummonEffect(a, b) {
-    return selfSummonTrigger(a) && selfSummonTrigger(b) && a.Code !== b.Code
-        && a.Operation && a.Operation === b.Operation && a.CountLimit === b.CountLimit
-        && a.Type === b.Type && a.Target === b.Target && a.Cost === b.Cost && a.Category === b.Category
+// 同一处理可以在多个时点分别注册，也可在满足条件时从起动变为快速效果。
+// 保留每个注册，后续仍需核对是否指向同一段。
+function sameTrigger(a, b) {
+    if (!a.Operation || a.Operation !== b.Operation || a.CountLimit !== b.CountLimit || a.id !== b.id
+        || a.Range !== b.Range || a.Cost !== b.Cost || a.Category !== b.Category) return false
+    if (a.Target !== b.Target && !([a.Code,b.Code].includes("EVENT_BECOME_TARGET")
+        && [a.Code,b.Code].includes("EVENT_BE_BATTLE_TARGET"))) return false
+    if (a.Type === b.Type) return a.Code && b.Code && a.Code !== b.Code
+    const quick = e => e.Type === "EFFECT_TYPE_QUICK_O" && e.Code === "EVENT_FREE_CHAIN"
+    return (quick(a) && b.Type === "EFFECT_TYPE_IGNITION") || (quick(b) && a.Type === "EFFECT_TYPE_IGNITION")
 }
 
 function summonPart(text, parts, effects, origins) {
@@ -545,7 +712,8 @@ function linkHighlight(client, text, link) {
         if (!equipChoices(rows)) return null
         return branchAt(choices[0],rows,equip ? 0 : 1)
     }
-    const context = Object.assign({location:link.location || 0, phase:link.phase, chain:link.number}, client.effectContext(link.code,link.description))
+    const context = Object.assign({location:link.location || 0, phase:link.phase, chain:link.number,
+        cardActivation:link.cardActivation,idleActivation:link.idleActivation}, client.effectContext(link.code,link.description))
     return locate(text, context, link.description, link.selectedOption || 0)
 }
 
@@ -567,21 +735,47 @@ function locate(text, context, description, selectedOption, use) {
     let part = resolved ? choices[0] : null
     const branch = resolved ? resolved.branch : null
     if (resolved) matches = resolved.matches
+    // 永续魔陷的卡片发动与已表侧存在时的效果发动，经常都没有描述号。
+    // 只有连锁前实际观察到放入或翻开这张卡时才按卡片发动处理。
+    const timing = use || context
+    if (!part && matches.length > 1 && context.location === 8 && typeof timing.cardActivation === "boolean"
+        && matches.some(e => e.Type === "EFFECT_TYPE_ACTIVATE"))
+        matches = matches.filter(e => (e.Type === "EFFECT_TYPE_ACTIVATE") === timing.cardActivation)
+    if (!part && typeof timing.idleActivation === "boolean")
+        matches = matches.filter(e => timing.idleActivation
+            ? !/\bEFFECT_TYPE_(TRIGGER_[OF]|FLIP)\b/.test(e.Type) && e.Code !== "EVENT_CHAINING"
+            : e.Type !== "EFFECT_TYPE_IGNITION")
+    if (!part && description && matches.length > 1) matches = matches.filter(e => possibleTiming(e,timing))
     if (!part && description && matches.length > 1 && context.location && matches.every(e => activationZone(e)))
         matches = matches.filter(e => activationZone(e) & context.location)
     if (!matches.length) return null
-    if (!part && !description && parts.length > 1) {
+    if (!part && !description && (parts.length > 1 || (!parts.length && matches.length > 1))) {
         // 无描述号时，无法确定发动区域的候选也不能排除。
         if (!context.location || effects.some(e => e.id < 0)) return null
         if (matches.length > 1) matches = matches.filter(e => possibleTiming(e,use || context))
         if (matches.some(e => !activationZone(e))) return null
         matches = matches.filter(e => activationZone(e) & context.location)
-        if (matches.length !== 1 && !(matches.length === 2 && sameSummonEffect(matches[0],matches[1]))) return null
+        if (!matches.length || !matches.slice(1).every(e => sameTrigger(matches[0],e))) return null
     }
     if (!part) part = !parts.length ? legacyPart(text, effects)
         : parts.length === 1 && isChoice(parts[0]) ? parts[0] : bestPart(parts, matches, context.hint)
-    if (!part && parts.length && matches.length === 1)
-        part = limitedPart(text, parts, effects, matches[0], context.hint)
+    if (!part && matches.length > 1 && matches.every(e => sameTrigger(matches[0],e) || e === matches[0])) {
+        // 一次诱发可以注册多个事件。只接受同一行明确并列写出的时点。
+        const events = matches.map(e => e.Code)
+        const combined = events.includes("EVENT_SUMMON_SUCCESS") && events.includes("EVENT_SPSUMMON_SUCCESS")
+            ? /召唤·特殊召唤/ : events.includes("EVENT_BE_BATTLE_TARGET") && events.includes("EVENT_CHAINING")
+            ? /成为攻击·效果的对象/ : null
+        if (combined && events.length === 2) {
+            const rows = parts.filter(p => combined.test(p.text.split("发动")[0]) && /发动/.test(p.text))
+            if (rows.length === 1 && matches.some(e => score(e,rows[0],context.hint) >= 3)) part = rows[0]
+        }
+    }
+    if (!part && parts.length && matches.every(e => e === matches[0] || sameTrigger(matches[0],e))) {
+        const mapped = matches.map(e => limitedPart(text,parts,effects,e,context.hint)
+            || registeredPart(parts,e,context.hint))
+        if (mapped.every(p => p === mapped[0])) part = mapped[0]
+    }
+    if (!part && !parts.length) part = legacyLimit(text,effects,matches,context.hint)
     if (!part) return null
     const choice = isChoice(part)
     if (use) {
@@ -591,6 +785,7 @@ function locate(text, context, description, selectedOption, use) {
         if (choice && /以下效果1回合各能(?:选择|使用)1次/.test(part.text.split("\n")[0]))
             return branch
         if (!matches.every(e => /^1(?:\s*,|$)/.test(e.CountLimit || "") && !/DUEL|CHAIN/.test(e.CountLimit))) return null
+        if (/同一连锁上最多1次/.test(part.text) && !/回合1次/.test(part.text)) return null
         if (!use.sameInstance && !matches.every(e =>
             /^1\s*,\s*(?:id\b|\d+\b)/.test(e.CountLimit) && !/SINGLE/.test(e.CountLimit))) return null
         return part
@@ -605,6 +800,9 @@ function possibleTiming(e, link) {
     if (!link.phase) return true
     if (/^EVENT_PHASE\s*\+\s*PHASE_END$/.test(e.Code)) return link.phase === 0x200
     if (/^EVENT_PHASE\s*\+\s*PHASE_STANDBY$/.test(e.Code)) return link.phase === 2
+    if (/^EVENT_PHASE\s*\+\s*PHASE_BATTLE$/.test(e.Code)) return link.phase === 0x80
+    if (/^EVENT_PHASE\s*\+\s*PHASE_BATTLE_START$/.test(e.Code)) return link.phase === 8
+    if (/^EVENT_PHASE\s*\+\s*PHASE_DRAW$/.test(e.Code)) return link.phase === 1
     return true
 }
 
@@ -624,27 +822,33 @@ function explicitOrigin(body) {
     if (/^.[：:]这张卡(?:被(?:效果|破坏)|从手卡·卡组)?送去墓地的场合/.test(before)) return 16
     if (/手卡·墓地|墓地·手卡/.test(before)) return 0
     if (/手卡的这张卡|把这张卡从手卡|这张卡在手卡|从手卡把这张卡(?!以外)/.test(before)) return 2
-    if (/墓地的这张卡|这张卡在墓地|把这张卡从墓地/.test(before)) return 16
+    if (/墓地的这张卡|这张卡在墓地|把这张卡从墓地|包含这张卡的自己墓地/.test(before)) return 16
     if (/除外状态的这张卡|除外的这张卡/.test(before)) return 32
     return 0
 }
 
 function limitedPart(text, parts, effects, effect, hint) {
     const scope = limitScope(effect)
-    if (!scope || parts.some(p => p.grants || isChoice(p) || /持有以下效果/.test(p.text))) return null
+    if (!scope) return null
     const named = []
+    if (scope === "named" && effects.length === 1 && parts.length === 1
+        && /这个卡名的效果1回合只能使用1次/.test(text) && /才能发动/.test(parts[0].text)
+        && !effect.fusionSummon && !isChoice(parts[0])) return parts[0]
     const pattern = /(?:^|[的，。])([①-⑳]+)的(?:怪兽|灵摆)?效果1回合(?:只能使用1次|各能使用1次|只能有1次使用其中任意1个)/g
     let m
     while ((m = pattern.exec(text))) named.push(...m[1].split(""))
     const activation = effect.Type === "EFFECT_TYPE_ACTIVATE" && !!effect.Operation
         && (/1回合只能发动1张/.test(text) || named.includes("①"))
+    const activatedFirst = named.includes("①") && effects.some(x => x.Type === "EFFECT_TYPE_ACTIVATE"
+        && x.Operation && limitScope(x)==="named")
     const candidates = parts.filter(p => {
         const line = p.text
         if (p.zone === "pendulum" && effect.Range !== "LOCATION_PZONE"
             || p.zone === "monster" && effect.Range === "LOCATION_PZONE") return false
         if (activation) return /^①[：:]/.test(line)
-        if (!/发动/.test(line)) return false
-        if (scope === "instance") return /^[①-⑳][：:]1回合1次[，、]/.test(line)
+        if (activatedFirst && line[0]==="①" && effect.Range==="LOCATION_GRAVE") return false
+        if (!/发动/.test(line) || isChoice(p)) return false
+        if (scope === "instance") return /^(?:[①-⑳][：:]|●(?:[^：。]+：)?)1回合1次[，、]/.test(line)
         return named.includes(line[0]) && !/^[①-⑳][：:]1回合1次/.test(line)
     })
     const zone = activationZone(effect)
@@ -653,8 +857,30 @@ function limitedPart(text, parts, effects, effect, hint) {
         return !origin || !!(origin & zone)
     })
     if (!compatible.length) return null
-    const others = effects.filter(e => e !== effect && limitScope(e) === scope
-        && !(e.Type === "EFFECT_TYPE_ACTIVATE" && /1回合只能发动1张/.test(text)))
+    if (compatible.length > 1 && /:RemoveOverlayCard\(/.test(effect.cost)) {
+        const cost = compatible.filter(p => /超量素材.*取除/.test(p.text.split("发动")[0]))
+        if (cost.length === 1) return cost[0]
+    }
+    if (compatible.length > 1 && effect.Cost) {
+        const costs = compatible.filter(p => {
+            const before = p.text.split("发动")[0]
+            if (/:GetMutualLinkedGroupCount\(\)\s*==\s*0/.test(effect.cost)) return /不在互相连接状态/.test(before)
+            if (/:GetMutualLinkedGroupCount\(\)\s*>\s*0/.test(effect.cost)) return /把互相连接状态/.test(before)
+            if (/Card\.IsDiscardable|Duel\.DiscardHand\(/.test(effect.cost)) return /丢弃1张手卡/.test(before)
+            if (/:IsAbleToGraveAsCost\(/.test(effect.cost)) return /这张卡送去墓地/.test(before)
+            return false
+        })
+        if (costs.length === 1) return costs[0]
+    }
+    const others = effects.filter(e => e !== effect && !sameTrigger(effect,e) && limitScope(e) === scope
+        && !(effect.Range === "LOCATION_MZONE" && e.Range === "LOCATION_PZONE")
+        && !(e.Type === "EFFECT_TYPE_ACTIVATE" && (/1回合只能发动1张/.test(text)
+            || activatedFirst && effect.Range==="LOCATION_GRAVE")))
+    if (zone === 4 && effect.Type === "EFFECT_TYPE_IGNITION" && others.every(e => e.Type !== effect.Type
+        || activationZone(e) && zone && !(zone & activationZone(e)))) {
+        const main = compatible.filter(p=>/自己主要阶段/.test(p.text.split("发动")[0]))
+        if (main.length === 1 && !effect.fusionSummon) return main[0]
+    }
     const uniqueZone = zone && others.every(e => activationZone(e) && !(zone & activationZone(e)))
     const exact = uniqueZone ? compatible.filter(p => explicitOrigin(p.text) === zone) : []
     if (exact.length === 1 && score(effect,exact[0],hint) >= 3) return exact[0]
@@ -680,14 +906,121 @@ function limitedPart(text, parts, effects, effect, hint) {
     if (candidates.length === 2 && others.length === 1 && effect.CountLimit !== others[0].CountLimit) {
         const other = bestPart(candidates,others,"")
         const rest = compatible.filter(p => p !== other)
-        if (other && rest.length === 1 && score(effect,rest[0],hint) >= 3) return rest[0]
+        if (other && rest.length === 1) {
+            if (score(effect,rest[0],hint) >= 3) return rest[0]
+            const before = rest[0].text.split("发动")[0]
+            if (effect.Type === "EFFECT_TYPE_IGNITION" && /TRIGGER/.test(others[0].Type)
+                && /(?:时|的场合|阶段)[，才发]/.test(other.text.split("。")[0])
+                && !/时[，才]|的场合才|阶段|对方回合/.test(before) && /才能$/.test(before)
+                && !effect.fusionSummon && !parts.some(p => p.grants || isChoice(p))) return rest[0]
+        }
     }
     if (compatible.length !== 1) return null
     const part = compatible[0]
     // 归属唯一，或同名多个效果分别在不同位置发动。未声明区域的注册也保留为候选。
     if (!others.length || activation) return part
+    // 根据装备怪兽等条件分开的脚本共用一个编号和次数，整段一起计次。
+    if (scope === "named" && /以下效果发动。\n●/.test(part.text)
+        && others.some(e => e.CountLimit === effect.CountLimit && e.Type === effect.Type)
+        && others.every(e => e.CountLimit === effect.CountLimit || (zone && activationZone(e) && !(zone & activationZone(e))))) return part
     const origin = explicitOrigin(part.text)
     if (origin && others.every(e => activationZone(e) && !(origin & activationZone(e)))) return part
+    return null
+}
+
+const treatmentCues = [
+    [/\bCATEGORY_SUMMON\b|\bDuel\.Summon\(/, /怪兽的?召唤|上级召唤|进行1次召唤/],
+    [/\bCATEGORY_POSITION\b|\bDuel\.ChangePosition\(/, /表示形式|变成(?:表侧|里侧|攻击|守备)|改成(?:表侧|里侧)/],
+    [/\bDuel\.MoveToField\(/, /放置/],
+    [/\bDuel\.MoveSequence\(/, /移动/],
+    [/\bDuel\.SwapSequence\(/, /交换位置/],
+    [/:CopyEffect\(/, /得到.*效果/],
+    [/\bDuel\.Overlay\(/, /超量素材/],
+    [/\bDuel\.AnnounceType\(/, /宣言卡的种类/],
+    [/\bDuel\.AnnounceRace\(/, /宣言.*种族/],
+    [/\bDuel\.DiscardDeck\(|\bCATEGORY_DECKDES\b/, /卡组上面.*送去墓地/],
+    [/\bEFFECT_(?:EXTRA_ATTACK(?:_MONSTER)?|ATTACK_ALL)\b/, /攻击/],
+    [/\bEFFECT_(?:SWAP_AD|SET_ATTACK_FINAL|SET_DEFENSE_FINAL)\b/, /攻击力|攻守/],
+    [/\bEFFECT_(?:INDESTRUCTABLE_EFFECT|INDESTRUCTABLE_BATTLE)\b/, /不会被.*破坏/],
+    [/\bEFFECT_CANNOT_BE_EFFECT_TARGET\b/, /不会成为.*对象/],
+    [/\bEFFECT_IMMUNE_EFFECT\b/, /不受.*效果/],
+    [/\bEFFECT_CANNOT_ACTIVATE\b/, /不能.*发动/],
+    [/\bEFFECT_ADD_TYPE\b/, /当作.*使用/],
+    [/\bEFFECT_CHANGE_RACE\b/, /种族/],
+    [/\bEFFECT_CHANGE_CODE\b/, /卡名/]
+]
+
+function registeredPart(parts, e, hint) {
+    const scope = limitScope(e)
+    if (!scope || (e.fusionSummon && e.Operation)) return null
+    const zone = activationZone(e)
+    const trigger = /\bEFFECT_TYPE_FLIP\b/.test(e.Type) ? "EVENT_FLIP"
+        : (e.Code || "").split(/\W+/).find(key => Object.prototype.hasOwnProperty.call(triggerCues,key))
+    const pool = parts.filter(p => {
+        if (isChoice(p) || (p.zone === "pendulum" && !(zone & 8))
+            || (p.zone === "monster" && e.Range === "LOCATION_PZONE")) return false
+        const before = p.text.split(/发动[。（，]|发动1次/)[0]
+        if (before === p.text && e.Type !== "EFFECT_TYPE_ACTIVATE" && !/^●/.test(p.text)) return false
+        if (e.Type === "EFFECT_TYPE_IGNITION" && /^●攻击表示：/.test(p.text) && /\bIsDefensePos\(/.test(e.condition)) return false
+        if (e.Type === "EFFECT_TYPE_IGNITION" && /^●守备表示：/.test(p.text) && /\bIsAttackPos\(/.test(e.condition)) return false
+        const origin = explicitOrigin(p.text)
+        if (origin && zone && !(origin & zone)) return false
+        if (e.Type === "EFFECT_TYPE_IGNITION" && !/自己主要阶段/.test(before)
+            && /对方回合|发动时|召唤.*(?:时|的场合)|被.*(?:破坏|送去墓地)的场合|结束阶段|准备阶段|移动的场合/.test(before)) return false
+        return !trigger || triggerCues[trigger].test(before)
+    })
+    if (!pool.length) return null
+    const unique = tests => {
+        const found = pool.filter(tests)
+        return found.length === 1 ? found[0] : null
+    }
+    if (e.Type === "EFFECT_TYPE_ACTIVATE" && (e.Operation || e.Target))
+        return unique(p => /^①[：:](?:作为)?这张卡(?:的发动时|发动后)/.test(p.text))
+    if (zone === 4 || zone === 16) {
+        const byZone = unique(p => /在哪里存在.*以下效果发动.*以下效果1回合各能使用1次/.test(p.text))
+        if (byZone) {
+            const rows = byZone.text.split("\n")
+            const branch = rows.findIndex(x => x.startsWith(zone === 4 ? "●场上：" : "●墓地："))
+            if (branch > 0) return branchAt(byZone,rows,branch-1)
+        }
+    }
+    if (e.Code === "EVENT_TO_HAND" && singleTrigger(e)) {
+        const deck = /:IsPreviousLocation\(LOCATION_DECK\)/.test(e.condition)
+        const grave = /:IsPreviousLocation\(LOCATION_GRAVE\)/.test(e.condition)
+        if (deck !== grave && !/\bnot\s+\S+:IsPreviousLocation/.test(e.condition))
+            return unique(p => (deck ? /从(?:自己)?卡组加入手卡/ : /从(?:自己)?墓地加入手卡/).test(p.text.split("发动")[0]))
+    }
+    if (/:(?:IsAttackPos|IsDefensePos)\(/.test(e.condition)) {
+        const stance = unique(p => /^●(?:攻击|守备)表示：/.test(p.text) && score(e,p,hint) >= 3)
+        if (stance) return stance
+    }
+    if (singleTrigger(e)) {
+        const own = unique(p => {
+            const before = p.text.split("发动")[0]
+            if (e.Code === "EVENT_DESTROYED") return /这张卡被[^，。]*破坏/.test(before)
+            if (e.Code === "EVENT_TO_GRAVE") return /这张卡(?:被|从|作为|送去)[^，。]*墓地的场合/.test(before)
+            if (selfSummonTrigger(e)) return /这张卡(?:从[^，。]{1,8})?(?:特殊|融合|反转|连接|同调|超量|仪式|召唤·特殊)?召唤(?:成功)?(?:时|的场合)/.test(before)
+            return false
+        })
+        if (own) return own
+    }
+    if (trigger && pool.length === 1) return pool[0]
+    if (scope === "instance") {
+        const once = unique(p => /(?:对方|自己)回合1次，|才能发动1次|阶段1次，/.test(p.text))
+        if (once) return once
+    }
+    const result = p => {
+        const i = p.text.search(/发动[。（，]|发动1次/)
+        return i >= 0 ? p.text.slice(i+2) : /^●/.test(p.text) ? p.text : ""
+    }
+    const evidence = treatmentCues.filter(rule => rule[0].test((e.Category || "")+" "+e.body))
+    const action = unique(p => evidence.some(rule => rule[1].test(result(p))))
+    if (action) return action
+    if (hint && hint.length >= 4) {
+        const race = hint.match(/[一-龥]{1,4}族(?=·)/)?.[0]?.replace(/^把/,"")
+        const exact = unique(p => result(p).includes(hint) || race && result(p).includes(race) && /特殊召唤/.test(result(p)))
+        if (exact) return exact
+    }
     return null
 }
 

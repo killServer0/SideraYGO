@@ -828,6 +828,66 @@ TestCase {
         compare(hit(legacy)?.text,legacy)
         compare(hit(legacy+"这张卡不会被战斗破坏。"),null)
     }
+    function test_inlineOnceAndPhaseBoundaries() {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1)\nc:RegisterEffect(e)"
+        const hit=(body,script=source)=>Effects.locate(body,{code,source:script,location:4},0,0,{sameInstance:true})
+        const intro="这张卡的攻击力上升300。"
+        const effect="1回合1次，把这张卡1个超量素材取除才能发动。自己抽1张。"
+        const rest="此外，只要这张卡在场上存在，自己不会受到战斗伤害。"
+        const body=intro+effect+rest, part=hit(body)
+        compare(part?.text,effect)
+        compare(part.start,intro.length)
+        compare(part.end,intro.length+effect.length)
+        compare(Effects.paragraphs(body,false,[part]).map(p=>p.line),[intro,effect,rest])
+        compare(Effects.paragraphs(body,false).length,1)
+        const phase=source.replace("EFFECT_TYPE_IGNITION)","EFFECT_TYPE_FIELD+EFFECT_TYPE_TRIGGER_O)\ne:SetCode(EVENT_PHASE+PHASE_END)")
+        const end="自己结束阶段时才能发动。自己抽1张。"
+        compare(hit(intro+end+rest,phase)?.text,end)
+        compare(hit("这张卡的攻击力直到结束阶段时上升500。",phase),null)
+        compare(hit(end+end,phase),null)
+        compare(hit(effect,phase),null)
+    }
+    function test_activationEvidenceIsOptional() {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_ACTIVATE)\ne:SetCode(EVENT_FREE_CHAIN)\n"
+            +"e:SetCountLimit(1,id)\ne:SetOperation(s.activate)\ne:SetCategory(CATEGORY_DRAW)\nc:RegisterEffect(e)\n"
+            +"local f=e:Clone()\nf:SetType(EFFECT_TYPE_IGNITION)\nf:SetRange(LOCATION_SZONE)\nf:SetCountLimit(1)\n"
+            +"f:SetCategory(CATEGORY_DESTROY)\nf:SetOperation(s.destroy)\nc:RegisterEffect(f)"
+        const first="①：自己抽1张。", second="②：1回合1次，以1张卡为对象才能发动。那张卡破坏。"
+        const hit=(evidence,script=source)=>Effects.locate(first+"\n"+second,{code,source:script,location:8},
+            0,0,Object.assign({sameInstance:true},evidence))
+        compare(hit({}),null)
+        compare(hit({cardActivation:true})?.text,first)
+        compare(hit({cardActivation:false})?.text,second)
+        compare(hit({idleActivation:true}),null)
+        compare(hit({idleActivation:false,cardActivation:false}),null)
+        compare(hit({cardActivation:false},source+"\nc:RegisterEffect(f)"),null)
+    }
+    function test_materialAndSharedTriggers() {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_SINGLE+EFFECT_TYPE_TRIGGER_O)\n"
+            +"e:SetCode(EVENT_BE_MATERIAL)\ne:SetCountLimit(1,id)\ne:SetCategory(CATEGORY_TOHAND)\nc:RegisterEffect(e)\n"
+            +"local f=Effect.CreateEffect(c)\nf:SetType(EFFECT_TYPE_IGNITION)\nf:SetRange(LOCATION_GRAVE)\nf:SetCountLimit(1,id+o)\n"
+            +"f:SetCategory(CATEGORY_SPECIAL_SUMMON)\nc:RegisterEffect(f)"
+        const first="①：这张卡作为同调素材送去墓地的场合才能发动。从卡组把1只怪兽加入手卡。"
+        const second="②：这张卡在墓地存在的场合才能发动。这张卡特殊召唤。"
+        const hit=(idleActivation,location=16)=>Effects.locate(first+"\n"+second,{code,source,location},
+            0,0,{sameInstance:true,idleActivation})
+        compare(hit(undefined),null)
+        compare(hit(true)?.text,second)
+        compare(hit(false)?.text,first)
+        compare(hit(true,32),null)
+        compare(hit(false,4),null)
+    }
+    function test_grantedEffectScope() {
+        const header="①：这张卡得到以下效果。"
+        const bullet="●1回合1次，自己主要阶段才能发动。自己抽1张。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCategory(CATEGORY_DRAW)\ne:SetCountLimit(1)\nc:RegisterEffect(e)"
+        const hit=body=>Effects.locate(body,{code,source,location:4},0,0,{sameInstance:true})
+        compare(hit(header+"\n"+bullet)?.text,bullet)
+        compare(hit("①：自己主要阶段才能发动（同一连锁上最多1次）。自己抽1张。"),null)
+        compare(Effects.segments("①：原本持有者对应的以下效果适用。\n●自己：自己抽1张。").length,1)
+    }
     function test_timingSeparatesIdenticalDescriptions() {
         const text="这个卡名的①②的效果1回合各能使用1次。\n①：以1张卡为对象才能发动。那张卡破坏。\n②：自己结束阶段发动。自己抽1张。"
         const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
