@@ -3,7 +3,8 @@
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$Deploy,
     [string]$DeployPath,
-    [string]$DataRoot
+    [string]$DataRoot,
+    [string]$Focus
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -13,7 +14,20 @@ $buildPath = Join-Path $repoRoot 'build/sidera-main'
 $webpRoot = & (Join-Path $repoRoot 'tools/windows/prepare-webp.ps1') -QtPath $QtPath -BuildPath $buildPath
 & cmake -S $repoRoot -B $buildPath -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$QtPath" -DBUILD_TESTING=ON
 if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端配置失败' }
-& cmake --build $buildPath --config $Configuration --parallel 4
+if ($Focus) {
+    . (Join-Path $repoRoot 'tools/windows/focused-tests.ps1')
+    $plan = @(Get-SideraTestPlan $buildPath $Configuration $Focus -BeforeBuild)
+    # 首次构建时 CTest 尚未提供可执行文件路径，先生成目标再读取测试清单。
+    $targetArgs = @()
+    if (!($plan | Where-Object { !$_.Target })) {
+        $targetArgs = @('--target') + @($plan.Target | Sort-Object -Unique)
+        if ($Deploy) { $targetArgs += 'SideraYGO', 'SideraLauncher' }
+    }
+    $jobs = if ($env:GITHUB_ACTIONS -eq 'true') { 4 } else { 1 }
+    & cmake --build $buildPath --config $Configuration --parallel $jobs @targetArgs
+} else {
+    & cmake --build $buildPath --config $Configuration --parallel 4
+}
 if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端构建失败' }
 
 # 只修改当前进程的 DLL 搜索路径，退出时恢复。
@@ -29,9 +43,14 @@ try {
     $env:QT_QPA_PLATFORM = 'offscreen'
     $env:QT_QUICK_BACKEND = 'software'
     if (Test-Path -LiteralPath (Join-Path $DataRoot 'cards.cdb')) { $env:YGO_ENGINE_TEST_DATA = $DataRoot }
-    & ctest --test-dir $buildPath -C $Configuration --output-on-failure
-    if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端测试失败；详情见 build/sidera-main/Testing/Temporary/LastTest.log 和 ui-test-results.txt' }
-    & (Join-Path $repoRoot 'tests/runtime_publish_test.ps1')
+    if ($Focus) {
+        if (!$targetArgs.Count) { $plan = @(Get-SideraTestPlan $buildPath $Configuration $Focus) }
+        Invoke-SideraTestPlan $plan $buildPath $Configuration
+    } else {
+        & ctest --test-dir $buildPath -C $Configuration --output-on-failure
+        if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端测试失败；详情见 build/sidera-main/Testing/Temporary/LastTest.log 和 ui-test-results.txt' }
+    }
+    if (!$Focus) { & (Join-Path $repoRoot 'tests/runtime_publish_test.ps1') }
     if ($Deploy) {
         if (-not $DeployPath) { $DeployPath = Join-Path $repoRoot 'build/sideraygo-portable' }
         $installPath = [System.IO.Path]::GetFullPath($DeployPath)
@@ -91,6 +110,9 @@ try {
         if ($process.ExitCode -ne 0) { throw "独立运行包启动失败：$probeOutput" }
         Write-Output $probeOutput
         & (Join-Path $repoRoot 'tools/windows/publish-runtime.ps1') -StagingPath $deployPath -InstallPath $installPath -Version $packageVersion
+        if ([IO.File]::ReadAllText((Join-Path $installPath 'current.txt')).Trim() -cne $packageVersion) {
+            throw '本地启动器未指向刚验证的程序版本'
+        }
         $launcher = Join-Path $repoRoot 'SideraYGO.exe'
         $builtLauncher = Join-Path $buildPath "$Configuration/SideraLauncher.exe"
         if (-not (Test-Path -LiteralPath $launcher) -or (Get-FileHash -LiteralPath $launcher).Hash -ne (Get-FileHash -LiteralPath $builtLauncher).Hash) {

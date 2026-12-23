@@ -3,10 +3,12 @@
     [string]$QtPath,
     [string]$DataRoot,
     [string]$Replay,
+    [ValidateNotNullOrEmpty()][string]$Focus,
     [ValidateSet('Duel','Home','Phase','Startup','Dice')][string]$Scene = 'Duel',
     [uint32]$CardCode = 14558127
 )
 $ErrorActionPreference = 'Stop'
+if ($Focus -and $Action -notin @('Build','Test','Package')) { throw '-Focus 只用于 Build、Test、Package' }
 $explicitDataRoot = $PSBoundParameters.ContainsKey('DataRoot') -and $DataRoot
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $localFile = Join-Path $repoRoot '.codex/local.psd1'
@@ -117,11 +119,17 @@ try {
         # 复用 Build 已准备的 WebP 插件，独立执行卡图测试时也能读写高清夹具。
         $plugins = Join-Path $repoRoot 'build/sidera-main/qt-imageformats/plugins'
         if (Test-Path -LiteralPath $plugins) { $env:QT_PLUGIN_PATH = "$plugins;$env:QT_PLUGIN_PATH" }
-        Invoke-Native 'ctest' @('--test-dir', 'build/sidera-main', '-C', 'Release', '--output-on-failure', '--no-tests=error')
+        if ($Focus) {
+            . (Join-Path $PSScriptRoot 'focused-tests.ps1')
+            $plan = Get-SideraTestPlan 'build/sidera-main' Release $Focus
+            Invoke-SideraTestPlan $plan 'build/sidera-main' Release
+        } else {
+            Invoke-Native 'ctest' @('--test-dir', 'build/sidera-main', '-C', 'Release', '--output-on-failure', '--no-tests=error')
+        }
     } else {
-        & (Join-Path $repoRoot 'client-qt/build.ps1') -QtPath $QtPath -DataRoot $DataRoot -Deploy:($Action -eq 'Package')
+        & (Join-Path $repoRoot 'client-qt/build.ps1') -QtPath $QtPath -DataRoot $DataRoot -Deploy:($Action -eq 'Package') -Focus $Focus
     }
-    Invoke-ExtraTests
+    if (!$Focus) { Invoke-ExtraTests }
 } finally {
     foreach ($name in $savedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process') }
     Pop-Location

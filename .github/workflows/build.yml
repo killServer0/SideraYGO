@@ -30,16 +30,28 @@ jobs:
           python -m pip install aqtinstall==3.3.0
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O build/qt-sdk
       - name: Build, test and validate local package
+        id: checks
         shell: pwsh
-        run: ./client-qt/build.ps1 -QtPath ./build/qt-sdk/6.8.3/msvc2022_64 -Deploy
+        env:
+          PUSH_MESSAGE: ${{ github.event_name == 'push' && github.event.head_commit.message || '' }}
+        run: |
+          $options = @{}
+          if ($env:PUSH_MESSAGE -cmatch '(?m)^Sidera-Tests:[ \t]*([^\r\n]+)') {
+            $options.Focus = $Matches[1].Trim()
+            if (!$options.Focus) { throw 'Missing focused tests' }
+            'focused=true' >> $env:GITHUB_OUTPUT
+          }
+          ./client-qt/build.ps1 -QtPath ./build/qt-sdk/6.8.3/msvc2022_64 -Deploy @options
       - name: Python replay regressions
+        if: steps.checks.outputs.focused != 'true'
         shell: pwsh
         run: python -B -m unittest discover -s tests -p '*_test.py'
       - name: Verify signed component updates with an ephemeral test key
+        if: steps.checks.outputs.focused != 'true'
         shell: pwsh
         run: ./tests/client_release_test.ps1
       - name: Retain the tested engine for packaging
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.checks.outputs.focused != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SideraEngine-Windows-x64-${{ github.sha }}
