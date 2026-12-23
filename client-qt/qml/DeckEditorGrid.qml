@@ -8,6 +8,8 @@ Item {
     required property var editor
     required property Item dragLayer
     property var opening: null
+    property var origins: []
+    property real travel: 1
     signal inspect(var card)
 
     readonly property bool exchanging: !!opening || editor.siding
@@ -82,6 +84,15 @@ Item {
             onCardCountChanged: syncSlots()
             Component.onCompleted: syncSlots()
             readonly property int zoneIndex: index
+            // Side 先让出位置，额外和主卡组分别延后 26、52 ms，三个区在同一时间线上完成。
+            readonly property real progress: {
+                if (grid.travel===1) return 1
+                const t=Math.min(1,Math.max(0,(grid.travel-(2-index)*0.13)/0.74))
+                return t*t*(3-2*t)
+            }
+            readonly property var startRects: grid.origins[index]
+            readonly property bool moving: grid.travel<1 && !!startRects
+            readonly property point landing: moving && progress>0 ? cards.contentItem.mapToItem(grid.dragLayer,0,0) : Qt.point(0,0)
             readonly property color accent: [Theme.own, Theme.gold, Theme.link][index]
             width: grid.width
             height: index === 0 ? grid.height - 2 * (grid.shortSection + grid.zoneGap) : grid.shortSection
@@ -188,9 +199,20 @@ Item {
                         Item {
                             id: proxy
                             visible: !grid.opening || grid.opening.movingId !== deckCard.modelData.practiceId
+                            // 暂借拖动层越过分区裁剪，落位后仍是同一张卡。拖动自身的 x/y 保持独立。
+                            readonly property var startRect: section.moving ? section.startRects[deckCard.index] : null
+                            parent: startRect ? grid.dragLayer : deckCard
                             width: grid.tileWidth
                             height: grid.tileHeight
-                            z: 1000
+                            z: startRect ? 100*section.index+deckCard.index : 1000
+                            // 固定卡面布局，动画只更新变换，避免每帧重排缩略图和边框。
+                            transform: [Scale {
+                                xScale: proxy.startRect ? 1+(proxy.startRect.width/proxy.width-1)*(1-section.progress) : 1
+                                yScale: proxy.startRect ? 1+(proxy.startRect.height/proxy.height-1)*(1-section.progress) : 1
+                            }, Translate {
+                                x: proxy.startRect ? proxy.startRect.x*(1-section.progress)+(section.landing.x+deckCard.x)*section.progress : 0
+                                y: proxy.startRect ? proxy.startRect.y*(1-section.progress)+(section.landing.y+deckCard.y)*section.progress : 0
+                            }]
                             property int fromZone: section.zoneIndex
                             property int fromIndex: deckCard.index
                             property int code: deckCard.modelData.code
@@ -206,6 +228,7 @@ Item {
                                 edgeColor: mouse.containsMouse ? section.accent : Theme.input
                             }
                             DeckLimitMarker {
+                                opacity: Math.max(0,(section.progress-0.72)/0.28)
                                 objectName: "deckLimit-" + section.index + "-" + deckCard.index
                                 x: 1; y: 1
                                 limit: grid.opening ? 3 : deckCard.modelData.limit

@@ -667,11 +667,15 @@ ApplicationWindow {
                         anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
-                        property real editorOpacity:deckEditorDialog.visible?0:1
+                        // 点投影时由编辑卡面接手，投影底板随进度淡出。右上角按钮仍然直达。
+                        transferring: deckEditorDialog.fromProjection && deckEditorDialog.origins.length > 0
+                        property real editorOpacity:deckEditorDialog.visible && !deckEditorDialog.fromProjection ? 0 : 1
+                        readonly property real plateOpacity: deckEditorDialog.fromProjection
+                            ? Math.max(0, 1-deckEditorDialog.reveal/0.45) : editorOpacity
                         Behavior on editorOpacity {NumberAnimation {duration:180}}
                         animatePreview:practiceDeckPicker.opened
                         readonly property real reveal:practiceDeckPicker.projectionAmount*previewAmount
-                        opacity:editorOpacity * (homeTransition.moving ? 1-homeTransition.pack : reveal)
+                        opacity:plateOpacity * (homeTransition.moving ? 1-homeTransition.pack : reveal)
                         // 投影从盒背的实际出光点展开，光束与卡表始终相连。
                         transform: Scale {
                             origin.x: homeProjection.sourceX
@@ -1599,6 +1603,7 @@ ApplicationWindow {
     }
     DeckBoxPicker {
         id:practiceDeckPicker;parent:duelStage;sourceBox:practiceStorage;projectionItem:homeProjection
+        closeDuration: deckEditorDialog.fromProjection ? deckEditorDialog.expandDuration : boxDuration
         anchors.rightMargin: duelStage.roomSpace
         openWidthRatio: 0.76 - 0.11 * duelStage.roomSlide
         currentSections:client.deckEditor.sections

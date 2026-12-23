@@ -12,6 +12,13 @@ Item {
     property real previewAmount:1
     readonly property bool loading:pending || swap.running
     readonly property var displayedSections:buffers.itemAt(frontBuffer)?buffers.itemAt(frontBuffer).cards:[]
+    // 只在进出编辑器时读取当前前台卡位。开盒时相机随后会移动，不能逐帧追踪投影。
+    property bool transferring: false
+    function cardOrigins(target, sections) {
+        const table = buffers.itemAt(frontBuffer)
+        if (!table || loading || needsRefresh || !sectionCount) return []
+        return table.positions(target, sections)
+    }
     function prepare(){
         const next=buffers.itemAt(1-frontBuffer)
         if(!next)return
@@ -124,6 +131,22 @@ Item {
             property var cards:[]
             readonly property bool front:index===projection.frontBuffer
             x:4;y:4;width:projection.width-8;spacing:3;opacity:front?1:0
+            function positions(target, sections) {
+                if (groups.count !== sections.length) return []
+                const result = []
+                for (let zone=0; zone<groups.count; ++zone) {
+                    const slots = groups.itemAt(zone)?.tiles, list = sections[zone].cards
+                    if (!slots || slots.count !== list.length) return []
+                    const row = []
+                    for (let i=0; i<list.length; ++i) {
+                        const tile = slots.itemAt(i)
+                        if (!tile || tile.cardData.code !== list[i].code) return []
+                        row.push(tile.mapToItem(target, 0, 0, tile.width, tile.height))
+                    }
+                    result.push(row)
+                }
+                return result
+            }
             function ready(){
                 if(groups.count!==cards.length)return false
                 for(let g=0;g<groups.count;++g){
@@ -176,6 +199,7 @@ Item {
                         onItemAdded:Qt.callLater(projection.publishIfReady)
                         delegate:Item {
                             id:tile
+                            visible: !projection.transferring
                             required property int index
                             readonly property var cardData:section.modelData.cards[index] || ({})
                             readonly property bool hovered:false

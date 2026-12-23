@@ -48,31 +48,59 @@ FocusScope {
     signal seriesRequested(string name, int code)
     visible:false;z:30
     width: parent.width; height: parent.height
-    property bool fromProjection:false
-    property real reveal:1
-    property real sourceScale:1
-    property point sourceOffset:Qt.point(0,0)
-    transformOrigin:Item.TopLeft
-    scale:fromProjection?sourceScale+(1-sourceScale)*reveal:1
-    x:fromProjection?sourceOffset.x*(1-reveal):0
-    y:fromProjection?sourceOffset.y*(1-reveal):0
-    opacity:fromProjection?reveal:1
-    enabled:!projectionExpand.running && !projectionCollapse.running
-    function open(){projectionCollapse.stop();projectionExpand.stop();fromProjection=false;reveal=1;visible=true;forceActiveFocus()}
-    function openFrom(source){
-        if(visible)return
-        const center=source.mapToItem(parent,source.width/2,source.height/2)
-        sourceScale=Math.min(source.width/width,source.height/height)
-        sourceOffset=Qt.point(center.x-width*sourceScale/2,center.y-height*sourceScale/2)
-        fromProjection=true;reveal=0;visible=true;forceActiveFocus();projectionExpand.start()
+    property Item projectionSource: null
+    readonly property bool fromProjection: projectionSource !== null
+    readonly property int expandDuration: 200
+    property var origins: []
+    property real reveal: 1
+    function smooth(value) {
+        const t = Math.max(0,Math.min(1,value))
+        return t*t*(3-2*t)
     }
-    function close(){
-        if(fromReplay && visible)withSavedDraft(()=>{dialog.visible=false})
-        else if(fromProjection && visible){projectionExpand.stop();projectionCollapse.start()}
-        else visible=false
+    enabled: !projectionExpand.running && !projectionCollapse.running
+    function resetProjection() {
+        if (!fromProjection) return
+        projectionExpand.stop()
+        projectionCollapse.stop()
+        projectionSource=null
+        origins=[]
+        reveal=1
     }
-    NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
-    NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
+    function open() {
+        resetProjection()
+        visible=true
+        forceActiveFocus()
+    }
+    function openFrom(source) {
+        if (visible) return
+        // 用同一分区内的序号对应重复卡；文件在预览后被修改时直接打开最新牌表。
+        origins=source.cardOrigins(parent,editor.sections)
+        if (!origins.length) { open(); return }
+        reveal=0
+        projectionSource=source
+        visible=true
+        forceActiveFocus()
+        projectionExpand.start()
+    }
+    function close() {
+        if (fromReplay && visible) withSavedDraft(()=>{dialog.visible=false})
+        else if (fromProjection && visible) {
+            if (projectionCollapse.running) return
+            projectionExpand.stop()
+            // 开盒进入后回到合盖位置。编辑过的牌表可能尚未发布，不能飞向旧牌的位置。
+            if (reveal===1) origins=projectionSource.cardOrigins(parent,editor.sections)
+            projectionCollapse.start()
+        } else visible=false
+    }
+    NumberAnimation {
+        id: projectionExpand; objectName: "openProjectionMotion"
+        target: dialog; property: "reveal"; to: 1; duration: dialog.expandDuration
+    }
+    NumberAnimation {
+        id: projectionCollapse; objectName: "closeProjectionMotion"
+        target: dialog; property: "reveal"; to: 0; duration: 160
+        onFinished: dialog.visible=false
+    }
     // 列表中的 URL 可能带百分号编码，统一按 url 比较中文、空格等字符。
     readonly property string currentFileUrl: Qt.url(editor.file).toString()
     function isCurrentFile(file) { return Qt.url(file).toString() === currentFileUrl }
@@ -96,7 +124,7 @@ FocusScope {
         else action()
     }
     onVisibleChanged: {
-        if(!visible){saved.stop();libraryDialog.close();closed();return}
+        if(!visible){resetProjection();saved.stop();libraryDialog.close();closed();return}
         if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
         keepGrid=canKeepGrid
         if(!fromReplay){files=client.deckFiles();syncDeckSelection()}
@@ -163,6 +191,7 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         color: "#ba070e22"
+        opacity: dialog.smooth(dialog.reveal*1.6)
         // 换备面板的空白处也要挡住下层玩家信息的悬停提示。
         MouseArea { anchors.fill: parent; enabled: dialog.editor.siding; hoverEnabled: true; acceptedButtons: Qt.AllButtons }
     }
@@ -219,6 +248,7 @@ FocusScope {
     }
     ColumnLayout {
         id: editorContent
+        opacity: dialog.smooth((dialog.reveal-0.24)/0.65)
         anchors.fill: parent
         anchors.margins: 12
         // 超宽牌桌上让数量、卡片和操作栏仍靠在一起。
@@ -483,6 +513,8 @@ FocusScope {
             }
             DeckEditorGrid {
                 id: deckAreas
+                origins: dialog.origins
+                travel: dialog.reveal
                 retainSlots: dialog.keepGrid
                 warmSlots: dialog.warmSlots
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing

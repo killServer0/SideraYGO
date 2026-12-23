@@ -28,6 +28,8 @@ Item {
     property var previewSections:currentSections
     property string previewFile:""
     property string loadedPreviewFile:""
+    readonly property int boxDuration: 320
+    property int closeDuration: boxDuration
     property bool targetOpen:false
     // 同一条时间线控制投影、镜头和盒盖。中途反向时从当前位置按原速返回。
     property real travel:0
@@ -51,7 +53,7 @@ Item {
     onTargetOpenChanged:{
         motion.stop()
         motion.to=targetOpen?1:0
-        motion.duration=Math.round(600*Math.abs(motion.to-travel))
+        motion.duration=Math.round((targetOpen ? boxDuration : closeDuration)*Math.abs(motion.to-travel))
         motion.start()
     }
     function open(){files=client.deckFiles();previewSections=currentSections;previewFile="";loadedPreviewFile=Qt.url(client.deckEditor.file).toString();targetOpen=true}

@@ -628,6 +628,8 @@ Item {
             mouseClick(item("homeEdit"))
             try {
                 verify(editor.opened)
+                verify(!editor.fromProjection && editor.enabled)
+                compare(editor.reveal,1)
                 compare(twinkle(),star)
                 verify(!star.visible)
                 compare(item("editorCard-0-0"),first)
@@ -956,6 +958,53 @@ Item {
             for(let i=0;i<12;++i){wait(40);check()}
             tryCompare(picker,"visible",false);check();verify(buttons[0].enabled)
         }
+        function checkProjectionTransfer(editor) {
+            const first=item("projectedDeckCard-0-0")
+            const source=first.mapToItem(editor.parent,0,0,first.width,first.height)
+            mouseClick(item("deckProjectionPointer"))
+            const expand=item("openProjectionMotion")
+            verify(editor.opened && editor.fromProjection && expand.running)
+            compare(expand.duration,200)
+            expand.pause()
+            editor.reveal=0
+            const card=item("editorCard-0-0"),face=item("deckLimit-0-0").parent
+            verify(!first.visible && !editor.enabled)
+            function checkPosition(p) {
+                const dest=card.mapToItem(editor.parent,0,0)
+                const pos=face.mapToItem(editor.parent,0,0,face.width,face.height)
+                fuzzyCompare(pos.x,source.x*(1-p)+dest.x*p,0.1)
+                fuzzyCompare(pos.y,source.y*(1-p)+dest.y*p,0.1)
+                fuzzyCompare(pos.width,source.width*(1-p)+card.width*p,0.1)
+                fuzzyCompare(pos.height,source.height*(1-p)+card.height*p,0.1)
+            }
+            checkPosition(0)
+            editor.reveal=0.63
+            checkPosition(0.5)
+            expand.resume()
+            tryCompare(editor,"reveal",1)
+            verify(editor.enabled && face.parent===card)
+            checkPosition(1)
+        }
+        function test_closedProjectionEditsCurrentDeck(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const editor=item("deckEditorDialog"),projection=item("homeDeckProjection")
+            tryVerify(()=>!projection.loading && projection.mainCount>0)
+            const count=projection.mainCount
+            for(let i=0;i<2;++i) {
+                checkProjectionTransfer(editor)
+                verify(!item("practiceDeckPicker").visible)
+                if(i===1) verify(client.deckEditor.remove(0,0))
+                editor.close()
+                compare(projection.transferring,i===0)
+                tryCompare(editor,"visible",false)
+                tryCompare(projection,"mainCount",count-i)
+                verify(!projection.transferring && item("projectedDeckCard-0-0").visible)
+            }
+            verify(client.deckEditor.undo())
+            tryCompare(projection,"mainCount",count)
+        }
         function test_openProjectionEditsPreviewedDeck(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -969,8 +1018,7 @@ Item {
             picker.preview(file);tryCompare(picker,"loadedPreviewFile",file)
             tryVerify(()=>!projection.loading)
             verify(projection.enabled)
-            mouseClick(item("deckProjectionPointer"))
-            tryCompare(editor,"opened",true);tryCompare(editor,"reveal",1)
+            checkProjectionTransfer(editor)
             fuzzyCompare(editor.mapToItem(ui.contentItem,1,0).x-editor.mapToItem(ui.contentItem,0,0).x,
                          Math.min(ui.width/1280,ui.height/940),0.0001)
             compare(decodeURI(String(client.deckEditor.file)),decodeURI(file));tryCompare(picker,"visible",false)
@@ -1038,7 +1086,7 @@ Item {
             verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
             function checkMotion(opening){
                 motion.pause()
-                compare(motion.duration,600)
+                compare(motion.duration,320)
                 for(const t of [0.14,0.5,0.86]){
                     picker.travel=opening?t:1-t
                     wait(40)
