@@ -1,6 +1,7 @@
 #include "duel_audio.h"
 #include <QDir>
 #include <QFile>
+#include <QSettings>
 #include <QTextStream>
 #include <QRandomGenerator>
 #include <QDebug>
@@ -43,7 +44,9 @@ QByteArray DuelAudio::mixFrames(int frames) {
 }
 void DuelAudio::setRoot(const QString& root) {
     timer_.stop();impl_=std::make_unique<Impl>();root_=root;currentTrack_.clear();
-    enabled_=musicEnabled_=true;soundVolume_=musicVolume_=1;
+    bool enabled=true;
+    int volume=100;
+    musicEnabled_=true;musicVolume_=1;
     QFile config(QDir(root).filePath("system.conf"));
     if(config.open(QIODevice::ReadOnly|QIODevice::Text)) {
         QTextStream stream(&config);
@@ -51,12 +54,26 @@ void DuelAudio::setRoot(const QString& root) {
             const auto parts=stream.readLine().split('=');if(parts.size()!=2)continue;
             bool ok=false;const int value=parts[1].trimmed().toInt(&ok);if(!ok)continue;
             const auto key=parts[0].trimmed();
-            if(key=="enable_sound")enabled_=value!=0;else if(key=="enable_music")musicEnabled_=value!=0;
-            else if(key=="sound_volume")soundVolume_=std::clamp(value,0,100)/100.f;
+            if(key=="enable_sound")enabled=value!=0;else if(key=="enable_music")musicEnabled_=value!=0;
+            else if(key=="sound_volume")volume=value;
             else if(key=="music_volume")musicVolume_=std::clamp(value,0,100)/100.f;
         }
     }
+    // 首次沿用资源配置，之后以玩家设置为准。视频导出单独离线混音，不加载此偏好。
+    applySoundVolume(QSettings().value("audio/soundVolume",enabled ? volume : 0).toInt());
     timer_.start();
+}
+void DuelAudio::applySoundVolume(int percent) {
+    percent=std::clamp(percent,0,100);
+    if(soundVolume_==percent)return;
+    soundVolume_=percent;
+    for(auto& sound:impl_->effects)ma_sound_set_volume(sound.get(),percent/100.f);
+    emit soundVolumeChanged();
+}
+void DuelAudio::setSoundVolume(int percent) {
+    if(soundVolume_==percent)return;
+    applySoundVolume(percent);
+    if(!root_.isEmpty())QSettings().setValue("audio/soundVolume",soundVolume_);
 }
 bool DuelAudio::initialize() {
     if(impl_->initialized)return true;
@@ -66,7 +83,7 @@ bool DuelAudio::initialize() {
     impl_->initialized=true;return true;
 }
 void DuelAudio::play(const QStringList& paths) {
-    if(!enabled_)return;
+    if(!soundVolume_)return;
     refresh();
     if(impl_->effects.size()>=32)return;
     for(const auto& path:paths) {
@@ -74,7 +91,7 @@ void DuelAudio::play(const QStringList& paths) {
         if(!initialize())return;
         auto sound=std::make_unique<ma_sound>();
         if(ma_sound_init_from_file_w(&impl_->engine,path.toStdWString().c_str(),MA_SOUND_FLAG_DECODE,nullptr,nullptr,sound.get())!=MA_SUCCESS)continue;
-        ma_sound_set_volume(sound.get(),soundVolume_);
+        ma_sound_set_volume(sound.get(),soundVolume_/100.f);
         ma_sound_start(sound.get());
         impl_->effects.push_back(std::move(sound));
         return;
