@@ -2,7 +2,8 @@
 # 在 prepare-release.ps1 的本地输出目录中生成单文件安装包，不接触私钥。
 param(
     [Parameter(Mandatory)][string]$ReleaseDirectory,
-    [string]$MakeNSIS = 'makensis.exe'
+    [string]$MakeNSIS = 'makensis.exe',
+    [switch]$StageOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
@@ -13,16 +14,23 @@ $id = [IO.File]::ReadAllText("$runtime\current.txt").TrimEnd()
 if ($id -cnotmatch '^[a-f0-9]{32}$') { throw '无效的发行版本目录' }
 $program = "$runtime\versions\$id"
 $release = Get-Content -Raw -LiteralPath "$program\release.json" | ConvertFrom-Json
-$envelope = Get-Content -Raw -LiteralPath "$root\assets\sidera-win-x64.json" | ConvertFrom-Json
-$bytes = [Convert]::FromBase64String($envelope.manifest)
-$key = [Security.Cryptography.RSA]::Create()
-try {
-    $key.FromXmlString($release.publicKey)
-    if (!$key.VerifyData($bytes,[Convert]::FromBase64String($envelope.signature),
-            [Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
-        throw '发行清单签名与客户端公钥不符'
-    }
-} finally { $key.Dispose() }
+if ($StageOnly) {
+    # Actions 只生成候选文件，私钥留在发布机。签名后才能生成网站目录。
+    if ($release.publicKey -cne [IO.File]::ReadAllText("$PSScriptRoot/release-public.xml").Trim() -or
+        (Test-Path -LiteralPath "$root/assets/sidera-win-x64.json")) { throw '候选目录或发布公钥不符' }
+    $bytes = [IO.File]::ReadAllBytes("$root/manifest.bin")
+} else {
+    $envelope = Get-Content -Raw -LiteralPath "$root\assets\sidera-win-x64.json" | ConvertFrom-Json
+    $bytes = [Convert]::FromBase64String($envelope.manifest)
+    $key = [Security.Cryptography.RSA]::Create()
+    try {
+        $key.FromXmlString($release.publicKey)
+        if (!$key.VerifyData($bytes,[Convert]::FromBase64String($envelope.signature),
+                [Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
+            throw '发行清单签名与客户端公钥不符'
+        }
+    } finally { $key.Dispose() }
+}
 $manifest = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
 $build = [int]$release.build
 if ($build -lt 1 -or $manifest.build -ne $build -or $manifest.format -cne 'SideraYGO-win-x64-1') {
@@ -66,6 +74,6 @@ try {
     & $MakeNSIS /V2 /INPUTCHARSET UTF8 "/DINPUT=$root\portable" "/DOUTPUT=$target" "/DAPPICON=$icon" `
         "/DVERSION_ID=$id" "/DBUILD=$build" "/DREMOVE_LIST=$list" "$PSScriptRoot\installer.nsi"
     if ($LASTEXITCODE -ne 0) { throw "安装包编译失败：$LASTEXITCODE" }
-    & "$PSScriptRoot\stage-website-installer.ps1" -ReleaseDirectory $root
+    if (!$StageOnly) { & "$PSScriptRoot\stage-website-installer.ps1" -ReleaseDirectory $root }
     Get-FileHash -LiteralPath $target
 } finally { Remove-Item -LiteralPath $list }

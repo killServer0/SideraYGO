@@ -1,0 +1,76 @@
+name: Sidera Windows release candidate
+run-name: Build ${{ inputs.build }} · ${{ inputs.rehearsal && 'rehearsal' || 'candidate' }}
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Next build number
+        required: true
+        type: string
+      rehearsal:
+        description: Test only, never distribute binaries
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+jobs:
+  windows:
+    if: github.repository == 'srds-labs/SideraYGO' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Prepare pinned native sources and Qt
+        shell: pwsh
+        run: |
+          ./tools/windows/prepare-dependencies.ps1
+          python -m pip install aqtinstall==3.3.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O build/qt-sdk
+      - name: Build, test and validate package
+        shell: pwsh
+        run: ./client-qt/build.ps1 -QtPath ./build/qt-sdk/6.8.3/msvc2022_64 -Deploy
+      - name: Python regressions
+        run: python -B -m unittest discover -s tests -p '*_test.py'
+      - name: Test signed updates using a temporary key
+        run: ./tests/client_release_test.ps1
+      - name: Check previous release and build NSIS installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ inputs.build }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: ./tools/windows/build-candidate.ps1 -BuildNumber $env:BUILD_NUMBER -Rehearsal:($env:REHEARSAL -eq 'true')
+      - name: Attest installer, update payload and candidate archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            build/candidate/SideraYGO-Setup.exe
+            build/candidate/manifest.bin
+            build/candidate.zip
+            build/candidate/inputs.json
+      - name: Retain candidate for local signing
+        if: ${{ !inputs.rehearsal }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate
+          path: build/candidate.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain rehearsal report only
+        if: inputs.rehearsal
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rehearsal
+          path: build/candidate/inputs.json
+          if-no-files-found: error
+          retention-days: 7
