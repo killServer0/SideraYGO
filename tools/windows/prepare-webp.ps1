@@ -16,6 +16,11 @@ if (!(Test-Path -LiteralPath $archive)) {
 if ((Get-FileHash -LiteralPath $archive).Hash -ne '55F4D6AEB3270DA0D3F88318E704AADF73DBD4C64B6DD17811CC5988062A5CD0') {
     throw 'Qt Image Formats 摘要不匹配'
 }
-& tar -xf $archive -C $root plugins/imageformats/qwebp.dll plugins/imageformats/qwebpd.dll sbom
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    # Windows Server 2022 自带的 tar 缺少 LZMA 解码器。只取已校验归档中的插件和 SBOM。
+    & 7z.exe x -y "-o$root" $archive 'plugins/imageformats/qwebp.dll' 'plugins/imageformats/qwebpd.dll' 'sbom/*' | Out-Host
+} else {
+    & tar -xf $archive -C $root plugins/imageformats/qwebp.dll plugins/imageformats/qwebpd.dll sbom
+}
 if ($LASTEXITCODE) { throw 'Qt Image Formats 解压失败' }
 return $root

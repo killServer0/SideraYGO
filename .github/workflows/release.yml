@@ -35,7 +35,8 @@ jobs:
           ./tools/windows/prepare-dependencies.ps1
           python -m pip install aqtinstall==3.3.0
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O build/qt-sdk
+          Set-Location build
+          python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O qt-sdk
       - name: Build, test and validate package
         shell: pwsh
         run: ./client-qt/build.ps1 -QtPath ./build/qt-sdk/6.8.3/msvc2022_64 -Deploy
