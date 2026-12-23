@@ -39,6 +39,7 @@ void DuelSession::cancelReconnect(bool failed) {
 
 bool DuelSession::reconnectDuel() {
     if(!canReconnect())return false;
+    if(tipTimer_.isActive())clearReplyWait();
     reconnectFailed_=false;
     // srvpro 支持新连接接管原座位。先验证新线路，不主动向旧线路发送离房或投降。
     auto* candidate=new QTcpSocket(this);
@@ -157,6 +158,7 @@ void DuelSession::acceptReconnect() {
     presentationTimer_.stop();pendingPresentation_.clear();pendingOverlayMoves_.clear();
     clearRequest();lastPrompt_.clear();eventText_.clear();selectionHint_=chainCode_=0;summoning_=false;
     joined_=true;waiting_=timePlayer_>=0 && timePlayer_!=state_.perspectivePlayer;
+    pendingTips_.clear();
     status_=QStringLiteral("对战进行中");error_.clear();
     if(timePlayer_>=0)clockTimer_.start();
     if(confirm)send(0x15);

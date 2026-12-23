@@ -117,6 +117,7 @@ public:
     const DeckList& deck() const {return deck_;}
     const DeckList& matchDeck() const {return matchDeck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
+    void enableServerTips() {serverTips_=true;}
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool answerSynchro(int serial, const QVariantList& instances);
     Q_INVOKABLE bool sumSelectionValid(int serial, const QVariantList& choices) const;
@@ -290,6 +291,13 @@ private:
     bool waitingForLanding_=false;
     void startPresentationTimer(int duration,bool moving);
     QTimer clockTimer_;
+    void syncTipPolling();
+    bool sendChatMessage(const QString& message,bool automatic);
+    bool serverTips_=false;
+    QTimer tipTimer_;
+    QList<bool> pendingTips_; // 同一连接按发送顺序区分自动和手动 /tip
+    void setReplyWaitSeconds(int seconds);
+    void restartReplyWait();
     void clearReplyWait();
     QElapsedTimer replyElapsed_;
     QTimer replyTimer_;

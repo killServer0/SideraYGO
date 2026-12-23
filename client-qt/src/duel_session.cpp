@@ -77,9 +77,14 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
     replyTimer_.setInterval(500);
     connect(&replyTimer_,&QTimer::timeout,this,[this]{
         const int seconds=int(replyElapsed_.elapsed()/1000);
-        if(replyWaitSeconds_==seconds)return;
-        replyWaitSeconds_=seconds;
-        emit replyWaitChanged();
+        if(tipTimer_.isActive() && seconds<3)return;
+        setReplyWaitSeconds(seconds);
+    });
+    tipTimer_.setTimerType(Qt::PreciseTimer);
+    tipTimer_.setInterval(1000);
+    connect(&tipTimer_,&QTimer::timeout,this,[this]{
+        syncTipPolling();
+        if(tipTimer_.isActive())sendChatMessage(QStringLiteral("/tip"),true);
     });
     clockTimer_.setInterval(1000);
     connect(&clockTimer_,&QTimer::timeout,this,[this]{if(active_ && timePlayer_>=0 && timeLeft_[timePlayer_]>0){--timeLeft_[timePlayer_];emit changed();}});
@@ -190,7 +195,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     gameNumber_=0;matchWins_[0]=matchWins_[1]=matchDraws_=0;
     resultPending_=duelEnded_=drainingDisconnect_=false;
     siding_=sideSubmitted_=false;deck_={};matchDeck_={};pendingDeck_={};createPacket_.clear();
-    waiting_=false;
+    waiting_=serverTips_=false;pendingTips_.clear();
     eventText_.clear();selectionHint_=0;summoning_=false;chainCode_=0;
     for(int i=0;i<4;++i) {names_[i].clear(); readiness_[i]=false;}
     port_=quint16(port);roomInfo_.clear();initialDeck_.clear();
@@ -199,11 +204,35 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     error_.clear(); status_=QStringLiteral("正在连接");
     timeout_.start(); socket_->connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
-void DuelSession::clearReplyWait() {
-    replyTimer_.stop();
-    if(replyWaitSeconds_<0)return;
-    replyWaitSeconds_=-1;
+void DuelSession::syncTipPolling() {
+    // 原版局域网会广播斜杠命令。只在竞技或已收到 srvpro Tip 的房间探测。
+    // 我方操作的等待优先，不能让对方计时包或迟到的 Tip 抵消。
+    if(!serverTips_ || (replyTimer_.isActive() && !tipTimer_.isActive()))return;
+    const bool opponent=timePlayer_>=0 ? timePlayer_!=state_.perspectivePlayer : waiting_;
+    if(!opponent || !active_ || !joined_ || !inDuel_ || !state_.started || observer()
+        || practiceMode_ || replayMode_ || reconnecting() || reconnectFailed_ || resultPending_
+        || state_.winner>=0 || !request_.isEmpty() || !pendingPresentation_.isEmpty()) {
+        if(tipTimer_.isActive())clearReplyWait();
+        return;
+    }
+    if(tipTimer_.isActive())return;
+    tipTimer_.start();
+    restartReplyWait();
+}
+void DuelSession::setReplyWaitSeconds(int seconds) {
+    if(replyWaitSeconds_==seconds)return;
+    replyWaitSeconds_=seconds;
     emit replyWaitChanged();
+}
+void DuelSession::restartReplyWait() {
+    replyElapsed_.start();
+    replyTimer_.start();
+    setReplyWaitSeconds(-1);
+}
+void DuelSession::clearReplyWait() {
+    tipTimer_.stop();
+    replyTimer_.stop();
+    setReplyWaitSeconds(-1);
 }
 void DuelSession::send(quint8 op,const QByteArray& body) {
     if(practiceMode_) {if(op==1)emit practiceResponse(body,!request_.isEmpty() && !request_.value("autoMaterial").toBool());return;}
@@ -214,9 +243,8 @@ void DuelSession::send(quint8 op,const QByteArray& body) {
     // 效果猜拳也要等另一方提交，不能把等待出拳当作服务器响应慢。
     const bool waitForReply=op==1 && request_.value("message").toInt()!=132;
     if(inDuel_ && !observer() && (waitForReply || op==4 || op==0x14)) {
-        clearReplyWait();
-        replyElapsed_.start();
-        replyTimer_.start();
+        tipTimer_.stop();
+        restartReplyWait();
     }
     // 不向调试接口暴露入房参数和可能含认证信息的昵称。
     if(op!=0x10 && op!=0x11 && op!=0x12) emit packetSent(op,body);
@@ -271,7 +299,15 @@ void DuelSession::leave() {
     joined_=inDuel_=ready_=siding_=sideSubmitted_=false; password_.clear();createPacket_.clear(); clearRequest(); status_=QStringLiteral("已离开房间"); emit changed();
 }
 bool DuelSession::sendChat(const QString& message) {
+    return sendChatMessage(message,false);
+}
+bool DuelSession::sendChatMessage(const QString& message,bool automatic) {
     if(!active_ || !joined_ || reconnecting() || message.trimmed().isEmpty() || message.size()>255 || message.contains(QChar(0))) return false;
+    if(serverTips_ && message.trimmed()==QStringLiteral("/tip")) {
+        // 命令和回包没有请求号。行动切换时仍要识别迟到的自动回复。
+        if(pendingTips_.size()>=256)pendingTips_.removeFirst();
+        pendingTips_.append(automatic);
+    }
     // 原版 CTOS_CHAT：UTF-16LE 文本和一个结尾空字符；显示等待服务器回送。
     send(0x16,wire::utf16(message,int(message.size())+1));
     return active_ && joined_;
@@ -318,7 +354,7 @@ void DuelSession::receive() {
                 if(!resume_.submitted || op==0x16 || op==7 || op==8 || (op==1 && data.mid(1,1)==QByteArray(1,5)))
                     cancelReconnect();
                 clearReplyWait();
-            }
+            } else if(tipTimer_.isActive())restartReplyWait();
             // 一次收包中的连续移动一起检查，单张不额外等下一次收包。
             const bool move=presentationEnabled_ && op==1 && data.size()>1 && data[1]==50;
             if(ordered && (move || (presentationEnabled_ && presentationTimer_.isActive()) || request_.value("localOnly").toBool() || !pendingPresentation_.isEmpty())) {
@@ -327,6 +363,7 @@ void DuelSession::receive() {
             } else handle(op,data.mid(1));
         }
         if(!pendingPresentation_.isEmpty())drainPresentation();
+        else syncTipPolling();
         if(incoming_.size()>65537) throw Error("网络缓冲区超过限制");
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
@@ -344,6 +381,7 @@ void DuelSession::drainPresentation() {
             const auto next=pendingPresentation_.takeFirst();handle(next.first,next.second,&landingCues);
         }
         if(drainingDisconnect_ && pendingPresentation_.isEmpty())finishDisconnect();
+        else syncTipPolling();
     } catch(const Error& e) {fail(QString::fromUtf8(e.what()));}
 }
 // 连续同原因、同方向的堆墓、除外、弃牌等按一批播放。只合并视觉表现，
@@ -582,6 +620,10 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
     case 0x19: {
         const int player=r.u16();
         const auto text=wire::text(r.take(r.left()));
+        if(player==8 && (text.startsWith("Tip:",Qt::CaseInsensitive) || text.startsWith(QStringLiteral("Tip："),Qt::CaseInsensitive))) {
+            enableServerTips();
+            if(!pendingTips_.isEmpty() && pendingTips_.takeFirst())return;
+        }
         if(player>=8) {
             chatNotice_=text;
             emit chatNoticeReceived(text);

@@ -2476,6 +2476,77 @@ private slots:
         QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
         QTRY_VERIFY(s.replyWaitSeconds()>=0);
     }
+    void opponentTipsAreSilentAndDoNotMaskActionWait() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto chat=[](int player,const QString& text){
+            QByteArray body;wire::u16(body,player);body+=wire::utf16(text,int(text.size())+1);
+            return wire::packet(0x19,body);
+        };
+        const auto waiting=wire::packet(1,QByteArray(1,3));
+        const auto tip=wire::packet(0x16,wire::utf16("/tip",5));
+        peer->write(room(0)+wire::packet(0x15)+chat(8,"Tip: welcome")+wire::packet(1,start())+waiting
+            +wire::packet(0x18,QByteArray::fromHex("01003c00")));
+        QTRY_VERIFY(s.info()["waiting"].toBool());
+        QTRY_VERIFY(peer->bytesAvailable()>0);peer->readAll();
+        QSignalSpy sounds(&s,&DuelSession::soundRequested),notices(&s,&DuelSession::chatNoticeReceived);
+        QSignalSpy sent(&s,&DuelSession::packetSent);
+        QTest::qWait(650);QCOMPARE(sent.size(),0);
+        QTRY_COMPARE_WITH_TIMEOUT(peer->bytesAvailable(),tip.size(),1100);
+        QCOMPARE(peer->readAll(),tip);
+        peer->write(chat(8,"Tip: auto")+chat(1,"Tip: player")+chat(8,"notice"));
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("notice"));
+        QCOMPARE(notices.size(),1);QCOMPARE(sounds.size(),2);
+        QCOMPARE(s.chatMessages().size(),1);QCOMPARE(s.replyWaitSeconds(),-1);
+        QVERIFY(s.sendChat("/tip"));
+        peer->write(chat(8,"Tip: manual"));
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("Tip: manual"));
+        QCOMPARE(notices.size(),2);QCOMPARE(sounds.size(),3);
+        QTRY_VERIFY(sent.size()>=4);
+        QCOMPARE(s.replyWaitSeconds(),-1);
+        QTRY_VERIFY(s.replyWaitSeconds()>=3);
+        QVERIFY(sent.size()>=5);
+        for(const auto& args:sent) {
+            QCOMPARE(args[0].toInt(),0x16);
+            QCOMPARE(wire::text(args[1].toByteArray()),QStringLiteral("/tip"));
+        }
+        peer->write(chat(8,"Tip: recovered"));
+        QTRY_COMPARE(s.replyWaitSeconds(),-1);
+        QVERIFY(s.info()["waiting"].toBool());
+        QCOMPARE(sounds.size(),3);QCOMPARE(notices.size(),2);
+        peer->write(wire::packet(1,QByteArray::fromHex("0d0000000000")));
+        QTRY_COMPARE(s.request()["message"].toInt(),13);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
+        const auto afterAction=sent.size();
+        peer->write(chat(8,"Tip: late"));
+        QTRY_VERIFY(s.replyWaitSeconds()>=1);
+        QCOMPARE(sent.size(),afterAction);
+        QCOMPARE(notices.size(),2);QCOMPARE(s.chatMessages().size(),1);
+        peer->disconnectFromHost();QTRY_VERIFY(!s.active());
+        QCOMPARE(s.replyWaitSeconds(),-1);
+    }
+    void opponentTipsRequireSupportedRoomAndPlayer() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession plain,watcher,timed;
+        QSignalSpy plainSent(&plain,&DuelSession::packetSent),watcherSent(&watcher,&DuelSession::packetSent),
+            timedSent(&timed,&DuelSession::packetSent);
+        for(auto s:{&plain,&watcher,&timed}) {
+            QVERIFY(s->join("127.0.0.1",server.serverPort(),"tester","",s==&watcher));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            if(s!=&plain)s->enableServerTips();
+            peer->write(room(s==&watcher?7:0)+wire::packet(0x15)+wire::packet(1,start())
+                +(s==&timed?wire::packet(0x18,QByteArray::fromHex("01003c00")):wire::packet(1,QByteArray(1,3))));
+            QTRY_VERIFY(s->state().started);
+        }
+        QTRY_COMPARE(timedSent.size(),1);
+        QCOMPARE(timedSent[0][0].toInt(),0x16);
+        timed.leave();
+        QTest::qWait(1150);
+        QCOMPARE(timedSent.size(),2);QCOMPARE(timedSent[1][0].toInt(),0x13);
+        QCOMPARE(plainSent.size(),0);
+        QCOMPARE(watcherSent.size(),1);QCOMPARE(watcherSent[0][0].toInt(),0x21); // 只有入房转观战
+    }
     void duelReplyWaitFollowsGamePackets() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
