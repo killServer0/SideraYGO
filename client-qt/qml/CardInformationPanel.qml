@@ -14,6 +14,7 @@ Rectangle {
     property bool stacked: false
     property bool showSearch: false
     signal searchRequested()
+    signal settingsRequested()
     property bool standalone: false
     readonly property real detailHeight: artwork.Layout.preferredHeight + body.contentHeight
                                          + 2 * (stack.anchors.margins + stack.spacing) + 1
@@ -317,10 +318,19 @@ Rectangle {
             IconAction {
                 objectName: panel.showSearch ? "searchButton" : ""
                 font.pixelSize: panel.stacked ? 16 : 14
-                symbol: "search"; text: "卡片查询"; caption: true
+                symbol: "search"; text: panel.width < 300 ? "查卡" : "卡片查询"; caption: true
                 Layout.fillWidth: true; Layout.preferredHeight: 26
                 enabled: client.cardCount > 0
                 onClicked: panel.searchRequested()
+            }
+            IconAction {
+                id: settingsButton
+                objectName: panel.showSearch ? "duelSettings" : ""
+                Layout.fillWidth: true; Layout.preferredHeight: 26
+                font.pixelSize: panel.stacked ? 16 : 14
+                symbol: "settings"; text: "设置"; caption: true
+                graphic: HomeIcon { glyph: 6; width: settingsButton.iconSize; ink: settingsButton.ink }
+                onClicked: panel.settingsRequested()
             }
         }
     }

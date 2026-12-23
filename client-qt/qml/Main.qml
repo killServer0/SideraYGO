@@ -328,7 +328,10 @@ ApplicationWindow {
     readonly property int sidePanelWidth: videoRendering ? Math.round(workspace.width/4)-workspaceLayout.frameInset : preparingPractice
         ? Math.round(Math.max(186, Math.min(264, workspace.width * 0.118)))
         : Math.max(232, 4 * Math.round(columnWidth / 4))
-    onPreparingPracticeChanged: pinnedDetail=null
+    onPreparingPracticeChanged: {
+        pinnedDetail=null
+        if (sky.settingsOpen) sky.closeSettings()
+    }
 
     component ActionButton: UiButton {
         onPressed: client.playUiSound("button")
@@ -543,6 +546,7 @@ ApplicationWindow {
                     sidebarOpacity: sky.sidebarOpacity
                     showSearch: !window.videoRendering
                     onSearchRequested: homeCardSearch.open()
+                    onSettingsRequested: sky.configureDuel()
                     HoverHandler { id: readingPanel }
                     Layout.fillWidth: true; Layout.fillHeight: true
                     Layout.minimumHeight: 0
@@ -932,7 +936,7 @@ ApplicationWindow {
                             // 实战由场边光带和左下角时点提示，离线选卡体验仍保留引导。
                             message: !client.liveMode && client.selecting ? "请选择手牌" : ""
                             attention: !client.liveMode || window.session.request.serial !== undefined
-                            suppressed: duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
+                            suppressed: sky.settingsOpen || duelAnimations.presentationBusy || duelInteraction.promptOpen || responseDialog.visible
                                 || connectionDialog.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible || exitDialog.visible
                         }
                         TimingControls {
@@ -1289,7 +1293,7 @@ ApplicationWindow {
         presentationCenter: workspace.fieldCenter
         lifeBusy: fieldStatus.lifeBusy
         noticeHost: null
-        centerOccupied: duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
+        centerOccupied: sky.settingsOpen || duelInteraction.promptOpen || duelInteraction.promptRequested || responseDialog.visible || sideWaiting.visible
             || duelResult.visible || surrenderDialog.visible || duelLogDialog.visible || homeCardSearch.visible || seriesDialog.visible
         phaseUnit: duelInteraction.cellWidth / 92
         onPracticeCollected:homeTransition.finishPractice()
@@ -1728,7 +1732,7 @@ ApplicationWindow {
     }
     MouseArea {
         id: rightClickArea
-        anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible
+        anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible && !sky.settingsOpen
         acceptedButtons: Qt.RightButton
         onClicked: mouse => {
             if(practiceDeckPicker.visible)practiceDeckPicker.close()

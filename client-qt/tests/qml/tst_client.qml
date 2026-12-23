@@ -8617,6 +8617,55 @@ Item {
             compare(panel.card.code,14558127)
             verify(!lock.checked)
         }
+        function test_duelSettingsPreserveSelection() {
+            ui.requestActivate()
+            tryCompare(ui, "active", true)
+            const entry = item("duelSettings"), dialog = item("appearanceDialog")
+            const tab = i => findChild(dialog.contentItem, "settingsTab-" + i)
+            const counts = findChild(dialog.contentItem, "showPileCounts")
+            const original = ui.appearance.showPileCounts
+            const lock = item("detailLock"), search = item("searchButton")
+            verify(entry.visible && entry.enabled)
+            verify(lock.x + lock.width <= search.x && search.x + search.width <= entry.x)
+            verify(entry.x + entry.width <= entry.parent.width + 1)
+            mouseClick(item("beginSelectionButton"))
+            mouseClick(item("card-11"))
+            compare(client.selectedCount, 1)
+            try {
+                mouseClick(entry)
+                tryCompare(dialog, "opened", true)
+                compare(dialog.title, "对局设置")
+                verify(tab(4).checked && !tab(1).visible && !tab(2).visible)
+                verify(dialog.y >= 0 && dialog.y + dialog.height <= dialog.parent.height)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/duel-settings.png")
+                mouseClick(counts)
+                compare(ui.appearance.showPileCounts, !original)
+                for (const i of [0, 5, 6, 3]) {
+                    verify(tab(i).visible)
+                    mouseClick(tab(i))
+                    tryCompare(tab(i), "checked", true)
+                    waitForRendering(dialog.contentItem)
+                }
+                mouseClick(dialog.contentItem, 10, 10, Qt.RightButton)
+                tryCompare(dialog, "visible", false)
+                compare(client.selectedCount, 1)
+                mouseClick(entry)
+                tryCompare(dialog, "opened", true)
+                verify(tab(4).checked)
+                compare(counts.checked, !original)
+                mouseClick(counts)
+                testDriver.pressEscape(dialog.contentItem)
+                tryCompare(dialog, "visible", false)
+                mouseClick(item("card-12"))
+                compare(client.selectedCount, 2)
+                verify(item("confirmSelectionButton").enabled)
+            } finally {
+                dialog.close()
+                tryCompare(dialog, "visible", false)
+                ui.appearance.showPileCounts = original
+                client.cancelSelection()
+            }
+        }
         function test_pointerSelectionAndConfirmation() {
             mouseClick(item("beginSelectionButton"))
             compare(client.selecting, true)
@@ -9821,7 +9870,7 @@ Item {
             compare(dialog.rows.map(c=>c.code),[53129443])
             verify(dialog.rows[0].textMatch && !dialog.rows[0].mentioned)
             input.text = "测试卡 4"
-            compare(dialog.rows.map(c=>c.code),Array.from(client.deckEditor.sortedCodes([44508094,46986414])))
+            compare(dialog.rows.map(c=>c.code),Array.from(client.deckEditor.sortedCodes([42141493,44508094,46986414])))
             input.clear()
             testDriver.composeText(input,"","89631139")
             compare(dialog.matches.length,1)

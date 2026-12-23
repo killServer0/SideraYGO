@@ -13,6 +13,11 @@ AbstractButton {
     property color idleInk: Theme.text
     property string hint: text
     property int iconSize: 19
+    property Item graphic: ControlIcon {
+        anchors.centerIn: parent
+        width: action.iconSize * 2; height: width; scale: 0.5
+        kind: action.symbol; ink: action.ink
+    }
     readonly property color accent: Theme.accent(Window.window)
     readonly property color ink: !enabled ? Theme.disabledText : primary && !dangerous && !checked ? Theme.primaryInk
         : dangerous ? Theme.danger : hovered || visualFocus ? "white" : checked ? accent : idleInk
@@ -37,11 +42,7 @@ AbstractButton {
             Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: action.iconSize; height: width
-                ControlIcon {
-                    anchors.centerIn: parent
-                    width: parent.width * 2; height: width; scale: 0.5
-                    kind: action.symbol; ink: action.ink
-                }
+                children: [action.graphic]
             }
             Text {
                 id: label

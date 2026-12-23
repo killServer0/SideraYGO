@@ -58,6 +58,7 @@ Item {
     readonly property bool previewingField: settingsOpen && pages.currentIndex === 0
     function configureResources() { pages.currentIndex=1;settings.open() }
     function configure() { pages.currentIndex=0; settings.open() }
+    function configureDuel() { pages.currentIndex=4; settings.open() }
     function closeSettings() { settings.close() }
 
     AnimatedDialog {
@@ -254,7 +255,8 @@ Item {
     AnimatedDialog {
         id: settings
         objectName:"appearanceDialog"
-        title: sky.home ? "设置" : "外观设置"
+        title: sky.home ? "设置" : "对局设置"
+        focus: true
         rightClickEnabled: true
         onRightClicked: close()
         parent:Overlay.overlay;modal:true;width:660
@@ -282,7 +284,6 @@ Item {
         ColumnLayout {
             width:parent.width;spacing:12
             Rectangle {
-                visible: sky.home
                 Layout.fillWidth: true; implicitHeight: 42
                 color: "transparent"
                 RowLayout {
@@ -294,12 +295,13 @@ Item {
                             { title: "音效", icon: "speaker", page: 6 },
                             { title: "辅助功能", icon: "filter", page: 4 },
                             { title: "卡片显示", icon: "search", page: 3 },
-                            { title: "数据与资源", icon: "folder", page: 1 },
-                            { title: "关于", icon: "info", page: 2 }
+                            { title: "数据与资源", icon: "folder", page: 1, homeOnly: true },
+                            { title: "关于", icon: "info", page: 2, homeOnly: true }
                         ]
                         IconAction {
                             required property var modelData
                             readonly property int page: modelData.page
+                            visible: sky.home || !modelData.homeOnly
                             symbol: modelData.icon; caption: true
                             objectName: "settingsTab-" + page
                             Layout.fillWidth: true; Layout.preferredWidth: implicitWidth; compactCaption: true
@@ -311,7 +313,8 @@ Item {
             }
             StackLayout {
                 id: pages
-                Layout.preferredHeight: currentIndex === 5 ? displayPage.implicitHeight
+                Layout.preferredHeight: !sky.home && currentIndex === 4 ? assistancePage.implicitHeight
+                                       : currentIndex === 5 ? displayPage.implicitHeight
                                        : currentIndex === 6 ? audioPage.implicitHeight : -1
                 Layout.fillWidth: true
                 ColumnLayout {
@@ -559,6 +562,7 @@ Item {
                 }
                 CardDisplaySettings {}
                 ColumnLayout {
+                    id: assistancePage
                     spacing: 12
                     Label { objectName: "assistanceTitle"; text: "辅助功能"; font.pixelSize: 16; font.bold: true }
                     OptionSwitch {
