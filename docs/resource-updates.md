@@ -30,7 +30,7 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 国内镜像位于 [Gitee](https://gitee.com/xyk_one/SideraYGO)，只用于玩家手动下载。从 Build 14 起，只有目标版本的签名清单声明镜像时才显示 Gitee 入口。玩家端只显示下载进度和手动下载入口，更新日志和群公告不列出自动线路名称。
 
-从 Build 15 起，GitHub 和 Gitee 都提供 `SideraYGO-Setup-Build-N.exe`。GitHub 另保留同内容的 `SideraYGO-Setup.exe`，旧客户端仍依赖固定链接。两个文件任选一个即可。官网保留固定下载地址，下次上线前在网站项目核对下载保存名随构建号切换。
+从 Build 15 起，GitHub 和 Gitee 都提供 `SideraYGO-Setup-Build-N.exe`。GitHub 另保留同内容的 `SideraYGO-Setup.exe`，旧客户端仍依赖固定链接。两个文件任选一个即可。官网保留固定下载地址，下载页和直链均以当前构建号命名。
 
 #### 玩家更新日志
 
@@ -90,9 +90,14 @@ python -B -m tools.gitee_release "$env:LOCALAPPDATA/SRDS/SideraYGO-Releases/win-
 
 #### 下次推送内容
 
-- 联机对局中，对方思考时自动发送的 `/tip` 按发送顺序拦截一条系统回复，避免因回复格式不同而每秒响铃或飘字。手动发送仍有提示，重连成功后清空旧连接的待回复记录。
+暂无。
 
 #### 已发布版本
+
+- 2026-12-24 · Build 15 · [玩家更新日志](release-notes/15.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/f94703bb653fcce9f241ef71b65d9c7e7986ea3e) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51417879055) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-15) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-15)
+- 修复部分联机房间里对方思考时系统提示重复响铃和飘字的问题。自动 `/tip` 按发送顺序匹配回复，手动提示和聊天音效保留，重连成功后清空旧连接的待回复记录。
+- Build 14 通过正式源隔离升级，下载主程序、引擎和更新助手共 16,923,150 字节。核对 1,400 个文件、上版指针、引擎与首页启动、卡组、录像和设置保留。另用官网安装包解包模拟原目录覆盖，未执行 NSIS 注册表和快捷方式写入。
+- 两站标签指向同一发布提交。GitHub、Gitee 和官网匿名下载的 `SideraYGO-Setup-Build-15.exe` 均为 41,832,429 字节，SHA-256 为 `6fbb3f00e736010b366a3e00b8abfedacdabe572e77ff9b31ef064646ccc5033`。首次同步时 Gitee 对未创建的发行返回 JSON null，补齐记录和附件后用原 RunId 续发，未更换构建。
 
 - 2026-12-24 · Build 14 · [玩家更新日志](release-notes/14.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/8a47ba2308d4f57a27f24a3dbc81e75225d58011) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51384465775) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-14) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-14)
 - 加入对局设置、选牌与撤回、重连提示、同场录像分组、视频导出改进，修复手牌自我特殊召唤的已用标记和部分多语言卡文。新助手提供定期检查、自动选线、速度与剩余时间、跨进程续传和手动下载。
