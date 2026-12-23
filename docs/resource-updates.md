@@ -36,9 +36,12 @@ Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「�
 
 #### 下次推送内容
 
-- Build 12 Fix1（构建 13）：恢复辅助开关、泡影列、重复诱发合并、时点询问、取对象动画、悬停节奏、登录换焦和聊天滚动，详见 [更新日志](release-notes/13.txt)。
+- [手牌自我特殊召唤效果的已用标记](https://github.com/srds-labs/SideraYGO/commit/c2d45a86cc818eae40411360836f58730e44b0fe) 在 Fix1 打包后合入，留待后续发布。
 
 #### 已发布版本
+
+- 2026-12-23 · Build 12 Fix1（构建 13）· [玩家更新日志](release-notes/13.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/b41b1d945bdd1d0d096e30c6bc6eb19f37312400)
+- 客户端更新源和网站安装包均为构建 13。恢复辅助开关、泡影列、重复诱发合并、时点询问、取对象动画、悬停节奏、登录换焦和聊天滚动。发布前开始比对上版实际发行源码、测试和客户端功能标识。
 
 - 2026-12-23 · Build 12 · [玩家更新日志](release-notes/12.txt) · [发布源码及改动明细](https://github.com/srds-labs/SideraYGO/blob/d8e787dd3b6f1322138033f9b85318c20ee3bc26/docs/resource-updates.md#下次推送内容)
 - 客户端更新源与网站安装包同步为 Build 12。Build 10 和 11 的更新弹窗仍使用旧界面，升级后可在「设置 → 关于 → 更新日志」查看本次改动。Build 12 收到后续更新时默认展开新版本日志。
