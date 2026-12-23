@@ -5,6 +5,7 @@
 #include "legacy_import.h"
 #include "replay_index.h"
 #include "selection_session.h"
+#include "duel_audio.h"
 #include "duel_session.h"
 #include "engine_service.h"
 #include "mycard_service.h"
@@ -22,6 +23,7 @@ class ClientController : public QObject {
     Q_PROPERTY(QVariantMap resourceVersions READ resourceVersions NOTIFY catalogChanged)
     Q_PROPERTY(QString dataRoot READ dataRoot NOTIFY catalogChanged)
     Q_PROPERTY(QString soundMode READ soundMode WRITE setSoundMode NOTIFY soundModeChanged)
+    Q_PROPERTY(sidera::DuelAudio* audio READ audio CONSTANT)
     Q_PROPERTY(bool hasVoice READ hasVoice NOTIFY soundModeChanged)
     Q_PROPERTY(bool hasStar READ hasStar NOTIFY soundModeChanged)
     Q_PROPERTY(QUrl deckDirectory READ deckDirectory NOTIFY catalogChanged)
@@ -56,6 +58,7 @@ public:
     explicit ClientController(QObject* parent = nullptr);
     void setManagedUserRoot(const QString& root);
     QString soundMode() const {return soundMode_;}
+    DuelAudio* audio() {return &audio_;}
     bool hasVoice() const {return hasVoice_;}
     bool hasStar() const {return hasStar_;}
     void setSoundMode(const QString& mode);
@@ -169,6 +172,7 @@ private:
     QString superPreRoot_;
     QString root_, userRoot_, error_, feedback_;
     QString soundMode_="original";
+    DuelAudio audio_{this};
     bool hasVoice_=false,hasStar_=false;
     bool autoRps_=false;
     bool autoSaveReplays_=false;

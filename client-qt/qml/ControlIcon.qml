@@ -24,7 +24,12 @@ Canvas {
         function circle(x,y,r) {
             ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke()
         }
-        if(kind==="screen") {
+        if(kind==="speaker") {
+            stroke(3,9,7,9,12,5,12,19,7,15,3,15,3,9)
+            for(const r of [5,9]) {
+                ctx.beginPath();ctx.arc(12,12,r,-0.74,0.74);ctx.stroke()
+            }
+        } else if(kind==="screen") {
             ctx.strokeRect(2,4,20,13)
             stroke(12,17,12,21);stroke(8,21,16,21)
         } else if(kind==="close") {

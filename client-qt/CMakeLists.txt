@@ -34,8 +34,11 @@ if(WIN32)
 endif()
 target_include_directories(sidera_client_model PUBLIC src PRIVATE ../sqlite3)
 
-qt_add_executable(SideraYGO src/main.cpp src/client_release.cpp src/client_release.h src/duel_audio.cpp src/duel_audio.h src/resource_startup.cpp src/resource_startup.h)
-target_include_directories(SideraYGO PRIVATE ../miniaudio)
+qt_add_library(sidera_client_audio STATIC ../miniaudio/miniaudio.c src/duel_audio.cpp src/duel_audio.h)
+target_include_directories(sidera_client_audio PRIVATE ../miniaudio)
+target_link_libraries(sidera_client_audio PUBLIC Qt6::Core)
+target_link_libraries(sidera_client_model PRIVATE sidera_client_audio)
+qt_add_executable(SideraYGO src/main.cpp src/client_release.cpp src/client_release.h src/resource_startup.cpp src/resource_startup.h)
 target_sources(SideraYGO PRIVATE src/replay_renderer.cpp src/mp4_writer.cpp src/mp4_writer.h)
 if(WIN32)
     target_link_libraries(SideraYGO PRIVATE mfplat mfreadwrite mfuuid ole32)
@@ -45,8 +48,7 @@ if(WIN32)
         target_link_options(SideraYGO PRIVATE /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll)
     endif()
 endif()
-add_library(sidera_client_audio STATIC ../miniaudio/miniaudio.c)
-target_link_libraries(SideraYGO PRIVATE sidera_client_audio sidera_client_model Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(SideraYGO PRIVATE sidera_client_model Qt6::Quick Qt6::QuickControls2)
 qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0

@@ -157,21 +157,26 @@ Item {
         onChangeFile: backgroundDialog.open()
         onAccepted: sky.chooseBackground(resultPath())
     }
-    component TransparencyRow: RowLayout {
+    component PercentRow: RowLayout {
         id: row
         required property string title
         required property string sliderName
-        required property string resetName
+        property string resetName: ""
+        property string icon: ""
         required property int percent
-        required property int defaultPercent
+        property int defaultPercent: 100
         required property color accent
         signal edited(int percent)
         Layout.fillWidth: true
         spacing: 10
         opacity: enabled ? 1 : 0.45
-        Label { text: row.title; font.pixelSize: 14; Layout.preferredWidth: 136 }
+        ControlIcon {
+            visible: row.icon !== ""; kind: row.icon; ink: Theme.secondary
+            Layout.preferredWidth: 19; Layout.preferredHeight: 19
+        }
+        Label { text: row.title; font.pixelSize: 14; Layout.preferredWidth: row.icon ? implicitWidth : 136 }
         Slider {
-            id: transparency
+            id: slider
             objectName: row.sliderName
             Accessible.name: row.title
             Layout.fillWidth: true; Layout.preferredHeight: 30
@@ -181,18 +186,18 @@ Item {
             onMoved: row.edited(Math.round(value))
             background: Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: transparency.width; height: 4; radius: 2
+                width: slider.width; height: 4; radius: 2
                 color: Theme.border
                 Rectangle {
-                    width: transparency.visualPosition * parent.width
+                    width: slider.visualPosition * parent.width
                     height: parent.height; radius: parent.radius; color: row.accent
                 }
             }
             handle: Rectangle {
-                x: transparency.visualPosition * (transparency.width - width)
+                x: slider.visualPosition * (slider.width - width)
                 anchors.verticalCenter: parent.verticalCenter
                 width: 16; height: 16; radius: 8
-                color: transparency.hovered || transparency.pressed ? Theme.text : row.accent
+                color: slider.hovered || slider.pressed ? Theme.text : row.accent
                 border.width: 2; border.color: Theme.primaryInk
             }
         }
@@ -202,6 +207,7 @@ Item {
         }
         IconAction {
             objectName: row.resetName
+            visible: row.resetName !== ""
             symbol: "reset"; text: "恢复" + row.title + "（" + row.defaultPercent + "%）"
             enabled: row.percent !== row.defaultPercent
             onClicked: row.edited(row.defaultPercent)
@@ -243,6 +249,7 @@ Item {
                         model: [
                             { title: "外观", icon: "spark", page: 0 },
                             { title: "显示", icon: "screen", page: 5 },
+                            { title: "音效", icon: "speaker", page: 6 },
                             { title: "辅助功能", icon: "filter", page: 4 },
                             { title: "卡片显示", icon: "search", page: 3 },
                             { title: "数据与资源", icon: "folder", page: 1 },
@@ -253,7 +260,7 @@ Item {
                             readonly property int page: modelData.page
                             symbol: modelData.icon; caption: true
                             objectName: "settingsTab-" + page
-                            Layout.fillWidth: true; Layout.preferredWidth: 1
+                            Layout.fillWidth: true; Layout.preferredWidth: implicitWidth; compactCaption: true
                             text: modelData.title; checked: pages.currentIndex === page
                             onClicked: pages.currentIndex = page
                         }
@@ -262,7 +269,8 @@ Item {
             }
             StackLayout {
                 id: pages
-                Layout.preferredHeight: currentIndex === 5 ? displayPage.implicitHeight : -1
+                Layout.preferredHeight: currentIndex === 5 ? displayPage.implicitHeight
+                                       : currentIndex === 6 ? audioPage.implicitHeight : -1
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 12
@@ -346,13 +354,13 @@ Item {
                             onClicked: sky.customBackground ? sky.editBackground(sky.backgroundFile) : backgroundDialog.open()
                         }
                     }
-                    TransparencyRow {
+                    PercentRow {
                         title: "对局场地透明度"; accent: sky.accent
                         sliderName: "fieldTransparency"; resetName: "resetFieldTransparency"
                         percent: sky.fieldTransparency; defaultPercent: Theme.defaultFieldTransparency
                         onEdited: percent => sky.fieldTransparency = percent
                     }
-                    TransparencyRow {
+                    PercentRow {
                         title: "侧栏透明度"; accent: sky.accent
                         sliderName: "sidebarTransparency"; resetName: "resetSidebarTransparency"
                         percent: sky.sidebarTransparency; defaultPercent: Theme.defaultSidebarTransparency
@@ -563,9 +571,19 @@ Item {
                     id: displayPage
                     host: sky.Window.window
                 }
+                ColumnLayout {
+                    id: audioPage
+                    PercentRow {
+                        Layout.bottomMargin: 28
+                        title: "音效音量"; icon: "speaker"; accent: sky.accent
+                        sliderName: "soundVolume"
+                        percent: client.audio.soundVolume
+                        onEdited: percent => client.audio.soundVolume = percent
+                    }
+                }
             }
             RowLayout {
-                visible: pages.currentIndex !== 5
+                visible: pages.currentIndex !== 5 && pages.currentIndex !== 6
                 Layout.fillWidth:true; Layout.preferredHeight:34
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0

@@ -275,6 +275,64 @@ private slots:
         QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(),1);
         QVERIFY(doc.undo());QCOMPARE(doc.data(),cards.data());
     }
+    void soundVolumePreference() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QCoreApplication::setOrganizationName("SRDS.Tests");
+        QCoreApplication::setApplicationName("SoundVolumePreferences");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        QFile config(dir.filePath("system.conf"));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        config.write("sound_volume = 42\nmusic_volume = 19\n");config.close();
+        {
+            ClientController client;
+            auto* audio=client.audio();
+            audio->setRoot(dir.path());
+            QCOMPARE(audio->soundVolume(),42);
+            QVERIFY(config.open(QIODevice::Append));
+            config.write("enable_sound = 0\n");config.close();
+            audio->setRoot(dir.path());
+            QCOMPARE(audio->soundVolume(),0);
+            audio->setSoundVolume(130);
+            QCOMPARE(audio->soundVolume(),100);
+            audio->setSoundVolume(65);
+            audio->setRoot(dir.path());
+            QCOMPARE(audio->soundVolume(),65);
+        }
+        DuelAudio restored;
+        restored.setRoot(dir.path());
+        QCOMPARE(restored.soundVolume(),65);
+        restored.setSoundVolume(-1);
+        DuelAudio muted;
+        muted.setRoot(dir.path());
+        QCOMPARE(muted.soundVolume(),0);
+        QCOMPARE(DuelAudio().soundVolume(),100);
+    }
+    void liveSoundVolumeMix() {
+        // 离线播放固定振幅的单声道 PCM，留出混音器平滑过渡的时间。
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QByteArray wav="RIFF";wire::u32(wav,36+48000);
+        wav+="WAVEfmt ";wire::u32(wav,16);wire::u16(wav,1);wire::u16(wav,1);
+        wire::u32(wav,48000);wire::u32(wav,96000);wire::u16(wav,2);wire::u16(wav,16);
+        wav+="data";wire::u32(wav,48000);
+        for(int i=0;i<24000;++i)wire::u16(wav,12000);
+        QFile file(dir.filePath("effect.wav"));
+        QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(wav),wav.size());file.close();
+        DuelAudio audio;QVERIFY(audio.startOffline());
+        const auto level=[&] {
+            const auto pcm=audio.mixFrames(2048);
+            return pcm.size()==8192 ? int(qFromLittleEndian<qint16>(pcm.constData()+8188)) : -1;
+        };
+        audio.play({file.fileName()});
+        const int full=level();QVERIFY(full>1000);
+        audio.setSoundVolume(50);
+        QVERIFY(qAbs(2*level()-full)<=2);
+        audio.setSoundVolume(0);
+        audio.play({file.fileName()});
+        QCOMPARE(level(),0);
+        audio.setSoundVolume(100);
+        QCOMPARE(level(),full);
+    }
     void personalSoundSelection() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         makeDatabase(dir.filePath("cards.cdb"));

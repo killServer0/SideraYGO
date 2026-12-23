@@ -162,15 +162,15 @@ int main(int argc, char* argv[]) {
     }
     // 在 QML 窗口创建前准备首页，首帧不再短暂显示示例对局。
     if(!parser.isSet("smoke-test"))controller.enableHome();
-    std::unique_ptr<sidera::DuelAudio> audio;
     // 后台自动验证不打开音频设备，也不打扰用户正在使用的电脑。
     if(QGuiApplication::platformName()!="offscreen" && !parser.isSet("smoke-test") && !parser.isSet("connection-check")) {
-        audio=std::make_unique<sidera::DuelAudio>();audio->setRoot(controller.dataRoot());
-        QObject::connect(&controller,&sidera::ClientController::catalogChanged,&app,[&]{audio->setRoot(controller.dataRoot());});
-        const auto play=[&](const QString& name){audio->play(controller.soundPaths(name));};
-        QObject::connect(&controller,&sidera::ClientController::uiSoundRequested,audio.get(),play);
-        QObject::connect(&controller.duelSession(),&sidera::DuelSession::soundRequested,audio.get(),play);
-        const auto updateMusic=[&]{
+        auto* audio=controller.audio();
+        audio->setRoot(controller.dataRoot());
+        QObject::connect(&controller,&sidera::ClientController::catalogChanged,audio,[&controller,audio]{audio->setRoot(controller.dataRoot());});
+        const auto play=[&controller,audio](const QString& name){audio->play(controller.soundPaths(name));};
+        QObject::connect(&controller,&sidera::ClientController::uiSoundRequested,audio,play);
+        QObject::connect(&controller.duelSession(),&sidera::DuelSession::soundRequested,audio,play);
+        const auto updateMusic=[&controller,audio]{
             const auto info=controller.duelSession().info();QString scene="menu";
             if(info.value("finished").toBool())scene=info.value("winner").toInt()==0?"win":"lose";
             else if(controller.duelSession().inDuel()) {
@@ -179,7 +179,7 @@ int main(int argc, char* argv[]) {
             }
             audio->setScene(scene);
         };
-        QObject::connect(&controller.duelSession(),&sidera::DuelSession::changed,&app,updateMusic);updateMusic();
+        QObject::connect(&controller.duelSession(),&sidera::DuelSession::changed,audio,updateMusic);updateMusic();
     }
     sidera::ReplayVideo video(controller);
     sidera::ClientRelease clientRelease;
