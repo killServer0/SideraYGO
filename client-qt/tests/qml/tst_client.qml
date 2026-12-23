@@ -234,6 +234,71 @@ Item {
                 verify(!second.visible && !third.visible && !fourth.visible)
             } finally { data.when=false }
         }
+        function test_newQuestionRightClickGuard() {
+            const root=ui.contentItem, control=item("duelInteraction"), dialog=item("responseDialog")
+            const bindings=[]
+            function bind(target,property,value) {
+                bindings.push(createTemporaryObject(temporaryBinding,root,{target,property,value}))
+            }
+            function chain(serial) {
+                testSession.request={serial,message:16,respondingToChain:true,
+                    responseLink:{number:1,player:1,code:14558127,location:2},
+                    options:[{index:0,location:2,instance:client.scene.ownHand[0].instance},{index:1,decline:true}]}
+                tryCompare(item("chainQuestion"),"visible",true)
+                waitForRendering(root)
+            }
+            function effect(serial,message) {
+                testSession.request={serial,message,title:"是否发动效果？",min:1,max:1,options:[{label:"是"},{label:"否"}]}
+                tryCompare(dialog,"requestSerial",serial)
+                tryCompare(dialog,"visible",true)
+                waitForRendering(root)
+            }
+            try {
+                bind(control,"session",testSession)
+                bind(control,"showSignal",true)
+                bind(dialog,"session",testSession)
+                mousePress(root,200,500,Qt.RightButton)
+                chain(6001)
+                wait(230)
+                mouseRelease(root,200,500,Qt.RightButton)
+                compare(testSession.answerCount,0,"弹出前按下不能跳过新问题")
+                chain(6002)
+                mouseClick(root,200,500,Qt.RightButton)
+                compare(testSession.answerCount,0,"连续询问按新序号保护")
+                mousePress(root,200,500,Qt.RightButton)
+                wait(230)
+                mouseRelease(root,200,500,Qt.RightButton)
+                compare(testSession.answerCount,0,"保护期内按下，松开时不补交")
+                mouseClick(root,200,500,Qt.RightButton)
+                compare(testSession.answeredSerial,6002)
+                compare(testSession.answeredChoices,[1])
+                chain(6003)
+                mouseClick(item("chainYes"))
+                compare(control.acceptedSerial,6003,"左键立即可用")
+                mouseClick(root,200,500,Qt.RightButton)
+                verify(control.chainAsking,"仍可立即退回询问")
+                effect(6004,12)
+                mouseClick(root,200,500,Qt.RightButton)
+                compare(testSession.answerCount,1)
+                mousePress(dialog.contentItem,12,12,Qt.RightButton)
+                wait(230)
+                mouseRelease(dialog.contentItem,12,12,Qt.RightButton)
+                compare(testSession.answerCount,1)
+                mousePress(dialog.contentItem,12,12,Qt.RightButton)
+                effect(6005,13)
+                mouseRelease(dialog.contentItem,12,12,Qt.RightButton)
+                mouseClick(dialog.contentItem,12,12,Qt.RightButton)
+                compare(testSession.answerCount,1)
+                wait(230)
+                mouseClick(dialog.contentItem,12,12,Qt.RightButton)
+                compare(testSession.answeredSerial,6005)
+                compare(testSession.answerCount,2)
+                compare(testSession.answeredChoices,[1])
+            } finally {
+                testSession.request=({})
+                for(const b of bindings)b.when=false
+            }
+        }
         function test_classicBoard() {
             ui.width=1600; ui.height=900
             waitForRendering(ui.contentItem)

@@ -30,6 +30,7 @@ Item {
     property var targetHints: []
     property bool deckChoices: false
     readonly property bool trayOpen: cardGallery.opened || pileTray.opened
+    readonly property bool chainPromptVisible: turnSignal.chainPromptVisible
     // 只标出眼前要回答的询问。自由行动、临时翻看卡堆和展开连锁都不催促玩家。
     readonly property bool dockNeedsInput: request.serial !== undefined && !commandRequest
         && (positions.visible || turnSignal.dockPromptVisible

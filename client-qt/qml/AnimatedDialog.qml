@@ -71,6 +71,7 @@ Dialog {
         }
     }
     property bool rightClickEnabled: false
+    property var rightClickTarget: null
     signal rightClicked()
     // 覆盖完整弹框，包括标题和内边距；只接收右键，左键仍交给原控件。
     MouseArea {
@@ -78,7 +79,12 @@ Dialog {
         anchors.fill: parent; z: 10000
         enabled: dialog.visible && dialog.rightClickEnabled
         acceptedButtons: Qt.RightButton
-        onClicked: dialog.rightClicked()
+        property var pressedTarget
+        onPressed: pressedTarget = dialog.rightClickTarget ? dialog.rightClickTarget() : null
+        onClicked: {
+            if (!dialog.rightClickTarget || (pressedTarget !== null && pressedTarget === dialog.rightClickTarget()))
+                dialog.rightClicked()
+        }
     }
     enter: Transition {
         ParallelAnimation {

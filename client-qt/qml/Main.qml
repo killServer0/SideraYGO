@@ -1734,7 +1734,39 @@ ApplicationWindow {
         id: rightClickArea
         anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible && !sky.settingsOpen
         acceptedButtons: Qt.RightButton
+        // 询问到达后可能还在播动画。等首帧显示再计时，同一询问收放菜单不重新计时。
+        readonly property var serial: duelInteraction.request.serial
+        readonly property bool dialogShown: responseDialog.visible && responseDialog.requestSerial === serial
+        readonly property bool asking: duelInteraction.chainPromptVisible
+            || (dialogShown && (responseDialog.effectQuestion || responseDialog.request.cancelable === true))
+        property var shownSerial
+        property double allowSkipAt: 0
+        onSerialChanged: shownSerial = undefined
+        readonly property bool awaitingFrame: asking && shownSerial !== serial
+        onAwaitingFrameChanged: if (awaitingFrame) window.update()
+        Connections {
+            target: rightClickArea.awaitingFrame ? window : null
+            function onFrameSwapped() {
+                if (!rightClickArea.awaitingFrame) return
+                rightClickArea.allowSkipAt = Date.now() + 200
+                rightClickArea.shownSerial = rightClickArea.serial
+            }
+        }
+        // null 表示丢弃这次按下。按住跨过保护期或换了问题，松开时也不补交。
+        function clickTarget() {
+            if (duelInteraction.promptOpen || duelInteraction.chainExpanded) return "back-" + serial
+            if (dialogShown && (responseDialog.counterPicks.length || responseDialog.selected.length))
+                return "undo-" + serial
+            if (duelInteraction.chainAsking || [12, 13].includes(duelInteraction.request.message)
+                    || (dialogShown && responseDialog.request.cancelable)) {
+                if (!asking || shownSerial !== serial || Date.now() < allowSkipAt) return null
+            }
+            return serial ?? -1
+        }
+        property var pressedTarget
+        onPressed: pressedTarget = clickTarget()
         onClicked: mouse => {
+            if (pressedTarget === null || pressedTarget !== clickTarget()) return
             if(practiceDeckPicker.visible)practiceDeckPicker.close()
             else if(!duelInteraction.promptOpen && responseDialog.visible && responseDialog.rightClickEnabled)responseDialog.rightClicked()
             else if(replayControls.visible && replayControls.atClipBoundary(rightClickArea,mouse.x,mouse.y))
@@ -1756,6 +1788,7 @@ ApplicationWindow {
         incomingRequest: duelInteraction.request
         autoOpen: !duelInteraction.handlesRequest && !openingDuel.handlesRequest
         id: responseDialog
+        rightClickTarget: rightClickArea.clickTarget
         docked: false
         counterAreaWidth: duelField.width
         covered: duelInteraction.trayOpen
