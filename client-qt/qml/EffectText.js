@@ -104,6 +104,17 @@ const events = {
     PHASE_END: /结束阶段/, PHASE_BATTLE: /战斗阶段/, PHASE_STANDBY: /准备阶段/
 }
 
+// 只认直接特召效果持有者，或先用局部变量接收持有者再特召的写法。
+function summonsHandler(operation) {
+    const summon = /\bDuel\.SpecialSummon\(\s*(e:GetHandler\(\)|\w+)\s*,/.exec(operation)
+    if (!summon) return false
+    if (summon[1] === "e:GetHandler()") return true
+    const handler = /\blocal\s+(\w+)\s*=\s*e:GetHandler\(\)/.exec(operation.slice(0, summon.index))
+    if (!handler || handler[1] !== summon[1]) return false
+    const between = operation.slice(handler.index + handler[0].length, summon.index)
+    return !new RegExp("\\b" + handler[1] + "\\s*=(?!=)").test(between)
+}
+
 function score(e, part, hint) {
     if ((part.zone === "monster" && e.Range === "LOCATION_PZONE")
         || (part.zone === "pendulum" && e.Range === "LOCATION_MZONE")) return 0
@@ -134,7 +145,11 @@ function score(e, part, hint) {
         else if (hint && rule[2].test(hint)) points += 1
     }
     if (e.Range === "LOCATION_GRAVE" && /墓地的这张卡|这张卡在墓地/.test(before)) points += 2
-    if (e.Range === "LOCATION_HAND" && /手卡的这张卡|这张卡从手卡|这张卡在手卡/.test(before)) points += 2
+    // 手卡发动的自我特召也会把来源写在处理句中。其他段落可能只在条件里提到特殊召唤。
+    if (e.Range === "LOCATION_HAND") {
+        const fromHand = /手卡的这张卡|这张卡从手卡|这张卡在手卡/.test(before)
+        if (fromHand || (/^这张卡从手卡特殊召唤[。，]/.test(after) && summonsHandler(operation))) points += 2
+    }
     if (/EFFECT_CHANGE_ATTRIBUTE/.test(e.body) && /属性/.test(after)) points += 3
     if (/EFFECT_UPDATE_ATTACK/.test(e.body) && /攻击力|攻守/.test(after)) points += 3
     if (/\bEFFECT_(?:UPDATE|CHANGE)_LEVEL\b/.test(e.body) && /等级/.test(after)) points += 3

@@ -190,6 +190,33 @@ Item {
                 hover(findChild(tray,"card-"+card.instance),card.code,"①","art-"+card.code)
             tray.close()
         }
+        function test_marshmaoSummonTrigger() {
+            room()
+            const cat=10966439
+            send("32"+le(cat)+"000000000004020100000000",
+                 "46"+le(cat)+"00040200000402"+le(cat*16+1)+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===cat && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),cat,"②")
+        }
+        function test_marshmaoHandEffect() {
+            const cat=10966439, engine=client.engine, session=client.session
+            verify(engine.startCustomPractice({main:[cat].concat(Array(39).fill(89631139)),extra:[],side:[]},[cat]))
+            for (const message of [11,18,19]) {
+                tryVerify(()=>!engine.busy && session.request.message===message,10000)
+                const r=session.request
+                const choice=message===11 ? r.options.find(o=>o.code===cat && o.action==="发动效果")
+                    : message===19 ? r.options[1] : r.options[0]
+                verify(!!choice)
+                verify(session.answer(r.serial,[choice.index]))
+                tryVerify(()=>session.request.serial!==r.serial)
+            }
+            tryVerify(()=>!engine.busy && session.request.message===11,10000)
+            ready()
+            const monster=ui.scene.ownMonsters.find(o=>o?.code===cat)
+            verify(!!monster)
+            hover(item("card-"+monster.instance),cat,"①","marshmao")
+        }
         function test_opening() {
             const engine=client.engine, session=client.session
             verify(engine.startCustomPractice({main:[chief,24094653].concat(Array(38).fill(89631139)),extra:[],side:[]},[chief]))

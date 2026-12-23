@@ -706,6 +706,24 @@ TestCase {
         compare(hit(overlay+"\n"+summon,"Duel.Overlay(sc,mg)\nDuel.SpecialSummon(sc,SUMMON_TYPE_XYZ,tp,tp,false,false,POS_FACEUP)")?.text,summon)
     }
 
+    function test_handSelfSummonAndOtherSummon() {
+        const code=10966439, desc=code*16
+        const first="①：自己场上没有怪兽的场合才能发动。这张卡从手卡特殊召唤。"
+        const second="②：这张卡召唤·特殊召唤的场合才能发动。从自己墓地把1张卡加入手卡。同调怪兽的效果特殊召唤的场合，也能作为代替把1张卡放置。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(id,0))\ne:SetType(EFFECT_TYPE_IGNITION)\n"
+            +"e:SetRange(LOCATION_HAND)\ne:SetCountLimit(1,id)\ne:SetOperation(s.op)\nc:RegisterEffect(e)\n"
+            +"function s.op(e,tp)\nlocal c=e:GetHandler()\nDuel.SpecialSummon(c,0,tp,tp,false,false,POS_FACEUP)\nend"
+        const hit=(script,text=first+"\n"+second,use={sameInstance:false})=>
+            Effects.locate(text,{code,source:script,location:2},desc,0,use)
+        compare(hit(source)?.text,first)
+        compare(hit(source,second+"\n"+first,null)?.text,first)
+        compare(hit(source.replace("Summon(c,","Summon(e:GetHandler(),"))?.text,first)
+        compare(hit(source.replace("Summon(c,","Summon(tc,")),null)
+        compare(hit(source.replace("Duel.SpecialSummon","c=tc\nDuel.SpecialSummon")),null)
+        compare(hit(source.replace("LOCATION_HAND","LOCATION_MZONE")),null)
+        compare(hit(source,first+"\n"+first.replace("①","②")),null)
+    }
+
     function test_summonTriggersWithoutDescription() {
         // 亚马逊的战士长，①在手牌发动，②的召唤和特殊召唤注册共用一次。
         const body="这个卡名的①②的效果1回合各能使用1次。\n"
