@@ -171,6 +171,9 @@ Rectangle {
             clip: true
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: SideraScrollBar {
+                anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+            }
             // 隔开 ScrollView 对 TextArea 光标的自动跟随，结算换色时保留阅读位置。
             Item {
                 implicitHeight: body.contentHeight
@@ -212,7 +215,7 @@ Rectangle {
                     font.letterSpacing: panel.stacked ? 0.4 : 0
                     font.pixelSize: panel.inSidebar ? Math.round((panel.stacked ? 22 : 18) * panel.effectPercent / 100) : 14
                     padding: 0
-                    rightPadding: panel.inSidebar ? 5 : 6
+                    rightPadding: Math.max(panel.inSidebar ? 5 : 6, scroll.effectiveScrollBarWidth)
                     background: null
                     function sourceLine(start) {
                         // 换行、字号或高亮变化都会更新富文本布局。

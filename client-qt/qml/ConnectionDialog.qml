@@ -34,7 +34,10 @@ AnimatedDialog {
     component Choice: ComboBox {
         id: combo
         popup.background: AstralGlass { floating: true; tintOpacity: 1 }
-        delegate: GlassInput.ChoiceRow { owner: combo }
+        readonly property int rowHeight: 36
+        popup.height: Math.min(count, 9) * rowHeight
+        popup.contentItem: GlassInput.ChoiceList { owner: combo }
+        delegate: GlassInput.ChoiceRow { owner: combo; height: combo.rowHeight }
         Layout.fillWidth: true; Layout.minimumWidth: 0; implicitHeight: 36
         background: GlassInput {}
         contentItem: Label { text: combo.displayText; color: Theme.text; leftPadding: 8; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
@@ -265,6 +268,9 @@ AnimatedDialog {
         }
         ScrollView {
             visible: dialog.showSession
+            ScrollBar.vertical: SideraScrollBar {
+                anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+            }
             Layout.fillWidth:true;Layout.fillHeight:true;clip:true
             TextArea {text:dialog.session.messages.join("\n");readOnly:true;activeFocusOnPress:false;cursorVisible:false;cursorDelegate:Item{} wrapMode:TextEdit.Wrap;color:Theme.secondary;font.pixelSize:12;background:null}
         }

@@ -96,7 +96,7 @@ Item {
                     && modelData.seat !== undefined && modelData.seat === prior.seat
                     && modelData.self === prior.self && modelData.author === prior.author && modelData.side === prior.side
                 readonly property real gutter: 38
-                width: ListView.view.width - 8
+                width: ListView.view.width - 12
                 height: bubbleRow.y + bubbleRow.height
                 AccountAvatar {
                     objectName: "chatAvatar"

@@ -355,7 +355,7 @@ FocusScope {
                             clip: true
                             model: deckList.delegateModel
                             currentIndex: deckList.keyboardIndex >= 0 ? deckList.keyboardIndex : deckList.highlightedIndex
-                            ScrollBar.vertical: ScrollBar {}
+                            ScrollBar.vertical: SideraScrollBar {}
                             Label { anchors.centerIn: parent; visible: !deckList.count; text: "没有匹配的卡组"; color: Theme.muted }
                         }
                     }
@@ -406,6 +406,7 @@ FocusScope {
                 id: editorList
                 readonly property int rowHeight: 42
                 popup.height: Math.min(count, 9) * rowHeight
+                popup.contentItem: GlassInput.ChoiceList { owner: editorList }
                 popup.background: AstralGlass { floating: true; tintOpacity: 1 }
                 delegate: GlassInput.ChoiceRow { owner: editorList; height: editorList.rowHeight }
                 Layout.preferredWidth: 212; Layout.maximumWidth: 242; Layout.minimumWidth: 176
@@ -571,10 +572,10 @@ FocusScope {
                         // 相同数量的结果直接换内容，不销毁首屏全部卡位。
                         model: dialog.matches.length
                         readonly property int columns: Math.max(2, Math.floor(width / 82))
-                        cellWidth: Math.floor(width / columns)
+                        cellWidth: Math.max(1, Math.floor((width - 8) / columns))
                         cellHeight: Math.round((cellWidth - 8) * 254 / 177) + 26
                         boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar {}
+                        ScrollBar.vertical: SideraScrollBar {}
                         Label {
                             objectName: "deckRangeError"
                             anchors.centerIn: parent; visible: !results.count && !!filters.rangeError

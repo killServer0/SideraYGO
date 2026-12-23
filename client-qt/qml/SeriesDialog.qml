@@ -102,7 +102,7 @@ AnimatedDialog {
                 onCurrentIndexChanged: dialog.printIndex = 0
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SideraScrollBar {}
                 delegate: CardSearchResult {
                     required property int index
                     groupTitle: {
@@ -142,7 +142,7 @@ AnimatedDialog {
             contentHeight: dialog.historyHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SideraScrollBar {}
             PublicCardGrid {
                 id: opponent
                 objectName: "recentOpponent"

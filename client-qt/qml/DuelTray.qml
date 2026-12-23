@@ -139,7 +139,7 @@ Control {
     readonly property real extraCardWidth: {
         if (!visibleExtraRows) return 0
         // 两侧给波纹留白，最多三排，更多表侧卡只滚动卡片区。
-        const span = width - prompt.width - actions.width - 50
+        const span = width - prompt.width - actions.width - 50 - (extraRows > visibleExtraRows ? 8 : 0)
         const room = controller.stage.height * 0.66 - 48
         return Math.max(1, Math.min(controller.handCardHeight * 177 / 254,
             span / (extraColumns + (extraColumns - 1) * waveGapRatio),
@@ -377,13 +377,16 @@ Control {
             anchors.right: actions.left
             anchors.top: parent.top; anchors.bottom: parent.bottom
             anchors.margins: 5
+            // 用满牌条上下的留白，避免拖动时按到卡面或来源文字。
+            anchors.topMargin: contentWidth > width ? 0 : 5
+            anchors.bottomMargin: anchors.topMargin
             contentWidth: tray.extraGrid || tray.fitExtra || tray.mainDeck ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
             contentHeight: height + (tray.extraRows - tray.visibleExtraRows) * tray.extraStepY
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: tray.extraGrid ? Flickable.VerticalFlick : Flickable.HorizontalFlick
-            ScrollBar.vertical: ScrollBar { policy: rail.contentHeight > rail.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
-            ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+            ScrollBar.vertical: SideraScrollBar { largeTarget: true }
+            ScrollBar.horizontal: SideraScrollBar { id: cardBar; largeTarget: true }
             WheelHandler {
                 target: null
                 enabled: !tray.extraGrid
@@ -420,10 +423,12 @@ Control {
                         : Math.min(tile.width, tray.offsetFor(position+1) - tray.offsetFor(position))
                     readonly property int order: tray.controller.selected.indexOf(entry.index)
                     readonly property int picked: entry.copies?.filter(i=>tray.controller.selected.includes(i)).length || 0
+                    readonly property real centeredY: (rail.height - height - tray.labelSpace) / 2 - 2
                     x: rail.startX + tray.offsetFor(position)
                     y: tray.mainDeck ? (rail.height - tray.deckHeight + 32)/2 + Math.floor(position/tray.deckColumns)*(height+tray.deckGap)
                         : tray.extraGrid ? (rail.contentHeight - tray.extraRows*tray.extraStepY + tray.extraGap)/2 + Math.floor(position/tray.extraColumns)*tray.extraStepY
-                        : (rail.height - height - tray.labelSpace) / 2 - 2
+                        : rail.contentWidth <= rail.width ? centeredY : Math.min(centeredY,
+                            rail.height - cardBar.hitSize - height - (tray.showSources ? sourceText.height + sourceText.anchors.topMargin : 0))
                     width: tray.tileWidth
                     height: tray.tileHeight
                     z: tile.hovered || tile.actionMenuOpen ? 500 : tile.related || tile.effectActive ? 200 + position : position
@@ -434,6 +439,7 @@ Control {
                         width: tile.width; height: tile.height
                     }
                     Label {
+                        id: sourceText
                         objectName: "materialSource"
                         visible: tray.showSources
                         text: visible ? tray.sourceLabel(slot.entry) : ""

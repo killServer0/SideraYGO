@@ -16,11 +16,22 @@ Rectangle {
         Behavior on color { ColorAnimation { duration: 90 } }
     }
 
+    component ChoiceList: ListView {
+        required property ComboBox owner
+        clip: true
+        model: owner.delegateModel
+        currentIndex: owner.highlightedIndex
+        highlightMoveDuration: 0
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: SideraScrollBar {}
+    }
+
     component ChoiceRow: ItemDelegate {
         required property ComboBox owner
         required property int index
         id: option
         width: owner.width
+        rightPadding: 14
         text: owner.textAt(index)
         highlighted: owner.highlightedIndex === index
         contentItem: Label {

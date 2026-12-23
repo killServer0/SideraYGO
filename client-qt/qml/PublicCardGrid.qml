@@ -43,7 +43,7 @@ Item {
         readonly property int columns: panel.siding ? 4 : 8
         cellWidth: Math.max(8,Math.floor((width-(panel.siding ? 8 : 0))/columns))
         cellHeight: Math.round(Math.max(1,cellWidth-6)*254/177)+6
-        ScrollBar.vertical: ScrollBar { policy: cards.contentHeight>cards.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        ScrollBar.vertical: SideraScrollBar {}
         delegate: CardTile {
             id: tile
             required property int modelData

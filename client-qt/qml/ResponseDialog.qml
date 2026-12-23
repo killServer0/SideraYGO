@@ -250,14 +250,14 @@ AnimatedDialog {
                 clip: true
                 contentWidth: width; contentHeight: questionBody.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SideraScrollBar {}
                 Connections {
                     target: dialog
                     function onRequestSerialChanged(){questionScroll.contentY=0}
                 }
                 Column {
                     id: questionBody
-                    width: questionScroll.width-6
+                    width: questionScroll.width-12
                     y: Math.max(0,(questionScroll.height-height)/2)
                     spacing: 3
                     Text {
@@ -315,7 +315,7 @@ AnimatedDialog {
             Layout.maximumHeight: dialog.docked ? maskGrid.implicitHeight : Infinity
             contentWidth:width; contentHeight:maskGrid.implicitHeight
             clip:true; boundsBehavior:Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SideraScrollBar {}
             Connections {
                 target:dialog
                 function onRequestSerialChanged(){maskViewport.contentY=0}
@@ -407,7 +407,7 @@ AnimatedDialog {
             orientation:dialog.horizontalChoices ? ListView.Horizontal : ListView.Vertical
             spacing: dialog.horizontalChoices ? 10 : 6
             interactive:!dialog.horizontalChoices && contentHeight>height
-            ScrollBar.vertical: ScrollBar {policy:choices.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff}
+            ScrollBar.vertical: SideraScrollBar { visible: choices.interactive }
             delegate: ItemDelegate {
                 id: choice
                 required property var modelData
@@ -493,7 +493,7 @@ AnimatedDialog {
                     visible: !parent.count; color: Theme.muted
                     text: "没有符合条件的卡片"
                 }
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: SideraScrollBar {}
                 spacing: 4
                 delegate: CardSearchResult {
                     implicitHeight: dialog.docked ? 66 : 76

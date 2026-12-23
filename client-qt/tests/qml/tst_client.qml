@@ -1449,6 +1449,84 @@ Item {
             compare(testSession.answeredChoices,[1,2])
             compare(testSession.answerCount,1)
         }
+        function test_cardScrollDrag_data() {
+            return ["grave","banished","extra","overlay","selection","counters"].map(tag=>({tag}))
+        }
+        function test_cardScrollDrag(data) {
+            const cards=Array.from({length:42},(_,i)=>Object.assign({},client.cardInfo(89631139),{
+                code:89631139,index:i,instance:9000+i,sequence:i,known:true,faceDown:false,
+                relativePlayer:0,location:i%2 ? 16 : 32,available:2}))
+            const vertical=data.tag==="extra"
+            let view, dialog, tray
+            if(data.tag==="counters") {
+                testSession.request={serial:989,message:22,mode:"counters",title:"移除指示物",options:cards,counterRequired:2}
+                dialog=createTemporaryObject(responseComponent,ui.contentItem,{session:testSession,counterAreaWidth:720})
+                tryCompare(dialog,"opened",true)
+                view=findChild(dialog.contentItem,"counterList")
+            } else {
+                const board=createTemporaryObject(boardFixture,ui.contentItem)
+                const control=board.control
+                tray=control.pileView
+                if(data.tag==="selection") {
+                    testSession.request={serial:989,message:15,mode:"cards",min:1,max:1,options:cards}
+                    tray=control.gallery
+                } else if(data.tag==="overlay") {
+                    board.field.scene={ownMonsters:[{instance:701,code:89631139,known:true,overlayCards:cards}]}
+                    control.browseMaterials(701,0)
+                } else {
+                    const location=vertical ? 64 : data.tag==="grave" ? 16 : 32
+                    board.field.scene={ownExtra:cards,ownGrave:cards,ownBanished:cards}
+                    control.browseZone(0,location)
+                }
+                tryCompare(tray,"opened",true)
+                view=findChild(tray,"galleryGrid")
+            }
+            const bar=vertical ? view.ScrollBar.vertical : view.ScrollBar.horizontal
+            tryVerify(()=>bar.visible && bar.size>0 && bar.size<1)
+            waitForRendering(view)
+            compare(vertical ? bar.width : bar.height,24)
+            verify(bar.contentItem.opacity>0.5)
+            if(dialog) {
+                const plus=findChild(view,"counterPlus-0")
+                verify(plus.mapToItem(bar,0,plus.height).y<=0)
+            } else if(vertical) {
+                const last=findChild(view,"extraDeckCard-9")
+                verify(last.mapToItem(bar,last.width,0).x<=0)
+            } else {
+                const edge=findChild(view,data.tag==="selection" ? "materialSource" : data.tag==="overlay" ? "overlayCard-9000" : "card-9000")
+                verify(edge.mapToItem(bar,0,edge.height).y<=0)
+            }
+            // 从可见滑块两侧的透明留白分别按下，拖到另一端再拖回来。
+            for(const forward of [true,false]) {
+                const cross=forward ? 2 : 22
+                const span=vertical ? bar.height : bar.width
+                const start=span*(bar.visualPosition+bar.visualSize/2)
+                const end=forward ? span-1 : 1
+                mousePress(bar,vertical ? cross : start,vertical ? start : cross)
+                verify(bar.pressed)
+                mouseMove(bar,vertical ? cross : end,vertical ? end : cross,30)
+                mouseRelease(bar,vertical ? cross : end,vertical ? end : cross)
+                tryVerify(()=>forward ? (vertical ? view.atYEnd : view.atXEnd)
+                                      : (vertical ? view.atYBeginning : view.atXBeginning))
+                compare(testSession.answerCount,0)
+                if(dialog)compare(dialog.counterTotal,0)
+                else verify(tray.opened)
+            }
+        }
+        function test_effectScrollVisibility() {
+            const panel=createTemporaryObject(translationPanel,ui.contentItem)
+            const view=findChild(panel,"detailEffectScroll")
+            const bar=view.ScrollBar.vertical
+            panel.card={code:89631139,name:"青眼白龙",text:"短卡文"}
+            tryCompare(bar,"visible",false)
+            panel.card={code:89631139,name:"青眼白龙",text:"这是一段需要向下滚动的卡文。\n".repeat(40)}
+            tryCompare(bar,"visible",true)
+            fuzzyCompare(bar.height,view.height,1)
+            fuzzyCompare(bar.x+bar.width,view.width,1)
+            verify(bar.contentItem.opacity>0.5)
+            panel.card={code:89631139,name:"青眼白龙",text:"短卡文"}
+            tryCompare(bar,"visible",false)
+        }
         function test_counterScrollKeepsAmountsAndOriginalOrder() {
             const options=Array.from({length:12},(_,i)=>({code:89631139,available:i+1}))
             testSession.request={serial:981,message:22,mode:"counters",title:"移除 3 个魔力指示物",counterRequired:3,options}

@@ -105,7 +105,7 @@ AnimatedDialog {
             spacing: 4
             model: dialog.games
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SideraScrollBar {}
             delegate: ItemDelegate {
                 id: row
                 required property var modelData

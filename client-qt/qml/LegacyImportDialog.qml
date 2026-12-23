@@ -137,7 +137,7 @@ AnimatedDialog {
             Layout.preferredHeight: Math.min(5,count)*36
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SideraScrollBar {}
             model: group.unfolded ? group.names : []
             delegate: ItemDelegate {
                 id: row

@@ -116,7 +116,7 @@ AnimatedDialog {
                     model: dialog.mentions
                     currentIndex: dialog.page?.selected ?? -1
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: SideraScrollBar {}
                     delegate: CardSearchResult {
                         required property int index
                         selected: dialog.page?.selected === index

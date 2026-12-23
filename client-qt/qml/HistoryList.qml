@@ -6,7 +6,7 @@ ListView {
     id: list
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    ScrollBar.vertical: ScrollBar {
+    ScrollBar.vertical: SideraScrollBar {
         id: bar
         // 拖动滚动条直接改变 contentY，不触发 ListView 的 movementEnded。
         onPressedChanged: {

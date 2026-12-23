@@ -175,7 +175,7 @@ AnimatedDialog {
                         }
                     }
                     model:dialog.showingHistory?dialog.account.history:[]
-                    ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
+                    ScrollBar.vertical: SideraScrollBar {}
                     delegate:Rectangle {
                         required property var modelData
                         readonly property color resultInk: modelData.result === "胜利" ? Theme.own

@@ -51,7 +51,7 @@ Item {
         if(life)return "history-life"
         return "history-card"
     }
-    width: Math.max(0,ListView.view.width-6)
+    width: Math.max(0,ListView.view.width-12)
     readonly property bool damageBelow: life && kind==="attack" && !expanded
         && result.x < origin.x+size+gap+verbText.implicitWidth+(grouped ? 76 : verbText.after+gap)
     readonly property real rightEdge: damageBelow ? width : result.x-(life && grouped ? gap : 0)

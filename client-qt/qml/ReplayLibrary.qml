@@ -184,6 +184,9 @@ AnimatedDialog {
                 Layout.preferredHeight: 138
                 clip: true
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical: SideraScrollBar {
+                    anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
+                }
                 background: Rectangle { color: Qt.alpha(Theme.canvas, 0.38); radius: 2 }
                 TextArea {
                     objectName: "replayFailureDetail"
@@ -511,7 +514,7 @@ AnimatedDialog {
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
             model: library.catalog
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: SideraScrollBar {}
             delegate: ItemDelegate {
                 id: row
                 required property int index

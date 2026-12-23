@@ -18,7 +18,9 @@ Item {
     readonly property int sideWidth: prompt.width + actions.width
     readonly property int columns: Math.max(1, Math.floor((maximumWidth - sideWidth) / slotWidth))
     implicitWidth: sideWidth + slotWidth * Math.min(columns, options.length)
-    implicitHeight: 188
+    // 加减键下方原有 11 像素留白，溢出时补足拖动区，保持卡图和按钮尺寸。
+    readonly property int extraSpace: options.length > columns ? counterBar.hitSize - 11 : 0
+    implicitHeight: 188 + extraSpace
     function positionViewAtBeginning() { cards.positionViewAtBeginning() }
 
     Column {
@@ -76,7 +78,7 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: picker.options
-        ScrollBar.horizontal: ScrollBar { policy: cards.contentWidth > cards.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+        ScrollBar.horizontal: SideraScrollBar { id: counterBar; largeTarget: true }
         WheelHandler {
             enabled: cards.contentWidth > cards.width
             target: null
@@ -93,7 +95,7 @@ Item {
             required property int index
             readonly property int amount: picker.amounts[index] || 0
             width: picker.slotWidth
-            height: cards.height
+            height: cards.height - picker.extraSpace
             CardTile {
                 id: tile
                 objectName: "counterCard-" + slot.index
