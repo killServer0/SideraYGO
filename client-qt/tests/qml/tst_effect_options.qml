@@ -677,6 +677,29 @@ TestCase {
         compare(hint(source.replace("EFFECT_FLAG_CLIENT_HINT","0")),null)
     }
 
+    function test_summonTriggersWithoutDescription() {
+        // 亚马逊的战士长，①在手牌发动，②的召唤和特殊召唤注册共用一次。
+        const body="这个卡名的①②的效果1回合各能使用1次。\n"
+            +"①：自己场上没有怪兽的场合才能发动。这张卡从手卡特殊召唤。\n"
+            +"②：这张卡召唤·特殊召唤的场合才能发动。从卡组把1张「融合」在自己场上盖放。"
+        const source="local e1=Effect.CreateEffect(c)\ne1:SetType(EFFECT_TYPE_IGNITION)\n"
+            +"e1:SetRange(LOCATION_HAND)\ne1:SetCategory(CATEGORY_SPECIAL_SUMMON)\ne1:SetCountLimit(1,id)\nc:RegisterEffect(e1)\n"
+            +"local e2=Effect.CreateEffect(c)\ne2:SetType(EFFECT_TYPE_SINGLE+EFFECT_TYPE_TRIGGER_O)\n"
+            +"e2:SetCode(EVENT_SUMMON_SUCCESS)\ne2:SetCategory(CATEGORY_SSET)\ne2:SetCountLimit(1,id+o)\n"
+            +"e2:SetOperation(s.ssop)\nc:RegisterEffect(e2)\nlocal e3=e2:Clone()\ne3:SetCode(EVENT_SPSUMMON_SUCCESS)\nc:RegisterEffect(e3)"
+        const hit=(location,script=source,use=null,text=body)=>Effects.locate(text,
+            {code:50486289,source:script,location},0,0,use)
+        const used={sameInstance:false}
+        for (const use of [null,used]) {
+            compare(hit(2,source,use)?.text,body.split("\n")[1])
+            compare(hit(4,source,use)?.text,body.split("\n")[2])
+        }
+        compare(hit(16),null)
+        compare(hit(4,source.replace("TYPE_SINGLE","TYPE_FIELD")),null)
+        compare(hit(4,source.replace("e3:SetCode","e3:SetCountLimit(1,id+2*o)\ne3:SetCode"),used),null)
+        compare(hit(4,source,used,body.replace("召唤·特殊召唤","召唤")+"\n③：这张卡特殊召唤的场合才能发动。盖放。"),null)
+    }
+
     function test_noDescriptionUsesActivationLocation() {
         // 连接栗子球的两个注册都没有 SetDescription，①解放自身后所在区域会变化。
         const body="1星怪兽1只\n这个卡名的②的效果1回合只能使用1次。\n"

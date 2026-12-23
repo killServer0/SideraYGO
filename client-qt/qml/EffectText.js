@@ -405,6 +405,24 @@ const activationZones = {
     LOCATION_GRAVE:16, LOCATION_REMOVED:32, LOCATION_EXTRA:64
 }
 
+// 自身召唤成功的单体诱发通常不写 SetRange。场上监听其他卡召唤的效果不能这样推断。
+function selfSummonTrigger(e) {
+    return (e.Code === "EVENT_SUMMON_SUCCESS" || e.Code === "EVENT_SPSUMMON_SUCCESS")
+        && /^EFFECT_TYPE_SINGLE\s*[+|]\s*EFFECT_TYPE_TRIGGER_[OF]$/.test(e.Type)
+}
+
+function activationZone(e) {
+    if (e.Range === undefined && selfSummonTrigger(e)) return activationZones.LOCATION_MZONE
+    return Object.prototype.hasOwnProperty.call(activationZones,e.Range) ? activationZones[e.Range] : 0
+}
+
+// 同一效果可分别注册召唤和特殊召唤。保留两个事件，由 bestPart 再核对是否指向同一段。
+function sameSummonEffect(a, b) {
+    return selfSummonTrigger(a) && selfSummonTrigger(b) && a.Code !== b.Code
+        && a.Operation && a.Operation === b.Operation && a.CountLimit === b.CountLimit
+        && a.Type === b.Type && a.Target === b.Target && a.Cost === b.Cost && a.Category === b.Category
+}
+
 function summonPart(text, parts, effects, origins) {
     const label = /(?:这个卡名|「[^」\n]+」)的([①-⑳])的方法的特殊召唤1回合只能有1次/.exec(text)
     if (!label || effects.length !== 1 || !/^1\s*,\s*(?:id\b|\d+\b)/.test(effects[0].CountLimit || "")) return null
@@ -490,11 +508,10 @@ function locate(text, context, description, selectedOption, use) {
     const branch = resolved ? resolved.branch : null
     if (resolved) matches = resolved.matches
     if (!part && !description && parts.length > 1) {
-        // 无描述号时，其他候选的范围缺失或动态生成也不能排除它们。
-        if (!context.location || effects.some(e => e.id < 0)
-            || matches.some(e => !Object.prototype.hasOwnProperty.call(activationZones,e.Range))) return null
-        matches = matches.filter(e => activationZones[e.Range] === context.location)
-        if (matches.length !== 1) return null
+        // 无描述号时，无法确定发动区域的候选也不能排除。
+        if (!context.location || effects.some(e => e.id < 0) || matches.some(e => !activationZone(e))) return null
+        matches = matches.filter(e => activationZone(e) === context.location)
+        if (matches.length !== 1 && !(matches.length === 2 && sameSummonEffect(matches[0],matches[1]))) return null
     }
     if (!part) part = !parts.length ? legacyPart(text, effects)
         : parts.length === 1 && isChoice(parts[0]) ? parts[0] : bestPart(parts, matches, context.hint)
