@@ -28,7 +28,7 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 下载完整包后退出游戏，运行 `SideraYGO-Setup.exe`，保留原安装位置，无需先卸载。正常安装仅在本机版本更旧时切换。安装器只包含程序，不携带玩家数据或游戏资源。开发包、手动拷贝的目录、被占用或损坏的安装目录不保证能直接覆盖。安装器不联网追踪版本，旧下载文件不能保证装到最新，建议从本次发行页重新下载。
 
-国内镜像位于 [Gitee](https://gitee.com/xyk_one/SideraYGO)，只用于玩家手动下载。镜像源码与附件需要分别同步。对同一公开提交创建 `build-N` 标签，上传已经核验来源的同一个安装包。准备启用时随本版日志提交 `docs/release-notes/N.gitee.txt`，内容为 `xyk_one/SideraYGO`。核对 Gitee 标签提交、匿名下载及 SHA-256 后再切换更新清单。无法提供该版本镜像时不要声明镜像。安装了支持该字段的助手后，下次发现带镜像的版本才显示 Gitee 入口。
+国内镜像位于 [Gitee](https://gitee.com/xyk_one/SideraYGO)，只用于玩家手动下载。镜像源码与附件需要分别同步。对同一公开提交创建 `build-N` 标签，上传已经核验来源的同一个安装包。准备启用时随本版日志提交 `docs/release-notes/N.gitee.txt`，内容为 `xyk_one/SideraYGO`。核对 Gitee 标签提交、匿名下载及 SHA-256 后再切换更新清单。无法提供该版本镜像时不要声明镜像。从 Build 14 起，只有目标版本的签名清单声明镜像时才显示 Gitee 入口。每次发布都要单独上传附件，不能仅同步 Git 标签。玩家端只显示下载进度和手动下载入口，更新日志和群公告不列出自动线路名称。
 
 #### 玩家更新日志
 
@@ -48,7 +48,7 @@ Get-FileHash .\SideraYGO-Setup.exe -Algorithm SHA256
 
 [Build 13](https://github.com/srds-labs/SideraYGO/releases/tag/build-13) 是原包补发。摘要相同表示文件一致。对应源码依据当时的发行记录标注，未追补 GitHub 构建来源证明。
 
-从下一版起，使用 [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) 和该版 Release 中的完整提交号验证安装包。每版附带可直接复制的命令。验证成功表示该文件与指定仓库、工作流和提交的[构建证明](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)相符，不能替代代码审核或独立复现。
+从 Build 14 起，使用 [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) 和该版 Release 中的完整提交号验证安装包。每版附带可直接复制的命令。验证成功表示该文件与指定仓库、工作流和提交的[构建证明](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)相符，不能替代代码审核或独立复现。
 
 #### 正式发布
 
@@ -71,12 +71,16 @@ Get-FileHash .\SideraYGO-Setup.exe -Algorithm SHA256
 
 #### 下次推送内容
 
-- [手牌自我特殊召唤效果的已用标记](https://github.com/srds-labs/SideraYGO/commit/c2d45a86cc818eae40411360836f58730e44b0fe) 在 Fix1 打包后合入，留待后续发布。
+暂无待发布条目。
 
 #### 已发布版本
 
+- 2026-12-24 · Build 14 · [玩家更新日志](release-notes/14.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/8a47ba2308d4f57a27f24a3dbc81e75225d58011) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51384465775) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-14) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-14)
+- 加入对局设置、选牌与撤回、重连提示、同场录像分组、视频导出改进，修复手牌自我特殊召唤的已用标记和部分多语言卡文。新助手提供定期检查、自动选线、速度与剩余时间、跨进程续传和手动下载。
+- Build 12、13 已分别通过正式源直升 14 的隔离验证。首次升级仍由旧助手执行。此次从 Build 13 升级涉及四个组件，共 57,426,081 字节。完整安装包为 41,837,751 字节，可退出游戏后安装到原目录。已核对两个平台的标签提交，GitHub、Gitee 和网站匿名下载的安装包均与本地归档逐字节一致。
+
 - 2026-12-23 · Build 12 Fix1（构建 13）· [玩家更新日志](release-notes/13.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/b41b1d945bdd1d0d096e30c6bc6eb19f37312400)
-- 客户端更新源和网站安装包均为构建 13。恢复辅助开关、泡影列、重复诱发合并、时点询问、取对象动画、悬停节奏、登录换焦和聊天滚动。发布前开始比对上版实际发行源码、测试和客户端功能标识。
+- 恢复辅助开关、泡影列、重复诱发合并、时点询问、取对象动画、悬停节奏、登录换焦和聊天滚动。发布前开始比对上版实际发行源码、测试和客户端功能标识。
 
 - 2026-12-23 · Build 12 · [玩家更新日志](release-notes/12.txt) · [发布源码及改动明细](https://github.com/srds-labs/SideraYGO/blob/d8e787dd3b6f1322138033f9b85318c20ee3bc26/docs/resource-updates.md#下次推送内容)
 - 客户端更新源与网站安装包同步为 Build 12。Build 10 和 11 的更新弹窗仍使用旧界面，升级后可在「设置 → 关于 → 更新日志」查看本次改动。Build 12 收到后续更新时默认展开新版本日志。
