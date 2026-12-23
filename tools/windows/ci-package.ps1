@@ -29,7 +29,9 @@ try {
     Write-Warning "本次直接用 MSVC 编译。$($_.Exception.Message)"
 }
 try {
-    & "$root/client-qt/build.ps1" -Ninja -CompilerLauncher $launcher -QtPath $QtPath -Deploy -Focus $Focus
+    $options = @{}
+    if ($env:GITHUB_ACTIONS -eq 'true') { $options.ProbeCache = "$env:SCCACHE_DIR/native-probes.txt" }
+    & "$root/client-qt/build.ps1" -Ninja -CompilerLauncher $launcher -QtPath $QtPath -Deploy -Focus $Focus @options
 } finally {
     if ($launcher) {
         $status = $LASTEXITCODE

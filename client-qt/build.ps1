@@ -6,7 +6,8 @@
     [string]$DataRoot,
     [string]$Focus,
     [switch]$Ninja,
-    [string]$CompilerLauncher
+    [string]$CompilerLauncher,
+    [string]$ProbeCache
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -21,8 +22,13 @@ if ($Ninja) {
 } else {
     $configure += '-G', 'Visual Studio 17 2022', '-A', 'x64'
 }
-& cmake @configure
-if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端配置失败' }
+if ($Ninja -and $ProbeCache) {
+    . "$repoRoot/tools/windows/cmake-probes.ps1"
+    Invoke-SideraConfigure $configure $repoRoot $buildPath $QtPath $ProbeCache
+} else {
+    & cmake @configure
+    if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端配置失败' }
+}
 $targetArgs = @()
 if ($Focus) {
     . (Join-Path $repoRoot 'tools/windows/focused-tests.ps1')

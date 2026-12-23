@@ -240,6 +240,12 @@ Item {
             function bind(target,property,value) {
                 bindings.push(createTemporaryObject(temporaryBinding,root,{target,property,value}))
             }
+            function checkSkipBoundary(serial) {
+                const area=item("rightClickArea")
+                tryCompare(area,"shownSerial",serial)
+                compare(area.clickTarget(area.shownAt+119),null)
+                compare(area.clickTarget(area.shownAt+120),serial)
+            }
             function chain(serial) {
                 testSession.request={serial,message:16,respondingToChain:true,
                     responseLink:{number:1,player:1,code:14558127,location:2},
@@ -263,6 +269,7 @@ Item {
                 mouseRelease(root,200,500,Qt.RightButton)
                 compare(testSession.answerCount,0,"弹出前按下不能跳过新问题")
                 chain(6002)
+                checkSkipBoundary(6002)
                 mouseClick(root,200,500,Qt.RightButton)
                 compare(testSession.answerCount,0,"连续询问按新序号保护")
                 mousePress(root,200,500,Qt.RightButton)
@@ -278,6 +285,7 @@ Item {
                 mouseClick(root,200,500,Qt.RightButton)
                 verify(control.chainAsking,"仍可立即退回询问")
                 effect(6004,12)
+                checkSkipBoundary(6004)
                 mouseClick(root,200,500,Qt.RightButton)
                 compare(testSession.answerCount,1)
                 mousePress(dialog.contentItem,12,12,Qt.RightButton)
