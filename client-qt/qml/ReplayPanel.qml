@@ -16,6 +16,10 @@ Rectangle {
     readonly property bool clipped: firstStep>1 || endStep<session.replayLength
     readonly property bool exporting: !!exporter && exporter.busy
     readonly property bool hasVideo: !!exporter && !!String(exporter.folder)
+    function atClipBoundary(source, x, y) {
+        return clipped && (startMark.contains(startMark.mapFromItem(source,x,y))
+            || endMark.contains(endMark.mapFromItem(source,x,y)))
+    }
     function resetRange() {
         firstStep=1
         lastStep=0
@@ -38,26 +42,28 @@ Rectangle {
     readonly property bool atEnd: session.replayLength > 0 && session.replayPosition >= session.replayLength
     readonly property real inset: Math.min(16, width * 0.055)
     color: "transparent"
-    Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
+    // 小窗按比例缩放后，线段上下沿可能落在同一个像素上。
+    readonly property real dividerHeight: Math.max(1, 1 / (Window.window?.uiScale || 1))
+    Rectangle { width: parent.width; height: panel.dividerHeight; color: Theme.borderSoft }
 
     component PairButton: IconAction {
         iconSize: 16
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.minimumWidth: 0
-        Layout.preferredHeight: 36
+        Layout.preferredHeight: 32
         font.pixelSize: 14
         leftPadding: 2; rightPadding: 2
     }
     component ClipBoundary: UiButton {
         id: boundary
         required property int step
-        width: 56; height: 48
+        width: 54; height: 44
         anchors.verticalCenter: parent.verticalCenter
         padding: 0
         Accessible.name: text + "，第 " + step + " 步"
         ToolTip.visible: hovered
-        ToolTip.text: "将当前步设为" + text
+        ToolTip.text: "将当前步设为" + text + (panel.clipped ? "，右键恢复整局" : "")
         contentItem: Item {
             Column {
                 anchors.centerIn: parent
@@ -91,7 +97,7 @@ Rectangle {
         contentItem: Item {
             ControlIcon {
                 anchors.centerIn: parent
-                width: control.main ? 26 : 20; height: width
+                width: control.main ? 22 : 17; height: width
                 kind: control.symbol
                 ink: control.labelInk
             }
@@ -101,6 +107,8 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: panel.inset
+        anchors.topMargin: 8
+        anchors.bottomMargin: 8
         spacing: 0
         RowLayout {
             Layout.fillWidth: true
@@ -120,7 +128,7 @@ Rectangle {
         Item { Layout.fillHeight: true }
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 28
+            Layout.preferredHeight: 26
             Label {
                 text: panel.previewTurn > 0 ? "第 " + panel.previewTurn + " 回合" : "开局"
                 color: Theme.gold; font.pixelSize: 15; font.weight: Font.DemiBold
@@ -132,6 +140,13 @@ Rectangle {
                 text: Math.round(slider.value) + " / " + panel.session.replayLength + " 步"
                 color: slider.pressed ? panel.accent : Theme.secondary
                 font.pixelSize: 13
+            }
+            IconAction {
+                objectName: "openVideoFolder"
+                visible: panel.hasVideo && !panel.exporting
+                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                text: "打开视频目录"; symbol: "folder"; iconSize: 16
+                onClicked: Qt.openUrlExternally(panel.exporter.folder)
             }
         }
         Slider {
@@ -145,7 +160,7 @@ Rectangle {
             value: panel.session.replayPosition
             background: Rectangle {
                 y: (slider.height-height)/2
-                width: slider.width; height: 5; radius: 2.5
+                width: slider.width; height: 4; radius: 2
                 color: Theme.buttonHover
                 Rectangle {
                     width: slider.visualPosition * parent.width; height: parent.height
@@ -179,7 +194,7 @@ Rectangle {
             handle: Rectangle {
                 x: slider.visualPosition * (slider.availableWidth-width)
                 y: (slider.height-height)/2
-                width: 15; height: width; radius: width/2
+                width: 13; height: width; radius: width/2
                 color: slider.pressed || slider.hovered ? Theme.text : panel.accent
                 border.width: 2; border.color: slider.visualFocus ? Theme.text : Theme.primaryInk
             }
@@ -200,9 +215,9 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             Layout.leftMargin: -panel.inset
             Layout.rightMargin: -panel.inset
-            Layout.preferredHeight: 54
-            readonly property real playSize: Math.min(54, panel.width * 0.19)
-            readonly property real stepSize: Math.min(42, panel.width * 0.13)
+            Layout.preferredHeight: 46
+            readonly property real playSize: Math.min(44, panel.width * 0.16)
+            readonly property real stepSize: Math.min(36, panel.width * 0.125)
             spacing: Math.max(0, (panel.width - 16 - 2 * startMark.width - playSize - 2 * stepSize) / 4)
             ClipBoundary {
                 id: startMark
@@ -229,6 +244,7 @@ Rectangle {
                 onClicked: { panel.session.playReplay(false); panel.session.stepReplay() }
             }
             ClipBoundary {
+                id: endMark
                 objectName: "clipEnd"; text: "片段终点"; step: panel.endStep
                 onClicked: {
                     panel.lastStep=panel.session.replayPosition
@@ -255,7 +271,7 @@ Rectangle {
             id: speed
             objectName: "replaySpeed"
             Accessible.name: "播放倍速"
-            Layout.fillWidth: true; Layout.preferredHeight: 36
+            Layout.fillWidth: true; Layout.preferredHeight: 32
             readonly property var rates: [0.5, 1, 1.5, 2, 4]
             readonly property string currentText: currentItem ? currentItem.text : ""
             currentIndex: rates.indexOf(panel.session.replaySpeed)
@@ -282,33 +298,18 @@ Rectangle {
             }
         }
         Item { Layout.fillHeight: true }
-        Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
-        Item { Layout.fillHeight: true }
-        CheckBox {
-            Layout.alignment: Qt.AlignHCenter
-            visible: !panel.exporting && panel.availableChat
-            id: withChat; objectName: "videoWithChat"
-            text: "视频带聊天"
-            font.pixelSize: 13; padding: 0; spacing: 4
-            indicator: Rectangle {
-                width: 16; height: 16; y: (parent.height-height)/2
-                radius: 4; border.color: panel.accent; color: "transparent"
-                Label { anchors.centerIn: parent; text: "✓"; visible: withChat.checked; color: panel.accent }
-            }
-            contentItem: Label { text: withChat.text; color: Theme.text; font: withChat.font; leftPadding: 20 }
+        Item {
+            Layout.fillWidth: true; Layout.preferredHeight: 1
+            Rectangle { width: parent.width; height: panel.dividerHeight; color: Theme.borderSoft }
         }
+        Item { Layout.fillHeight: true }
         RowLayout {
-            Layout.fillWidth: true; spacing: 4
-            IconAction {
-                objectName: "clipReset"
-                visible: !panel.exporting
-                enabled: panel.clipped
-                symbol: "reset"; text: "恢复整局"; iconSize: 16
-                onClicked: panel.resetRange()
-            }
+            Layout.fillWidth: true
+            Layout.leftMargin: -4; Layout.rightMargin: -4
+            spacing: 6
             IconAction {
                 objectName: "exportVideo"
-                Layout.fillWidth: true; caption: true; compactCaption: true
+                Layout.fillWidth: !panel.availableChat; caption: true; compactCaption: true
                 visible: !panel.exporting
                 text: "导出为视频"
                 symbol: "export"; iconSize: 16; idleInk: panel.accent
@@ -316,12 +317,14 @@ Rectangle {
                 ToolTip.delay: 0
                 onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,panel.session.replaySpeed,panel.availableChat && withChat.checked)
             }
-            IconAction {
-                visible: !panel.exporting
-                enabled: panel.hasVideo
-                opacity: enabled ? 1 : 0
-                text: "打开视频目录"; symbol: "folder"; iconSize: 16
-                onClicked: Qt.openUrlExternally(panel.exporter.folder)
+            Item { visible: withChat.visible; Layout.fillWidth: true }
+            OptionSwitch {
+                id: withChat; objectName: "videoWithChat"
+                visible: panel.availableChat && !panel.exporting
+                text: "附带聊天"
+                compact: true
+                Layout.fillWidth: false
+                Layout.preferredWidth: implicitWidth
             }
             Label {
                 Layout.fillWidth: true; color: panel.accent

@@ -1215,7 +1215,7 @@ ApplicationWindow {
                     width: parent.width
                     height: window.videoRendering ? (window.session.hasReplayChat ? parent.height*0.36 : 0)
                         : window.practiceLayout ? practiceControls.implicitHeight
-                        : replayChat.visible ? 302
+                        : replayChat.visible ? Math.max(292, Math.min(316, parent.height*0.32))
                         : window.replayLayout ? Math.min(parent.height*0.48, 424) : parent.height*0.28
                     ReplayPanel {
                         id: replayControls
@@ -1710,11 +1710,14 @@ ApplicationWindow {
         acceptedButtons:Qt.AllButtons;onWheel:wheel=>wheel.accepted=true
     }
     MouseArea {
+        id: rightClickArea
         anchors.fill:parent;z:101;enabled:!deckEditorDialog.visible
         acceptedButtons: Qt.RightButton
-        onClicked: {
+        onClicked: mouse => {
             if(practiceDeckPicker.visible)practiceDeckPicker.close()
             else if(!duelInteraction.promptOpen && responseDialog.visible && responseDialog.rightClickEnabled)responseDialog.rightClicked()
+            else if(replayControls.visible && replayControls.atClipBoundary(rightClickArea,mouse.x,mouse.y))
+                replayControls.resetRange()
             else duelInteraction.cancelOrFinish()
         }
     }

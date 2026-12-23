@@ -193,7 +193,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 用 `test_localReplayLibrary` 检查搜索与异常文件回退，截图为 `replay-files.png`。用 `replayIndexFiltersDuringScanAndCancelsOldResults` 检查取消、换目录和分批索引，用 `localMatchAndRecordedReplay` 检查本地生成的压缩 YRP2。列表不启动核心，能预览不代表当前脚本可以还原整局。
 
-用 `test_zzzReplayPanelLayout` 检查无聊天录像的面板、五档播放倍速和片段起止按钮。用 `test_zzzVideoWithChat` 检查带聊天的录像在右栏同时显示记录、只读聊天与回放控件，并核对跳步和切换视角后的发言。用 `test_zzzReplayVideoRange` 检查「导出为视频」的悬停提示、选段和倍速同步。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
+用 `test_zzzReplayPanelLayout` 检查无聊天录像的面板、五档播放倍速和片段起止按钮。用 `test_zzzVideoWithChat` 检查带聊天的录像在右栏同时显示记录、只读聊天与回放控件，并核对跳步和切换视角后的发言。用 `test_zzzReplayVideoRange` 检查「导出为视频」的悬停提示、选段、右键恢复整局和倍速同步。设置截图目录后对照 `replay-panel-minimum.png` 和 `replay-panel-maximized.png`。用 `test_zzzReplayScrub`、`test_zzzReplayTurnButtons` 和 `test_zzzReplaySwap` 检查拖动进度、跳转回合和换视角。
 
 星海对局使用 `AstralGlass.qml` 与 `Theme.js` 的玻璃和状态色。右栏记分牌、记录与聊天共享底板，左栏使用更深的阅读底色。用 `test_handControlsAndHudKeepClearOfCards` 和 `test_matchClockAndScore` 检查扇形手牌图标和三个时点浮字距牌桌下沿 12 个设计像素、白旗与「投降」在双方计时条下方居中，无计时时保留 LP 字样并将按钮放在血条下方。用 `test_phaseTouchReleaseAndDoubleClick` 检查阶段高光停留和跟随、移出取消与防双击。用 `test_windowScalesChatPromptsAndPopups`、`test_zLiveLayoutAndGraveRefresh` 核对询问与牌桌中央格对齐、下方回合与阶段保持显示、时点去重和选卡后的恢复。用 `test_effectQuestionKeepsLayoutWhileClosing` 检查同一弹窗达到 120 个设计像素高时恢复圆角玻璃底板，长文可滚动且回答按钮固定。用 `test_whiteFlagOpensConfirmation` 检查无框白旗旁的红字、悬停和二次确认。危险操作、错误提示和最后 5 秒读秒共用 `Theme.danger`，提前预警用 `Theme.caution`。用 `test_loginErrorEndsWithAttempt` 核对登录错误，用 `test_zLiveLayoutAndGraveRefresh` 核对等待和重连失败。用 `test_groupChatBySeat` 和 `test_chatNoticeAndEmotes` 核对连续发言、表情及低亮度的系统消息。头像复用记分牌已解析的图片地址，不按消息请求玩家资料。
 

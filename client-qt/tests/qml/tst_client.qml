@@ -3506,6 +3506,8 @@ Item {
                 const box=item("videoWithChat")
                 waitForRendering(panel)
                 verify(box.visible && !box.checked)
+                compare(box.text,"附带聊天")
+                verify(!findChild(panel,"clipReset"))
                 verify(!findChild(panel,"saveCleanReplay"))
                 mouseClick(item("exportVideo"))
                 compare(recorder.chat,false)
@@ -3536,7 +3538,26 @@ Item {
                         const [x,y,w,h]=boundsOf(item(name),panel)
                         verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag+" "+name)
                     }
-                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-replay-"+size.tag+".png")
+                    const [x,y,w,h]=boundsOf(item("exportVideo"),panel)
+                    const [cx,cy,cw,ch]=boundsOf(box,panel)
+                    fuzzyCompare(y+h/2,cy+ch/2,1)
+                    verify(cx-x-w>=12,size.tag+" 导出和聊天开关留出间距")
+                    const speed=boundsOf(item("replaySpeed"),panel)
+                    verify(cy-speed[1]-speed[3]>=6,size.tag+" 导出行与倍速分开")
+                    verify(boundsOf(item("replaySwap"),panel)[1]>=cy+ch+3,size.tag+" 底部操作与导出分开")
+                    // 在缩放后的实际画面取样，防止分界线虽有高度却被取整掉。
+                    const frame=grabImage(ui.contentItem)
+                    const factor=frame.width/ui.width
+                    const top=panel.mapToItem(ui.contentItem,0,0)
+                    let hits=0
+                    for(let i=1;i<=9;++i) {
+                        const px=Math.round((top.x+i*panel.width*ui.uiScale/10)*factor)
+                        const py=Math.round(top.y*factor)
+                        const base=frame.green(px,py-3)
+                        if(Math.max(frame.green(px,py-1),frame.green(px,py),frame.green(px,py+1))>base+12)++hits
+                    }
+                    verify(hits>=7,size.tag+" 聊天与回放之间应画出连续的分界线")
+                    if(captureDirectory)frame.save(captureDirectory+"/chat-replay-"+size.tag+".png")
                 }
                 ui.width=1100;ui.height=760
                 waitForRendering(panel)
@@ -3547,6 +3568,15 @@ Item {
                 mouseClick(item("exportVideo"))
                 compare(recorder.range,[2,3,0.5])
                 compare(recorder.chat,true)
+                panel.exporter=Object.assign({},recorder,{folder:"file:///example/"})
+                waitForRendering(panel)
+                verify(item("openVideoFolder").visible)
+                mouseClick(box)
+                mouseClick(item("exportVideo"))
+                compare(panel.exporter.chat,false)
+                compare(panel.exporter.range,[2,3,0.5])
+                mouseClick(box)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-folder.png")
                 ui.width=1920;ui.height=1080;ui.videoRendering=true
                 waitForRendering(panel.parent)
                 verify(item("chatPanel").visible && item("duelHistory").visible)
@@ -3569,6 +3599,7 @@ Item {
                 compare(button.text,"导出为视频")
                 compare(button.hint,"可在上方选择导出片段")
                 verify(!findChild(panel,"videoRate"))
+                verify(!item("videoWithChat").visible && !item("openVideoFolder").visible)
                 mouseMove(button,button.width/2,button.height/2)
                 tryVerify(()=>button.ToolTip.visible)
                 compare(button.ToolTip.text,button.hint)
@@ -3598,7 +3629,15 @@ Item {
                 waitForRendering(panel)
                 verify(item("exportVideo").width>=item("exportVideo").implicitWidth)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-folder.png")
-                mouseClick(item("clipReset"))
+                verify(item("openVideoFolder").visible)
+                mouseClick(item("replayPlay"),15,15,Qt.RightButton)
+                verify(panel.clipped)
+                mouseClick(item("clipStart"),20,20,Qt.RightButton)
+                verify(!panel.clipped)
+                compare(s.replayPosition,14)
+                mouseClick(item("clipEnd"))
+                verify(panel.clipped)
+                mouseClick(item("clipEnd"),20,20,Qt.RightButton)
                 verify(!panel.clipped)
                 mouseClick(button)
                 compare(panel.exporter.range,[1,41,2])
