@@ -501,6 +501,15 @@ Item {
             property real progress:0
             width:177;height:254
             transform:Matrix4x4 {matrix:Geometry.matrix(dissolve.from.corners)}
+            // 同一张卡的 24 个碎片只解析一次卡面、监听一次高清图更新。
+            readonly property string maskSource: dissolve.knownSet ? Theme.backSource(dissolve.backPath, true) : ""
+            CardImage {
+                id: dissolveFace
+                visible: false
+                record: dissolve.card
+                fallback:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
+                sourceSize:Qt.size(354,508); asynchronous:true; cache:true; mipmap:true
+            }
             // 小片按错开的节奏向上收散，保留完整卡图直到各片开始离开。
             Repeater {
                 model:24
@@ -510,17 +519,16 @@ Item {
                     x:(index%4)*177/4+(index%4-1.5)*4*amount
                     y:Math.floor(index/4)*254/6-10*amount
                     width:177/4;height:254/6;clip:true;opacity:1-amount
-                    CardImage {
+                    Image {
                         id: fragment
-                        record: dissolve.card
+                        source: dissolveFace.source
                         x:-(parent.index%4)*177/4;y:-Math.floor(parent.index/4)*254/6
                         width:177;height:254
-                        fallback:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
                         sourceSize:Qt.size(354,508);asynchronous:true;cache:true;mipmap:true
                     }
                     Image {
                         anchors.fill: fragment
-                        source: dissolve.knownSet ? Theme.backSource(dissolve.backPath, true) : ""
+                        source: dissolve.maskSource
                         sourceSize: fragment.sourceSize; asynchronous:true; mipmap:true
                     }
                 }

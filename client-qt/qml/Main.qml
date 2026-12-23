@@ -633,6 +633,7 @@ ApplicationWindow {
                     DeckProjection {
                         id:homeProjection;objectName:"homeDeckProjection";z:5
                         beamOccluder:practiceStorage.lidSurface
+                        deferUpdates:workspaceLayout.coveredByEditor && deckEditorDialog.reveal===1
                         sections:practiceDeckPicker.targetOpen?practiceDeckPicker.previewSections:client.deckEditor.sections
                         // 同一份投影在两个确定端点之间移动；开盖中的盖沿只遮光，不挤动卡表。
                         readonly property real progress:practiceDeckPicker.zoom

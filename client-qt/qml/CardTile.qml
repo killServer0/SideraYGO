@@ -45,20 +45,9 @@ AbstractButton {
     readonly property real markerScale: Math.min(width/80, height/(80*254/177))
     readonly property bool operable: selectable && !chosen && !activatable && !selectingCandidate
     readonly property bool hoverRim: detailHovered && !emptySlot && (!!cardData.instance || !!waveSurface)
-    readonly property bool artworkReady: artwork.status === Image.Ready || previewArt.status === Image.Ready
+    readonly property bool artworkReady: surface.artworkReady
     readonly property bool emptySlot: cardData.empty === true
     readonly property bool concealed: cardData.kind === "hidden"
-    readonly property color cardColor: {
-        switch (cardData.kind) {
-        case "spell": return "#4da99b"
-        case "trap": return "#be87b7"
-        case "fusion": return "#a78ed0"
-        case "synchro": return "#c8d2d6"
-        case "xyz": return "#8992a0"
-        case "link": return "#729bd8"
-        default: return "#c6a376"
-        }
-    }
     implicitWidth: 70
     implicitHeight: implicitWidth * 254 / 177
     padding: 0
@@ -148,57 +137,31 @@ AbstractButton {
         border.width: 1
         border.color: tile.hovered && !tile.hoverRim ? "#8b9db1" : tile.stardustBack ? "#484854" : tile.edgeColor
     }
-    contentItem: Item {
-        clip: true
-        Rectangle {
-            visible: !tile.emptySlot && !tile.concealed && !tile.artworkReady
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
-            height: 3
-            radius: 1
-            color: tile.cardColor
-        }
-        CardImage {
-            id: artwork
-            objectName: "cardArtwork"
-            record: tile.concealed ? null : tile.cardData
-            anchors.fill: parent
-            anchors.margins: 1
-            fallback: tile.concealed ? Theme.backSource(tile.backPath) : (tile.cardData.image || "")
-            fillMode: tile.concealed ? Image.Stretch : Image.PreserveAspectFit
-            asynchronous: true
-            // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
-            sourceSize: Qt.size(354,508)
-            mipmap: true
-            visible: status === Image.Ready
-        }
-        // 高清缓存仍需异步解码。只在等待时读当前卡的小图，切卡或盖牌不沿用旧正面。
-        Image {
-            id: previewArt
-            anchors.fill: artwork
-            source: !tile.concealed && !tile.emptySlot
-                && (artwork.status === Image.Loading || artwork.status === Image.Error)
-                ? tile.cardData.image || "" : ""
-            sourceSize: Qt.size(177, 254)
-            fillMode: Image.PreserveAspectFit
-        }
+    contentItem: CardFace {
+        id: surface
+        cardData: tile.cardData
+        compact: tile.compact
+        showName: tile.showName
+        concealed: tile.concealed
+        backPath: tile.backPath
         Image {
             objectName: "setCardBack"
-            anchors.fill: artwork
+            anchors.fill: surface.image
             opacity: tile.backOpacity
             source: opacity > 0 ? Theme.backSource(tile.backPath, true) : ""
-            sourceSize: artwork.sourceSize
+            sourceSize: surface.image.sourceSize
             asynchronous: true; mipmap: true
         }
         // 只处理卡图，外层选框、发动流光和取对象角光保持原色。
         Loader {
             objectName: "negationFilter"
-            anchors.fill: artwork
+            anchors.fill: surface.image
             active: tile.muted && tile.visible && !tile.concealed && !tile.emptySlot
             enabled: false
             sourceComponent: Image {
                 Accessible.name: "已无效"
-                source: artwork.faceUrl ? "image://cardtone/negated/" + encodeURIComponent(artwork.faceUrl) : ""
-                sourceSize: artwork.sourceSize
+                source: surface.image.faceUrl ? "image://cardtone/negated/" + encodeURIComponent(surface.image.faceUrl) : ""
+                sourceSize: surface.image.sourceSize
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 mipmap: true
@@ -214,50 +177,17 @@ AbstractButton {
         }
         // 中央大卡单独预载放电后的灰阶终帧。
         Loader {
-            anchors.fill: artwork
+            anchors.fill: surface.image
             opacity: tile.grayscaleOpacity
-            active: tile.grayscale && !tile.concealed && !!artwork.faceUrl
+            active: tile.grayscale && !tile.concealed && !!surface.image.faceUrl
             sourceComponent: Image {
                 objectName: "grayscaleArtwork"
-                source: "image://cardtone/power/" + encodeURIComponent(artwork.faceUrl)
-                sourceSize: artwork.sourceSize
+                source: "image://cardtone/power/" + encodeURIComponent(surface.image.faceUrl)
+                sourceSize: surface.image.sourceSize
                 fillMode: Image.PreserveAspectFit
                 asynchronous: true
                 mipmap: true
             }
-        }
-        Column {
-            visible: !tile.emptySlot && !tile.artworkReady
-            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
-            anchors.verticalCenterOffset: tile.cardData.faceDown === true && !tile.concealed ? -5 : 0
-            spacing: 5
-            Text {
-                visible: tile.concealed || !tile.compact || tile.height >= 60
-                width: parent.width
-                text: tile.concealed ? "?" : (tile.cardData.typeLabel || "卡片")
-                color: tile.concealed ? "#687b92" : tile.cardColor
-                font.pixelSize: tile.compact ? 11 : 13
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-            }
-            Text {
-                visible: !tile.concealed && tile.showName
-                width: parent.width
-                text: tile.cardData.name || ""
-                color: Theme.text
-                font.pixelSize: tile.compact ? 11 : 12
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                maximumLineCount: tile.compact ? (tile.height < 60 ? 2 : 3) : 4
-                elide: Text.ElideRight
-            }
-        }
-        Text {
-            visible: tile.emptySlot
-            anchors.centerIn: parent
-            text: "+"
-            color: "#334252"
-            font.pixelSize: 18
         }
     }
     Rectangle {

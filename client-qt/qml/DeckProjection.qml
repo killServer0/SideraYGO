@@ -20,7 +20,8 @@ Item {
             swap.stop()
             recover.restart()
         }
-        pending=true;next.cards=sections
+        // Q_PROPERTY 的列表可能随编辑器原地更新，两个缓冲区分别保存提交时的区段。
+        pending=true;next.cards=sections.slice()
         Qt.callLater(publishIfReady)
     }
     function publishIfReady(){
@@ -53,7 +54,17 @@ Item {
         previewAmount=1
         Qt.callLater(publishIfReady)
     }
-    onSectionsChanged:prepare()
+    // 组卡器完全覆盖首页时合并修改，退场前只准备最终牌表，仍等卡图就绪后整体交替。
+    property bool deferUpdates: false
+    property bool needsRefresh: false
+    onSectionsChanged: {
+        if (deferUpdates) needsRefresh=true
+        else prepare()
+    }
+    onDeferUpdatesChanged: if (!deferUpdates && needsRefresh) {
+        needsRefresh=false
+        prepare()
+    }
     Component.onCompleted:prepare()
     property real maximumHeight: 240
     property real maximumWidth: 420

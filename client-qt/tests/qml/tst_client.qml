@@ -856,6 +856,30 @@ Item {
                 compare(results.count,1)
             } finally { query.text=""; dialog.close(); editor.clear() }
         }
+        function test_editorChangingResultsDuringClick() {
+            const editor=client.deckEditor, dialog=item("deckEditorDialog")
+            const query=item("deckSearchInput"), results=item("deckSearchResults")
+            editor.clear()
+            try {
+                dialog.open()
+                query.text="46986414"; query.accepted()
+                tryCompare(results,"count",1)
+                waitForRendering(ui.contentItem)
+                const slot=results.itemAtIndex(0)
+                verify(!!slot)
+                mousePress(slot,10,10)
+                query.text="14558127"; query.accepted()
+                compare(results.itemAtIndex(0),slot)
+                compare(slot.card.code,14558127)
+                const art=findChild(slot,"cardArtwork")
+                compare(art.record.code,46986414)
+                mouseRelease(slot,10,10)
+                compare(art.record.code,14558127)
+                compare(editor.data.main.length,0)
+                mouseClick(slot,10,10)
+                compare(editor.data.main,[14558127])
+            } finally { query.text=""; dialog.close(); editor.clear() }
+        }
         function test_deckEditorSearchAndTransfer() {
             client.deckEditor.clear()
             const dialog=item("deckEditorDialog")

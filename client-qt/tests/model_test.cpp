@@ -1221,6 +1221,18 @@ private slots:
         QCOMPARE(firstPage.size(),200);
         QCOMPARE(firstPage.first().toMap()["code"].toUInt(),89631139u);
         QCOMPARE(firstPage.last().toMap()["code"].toUInt(),295u);
+        for(const auto& query:QStringList{"","星龙","星龙支援","星-龙 抽卡 -陷阱","-陷阱","89631139"}) {
+            const auto full=c.deckSearch(query,effects);
+            const auto rows=c.deckSearch(query,effects,{},CardCatalog::DeckResult::Summary);
+            QCOMPARE(rows.size(),full.size());
+            for(int i=0;i<rows.size();++i) {
+                const auto row=rows[i].toMap();
+                const auto expected=full[i].toMap();
+                for(auto key:{"code","name","type","alias","baseRace","baseAttribute","level","attack","defense","leftScale","rightScale"})
+                    QCOMPARE(row.value(key),expected.value(key));
+                QVERIFY(!row.contains("image"));
+            }
+        }
         QCOMPARE(c.deckSearch("星-龙 抽卡 -陷阱",effects).size(),1);
         QCOMPARE(c.deckSearch("星+抽卡+-陷阱",effects).size(),2);
         QCOMPARE(c.deckSearch("\"抽卡 魔法\"",effects).size(),2);

@@ -40,7 +40,9 @@ public:
     }
     QVariantList search(const QString& text, int limit = 100) const;
     QVariantList cardsMentioning(quint32 code) const;
-    QVariantList deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits={}) const;
+    enum class DeckResult { Full, Summary };
+    QVariantList deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits={},
+                            DeckResult format=DeckResult::Full) const;
     bool declarable(quint32 code, const QVariantList& opcodes) const;
     QVariantList declarationSearch(const QString& text, const QVariantList& opcodes) const;
     QString texture(const QString& name) const;

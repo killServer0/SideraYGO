@@ -29,7 +29,7 @@ void DeckDocument::setBanlistIndex(int index) {
 int DeckDocument::cardLimit(quint32 code) const {
     const auto card=cardInfo?cardInfo(code):QVariantMap{};
     const auto alias=card.value("alias").toUInt();
-    return limits_.value(QString::number(alias?alias:code),3).toInt();
+    return cardLimit(code,alias);
 }
 QStringList DeckDocument::problems() const {
     QStringList result;
@@ -137,7 +137,7 @@ QVariantList DeckDocument::sections() const {
             auto card=cardInfo?cardInfo(id):QVariantMap{};
             card["code"]=id;if(card.value("name").toString().isEmpty())card["name"]=QStringLiteral("未收录卡片 %1").arg(id);
             const auto alias=card.value("alias").toUInt();
-            card["limit"]=limits_.value(QString::number(alias?alias:id),3).toInt();
+            card["limit"]=cardLimit(id,alias);
             cards.append(card);
         }
         QVariantMap section{{"name",QStringList{QStringLiteral("主卡组"),QStringLiteral("额外卡组"),QStringLiteral("副卡组")}[z]},{"cards",cards},{"zone",z}};

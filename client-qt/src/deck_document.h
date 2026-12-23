@@ -68,6 +68,9 @@ public:
     Q_INVOKABLE QList<quint32> sortedCodes(QList<quint32> codes) const;
     Q_INVOKABLE void resetSide();
     Q_INVOKABLE int cardLimit(quint32 code) const;
+    Q_INVOKABLE int cardLimit(quint32 code,quint32 alias) const {
+        return limits_.value(QString::number(alias?alias:code),3).toInt();
+    }
     void setBanlists(const QVariantList& lists);
     const QVariantMap& limits() const {return limits_;}
     QVariantList banlists() const {return banlists_;}

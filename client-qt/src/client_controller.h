@@ -91,6 +91,9 @@ public:
     Q_INVOKABLE QVariantList deckSearch(const QString& text,const QVariantMap& filters,DeckDocument* editor=nullptr) const {
         return catalog_.deckSearch(text,filters,editor?editor->limits():deckEditor_.limits());
     }
+    Q_INVOKABLE QVariantList deckSearchRows(const QString& text,const QVariantMap& filters,DeckDocument* editor) const {
+        return catalog_.deckSearch(text,filters,editor?editor->limits():deckEditor_.limits(),CardCatalog::DeckResult::Summary);
+    }
     Q_INVOKABLE QVariantList declarationFlags(bool race) const;
     Q_INVOKABLE QString victoryReason(quint32 code) const { return catalog_.victoryReason(code); }
     DuelSession& duelSession() { return session_; }

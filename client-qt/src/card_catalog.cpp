@@ -394,8 +394,9 @@ QVariantList CardCatalog::declarationSearch(const QString& text,const QVariantLi
     }
     return result;
 }
-QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits) const {
-    struct Term {QString word;bool exclude;};
+QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filters,const QVariantMap& limits,
+                                     DeckResult format) const {
+    struct Term {QString word;bool exclude;qint64 code;};
     QList<Term> terms;
     static const QRegularExpression token(QStringLiteral(R"term((-?)"([^"]+)"|(-?)([^\s+]+))term"));
     const auto query=text.trimmed();
@@ -403,7 +404,9 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     while(matches.hasNext()) {
         const auto match=matches.next();
         const int group=match.hasCaptured(2)?2:4;
-        terms.append({match.captured(group),!match.captured(group-1).isEmpty()});
+        const auto word=match.captured(group);
+        const qint64 code=word.toUInt();
+        terms.append({word,!match.captured(group-1).isEmpty(),QString::number(code)==word?code:-1});
     }
     const bool effects=filters.value("effects").toBool();
     const int arrows=filters.value("linkMarkers").toInt();
@@ -464,7 +467,7 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     const bool limited = !reference && sets.isEmpty();
     const auto& candidates = reference ? related : searchOrder_;
     for(auto id:candidates) {
-        const auto& c=cards_[id];
+        const auto& c=*cards_.constFind(id);
         if(c.type&TYPE_TOKEN || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)))continue;
         if(arrows && (!(c.type&TYPE_LINK) || (c.defense&arrows)!=arrows))continue;
         if(limitMask) {
@@ -495,7 +498,9 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         for(const auto& term:terms) {
             if(literal)break;
             const int name=nameMatch(id,term.word);
-            const bool hit=name || QString::number(id)==term.word || (effects && textMatch(c,term.word));
+            // 单关键词的普通命中已满时，只有完整卡名还能挤入前 200 名。
+            if(limited && other.size()>=200 && terms.size()==1 && name!=2) {accepted=false;break;}
+            const bool hit=name || id==term.code || (effects && textMatch(c,term.word));
             if(hit==term.exclude) {accepted=false;break;}
             if(name==2 && !term.exclude)fullName=true;
         }
@@ -507,7 +512,13 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     exact.append(other);
     QVariantList result;
     for(auto id:exact) {
-        result.append(limited?card(id):cardDetails(id));
+        // 组卡器只给进入视口的候选取卡图，避免每次检索同步探测整页的图片文件。
+        if(format==DeckResult::Summary) {
+            const auto& c=*cards_.constFind(id);
+            result.append(QVariantMap{{"code",id},{"name",cardName(id)},{"type",c.type},{"alias",c.alias},
+                {"baseRace",c.race},{"baseAttribute",c.attribute},{"level",c.level},
+                {"attack",c.attack},{"defense",c.defense},{"leftScale",c.leftScale},{"rightScale",c.rightScale}});
+        } else result.append(limited?card(id):cardDetails(id));
         if(limited && result.size()==200)break;
     }
     return result;

@@ -504,7 +504,7 @@ FocusScope {
                             // 复用上次结果，避免相同查询重建整个 GridView。禁限筛选还取决于当前表。
                             const key = JSON.stringify([text, options, filters.rangeError, limitMask ? selectedList : -1])
                             if (key !== dialog.lastSearch) {
-                                dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options, dialog.editor)
+                                dialog.matches = filters.rangeError ? [] : client.deckSearchRows(text, options, dialog.editor)
                                 dialog.lastSearch = key
                             }
                             results.positionViewAtBeginning()
@@ -519,7 +519,8 @@ FocusScope {
                         Layout.fillHeight: true
                         Layout.minimumHeight: 0
                         clip: true
-                        model: dialog.matches
+                        // 相同数量的结果直接换内容，不销毁首屏全部卡位。
+                        model: dialog.matches.length
                         readonly property int columns: Math.max(2, Math.floor(width / 82))
                         cellWidth: Math.floor(width / columns)
                         cellHeight: Math.round((cellWidth - 8) * 254 / 177) + 26
@@ -533,7 +534,9 @@ FocusScope {
                         Label { anchors.centerIn: parent; visible: !results.count && !filters.rangeError; text: "没有符合条件的卡片"; color: Theme.muted }
                         delegate: Rectangle {
                             id: result
-                            required property var modelData
+                            required property int index
+                            readonly property var modelData: dialog.matches[index] ?? ({code:0, name:""})
+                            readonly property var card: modelData.code ? client.cardInfo(modelData.code) : ({empty:true})
                             width: results.cellWidth
                             height: results.cellHeight
                             color: searchMouse.containsMouse ? Theme.button : "transparent"
@@ -545,7 +548,10 @@ FocusScope {
                                 x: 4; y: 4; z: 1000
                                 property int fromZone: -1
                                 property int fromIndex: -1
-                                property int code: result.modelData.code
+                                // 防抖检索在按住或拖动期间返回时，手里的卡面和落牌卡号保持一致。
+                                readonly property var shownCard: searchMouse.pressed && searchMouse.pressedCard
+                                    ? searchMouse.pressedCard : result.card
+                                readonly property int code: searchMouse.pressedCard?.code || 0
                                 Drag.active: searchMouse.drag.active
                                 Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
                                 Drag.source: searchProxy
@@ -553,10 +559,13 @@ FocusScope {
                                 Drag.hotSpot.x: width / 2
                                 Drag.hotSpot.y: height / 2
                                 states: State { when: searchMouse.drag.active; ParentChange { target: searchProxy; parent: floatingCards } }
-                                CardTile { anchors.fill: parent; compact: true; cardData: result.modelData }
+                                DeckThumbnail { anchors.fill: parent; cardData: searchProxy.shownCard }
                                 DeckLimitMarker {
                                     objectName: "searchLimit-" + result.modelData.code
-                                    limit: { const selected = dialog.editor.banlistIndex; return dialog.editor.cardLimit(result.modelData.code) }
+                                    limit: {
+                                        const list = filters.selectedList
+                                        return dialog.editor.cardLimit(searchProxy.shownCard.code || 0, searchProxy.shownCard.alias || 0)
+                                    }
                                 }
                             }
                             Text {
@@ -579,11 +588,14 @@ FocusScope {
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 drag.target: searchProxy
                                 drag.smoothed: false
+                                property var pressedCard: null
+                                onPressed: pressedCard = result.card
                                 onEntered: Window.window.previewOnHover(searchMouse, () => dialog.preview = result.modelData)
                                 onReleased: { if (drag.active) searchProxy.Drag.drop(); searchProxy.x = 4; searchProxy.y = 4 }
                                 onClicked: event => {
+                                    if (!searchProxy.code || searchProxy.code !== result.modelData.code) return
                                     dialog.forceActiveFocus()
-                                    deckAreas.addCard(result.modelData.code, event.button === Qt.RightButton ? 2 : -1)
+                                    deckAreas.addCard(searchProxy.code, event.button === Qt.RightButton ? 2 : -1)
                                 }
                             }
                         }

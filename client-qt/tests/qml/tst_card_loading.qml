@@ -21,6 +21,13 @@ Item {
         }
     }
     Component {
+        id: thumbnail
+        App.DeckThumbnail {
+            property var client: ({cardDisplay: mockDisplay})
+            anchors.fill: parent
+        }
+    }
+    Component {
         id: projection
         App.DeckProjection {
             property var client: ({cardDisplay: mockDisplay})
@@ -105,13 +112,28 @@ Item {
             verify(tile().artworkReady)
             tryCompare(findChild(tile(),"projectedArtwork"),"status",Image.Ready)
         }
+        function test_deferredProjectionUsesLatestDeck() {
+            const data = code => [{cards:[client.cardInfo(code)]}]
+            const home = createTemporaryObject(projection,scene,{sections:data(46986414)})
+            tryVerify(() => !home.loading && home.displayedSections.length === 1)
+            home.deferUpdates=true
+            home.sections=data(14558127)
+            home.sections=data(89631139)
+            waitForRendering(scene)
+            compare(home.displayedSections[0].cards[0].code,46986414)
+            home.deferUpdates=false
+            tryVerify(() => !home.loading && home.displayedSections[0].cards[0].code===89631139)
+        }
+
         function test_reuseProjection() {
             const data = client.cardInfo(46986414)
             mockDisplay.cache[data.code] = client.assets.cover.replace("cover.jpg", "hd.webp")
             const home = createTemporaryObject(projection, scene, {sections: [{cards: [data]}]})
             tryVerify(() => findChild(home, "projectedDeckCard-0-0")?.artworkReady)
-            const tile = createTemporaryObject(card, scene, {cardData: data})
-            compare(findChild(tile, "cardArtwork").status, Image.Ready, "组卡复用首页的高清图")
+            for (const component of [card,thumbnail]) {
+                const tile = createTemporaryObject(component, scene, {cardData: data})
+                compare(findChild(tile, "cardArtwork").status, Image.Ready, "组卡和对局复用首页的高清图")
+            }
         }
 
         function test_localUntilDecoded() {

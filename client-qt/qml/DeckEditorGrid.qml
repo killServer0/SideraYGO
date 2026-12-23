@@ -192,9 +192,8 @@ Item {
                             Drag.onActiveChanged: if(Drag.active)client.playUiSound("cardpick")
                             Drag.hotSpot.x: mouse.grabX; Drag.hotSpot.y: mouse.grabY
                             states: State { when: mouse.drag.active; ParentChange { target: proxy; parent: grid.dragLayer } }
-                            CardTile {
+                            DeckThumbnail {
                                 anchors.fill: parent
-                                compact: true
                                 cardData: deckCard.modelData
                                 chosen: !!grid.opening && grid.opening.selected.includes(deckCard.modelData.practiceId)
                                 opacity: grid.opening && !chosen && grid.opening.selected.length >= grid.opening.maxOpening ? 0.55 : 1
