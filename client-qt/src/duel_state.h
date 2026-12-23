@@ -38,7 +38,8 @@ public:
     void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
     void clearAttackDeclaration() { attack_={}; }
-    QVariantList effectUses(quint32 code, int instance, int player) const;
+    QVariantList effectUses(quint32 code, int instance, int player,
+                            const std::function<quint32(quint32)>& scriptCode = {}) const;
     int declaringSource(int player) const;
     QVariantMap scene() const;
     QJsonObject synchroSnapshot(quint32 target,int extra) const;

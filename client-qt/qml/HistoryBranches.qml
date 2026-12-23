@@ -55,6 +55,7 @@ Column {
                         required property int index
                         size: tree.size
                         code: line.cards[index] || 0
+                        previewContext: line.entry.cardRefs?.[index] || null
                         nameWidth: code && line.cards.length===1 ? Math.max(0,arts.width-size-7) : 0
                     }
                 }

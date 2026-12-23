@@ -19,6 +19,7 @@ class EngineService : public QObject {
     Q_PROPERTY(bool hasPracticeUndo READ hasPracticeUndo NOTIFY changed)
     Q_PROPERTY(bool hasPracticeReplay READ hasPracticeReplay NOTIFY changed)
     Q_PROPERTY(QVariantList openingCodes READ openingCodes NOTIFY openingCodesChanged)
+    Q_PROPERTY(QVariantList openingInstances READ openingInstances NOTIFY openingCodesChanged)
     Q_PROPERTY(bool fixedOpening READ fixedOpening NOTIFY changed)
 public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
@@ -49,6 +50,7 @@ public:
     Q_INVOKABLE bool retrySameDeal();
     Q_INVOKABLE QVariantMap currentPracticeDeck() const {return session_.practiceMode()?practiceDeck_:QVariantMap{};}
     QVariantList openingCodes() const {return openingCodes_;}
+    QVariantList openingInstances() const {return openingInstances_;}
     bool fixedOpening() const {return practiceDeck_.contains("opening");}
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
@@ -85,7 +87,7 @@ private:
     bool retryTakeover();
     int takeoverReturnPosition_=0,takeoverReturnView_=0;
     double takeoverReturnSpeed_=1;
-    QVariantList openingCodes_;
+    QVariantList openingCodes_, openingInstances_;
     QList<QByteArray> practiceResponses_;
     QList<int> practiceCheckpoints_;
     quint32 practiceSeed_=0;

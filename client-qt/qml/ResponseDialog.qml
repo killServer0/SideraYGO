@@ -464,7 +464,9 @@ AnimatedDialog {
                     else if(dialog.request.max === 1) values = [index]
                     else if(values.length < dialog.request.max) values.push(index)
                     dialog.selected = values
-                    if(modelData.code) client.inspectCode(modelData.code)
+                    if(modelData.code && [0,1].includes(modelData.relativePlayer))
+                        client.inspectEffect({code:modelData.code,player:modelData.relativePlayer,instance:modelData.instance || 0})
+                    else if(modelData.code) client.inspectCode(modelData.code)
                 }
             }
         }

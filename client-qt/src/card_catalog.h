@@ -28,6 +28,12 @@ public:
     bool load(const QString& root, QString* error, const QString& superPre = {});
     int size() const { return cards_.size(); }
     QVariantMap card(quint32 code) const;
+    quint32 scriptCode(quint32 code) const {
+        // 沿用核心 is_alternative 的异画规则，不能按相同译名或规则同名合并。
+        const auto it=cards_.constFind(code);
+        if(it==cards_.cend() || code==5405695 || !it->alias || qAbs(qint64(code)-it->alias)>=20) return code;
+        return it->alias;
+    }
     quint32 cardType(quint32 code) const {
         const auto it=cards_.constFind(code);
         return it==cards_.cend()?0:quint32(it->type);

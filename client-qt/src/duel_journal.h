@@ -33,6 +33,7 @@ public:
 private:
     int append(QVariantMap row);
     QVariantMap* find(int serial);
+    void setDrawSource(QVariantMap& row,quint32 code);
     QVariantList rows_;
     int next_=1, declaring_=0, resolving_=0, attack_=0;
     QMap<int,int> links_;

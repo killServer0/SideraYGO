@@ -244,7 +244,15 @@ ApplicationWindow {
             chainStrip.followEffect()
             return
         }
-        if(client.detail.code)pinnedDetail={card:client.detail,link:chainStrip.previewLink}
+        if(client.detail.code)pinnedDetail=client.detail
+    }
+    // 锁定的是正在读的卡片，次数和当前连锁仍跟随本局。
+    Connections {
+        target: window.session
+        enabled: !!window.pinnedDetail
+        function onStateChanged() {
+            if (window.pinnedDetail) window.pinnedDetail=client.refreshEffectUses(window.pinnedDetail)
+        }
     }
     function showCardReference(source, code) {
         cardReference.showCard(source, code)
@@ -533,9 +541,9 @@ ApplicationWindow {
                     inSidebar: true
                     stacked: true
                     effectPercent: window.sizes.effect
-                    effectLink: window.pinnedDetail ? window.pinnedDetail.link : chainStrip.previewLink
+                    effectLink: chainStrip.previewLink
                     onSeriesRequested: name => seriesDialog.lookup(name, card.code)
-                    card: window.pinnedDetail ? window.pinnedDetail.card : window.preparingPractice && !client.detail.name
+                    card: window.pinnedDetail ? window.pinnedDetail : window.preparingPractice && !client.detail.name
                         ? (client.deckEditor.sections[0].cards[0] || ({})) : client.detail
                     locked: !!window.pinnedDetail
                     onLockRequested: window.toggleDetailPin()

@@ -124,9 +124,12 @@ function score(e, part, hint) {
         }
     }
     const categories = (e.Category || "").split(/\W+/)
+    // 升阶时转移素材是超量召唤的一部分。吸收其他超量怪兽时，其原素材按规则送墓。
+    const attaches = /\bDuel\.Overlay\(/.test(e.body) && !/\bSUMMON_TYPE_XYZ\b/.test(e.body)
+    const operation = attaches ? e.body.replace(/Duel\.SendtoGrave\(\s*\w+\s*,\s*REASON_RULE\s*\)/g,"") : e.body
     for (let rule of actions) {
         if (!rule[2].test(after)) continue
-        if (rule[1] && e.body.indexOf("Duel." + rule[1] + "(") >= 0) points += 4
+        if (rule[1] && operation.indexOf("Duel." + rule[1] + "(") >= 0) points += 4
         else if (categories.indexOf("CATEGORY_" + rule[0]) >= 0) points += 3
         else if (hint && rule[2].test(hint)) points += 1
     }
@@ -134,7 +137,10 @@ function score(e, part, hint) {
     if (e.Range === "LOCATION_HAND" && /手卡的这张卡|这张卡从手卡|这张卡在手卡/.test(before)) points += 2
     if (/EFFECT_CHANGE_ATTRIBUTE/.test(e.body) && /属性/.test(after)) points += 3
     if (/EFFECT_UPDATE_ATTACK/.test(e.body) && /攻击力|攻守/.test(after)) points += 3
-    if (/EFFECT_UPDATE_LEVEL/.test(e.body) && /等级/.test(after)) points += 3
+    if (/\bEFFECT_(?:UPDATE|CHANGE)_LEVEL\b/.test(e.body) && /等级/.test(after)) points += 3
+    if (/\bEFFECT_DIRECT_ATTACK\b/.test(e.body) && /直接攻击/.test(after)) points += 3
+    if (/\bEFFECT_EXTRA_LINK_MATERIAL\b/.test(e.body) && /作为连接素材/.test(after)) points += 3
+    if (attaches && /(?:作为|变成)[^。]*超量素材/.test(after)) points += 3
     if (/EFFECT_TO_GRAVE_REDIRECT/.test(e.body) && /墓地.*除外/.test(after)) points += 3
     if (/:AddCounter\(/.test(e.body) && /指示物/.test(after)) points += 3
     if (/:GetOperation\(/.test(e.body) && /变成.*效果/.test(after)) points += 3

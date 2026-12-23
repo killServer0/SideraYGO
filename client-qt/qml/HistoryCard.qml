@@ -6,6 +6,7 @@ AbstractButton {
     id: thumb
     required property int code
     required property int size
+    property var previewContext: null
     property real nameWidth: 0
     readonly property var card: code ? client.cardInfo(code) : ({})
     readonly property string title: code ? card.name || "未知卡片" : "未公开"
@@ -18,7 +19,11 @@ AbstractButton {
     Accessible.name: title
     onHoveredChanged: {
         Window.window?.trackReading(thumb,hovered)
-        if (hovered) Window.window.previewOnHover(thumb,()=>client.inspectCode(code))
+        if (hovered) Window.window.previewOnHover(thumb,()=>{
+            if (previewContext && [0,1].includes(previewContext.player))
+                client.inspectEffect({code,player:previewContext.player,instance:previewContext.instance || 0})
+            else client.inspectCode(code)
+        })
     }
     onClicked: Window.window.showCardReference(thumb,code)
     ToolTip.text: title

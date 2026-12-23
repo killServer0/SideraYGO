@@ -72,7 +72,8 @@ Item {
                         containmentMask: Item { width: Math.min(slot.width,card.width); height: card.height }
                         cardData: client.cardInfo(slot.modelData)
                         compact: true; showName: false; previewByCode: true
-                        onClicked: client.inspectCode(slot.modelData)
+                        previewContext: ({player:0,instance:client.engine.openingInstances[slot.index] || 0})
+                        onClicked: client.inspectEffect({code:slot.modelData,player:0,instance:previewContext.instance})
                         Rectangle {
                             anchors.fill: parent; anchors.margins: -1
                             visible: card.hovered

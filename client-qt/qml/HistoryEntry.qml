@@ -23,7 +23,8 @@ Item {
     readonly property bool leadCard: !expanded && !source && event.cards?.length===1
     readonly property bool grouped: !expanded && (chain || leadCard || effectDraw || (source && !event.cards?.length))
     readonly property var cards: grouped ? [] : event.cards || []
-    readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length ? [{cards:event.cards}] : event.branches || []
+    readonly property var branches: !grouped ? [] : effectDraw && event.cards?.length
+        ? [{cards:event.cards,cardRefs:event.cardRefs}] : event.branches || []
     readonly property bool hasFrom: expanded && (kind==="move" || kind==="summon" || kind==="set") && !!zoneName(event.from)
     readonly property bool life: event.lp!==undefined
     readonly property int prefix: expanded ? 76 : 19
@@ -143,6 +144,8 @@ Item {
             x: row.prefix+row.gap; anchors.verticalCenter: parent.verticalCenter
             visible: row.source || row.leadCard
             code: row.leadCard ? row.event.cards?.[0] || 0 : row.event.source || 0
+            previewContext: row.leadCard ? row.event.cardRefs?.[0] || null
+                : row.event.sourceRef || (row.effectDraw ? null : {player:row.event.side,instance:row.event.instance})
             size: row.size
             anchors.verticalCenterOffset: -row.verbHeight/2
             nameWidth: row.grouped ? Math.max(0,row.nameSpace-(row.verbBelow ? 0 : verbText.implicitWidth+5))
@@ -190,6 +193,7 @@ Item {
                 delegate: HistoryCard {
                     required property int index
                     code: row.cards[index] || 0
+                    previewContext: row.event.cardRefs?.[index] || null
                     size: row.size
                     nameWidth: !row.source && row.cards.length===1 && code ? Math.max(0,actions.width-row.size-7) : 0
                 }

@@ -677,6 +677,35 @@ TestCase {
         compare(hint(source.replace("EFFECT_FLAG_CLIENT_HINT","0")),null)
     }
 
+    function test_operationEvidence_data() {
+        return [
+            {tag:"level",op:"e:SetCode(EFFECT_CHANGE_LEVEL)",result:"那只怪兽的等级变成4星。"},
+            {tag:"overlay",op:"Duel.Overlay(c,g)",result:"那只怪兽作为这张卡的超量素材。"},
+            {tag:"direct",op:"e:SetCode(EFFECT_DIRECT_ATTACK)",result:"这个回合，那只怪兽可以直接攻击。"},
+            {tag:"link",op:"e:SetCode(EFFECT_EXTRA_LINK_MATERIAL)",result:"作为对象的对方怪兽也能作为连接素材。"}
+        ]
+    }
+    function test_operationEvidence(data) {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1,id)\ne:SetOperation(s.op)\nc:RegisterEffect(e)\nfunction s.op(e,tp)\n"+data.op+"\nend"
+        const hit=text=>Effects.locate(text,{code:71818935,source,location:4},0,0,{sameInstance:false})
+        const line="①：以场上1只怪兽为对象才能发动。"+data.result
+        compare(hit(line)?.text,line)
+        compare(hit(line+"\n"+line.replace("①","②")),null)
+        compare(hit("①：以场上1只怪兽为对象才能发动。自己抽1张。"),null)
+    }
+
+    function test_overlayOperationAndSummonProcedure() {
+        const script="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1,id)\ne:SetOperation(s.op)\nc:RegisterEffect(e)\nfunction s.op(e,tp)\n"
+        const hit=(body,op)=>Effects.locate(body,{code:46014517,source:script+op+"\nend",location:4},0,0,{sameInstance:true})
+        const overlay="①：以1只怪兽为对象才能发动。那只怪兽作为这张卡的超量素材。"
+        const grave="②：以1张卡为对象才能发动。那张卡送去墓地。"
+        const summon="②：以1只怪兽为对象才能发动。从额外卡组特殊召唤。"
+        compare(hit(overlay+"\n"+grave,"Duel.SendtoGrave(og,REASON_RULE)\nDuel.Overlay(c,tg)")?.text,overlay)
+        compare(hit(overlay+"\n"+summon,"Duel.Overlay(sc,mg)\nDuel.SpecialSummon(sc,SUMMON_TYPE_XYZ,tp,tp,false,false,POS_FACEUP)")?.text,summon)
+    }
+
     function test_summonTriggersWithoutDescription() {
         // 亚马逊的战士长，①在手牌发动，②的召唤和特殊召唤注册共用一次。
         const body="这个卡名的①②的效果1回合各能使用1次。\n"

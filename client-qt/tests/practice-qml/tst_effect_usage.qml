@@ -1,0 +1,209 @@
+import QtQuick
+import QtTest
+import "../../qml" as App
+
+Item {
+    App.Main { id: ui; width: 1680; height: 1010; avatarLookupEnabled: false }
+    TestCase {
+        name: "DuelEffectUsage"
+        when: windowShown
+        readonly property int chief: 50486289
+        function item(name) {
+            const x=findChild(ui.contentItem,name) || findChild(ui,name)
+            verify(!!x,name)
+            return x
+        }
+        function le(v) {
+            return [0,8,16,24].map(n=>("0"+((v>>>n)&255).toString(16)).slice(-2)).join("")
+        }
+        function send(...frames) { for (const frame of frames) testDriver.sendFixtureMessage(frame) }
+        function ready() {
+            tryCompare(item("homeTransition"),"moving",false)
+            tryCompare(item("duelAnimations"),"presentationBusy",false)
+            waitForRendering(ui.contentItem)
+        }
+        function init() {
+            if (!testDriver.practiceDataRoot()) { skip("需要本地引擎资源"); return }
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+        }
+        function cleanup() {
+            item("duelLogDialog").close()
+            item("cardReferenceDialog").close()
+            if (client.session.practiceMode) client.engine.stopPractice()
+            else client.session.leave()
+        }
+        function room() {
+            testDriver.startSideLobby()
+            tryCompare(client.session,"joined",true)
+            testDriver.sideTransition(true)
+            send("040005401f0000401f000028000f0028000f00","2801","290400",
+                 "32"+le(chief)+"000000000004010100000000","32"+le(chief)+"000000000104030100000000")
+            tryVerify(()=>ui.scene.opponentMonsters[3]?.code===chief,8000)
+            ready()
+        }
+        function useSecond() {
+            send("46"+le(chief)+"010403000104030000000001","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===chief && r.done))
+            ready()
+        }
+        function checkMarks(numbers) {
+            const panel=item("cardInformationPanel")
+            tryVerify(()=>panel.visibleUsedSpans.map(s=>s.text[0]).join("")===numbers,1600,"应标记 "+numbers)
+            for (const n of ["①","②"]) {
+                const offset=panel.plainText.indexOf(n+"：")
+                if (offset>=0) tryVerify(()=>!!findChild(panel,"usedEffect-"+offset)===numbers.includes(n))
+            }
+        }
+        function hover(tile,code,numbers,shot="") {
+            verify(!!tile && tile.visible)
+            mouseMove(ui.contentItem,6,6)
+            client.inspectCode(89631139)
+            mouseMove(tile,tile.width/2,tile.height/2)
+            tryVerify(()=>client.detail.code===code)
+            waitForRendering(ui.contentItem)
+            if (captureDirectory && shot) grabImage(ui.contentItem).save(captureDirectory+"/"+shot+".png")
+            checkMarks(numbers)
+        }
+        function test_history_data() {
+            return [{tag:"side",full:false},{tag:"expanded",full:true}]
+        }
+        function test_history(data) {
+            room()
+            useSecond()
+            hover(item("card-"+ui.scene.opponentMonsters[3].instance),chief,"②","opp-field")
+            hover(item("card-"+ui.scene.ownMonsters[1].instance),chief,"")
+            let list=item("historyEntries")
+            if (data.full) {
+                mouseClick(item("duelLogButton"))
+                const dialog=item("duelLogDialog")
+                tryCompare(dialog,"opened",true)
+                list=findChild(dialog.contentItem,"duelLogList")
+            }
+            tryVerify(()=>!!list.itemAtIndex(list.count-1))
+            const row=list.itemAtIndex(list.count-1)
+            compare(row.event.source,chief)
+            const source=findChild(row,"historyCard-"+chief)
+            hover(source,chief,"②",data.full?"expanded":"sidebar")
+            compare(client.detail.effectInstance,ui.scene.opponentMonsters[3].instance)
+            mouseClick(source)
+            const dialog=item("cardReferenceDialog")
+            tryCompare(dialog,"opened",true)
+            const preview=findChild(dialog.contentItem,"referencePreview")
+            tryVerify(()=>preview.visibleUsedSpans[0]?.text.startsWith("②"))
+            send("2800")
+            tryVerify(()=>preview.visibleUsedSpans.length===0)
+        }
+        function test_targetsKeepTheirOwnSide() {
+            room()
+            useSecond()
+            // 同一环同时取双方的同名卡为对象，发动方的次数不能套在两个对象上。
+            const spell=le(53129443)
+            send("32"+spell+"000000000008000100000000","46"+spell+"000800000008000000000001",
+                 "53020004010001040300","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===53129443 && r.done))
+            ready()
+            const list=item("historyEntries")
+            tryVerify(()=>list.itemAtIndex(list.count-1)?.event.source===53129443)
+            const row=list.itemAtIndex(list.count-1)
+            const refs=row.event.branches[0].cardRefs
+            compare(refs.map(r=>r.player),[0,1])
+            compare(refs.map(r=>r.instance),[ui.scene.ownMonsters[1].instance,ui.scene.opponentMonsters[3].instance])
+            const targets=[]
+            function collect(parent) {
+                for (const child of parent.children) {
+                    if (child.objectName==="historyCard-"+chief && child.visible) targets.push(child)
+                    collect(child)
+                }
+            }
+            collect(row)
+            compare(targets.length,2)
+            hover(targets[0],chief,"")
+            hover(targets[1],chief,"②")
+        }
+        function test_fieldAndGrave() {
+            room()
+            useSecond()
+            const id=ui.scene.opponentMonsters[3].instance
+            send("32"+le(chief)+"010403010110000101000000")
+            tryVerify(()=>ui.scene.opponentGrave.length===1)
+            ready()
+            const pile=item("pile-1-16")
+            hover(pile,chief,"②")
+            mouseClick(pile)
+            const tray=item("pileTray")
+            tryCompare(tray,"opened",true)
+            hover(findChild(tray,"card-"+id),chief,"②","tray16")
+            tray.close()
+            const list=item("historyEntries")
+            tryVerify(()=>list.itemAtIndex(list.count-1)?.event.kind==="move")
+            hover(findChild(list.itemAtIndex(list.count-1),"historyCard-"+chief),chief,"②")
+            compare(client.detail.effectInstance,id)
+        }
+        function test_cardOperations() {
+            room()
+            const targets=[[37720300,"010400",603524800],[43355214,"010401",693683425],
+                           [53246495,"011000",851943920],[71818935,"010402",0]]
+            for (const [n,zone,desc] of targets)
+                send("32"+le(n)+"00000000"+zone+"0100000000","46"+le(n)+zone+"00"+zone+le(desc)+"01",
+                     "4701","4801","4901","4a")
+            tryVerify(()=>ui.scene.opponentGrave.length===1)
+            ready()
+            for (const [n,zone] of targets) {
+                const tile=zone==="011000" ? item("pile-1-16")
+                    : item("card-"+ui.scene.opponentMonsters[Number(zone.slice(-1))].instance)
+                hover(tile,n,"①","card"+n)
+            }
+        }
+        function test_lockTracksUseAndReset() {
+            room()
+            hover(item("card-"+ui.scene.opponentMonsters[3].instance),chief,"")
+            mouseClick(item("detailLock"))
+            useSecond()
+            mouseMove(item("card-"+ui.scene.ownMonsters[1].instance),28,30)
+            tryVerify(()=>client.detail.instance===ui.scene.ownMonsters[1].instance)
+            checkMarks("②")
+            send("2800")
+            checkMarks("")
+            verify(ui.pinnedDetail)
+            mouseClick(item("detailLock"))
+        }
+        function test_counter() {
+            room()
+            useSecond()
+            send("16000100010001"+le(chief)+"0104030200")
+            const dialog=item("responseDialog")
+            tryCompare(dialog,"opened",true)
+            hover(findChild(dialog.contentItem,"counterCard-0"),chief,"②","counter")
+        }
+        function test_otherPrint() {
+            room()
+            const a=le(14558127), b=le(14558128)
+            send("5a0101"+a,"46"+a+"010200000102000000000001","32"+a+"010200010110000180000000",
+                 "4701","4801","4901","4a","32"+b+"000000000110010101000000")
+            tryVerify(()=>ui.scene.opponentGrave.length===2)
+            ready()
+            mouseClick(item("pile-1-16"))
+            const tray=item("pileTray")
+            tryCompare(tray,"opened",true)
+            for (const card of ui.scene.opponentGrave)
+                hover(findChild(tray,"card-"+card.instance),card.code,"①","art-"+card.code)
+            tray.close()
+        }
+        function test_opening() {
+            const engine=client.engine, session=client.session
+            verify(engine.startCustomPractice({main:[chief,24094653].concat(Array(38).fill(89631139)),extra:[],side:[]},[chief]))
+            for (const message of [11,18,19,12,15,18]) {
+                tryVerify(()=>!engine.busy && session.request.message===message,10000)
+                const r=session.request
+                const c=message===11?r.options.find(o=>o.code===chief && o.action==="发动效果"):r.options[0]
+                verify(session.answer(r.serial,[c.index]))
+                tryVerify(()=>session.request.serial!==r.serial)
+            }
+            tryVerify(()=>!engine.busy && session.request.message===11,10000)
+            ready()
+            hover(item("openingPreview-0"),chief,"①②","opening")
+            compare(client.detail.effectInstance,ui.scene.ownMonsters.find(o=>o?.code===chief).instance)
+        }
+    }
+}

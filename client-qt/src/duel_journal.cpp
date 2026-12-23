@@ -8,6 +8,16 @@ void addCard(QVariantMap& row,const QString& field,quint32 code) {
     cards.append(code);
     row[field]=cards;
 }
+// 与 cards 一一对应。混合双方的对象、素材和多张结果不能沿用发动方或第一张卡的实例。
+QVariantMap cardRef(int player,int instance) {
+    return {{"player",player},{"instance",instance}};
+}
+void addHistoryCard(QVariantMap& row,quint32 code,int player,int instance) {
+    addCard(row,"cards",code);
+    auto refs=row.value("cardRefs").toList();
+    refs.append(cardRef(player,code?instance:0));
+    row["cardRefs"]=refs;
+}
 QString destination(int zone) {
     if(zone&128)return QStringLiteral("叠放");
     switch(zone) {
@@ -169,6 +179,7 @@ QVariantList DuelJournal::groups() const {
                     if(previous.value("kind")=="reveal")continue;
                     if(fusionMaterial(previous)) {
                         row["cards"]=previous.value("cards").toList()+cards;
+                        row["cardRefs"]=previous.value("cardRefs").toList()+row.value("cardRefs").toList();
                         branches.removeAt(i);
                     }
                     break;
@@ -183,6 +194,7 @@ QVariantList DuelJournal::groups() const {
                    && last.value("from")==row.value("from")
                    && last.value("side")==row.value("side") && !last.value("invalid").toBool() && !row.value("invalid").toBool()) {
                     last["cards"]=last.value("cards").toList()+cards;
+                    last["cardRefs"]=last.value("cardRefs").toList()+row.value("cardRefs").toList();
                     parent["branches"]=branches;
                     continue;
                 }
@@ -192,15 +204,16 @@ QVariantList DuelJournal::groups() const {
             continue;
         }
         if(kind=="summon" && !link) {
-            QVariantList materials;
+            QVariantList materials,refs;
             while(!result.isEmpty()) {
                 const auto& last=get<QVariantMap>(result.constLast());
                 if(last.value("why")!=QStringLiteral("素材") || last.contains("linkSerial"))break;
                 materials=last.value("cards").toList()+materials;
+                refs=last.value("cardRefs").toList()+refs;
                 result.removeLast();
             }
             if(!materials.isEmpty()) {
-                row["branches"]=QVariantList{QVariantMap{{"label",QStringLiteral("素材")},{"cards",materials}}};
+                row["branches"]=QVariantList{QVariantMap{{"label",QStringLiteral("素材")},{"cards",materials},{"cardRefs",refs}}};
                 if(!row.value("method").toString().isEmpty())row["label"]=row.value("method");
             }
         }
@@ -216,10 +229,34 @@ QVariantList DuelJournal::groups() const {
         auto branches=row.value("branches").toList();
         int at=0;
         while(at<branches.size() && branches.at(at).toMap().value("why")==QStringLiteral("费用"))++at;
-        branches.insert(at,QVariantMap{{"label",QStringLiteral("对象")},{"cards",row.value("cards")}});
+        branches.insert(at,QVariantMap{{"label",QStringLiteral("对象")},{"cards",row.value("cards")},{"cardRefs",row.value("cardRefs")}});
         row["branches"]=branches;
     }
     return result;
+}
+void DuelJournal::setDrawSource(QVariantMap& row,quint32 code) {
+    row["source"]=code;
+    row["detail"]=false;
+    // 抽卡方不一定是发动方。只从这次抽卡之前的公开连锁取身份，不能借用抽到的卡的归属。
+    row.remove("sourceRef");
+    const int serial=row.value("linkSerial").toInt();
+    if(serial) {
+        if(const auto* link=find(serial);link && link->value("source").toUInt()==code) {
+            row["sourceRef"]=cardRef(link->value("side").toInt(),link->value("instance").toInt());
+            return;
+        }
+    }
+    int player=-1, instance=0;
+    for(int i=row.value("serial").toInt()-next_+int(rows_.size())-1;i>=0;--i) {
+        const auto& link=get<QVariantMap>(rows_.at(i));
+        if(link.value("kind")=="turn") break;
+        if(link.value("kind")!="chain" || link.value("source").toUInt()!=code || link.value("invalid").toBool()) continue;
+        const int side=link.value("side").toInt(), id=link.value("instance").toInt();
+        if(player>=0 && player!=side) return;
+        if(player<0) {player=side;instance=id;}
+        else if(instance!=id) instance=0;
+    }
+    if(player>=0) row["sourceRef"]=cardRef(player,instance);
 }
 void DuelJournal::matchDraw(int player,int count,int serial) {
     // MSG_DRAW 没有来源。多个效果按本回合注册顺序结算，收齐对应玩家的抽卡后才补图。
@@ -236,10 +273,7 @@ void DuelJournal::matchDraw(int player,int count,int serial) {
         if(effect.player==player && effect.count && !effect.serial)return;
     for(auto& effect:drawEffects_) {
         if(effect.player!=player || !effect.serial)continue;
-        if(auto* draw=find(effect.serial)) {
-            (*draw)["source"]=effect.code;
-            (*draw)["detail"]=false;
-        }
+        if(auto* draw=find(effect.serial)) setDrawSource(*draw,effect.code);
         effect.count=effect.serial=0;
     }
 }
@@ -285,8 +319,7 @@ void DuelJournal::applyTrial(const DrawTrial& trial) {
     }
     for(int i=0;i<trial.serials.size();++i) {
         auto* row=find(trial.serials[i]);
-        (*row)["source"]=trial.predictions.at(i).toObject()["code"].toInt();
-        (*row)["detail"]=false;
+        setDrawSource(*row,trial.predictions.at(i).toObject()["code"].toInt());
     }
 }
 void DuelJournal::record(const QByteArray& message,const DuelState& state,int game,const CardInfo* scripts,quint32 localSource) {
@@ -368,8 +401,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         for(int i=0;i<count;++i) {
             const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
             const auto code=state.historyCode(p,l,s,sub);
-            addCard(*row,"cards",code);
-            if(code)addCard(*row,"targets",state.instanceAt(p,l,s,sub));
+            const int id=state.instanceAt(p,l,s,sub);
+            addHistoryCard(*row,code,side(p),id);
+            if(code)addCard(*row,"targets",id);
         }
         if(count)(*row)["label"]=QStringLiteral("对象");
         break;
@@ -387,6 +421,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             (*row)["resolving"]=false;
             // 展开时也在实际无效时点保留一行，避免看起来像是发动时就失效。
             append({{"kind","negate"},{"source",row->value("source")},{"side",row->value("side")},
+                {"instance",row->value("instance")},
                 {"label",row->value("result")},{"number",n},{"detail",true}});
             break;
         }
@@ -488,7 +523,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             event["cards"]=cards;
             events_.append(event);
         }
-        addCard(*last,"cards",code);
+        addHistoryCard(*last,code,side(np),state.instanceAt(np,nl,ns,pos));
         if(paidBySource)(*last)["paidBySource"]=true;
         if(code && (reason&1))addCard(*last,"destroyed",state.instanceAt(np,nl,ns,pos));
         if(nl==2) {
@@ -503,7 +538,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int count=r.u8();
         const bool privateCheck=msg==31 && count && message.size()>=11 && message[9]==1;
         if(privateCheck && !state.seesPrivateCards(player))break;
-        QMap<int,QVariantList> shown;
+        QMap<int,QVariantMap> shown;
         for(int i=0;i<count;++i) {
             const auto code=r.u32()&0x7fffffffu;
             const int p=r.u8(),l=r.u8(),s=r.u8();
@@ -512,6 +547,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             if(msg==31 && (l==4 || l==8)) {
                 if(auto* set=find(pendingSets_.take(state.instanceAt(p,l,s)))) {
                     (*set)["cards"]=QVariantList{code};
+                    (*set)["cardRefs"]=QVariantList{cardRef(side(p),state.instanceAt(p,l,s))};
                     continue;
                 }
             }
@@ -521,13 +557,19 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
                     auto cards=move->value("cards").toList();
                     cards[ref.second]=code;
                     (*move)["cards"]=cards;
+                    auto refs=move->value("cardRefs").toList();
+                    refs[ref.second]=cardRef(side(p),state.instanceAt(p,l,s));
+                    (*move)["cardRefs"]=refs;
                     continue;
                 }
             }
-            shown[msg==31?p:player].append(code);
+            const int owner=msg==31?p:player;
+            addHistoryCard(shown[owner],code,side(owner),msg==31 && l ? state.instanceAt(p,l,s) : 0);
         }
         for(auto it=shown.cbegin();it!=shown.cend();++it) {
-            QVariantMap row{{"kind","reveal"},{"label",privateCheck?QStringLiteral("确认"):QStringLiteral("公开")},{"cards",it.value()}};
+            auto row=it.value();
+            row["kind"]="reveal";
+            row["label"]=privateCheck?QStringLiteral("确认"):QStringLiteral("公开");
             if(it.key()<2)row["side"]=side(it.key());
             append(row);
         }
@@ -535,12 +577,12 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
     }
     case 55: {
         // 交换盖卡时不借助原始卡号认牌。
-        QVariantList cards;
+        QVariantMap row{{"kind","swap"},{"label",QStringLiteral("交换")}};
         for(int i=0;i<2;++i) {
             r.u32();const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
-            cards.append(state.historyCode(p,l,s));
+            addHistoryCard(row,state.historyCode(p,l,s),side(p),state.instanceAt(p,l,s));
         }
-        append({{"kind","swap"},{"label",QStringLiteral("交换")},{"cards",cards}});
+        append(row);
         break;
     }
     case 53: case 54: case 60: case 62: case 64: {
@@ -572,6 +614,7 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         }
         const int serial=append({{"kind",msg>=60?"summon":msg==54?"set":"position"},{"side",side(p)},{"label",label},
             {"instance",hidden?0:id},{"method",method},
+            {"cardRefs",QVariantList{cardRef(side(p),code?id:0)}},
             {"cards",QVariantList{code}},{"number",resolving_},{"pending",msg>=60},{"from",from}});
         if(msg>=60) {
             summons_.insert(id,serial);
@@ -656,22 +699,22 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             {"detail",state.phase==1 && !resolving_ && count==1},{"number",resolving_}};
         if(state.seesPrivateCards(p)) {
             // 只读本次抽卡消息，后续整理手牌、洗回或回放跳转都不改变抽卡顺序。
-            QVariantList cards;
+            QVariantList cards,refs;
             bool known=false;
             for(int i=0;i<count;++i) {
                 const auto code=r.u32()&0x7fffffffu;
                 cards.append(code);
+                refs.append(cardRef(side(p),code?state.instanceAt(p,2,state.handSize(p)-count+i):0));
                 known|=code!=0;
             }
-            if(known)drawRow["cards"]=cards;
+            if(known) {drawRow["cards"]=cards;drawRow["cardRefs"]=refs;}
         }
         const int serial=append(drawRow);
         if(localSource) {
             auto* draw=find(serial);
             // 支付费用时触发的独立抽卡不属于正在发动的那一环。
             if(declaring_ && !resolving_)draw->remove("linkSerial");
-            (*draw)["source"]=localSource;
-            (*draw)["detail"]=false;
+            setDrawSource(*draw,localSource);
         } else if(scripts && !resolving_ && !declaring_ && (!events_.isEmpty() || eventLink_)) {
             if(!trial_) {
                 trial_=std::make_shared<DrawTrial>();
@@ -681,7 +724,10 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             // 消息分批送达时，额外的抽卡也会令整组匹配失效。
             if(trial_->serials.size()==trial_->predictions.size() && !trial_->serials.isEmpty()) {
                 for(int previous:std::as_const(trial_->serials))if(auto* row=find(previous)) {
-                    if(row->remove("source"))(*row)["detail"]=state.phase==1 && row->value("count").toInt()==1;
+                    if(row->remove("source")) {
+                        row->remove("sourceRef");
+                        (*row)["detail"]=state.phase==1 && row->value("count").toInt()==1;
+                    }
                 }
             }
             trial_->serials.append(serial);
@@ -713,8 +759,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         const int p=r.u8(),l=r.u8(),s=r.u8();r.u8();
         const int tp=r.u8(),tl=r.u8(),ts=r.u8();r.u8();
         QVariantMap row{{"kind","attack"},{"side",side(p)},{"source",state.historyCode(p,l,s)},
+            {"instance",state.instanceAt(p,l,s)},
             {"label",tl?QStringLiteral("攻击"):QStringLiteral("直接攻击")}};
-        if(tl)addCard(row,"cards",state.historyCode(tp,tl,ts));
+        if(tl)addHistoryCard(row,state.historyCode(tp,tl,ts),side(tp),state.instanceAt(tp,tl,ts));
         attack_=append(row);
         break;
     }
@@ -723,9 +770,13 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         attack_=0;break;
     case 113:damageStep_=true;break;
     case 114:damageStep_=false;attack_=0;break;
-    case 120:
-        r.u32();append({{"kind","miss"},{"label",QStringLiteral("错过时点")},{"source",r.u32()&0x7fffffffu}});
+    case 120: {
+        const int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();
+        QVariantMap row{{"kind","miss"},{"label",QStringLiteral("错过时点")},{"source",r.u32()&0x7fffffffu}};
+        if(p<2 && l)row["sourceRef"]=cardRef(side(p),state.instanceAt(p,l,s,sub));
+        append(row);
         break;
+    }
     case 130:case 131: {
         const int p=r.u8(),count=r.u8();
         QStringList values;

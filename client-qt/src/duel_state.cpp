@@ -550,12 +550,15 @@ bool DuelState::mayPendulumSummon(int player) const {
     };
     return (scale(0) && scale(4)) || (scale(6) && scale(7));
 }
-QVariantList DuelState::effectUses(quint32 code, int instance, int player) const {
+QVariantList DuelState::effectUses(quint32 code, int instance, int player,
+                                   const std::function<quint32(quint32)>& scriptCode) const {
     QVariantList result;
-    if(!code || !started) return result;
+    if(!code || !started || player<0 || player>1) return result;
+    const auto original=scriptCode?scriptCode(code):code;
+    const auto matches=[&](quint32 id) {return id==code || id==original || (scriptCode && scriptCode(id)==original);};
     const auto collect = [&](const QVariantMap& link) {
-        if(!link.value("confirmed").toBool() || link.value("code").toUInt()!=code
-           || link.value("player").toInt()!=player) return;
+        if(!link.value("confirmed").toBool() || link.value("player").toInt()!=player
+           || !matches(link.value("code").toUInt())) return;
         result.append(QVariantMap{{"description",link.value("description")},
             {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
@@ -564,16 +567,17 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player) const
     };
     for(const auto& link:turnEffects_) collect(link);
     for(const auto& link:chainLinks_) collect(link);
-    if(player<0 || player>1) return result;
-    if(const int origins=procedureOrigins_[player].value(code))
-        result.append(QVariantMap{{"description",0},{"summonOrigins",origins}});
+    int origins=0;
+    for(auto it=procedureOrigins_[player].cbegin();it!=procedureOrigins_[player].cend();++it)
+        if(matches(it.key())) origins|=it.value();
+    if(origins) result.append(QVariantMap{{"description",0},{"summonOrigins",origins}});
     // 表侧期间的提示跟随具体实例，包括跨回合及控制权转移。仅采用核心仍保留的提示。
     if(instance) for(const auto& c:zone(player,4)) {
-        if(c.id!=instance || c.code!=code || !(c.position&5)) continue;
+        if(c.id!=instance || !matches(c.code) || !(c.position&5)) continue;
         const auto hints=c.values.value("descriptionHints").toMap();
         for(auto it=hints.cbegin();it!=hints.cend();++it) {
             const auto id=it.key().toUInt();
-            if((id>>4)==code) result.append(QVariantMap{{"description",id},{"faceUpHint",true}});
+            if((id>>4)==original) result.append(QVariantMap{{"description",id},{"faceUpHint",true}});
         }
     }
     return result;

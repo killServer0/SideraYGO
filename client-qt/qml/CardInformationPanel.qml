@@ -27,6 +27,7 @@ Rectangle {
     property var effectLink: null
     readonly property int effectCode: inSidebar && effectLink && !effectLink.solved && !effectLink.negated
         && card.code === effectLink.code && (!card.instance || card.instance === effectLink.instance)
+        && (card.effectInstance === undefined || card.effectInstance === effectLink.instance)
         ? card.code : 0
     readonly property string plainText: (card.text || "").replace(/\r\n?/g, "\n")
     readonly property string ruleText: card.ruleText ? card.ruleText.replace(/\r\n?/g, "\n") : plainText

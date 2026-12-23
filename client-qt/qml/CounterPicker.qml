@@ -102,6 +102,8 @@ Item {
                 compact: true
                 cardData: client.cardInfo(slot.modelData.code)
                 previewByCode: true
+                previewContext: [0,1].includes(slot.modelData.relativePlayer)
+                    ? {player:slot.modelData.relativePlayer,instance:slot.modelData.instance || 0} : null
                 Accessible.name: slot.modelData.label || cardData.name || ""
             }
             Row {

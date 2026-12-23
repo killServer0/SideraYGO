@@ -18,6 +18,7 @@ AnimatedDialog {
 
     // 查卡和对局共用一扇预览窗，不改变原卡和场上效果状态。
     property Item origin: null
+    property var historyCard: null
     property var trail: []
     readonly property var page: trail[trail.length-1]
     readonly property int targetCode: page?.code || 0
@@ -28,7 +29,12 @@ AnimatedDialog {
         trail = trail.slice(0,-1).concat([{code:targetCode, selected:index, printIndex}])
     }
     function showCard(source, code) {
-        if (!visible) origin = source
+        if (!visible) {
+            origin = source
+            const ref=source?.previewContext
+            historyCard=ref && [0,1].includes(ref.player)
+                ? client.refreshEffectUses(client.cardDetails(code),ref) : null
+        }
         if (page && preview.item) {
             page.scroll = preview.item.effectView.contentY
             page.list = mentionsView.contentY-mentionsView.originY
@@ -53,6 +59,14 @@ AnimatedDialog {
     onClosed: {
         trail = []
         origin = null
+        historyCard = null
+    }
+    Connections {
+        target: client.session
+        enabled: !!dialog.historyCard
+        function onStateChanged() {
+            if (dialog.historyCard) dialog.historyCard=client.refreshEffectUses(dialog.historyCard)
+        }
     }
     ColumnLayout {
         anchors.fill: parent
@@ -120,7 +134,8 @@ AnimatedDialog {
                     standalone: !dialog.mentions.length
                     printCount: dialog.selectedGroup?.prints.length || 1
                     printNumber: (dialog.page?.printIndex || 0) + 1
-                    card: dialog.selectedGroup?.prints[printNumber-1] || dialog.target
+                    card: dialog.selectedGroup?.prints[printNumber-1]
+                        || (dialog.historyCard?.code===dialog.targetCode ? dialog.historyCard : dialog.target)
                     onChangePrint: delta => dialog.select(dialog.page.selected,(printNumber-1+delta+printCount)%printCount)
                     onSeriesRequested: name => {
                         dialog.origin?.seriesRequested(name)

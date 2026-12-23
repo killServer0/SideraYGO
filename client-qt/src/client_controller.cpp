@@ -610,9 +610,7 @@ QVariantMap ClientController::effectContext(quint32 code, quint32 description) c
     if(!code || root_.isEmpty()) return {};
     const auto info = catalog_.card(code);
     if(info.value("kind") == "unknown") return {};
-    // 与核心的 is_alternative 一致，规则同名不共用脚本。
-    const auto alias = info.value("alias").toUInt();
-    if(code != 5405695 && alias && qAbs(qint64(code) - alias) < 20) code = alias;
+    code=catalog_.scriptCode(code);
     if(description && (description >> 4) != code) return {};
 
     QStringList folders{"script", "expansions/script"};
@@ -636,15 +634,27 @@ QVariantMap ClientController::detail() const {
     auto data=detail_;
     // 只给详情解析系列和卡名链接，避免给场上每个实例重复处理卡文。
     catalog_.addDetailLinks(data);
+    return refreshEffectUses(std::move(data));
+}
+
+QVariantMap ClientController::refreshEffectUses(QVariantMap data, const QVariantMap& preview) const {
+    data.remove("effectUses");
     if(!session_.active() || data.value("inferred").toBool()) return data;
     const auto& state=session_.state();
+    if(!preview.isEmpty()) {
+        const int side=preview.value("player",-1).toInt();
+        if(side<0 || side>1) return data;
+        data["effectPlayer"]=side ^ state.perspectivePlayer;
+        data["effectInstance"]=preview.value("instance").toInt();
+    }
     const int instance=data.value("instance",data.value("effectInstance")).toInt();
     int player=data.value("effectPlayer",-1).toInt();
     if(player<0 && instance) {
         const auto position=state.locationOf(instance);
         if(!position.isEmpty()) player=position.value("player").toInt() ^ state.perspectivePlayer;
     }
-    if(player>=0) data.insert("effectUses",state.effectUses(data.value("code").toUInt(),instance,player));
+    if(player>=0) data.insert("effectUses",state.effectUses(data.value("code").toUInt(),instance,player,
+        [this](quint32 id){return catalog_.scriptCode(id);}));
     return data;
 }
 

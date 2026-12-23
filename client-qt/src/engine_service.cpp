@@ -89,7 +89,10 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         if(!practiceOpening_ || !session_.practiceMode() || !openingCodes_.isEmpty())return;
         const auto hand=session_.state().scene().value("ownHand").toList();
         if(hand.isEmpty())return;
-        for(const auto& card:hand)openingCodes_.append(card.toMap().value("code"));
+        for(const auto& card:hand) {
+            openingCodes_.append(card.toMap().value("code"));
+            openingInstances_.append(card.toMap().value("instance"));
+        }
         emit openingCodesChanged();
     });
     connect(&session_,&DuelSession::practiceResponse,this,[this](const QByteArray& response,bool userAction){
@@ -281,7 +284,7 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
     }
     takeoverInfo_.clear();takeoverPrefix_.clear();
     practiceDeck_=deck.data();if(opening)practiceDeck_["opening"]=*opening;
-    openingCodes_.clear();emit openingCodesChanged();
+    openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();
     practiceReplay_.clear();
     practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
     return runPractice(true,true);
@@ -329,7 +332,7 @@ void EngineService::stopPractice() {
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
     if(session_.practiceMode())session_.leave();
     practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
-    openingCodes_.clear();emit openingCodesChanged();takeoverInfo_.clear();takeoverPrefix_.clear();
+    openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();takeoverInfo_.clear();takeoverPrefix_.clear();
 }
 int EngineService::takeoverResponse() const {
     if(!session_.replayMode() || session_.state().winner>=0)return -1;
@@ -348,7 +351,7 @@ bool EngineService::takeOverReplay() {
         takeoverReturnSpeed_=session_.replaySpeed();
         takeoverInfo_={{"perspective",session_.replayPerspective()},{"first",origin.first},{"second",origin.second}};
         takeoverPrefix_=prefix;practiceResponses_=prefix;practiceCheckpoints_.clear();practiceReplay_.clear();practiceDeck_.clear();
-        openingCodes_.clear();emit openingCodesChanged();session_.playReplay(false);
+        openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();session_.playReplay(false);
         return runPractice(true);
     } catch(const std::exception&) {error_=QStringLiteral("无法从此处接管，请重新载入录像后重试。");emit changed();return false;}
 }
@@ -373,7 +376,7 @@ bool EngineService::returnToReplay() {
     process_.kill();process_.waitForFinished(1000);
     session_.setReplaySpeed(takeoverReturnSpeed_);
     practiceJob_=busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
-    takeoverInfo_.clear();takeoverPrefix_.clear();openingCodes_.clear();
+    takeoverInfo_.clear();takeoverPrefix_.clear();openingCodes_.clear();openingInstances_.clear();
     error_.clear();status_=QStringLiteral("录像回放");emit openingCodesChanged();emit changed();return true;
 }
 bool EngineService::retryTakeover() {

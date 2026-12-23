@@ -114,6 +114,7 @@ public:
     }
     Q_INVOKABLE void inspectCode(quint32 code);
     Q_INVOKABLE void inspectEffect(const QVariantMap& link);
+    Q_INVOKABLE QVariantMap refreshEffectUses(QVariantMap card, const QVariantMap& preview = {}) const;
     Q_INVOKABLE void activateCard(int instance);
     Q_INVOKABLE void hoverCard(int instance);
     Q_INVOKABLE void beginSelection();
