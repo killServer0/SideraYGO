@@ -2,6 +2,7 @@
 # 在 GitHub 托管的 Windows 环境中生成候选。仅需公钥，不接触发布主机。
 param(
     [Parameter(Mandatory)][ValidateRange(14,2147483647)][int]$BuildNumber,
+    [string]$HotfixTests = '',
     [switch]$Rehearsal
 )
 $ErrorActionPreference = 'Stop'
@@ -44,6 +45,7 @@ if ($meta.sourceCommit -cne $env:GITHUB_SHA) { throw '构建提交不匹配' }
 $meta.previousManifestSha256 = $liveHash
 $meta.runId = $env:GITHUB_RUN_ID
 $meta.rehearsal = $Rehearsal.IsPresent
+$meta.hotfixTests = $HotfixTests
 $meta.installerSha256 = (Get-FileHash "$target/SideraYGO-Setup.exe").Hash
 $meta.manifestPayloadSha256 = (Get-FileHash "$target/manifest.bin").Hash
 [IO.File]::WriteAllText("$target/inputs.json",($meta | ConvertTo-Json -Depth 8))

@@ -124,7 +124,7 @@ try {
             $plan = Get-SideraTestPlan 'build/sidera-main' Release $Focus
             Invoke-SideraTestPlan $plan 'build/sidera-main' Release
         } else {
-            Invoke-Native 'ctest' @('--test-dir', 'build/sidera-main', '-C', 'Release', '--output-on-failure', '--no-tests=error')
+            Invoke-Native 'ctest' @('--test-dir', 'build/sidera-main', '-C', 'Release', '--parallel', '2', '--output-on-failure', '--no-tests=error')
         }
     } else {
         & (Join-Path $repoRoot 'client-qt/build.ps1') -QtPath $QtPath -DataRoot $DataRoot -Deploy:($Action -eq 'Package') -Focus $Focus

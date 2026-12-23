@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][ValidateRange(14,2147483647)][int]$BuildNumber,
     [Parameter(Mandatory)][Security.Cryptography.RSA]$SigningKey,
     [ValidateRange(1,[long]::MaxValue)][long]$RunId,
+    [string]$HotfixTests = '',
     [string]$ArchiveRoot = "$env:LOCALAPPDATA/SRDS/SideraYGO-Releases"
 )
 $ErrorActionPreference = 'Stop'
@@ -36,10 +37,11 @@ try {
             throw '请核对本次构建的 Gitee 项目路径'
         }
     }
+    $HotfixTests = $HotfixTests.Trim()
     if (!$RunId) {
         $main = Invoke-ReleaseGitHub api "repos/$repo/commits/main" --jq .sha
         if ($main -cne $commit) { throw '已审提交与远端 main 不同' }
-        $run = Invoke-ReleaseGitHub api --method POST "repos/$repo/actions/workflows/release.yml/dispatches" -H 'X-GitHub-Api-Version: 2026-03-10' -f ref=main -f "inputs[build]=$BuildNumber" -f 'inputs[rehearsal]=false' | ConvertFrom-Json
+        $run = Invoke-ReleaseGitHub api --method POST "repos/$repo/actions/workflows/release.yml/dispatches" -H 'X-GitHub-Api-Version: 2026-03-10' -f ref=main -f "inputs[build]=$BuildNumber" -f 'inputs[rehearsal]=false' -f "inputs[hotfix_tests]=$HotfixTests" | ConvertFrom-Json
         $RunId = $run.workflow_run_id
         if (!$RunId) { throw '请核对已启动的工作流编号' }
     }
@@ -63,6 +65,9 @@ try {
     $inputs = Get-Content -Raw "$out/inputs.json" | ConvertFrom-Json
     $bytes = [IO.File]::ReadAllBytes("$out/manifest.bin")
     $manifest = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+    if ($inputs.hotfixTests -isnot [string] -or $inputs.hotfixTests -cne $HotfixTests) {
+        throw '本次要求的回归范围与候选构建记录不符，请核对 -HotfixTests 和 RunId'
+    }
     if ($inputs.rehearsal -isnot [bool] -or $inputs.rehearsal -or $inputs.sourceCommit -cne $commit -or
         $inputs.build -ne $BuildNumber -or $inputs.runId -ne "$RunId" -or
         $inputs.sourceSha256 -ne (Get-FileHash "$out/source-$BuildNumber.zip").Hash -or

@@ -3,13 +3,14 @@
 - SideraYGO（`srds-labs/SideraYGO`）是用户的个人项目。完成本次改动所需的验证后，直接提交任务范围内的改动并推送当前分支（包括 `main`），无需再次确认。
 ## 正式发布给玩家
 - 用户在新任务中直接说「发布给玩家」即授权按下列流程完成本次正式发布，无需此前对话、另列步骤或重复确认。指定范围时以指定内容为准。未指定时，该指令即确认发布上次正式发行以来已合入 GitHub `origin/main` 的已审、已完成改动，核对待发布清单、实际差异和用户明确排除的内容。不发布其他任务未提交、未合入或明确留待以后发布的改动。若已合入的内容有实质范围冲突，先核清再发布。
+- 用户要求「紧急推送」或「紧急发布」某项已完成的修复时，沿用正式发布流程。根据上版以来全部实际差异，给发布命令追加 `-HotfixTests` 指定相关用例或测试组（如 `-HotfixTests network`），重试带相同参数。范围不清或无法覆盖交叉影响时用完整回归。紧急发布仍检查独立启动、签名更新、来源证明、双站下载和隔离升级。普通发布默认完整回归。
 - 只有实际发布指令才启动此流程。讨论发布、编写约定、普通推送、演练、预览和更新本地运行包均不向玩家发布。全程用后台命令、Git、API 和 SSH，不接管桌面、浏览器、键鼠或文件选择框。保留玩家在空闲首页自主选择更新的流程。
 
 1. **确定基线和构建号。** 先读 [正式发布与验收](docs/resource-updates.md#正式发布) 和本文件「多任务协作」。访问服务器前读全局 `docs/infra-operations.md` 相关章节。获取最新 `origin/main`，由一个发布任务使用独立干净 worktree。验签线上 `https://ygo.xyk.one/sidera/updates/sidera-win-x64.json`，对照上版 GitHub Release 的标签、清单、`inputs.json` 和源码快照，检查两站是否已有未完成发行。新版本取线上构建号加一，以下 `N` 代表本版构建号。已上线且无新内容时不重复发包。
 2. **检查后台授权。** 核对 GitHub CLI、Gitee、SSH `server` 和本机既有 RSA 签名对象，公钥须与 `tools/windows/release-public.xml` 一致。Gitee 使用仅授权 `xyk_one/SideraYGO` 的 `GITEE_TOKEN`。进程未继承时从 Windows 当前用户环境变量加载到本次进程。Git HTTPS 推送使用仅限该 Gitee 仓库的临时凭据助手，发行附件走 API。令牌、私钥不得写入仓库、远端 URL、命令行、日志或聊天。缺少授权先处理可独立完成的检查，说明具体阻塞，不自动改用网页。
-3. **整理日志并锁定源码。** 逐项对照上版实际交付内容，按功能写 `docs/release-notes/N.txt`，使用中文「【分组】」和「• 内容」。同目录 `N.gitee.txt` 单行写 `xyk_one/SideraYGO`。核对源码移除项、子模块、第三方许可和待发布内容，完成相关验证。提交并推送至 GitHub `srds-labs/SideraYGO` 的 main，核对远端与干净检出的完整提交号一致。正式构建和回归不用 `-Focus`。并行任务若推进 main，不得静默扩大本次范围。
+3. **整理日志并锁定源码。** 逐项对照上版实际交付内容，按功能写 `docs/release-notes/N.txt`，使用中文「【分组】」和「• 内容」。同目录 `N.gitee.txt` 单行写 `xyk_one/SideraYGO`。核对源码移除项、子模块、第三方许可和待发布内容，完成相关验证。提交并推送至 GitHub `srds-labs/SideraYGO` 的 main，核对远端与干净检出的完整提交号一致。普通发布不传 `-HotfixTests`，也不从日常推送说明读取测试范围。并行任务若推进 main，不得静默扩大本次范围。
 4. **先同步 Gitee 源码和标签。** 将锁定提交正常快进推送到 `https://gitee.com/xyk_one/SideraYGO.git` 的 main，并为该提交推送 `build-N` 标签。先查远端引用，已匹配的复用，带注释标签按解引用后的提交核对。禁止强推、强制同步或移动已有标签。此步由发布任务执行，脚本只校验 Gitee 标签。GitHub 的同名标签由正式发行流程创建或核对。
-5. **构建、签名和上线。** 在锁定检出中用 PowerShell 7.2+ 执行 `./tools/windows/publish-release.ps1 -BuildNumber $number -SigningKey $rsa`，其中 `$number` 为 N，`$rsa` 为本机签名对象。记录 Actions RunId，跟进 `.github/workflows/release.yml` 的完整构建、回归、签名更新测试和来源证明。本机验明来源后签名。脚本核对 GitHub 草稿，备份旧清单、暂存网站安装包和组件，公开 GitHub Release，再通过 Gitee API 发布同版中文日志和完整包。两站匿名下载的安装包摘要均与归档一致后才切换官网和客户端共用清单。不得重打包或在两站使用不同构建。
+5. **构建、签名和上线。** 在锁定检出中用 PowerShell 7.2+ 执行 `./tools/windows/publish-release.ps1 -BuildNumber $number -SigningKey $rsa`，其中 `$number` 为 N，`$rsa` 为本机签名对象。记录 Actions RunId，跟进 `.github/workflows/release.yml` 的构建、相应范围的回归、签名更新测试和来源证明。本机验明来源后签名。脚本核对 GitHub 草稿，备份旧清单、暂存网站安装包和组件，公开 GitHub Release，再通过 Gitee API 发布同版中文日志和完整包。两站匿名下载的安装包摘要均与归档一致后才切换官网和客户端共用清单。不得重打包或在两站使用不同构建。
 6. **核验玩家入口。** 核对两站 `build-N` 均指向锁定提交。自 Build 15 起，两站提供 `SideraYGO-Setup-Build-N.exe`，GitHub 另保留旧客户端使用的 `SideraYGO-Setup.exe`。官网 `https://ygo.xyk.one/tools/sidera/` 保留固定下载地址，另核对实际保存名随构建号变化，必要时同步网站项目。匿名实下三处安装包，与本机 `%LOCALAPPDATA%/SRDS/SideraYGO-Releases/win-N` 归档核对大小和 SHA-256。核实线上清单签名、构建号、组件、Gitee 入口和更新日志，隔离验证上版升级、完整包覆盖原目录、启动和玩家数据保留，不碰玩家真实安装或数据。客户端手动下载只展示 GitHub 和 Gitee，不展示自动线路。
 7. **失败恢复与交付。** 失败先查两站标签、附件、线上清单和备份。符合重试条件时从原提交追加 `-RunId <原编号>` 继续，绝不覆盖已发布附件。切换失败核实有条件回滚结果，防止覆盖更新版本。已公开的发行不会随官网回滚撤回。部分成功逐项说明，修正已上线内容用更高构建号。全部核验后在 `docs/resource-updates.md` 归档实际发布范围，保留其他待发布项，提交并推送记录。回报构建号、提交、两站与官网下载链接、校验和升级结果、未验证项及可直接发群的同版中文公告。未经另行授权不代发群消息。
 ## 多任务协作
@@ -107,7 +108,7 @@
 ## 开发与验证
 - 统一入口 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action <Setup|Build|Test|Package|Preview|Run>；Actions 同用此入口，本机路径在忽略的 .codex/local.psd1。
 - 日常小改只测受影响的部分。Build、Test、Package 使用 `-Focus` 指定相关用例或测试组（见 docs/development.md）。需要试玩时直接定向 Package，保留独立启动检查，不重复跑 Build。Test 只复用已有构建。Run 打开上次打包的可见程序，代理执行须获上述许可。
-- 小改推送时在末次提交正文单独写一行 `Sidera-Tests: <本次相关用例>`，覆盖整批改动，供 main 的 CI 定向验证。依赖本地资源的用例要在本地验证。用户要求推送给玩家时再对待发布版本完整回归，发布流程不带 `-Focus`。
+- 小改推送时在末次提交正文单独写一行 `Sidera-Tests: <本次相关用例>`，覆盖整批改动，供 main 的 CI 定向验证。依赖本地资源的用例要在本地验证。正式发布的回归范围见本文开头，不能沿用日常推送的定向清单而不核对发行差异。
 - Build/Test/Package 已启用 QT_QPA_PLATFORM=offscreen 和 QT_QUICK_BACKEND=software。直接运行界面测试和客户端自检也必须设置；仅 --software/--smoke-test 不保证隐藏。后台助手不得弹窗抢焦点。
 - 给用户看界面外观时优先用 Preview 在隐藏窗口中按正式客户端的 Windows 图形后端、主屏缩放和最大化内容区出图，保留原始分辨率，字体细节可附同帧局部。只有这个独立出图工具走原生路径，不开可见窗口，不截桌面。若只能提供软件渲染图，说明差异。
 - 界面变更检查程序自身的离屏截图与相关测试。外部录像缺失和用例跳过如实报告；离屏/模拟通过不等于真实线上、硬件声画验收。

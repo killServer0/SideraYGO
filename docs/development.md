@@ -96,7 +96,9 @@ Windows 配置使用 `SRDS/SideraYGO`，本地数据位于 `%LOCALAPPDATA%/SRDS/
 
 逗号分隔多个选择。每项可写整组（如 `network`）或 `组名/用例名`。QML 用例带测试类名，C++ 用例写函数名。组名取自 CTest，去掉 `sidera_client_` 或 `sidera_` 前缀。定向打包仍验证运行包切换与独立启动。改到 Python、独立 C++ 或发布脚本时，另跑对应脚本测试。
 
-日常推送在最后一条提交正文单列 `Sidera-Tests: ui/QuickClientInteraction::test_newQuestionRightClickGuard`，列出整批改动对应的用例或测试组。仅 main 推送读取这一行，定向构建不归档发布用引擎。未指定时保留完整检查。拉取请求、手动完整构建和正式发布不读取此行。发布给玩家前对最终版本执行完整回归，按资源更新说明发布。
+日常推送在最后一条提交正文单列 `Sidera-Tests: ui/QuickClientInteraction::test_newQuestionRightClickGuard`，列出整批改动对应的用例或测试组。仅 main 推送读取这一行，定向构建不归档发布用引擎。未指定时保留完整检查。拉取请求、手动完整构建和正式发布不读取此行。普通发布执行完整回归。紧急发布的定向清单需另行指定，见[正式发布](resource-updates.md#正式发布)。
+
+只改发行日志和发布记录时跳过普通推送构建。其余 Windows CI 在 VS 2022 的 x64 环境中用 Ninja Multi-Config 调用 MSVC，通过 [sccache](https://github.com/mozilla/sccache) 复用编译结果。日常与发行的缓存分开，只缓存对象，不缓存运行包。工具下载或校验失败时直接编译。首次定向构建从 CTest 标签读取目标，只构建选中的测试程序和打包需要的程序。完整回归保留所有测试组，优先启动耗时最长的界面组，同时运行另一组。组内顺序不变。本机日常构建仍使用 Visual Studio 生成器。
 
 Build 包含 Release 构建、CTest、Python 单元测试、录像手牌可见性及两个独立 C++ 回归；Test 只测试当前已有构建。Package 另外生成并验证独立运行包，同时生成主目录 EXE 入口。Preview 用隐藏窗口输出[原生分辨率预览](debugging.md#windows-客户端外观预览)，不切换运行包。Run 打开上次打包的可见程序，默认与双击运行包 EXE 的参数一致，不自动构建；供用户主动使用，代理调用前需获明确许可。修改源码后需重新 Package。`-DataRoot` 可显式指定另一份独立测试资源，`-Replay` 可指定录像；未提供录像会明确跳过该外部样本用例。
 

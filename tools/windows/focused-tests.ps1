@@ -16,7 +16,9 @@ function Get-SideraTestPlan([string]$BuildPath, [string]$Configuration, [string]
         if (!$plan.Contains($suite)) {
             $plan[$suite] = [pscustomobject]@{
                 Test = $test
-                Target = if ($test.command) { [IO.Path]::GetFileNameWithoutExtension($test.command[0]) }
+                Target = if ($BeforeBuild) {
+                    ($test.properties | Where-Object name -eq LABELS).value -cmatch '^target:\w+$' -replace '^target:', ''
+                } else { [IO.Path]::GetFileNameWithoutExtension($test.command[0]) }
                 Cases = @()
             }
         } elseif (!$case -or !$plan[$suite].Cases.Count) {
@@ -35,7 +37,7 @@ function Invoke-SideraTestPlan($Plan, [string]$BuildPath, [string]$Configuration
             if ($LASTEXITCODE -ne 0) { throw "$($test.name) 测试失败" }
             continue
         }
-        # 单项测试沿用组内输入目录，输出到控制台，避免覆盖完整回归的日志。
+        # 单项测试保留原输入目录，使用独立日志，避免覆盖完整回归。
         $arguments = @()
         for ($i = 1; $i -lt $test.command.Count; ++$i) {
             if ($test.command[$i] -eq '-o') { ++$i; continue }
@@ -65,8 +67,11 @@ function Invoke-SideraTestPlan($Plan, [string]$BuildPath, [string]$Configuration
                 $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
                 [Environment]::SetEnvironmentVariable($name, $value, 'Process')
             }
-            & $test.command[0] @arguments
-            if ($LASTEXITCODE -ne 0) { throw "$($test.name) 指定用例失败或不存在" }
+            $log = "$($test.name)-focused-test-results.txt"
+            & $test.command[0] @arguments -o "$log,txt"
+            $result = $LASTEXITCODE
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+            if ($result -ne 0) { throw "$($test.name) 指定用例失败或不存在" }
         } finally {
             foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
             Pop-Location

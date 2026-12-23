@@ -11,6 +11,10 @@ on:
         description: Test only, never distribute binaries
         type: boolean
         default: true
+      hotfix_tests:
+        description: Emergency only. Comma-separated suites or cases. Leave empty for full regression.
+        type: string
+        default: ''
 permissions:
   contents: read
   id-token: write
@@ -20,6 +24,8 @@ jobs:
     if: github.repository == 'srds-labs/SideraYGO' && github.ref == 'refs/heads/main'
     runs-on: windows-2022
     timeout-minutes: 60
+    env:
+      HOTFIX_TESTS: ${{ inputs.hotfix_tests }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -37,9 +43,19 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Set-Location build
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 -O qt-sdk
+      - name: Reuse MSVC compilation cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        continue-on-error: true
+        with:
+          path: build/objects
+          key: sidera-msvc-release-v1-${{ github.sha }}
+          restore-keys: sidera-msvc-release-v1-
       - name: Build, test and validate package
         shell: pwsh
-        run: ./client-qt/build.ps1 -QtPath ./build/qt-sdk/6.8.3/msvc2022_64 -Deploy
+        run: |
+          ./tools/windows/ci-package.ps1 -Focus $env:HOTFIX_TESTS
+          # 完整构建已验证运行包切换。紧急发布在选中的测试进程退出后单独检查。
+          if ($env:HOTFIX_TESTS) { ./tests/runtime_publish_test.ps1 }
       - name: Python regressions
         run: python -B -m unittest discover -s tests -p '*_test.py'
       - name: Test signed updates using a temporary key
@@ -49,7 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_NUMBER: ${{ inputs.build }}
           REHEARSAL: ${{ inputs.rehearsal }}
-        run: ./tools/windows/build-candidate.ps1 -BuildNumber $env:BUILD_NUMBER -Rehearsal:($env:REHEARSAL -eq 'true')
+        run: ./tools/windows/build-candidate.ps1 -BuildNumber $env:BUILD_NUMBER -HotfixTests $env:HOTFIX_TESTS -Rehearsal:($env:REHEARSAL -eq 'true')
       - name: Attest installer, update payload and candidate archive
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:

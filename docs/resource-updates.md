@@ -65,6 +65,10 @@ Get-FileHash .\SideraYGO-Setup.exe -Algorithm SHA256
 ./tools/windows/publish-release.ps1 -BuildNumber $number -SigningKey $rsa
 ```
 
+普通发布不带测试参数。明确要求紧急推送时，先核对从上版到本版的全部改动，再用 `-HotfixTests` 传入覆盖这些改动的测试组或用例。比如只改联机消息处理时可用 `-HotfixTests network`。多个选择用逗号分隔，格式同[日常命令](development.md#codex-项目与日常命令)。不确定覆盖范围时用完整回归。
+
+Actions 对应输入为 `hotfix_tests`，默认留空执行完整回归。定向只影响 Qt 测试及其编译目标，保留独立启动、Python 回归、签名升级测试及发行检查。候选的 `inputs.json` 记录 `hotfixTests`。续发时传入原测试范围，和构建记录不一致时拒绝签名。
+
 1. 脚本调度 `.github/workflows/release.yml`。托管 Windows 运行器检出固定提交和子模块，执行 Package、测试、前版对比和 NSIS 打包。上一版标签、源码快照和签名清单来自 GitHub Release，清单还需和线上一致。Actions 只持有更新公钥。手动调度默认是演练，仅上传报告，不发布安装包。普通推送不触发这个工作流。
 2. 本机核验运行结果、托管环境、工作流、提交、候选 ZIP、安装包、清单载荷和构建记录的来源证明。核对更新日志和上一版后签署清单，再验证组件和网站安装包。归档位于 `%LOCALAPPDATA%/SRDS/SideraYGO-Releases/win-N`，包含群公告与隔离测试材料。保留既有发行验收和隔离升级检查。
 3. 自动核对 GitHub 草稿中的安装包、源码快照、签名清单、构建记录和 SHA-256。服务器只接收四个组件、首装包、安装包记录和签名清单。备份旧清单，验证暂存文件和公网组件后公开 GitHub Release，核对公开标签和 EXE。自 Build 15 起，脚本还会检查 Gitee 标签，创建或核对同版发行说明，上传缺少的版本号附件。两站匿名下载校验通过后才切换官网及客户端共用清单。切换后脚本核对清单、下载页、ETag 和大小，另行核对官网实际下载的文件名和 SHA-256。

@@ -4,7 +4,9 @@
     [switch]$Deploy,
     [string]$DeployPath,
     [string]$DataRoot,
-    [string]$Focus
+    [string]$Focus,
+    [switch]$Ninja,
+    [string]$CompilerLauncher
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -12,21 +14,32 @@ if (-not $QtPath) { $QtPath = Join-Path $repoRoot 'build/qt-sdk/6.8.3/msvc2022_6
 $QtPath = (Resolve-Path -LiteralPath $QtPath).Path
 $buildPath = Join-Path $repoRoot 'build/sidera-main'
 $webpRoot = & (Join-Path $repoRoot 'tools/windows/prepare-webp.ps1') -QtPath $QtPath -BuildPath $buildPath
-& cmake -S $repoRoot -B $buildPath -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$QtPath" -DBUILD_TESTING=ON
+$configure = @('-S', $repoRoot, '-B', $buildPath, "-DCMAKE_PREFIX_PATH=$QtPath", '-DBUILD_TESTING=ON')
+if ($Ninja) {
+    $configure += '-G', 'Ninja Multi-Config', '-DCMAKE_C_COMPILER=cl', '-DCMAKE_CXX_COMPILER=cl'
+    $configure += "-DCMAKE_C_COMPILER_LAUNCHER=$CompilerLauncher", "-DCMAKE_CXX_COMPILER_LAUNCHER=$CompilerLauncher"
+} else {
+    $configure += '-G', 'Visual Studio 17 2022', '-A', 'x64'
+}
+& cmake @configure
 if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端配置失败' }
+$targetArgs = @()
 if ($Focus) {
     . (Join-Path $repoRoot 'tools/windows/focused-tests.ps1')
     $plan = @(Get-SideraTestPlan $buildPath $Configuration $Focus -BeforeBuild)
-    # 首次构建时 CTest 尚未提供可执行文件路径，先生成目标再读取测试清单。
-    $targetArgs = @()
     if (!($plan | Where-Object { !$_.Target })) {
         $targetArgs = @('--target') + @($plan.Target | Sort-Object -Unique)
         if ($Deploy) { $targetArgs += 'SideraYGO', 'SideraLauncher' }
     }
-    $jobs = if ($env:GITHUB_ACTIONS -eq 'true') { 4 } else { 1 }
+}
+$jobs = if ($Focus -and !$Ninja -and $env:GITHUB_ACTIONS -ne 'true') { 1 } else { 4 }
+& cmake --build $buildPath --config $Configuration --parallel $jobs @targetArgs
+if ($LASTEXITCODE -and $Ninja -and $CompilerLauncher) {
+    # 仅编译阶段允许脱离缓存重试。任何测试、打包和启动失败均直接报错。
+    Write-Warning '缓存构建失败，改用 MSVC 直接编译一次。'
+    & cmake -S $repoRoot -B $buildPath -DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=
+    if ($LASTEXITCODE) { throw '直接编译配置失败' }
     & cmake --build $buildPath --config $Configuration --parallel $jobs @targetArgs
-} else {
-    & cmake --build $buildPath --config $Configuration --parallel 4
 }
 if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端构建失败' }
 
@@ -44,10 +57,10 @@ try {
     $env:QT_QUICK_BACKEND = 'software'
     if (Test-Path -LiteralPath (Join-Path $DataRoot 'cards.cdb')) { $env:YGO_ENGINE_TEST_DATA = $DataRoot }
     if ($Focus) {
-        if (!$targetArgs.Count) { $plan = @(Get-SideraTestPlan $buildPath $Configuration $Focus) }
+        $plan = @(Get-SideraTestPlan $buildPath $Configuration $Focus)
         Invoke-SideraTestPlan $plan $buildPath $Configuration
     } else {
-        & ctest --test-dir $buildPath -C $Configuration --output-on-failure
+        & ctest --test-dir $buildPath -C $Configuration --parallel 2 --output-on-failure --no-tests=error
         if ($LASTEXITCODE -ne 0) { throw 'Qt 客户端测试失败；详情见 build/sidera-main/Testing/Temporary/LastTest.log 和 ui-test-results.txt' }
     }
     if (!$Focus) { & (Join-Path $repoRoot 'tests/runtime_publish_test.ps1') }
@@ -60,7 +73,9 @@ try {
         New-Item -ItemType Directory -Path $deployPath -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $buildPath "$Configuration/SideraYGO.exe") -Destination $deployPath
         Copy-Item -LiteralPath (Join-Path $buildPath "$Configuration/SideraEngine.exe") -Destination $deployPath
-        & (Join-Path $QtPath 'bin/windeployqt.exe') "--$($Configuration.ToLowerInvariant())" --no-translations --verbose 0 --qmldir (Join-Path $PSScriptRoot 'qml') --dir $deployPath (Join-Path $deployPath 'SideraYGO.exe')
+        # Release 下方已逐个复制运行库 DLL，开发者环境中的 Qt 还会额外打入整个安装器。
+        $runtimeOptions = @(if ($Configuration -eq 'Release') { '--no-compiler-runtime' })
+        & (Join-Path $QtPath 'bin/windeployqt.exe') "--$($Configuration.ToLowerInvariant())" @runtimeOptions --no-translations --verbose 0 --qmldir (Join-Path $PSScriptRoot 'qml') --dir $deployPath (Join-Path $deployPath 'SideraYGO.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Qt 运行库部署失败' }
         # windeployqt 默认只带 Windows 显示插件；离屏验收使用同版本插件。
         $offscreenName = if ($Configuration -eq 'Debug') { 'qoffscreend.dll' } else { 'qoffscreen.dll' }
