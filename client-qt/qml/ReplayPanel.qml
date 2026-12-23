@@ -58,27 +58,36 @@ Rectangle {
     component ClipBoundary: UiButton {
         id: boundary
         required property int step
-        width: 54; height: 44
+        required property bool start
+        readonly property bool marked: start ? step>1 : step<panel.session.replayLength
+        readonly property string endpoint: start ? "起点" : "终点"
+        readonly property color bracketInk: marked ? Theme.gold : panel.accent
+        text: marked ? endpoint+" "+step : "设"+endpoint
+        width: Math.min(76,panel.width*0.262); height: 38
         anchors.verticalCenter: parent.verticalCenter
         padding: 0
-        Accessible.name: text + "，第 " + step + " 步"
+        Accessible.name: "设置片段"+endpoint+"，第 "+step+" 步"
         ToolTip.visible: hovered
-        ToolTip.text: "将当前步设为" + text + (panel.clipped ? "，右键恢复整局" : "")
+        ToolTip.text: "将当前步设为片段"+endpoint+(panel.clipped ? "，右键恢复整局" : "")
         contentItem: Item {
-            Column {
+            Row {
                 anchors.centerIn: parent
-                spacing: 1
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: boundary.text
-                    font.pixelSize: 13; font.weight: Font.DemiBold
-                    color: boundary.hovered ? Theme.text : Theme.gold
+                spacing: 5
+                layoutDirection: boundary.start ? Qt.LeftToRight : Qt.RightToLeft
+                Item {
+                    width: 8; height: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { x: boundary.start ? 0 : 6; width: 2; height: 16; radius: 1; color: boundary.bracketInk }
+                    Rectangle { width: 8; height: 2; radius: 1; color: boundary.bracketInk }
+                    Rectangle { y: 14; width: 8; height: 2; radius: 1; color: boundary.bracketInk }
                 }
                 Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: boundary.step
-                    font.pixelSize: 14
-                    color: panel.clipped ? Theme.gold : Theme.secondary
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: boundary.text
+                    width: Math.min(implicitWidth,boundary.width-13)
+                    font.pixelSize: 13; minimumPixelSize: 10
+                    fontSizeMode: Text.HorizontalFit
+                    color: boundary.hovered ? Theme.text : boundary.marked ? Theme.gold : Theme.secondary
                 }
             }
         }
@@ -87,6 +96,7 @@ Rectangle {
         id: control
         required property string symbol
         property bool main: false
+        property bool backwards: false
         width: main ? transport.playSize : transport.stepSize
         height: width
         anchors.verticalCenter: parent.verticalCenter
@@ -100,7 +110,9 @@ Rectangle {
         contentItem: Item {
             ControlIcon {
                 anchors.centerIn: parent
-                width: control.main ? 22 : 17; height: width
+                width: control.main ? 22 : 44; height: width
+                scale: control.main ? 1 : 0.5
+                rotation: control.main ? 0 : control.backwards ? 90 : -90
                 kind: control.symbol
                 ink: control.labelInk
             }
@@ -237,18 +249,18 @@ Rectangle {
             Layout.rightMargin: -panel.inset
             Layout.preferredHeight: 46
             readonly property real playSize: Math.min(44, panel.width * 0.16)
-            readonly property real stepSize: Math.min(36, panel.width * 0.125)
+            readonly property real stepSize: Math.min(40, panel.width * 0.12)
             spacing: Math.max(0, (panel.width - 16 - 2 * startMark.width - playSize - 2 * stepSize) / 4)
             ClipBoundary {
                 id: startMark
-                objectName: "clipStart"; text: "片段起点"; step: panel.firstStep
+                objectName: "clipStart"; start: true; step: panel.firstStep
                 onClicked: {
                     panel.firstStep=panel.session.replayPosition
                     if(panel.endStep<panel.firstStep)panel.lastStep=0
                 }
             }
             Transport {
-                objectName: "replayPrevious"; text: "上一步"; symbol: "previous"
+                objectName: "replayPrevious"; text: "上一步"; symbol: "chevron"; backwards: true
                 enabled: panel.session.replayPosition > 1
                 onClicked: panel.session.seekReplay(panel.session.replayPosition - 1)
             }
@@ -259,13 +271,13 @@ Rectangle {
                 onClicked: panel.session.playReplay(!panel.playing)
             }
             Transport {
-                objectName: "replayNext"; text: "下一步"; symbol: "next"
+                objectName: "replayNext"; text: "下一步"; symbol: "chevron"
                 enabled: panel.session.replayPosition < panel.session.replayLength
                 onClicked: { panel.session.playReplay(false); panel.session.stepReplay() }
             }
             ClipBoundary {
                 id: endMark
-                objectName: "clipEnd"; text: "片段终点"; step: panel.endStep
+                objectName: "clipEnd"; start: false; step: panel.endStep
                 onClicked: {
                     panel.lastStep=panel.session.replayPosition
                     if(panel.firstStep>panel.lastStep)panel.firstStep=1
@@ -276,12 +288,12 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             PairButton {
-                objectName: "replayPreviousTurn"; text: "上一回合"; symbol: "back"; caption: true
+                objectName: "replayPreviousTurn"; text: "上一回合"; symbol: "turn-prev"; caption: true; iconSize: 20
                 enabled: panel.session.info.turn > 1
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn - 1)
             }
             PairButton {
-                objectName: "replayNextTurn"; text: "下一回合"; symbol: "forward"; caption: true; iconAfter: true
+                objectName: "replayNextTurn"; text: "下一回合"; symbol: "turn-next"; caption: true; iconAfter: true; iconSize: 20
                 enabled: panel.session.info.turn < panel.session.replayTurnCount
                 onClicked: panel.session.seekReplayTurn(panel.session.info.turn + 1)
             }
