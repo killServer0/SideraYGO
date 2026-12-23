@@ -622,15 +622,22 @@ Item {
             tryCompare(editor,"warmSlots",count)
             verify(!editor.visible)
             const first=item("editorCard-0-0")
+            const twinkle=()=>findChild(ui.appearance,"homeTwinkle-0")
+            const star=twinkle()
+            verify(!!star)
             mouseClick(item("homeEdit"))
             try {
                 verify(editor.opened)
+                compare(twinkle(),star)
+                verify(!star.visible)
                 compare(item("editorCard-0-0"),first)
                 for(let i=0;i<groups.length;++i){
                     const cards=groups[i].cards
                     if(cards.length)compare(item("editorCard-"+i+"-"+(cards.length-1)).modelData.code,cards[cards.length-1].code)
                 }
             } finally { editor.close() }
+            compare(twinkle(),star)
+            verify(star.visible)
         }
         function test_homeShortcutsAndSettings(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
@@ -987,7 +994,21 @@ Item {
             tryVerify(()=>!projection.loading && projection.mainCount===data.count,10000)
             wait(100)
             const face=item("projectionFace"),motion=item("deckBoxMotion"),box=item("practiceChangeDeck")
+            const lidCanvas=item("deckLidCanvas")
+            function checkBoxBounds(){
+                function inside(canvas,p) {
+                    verify(p.x>=canvas.x+1 && p.x<=canvas.x+canvas.width-1 &&
+                           p.y>=canvas.y+1 && p.y<=canvas.y+canvas.height-1,
+                           "盒体轮廓超出画布 "+JSON.stringify(p))
+                }
+                for (const p of box.cornersAt(box.bodyHeight)) inside(box.background,p)
+                for (const x of [-3,box.width+3]) for (const edge of box.lidProfile()) {
+                    const v=box.lidVertex(x,edge)
+                    inside(lidCanvas,box.pointAt(v.x,v.y,v.z))
+                }
+            }
             function frame(){
+                checkBoxBounds()
                 const stage=projection.parent
                 const a=face.mapToItem(stage,0,0),b=face.mapToItem(stage,face.width,0)
                 const c=face.mapToItem(stage,0,face.height),d=face.mapToItem(stage,face.width,face.height)
@@ -1010,6 +1031,8 @@ Item {
             }
             checkFullBleed()
             const closed=settled(),samples=[]
+            const compactWidth=lidCanvas.width
+            verify(compactWidth<=box.width+100)
             fuzzyCompare(closed.width,426,1,"合盖投影宽度")
             verify(closed.y>=item("homeHeader").y+item("homeHeader").height+10)
             verify(closed.y+closed.height<item("deckBoxLid").mapToItem(projection.parent,0,0).y)
@@ -1039,6 +1062,7 @@ Item {
             checkMotion(true)
             tryCompare(picker,"opened",true)
             const opened=settled()
+            verify(lidCanvas.width>compactWidth)
             checkFullBleed()
             // 俯视时前沿高出桌面，透视后的下角比盒底更靠近窗口边缘。
             const front=box.cornersAt(box.bodyHeight).slice(2)
@@ -1047,6 +1071,7 @@ Item {
             checkMotion(false)
             tryCompare(picker,"visible",false)
             settled()
+            compare(lidCanvas.width,compactWidth)
             verify(clearance>=10*ui.uiScale,"开盒后前沿应完整露出，底部留出桌面，当前余量 "+clearance)
             picker.open()
             motion.pause()

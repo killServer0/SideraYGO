@@ -100,13 +100,15 @@ Item {
         // 坐标取自原图的亮星，随居中裁切一起缩放。
         readonly property real unit: Math.max(width / 1600, height / 960)
         Repeater {
-            model: sky.home && sky.stars && !sky.customBackground && !sky.editing ? [
+            model: sky.home && sky.stars && !sky.customBackground ? [
                 [298,257], [1486,354], [46,684], [890,209], [1333,601], [57,402],
                 [1149,144], [364,618], [1524,552], [454,152], [1088,324], [243,354]
             ] : []
             delegate: Canvas {
                 required property var modelData
                 required property int index
+                objectName: "homeTwinkle-" + index
+                visible: !sky.editing
                 width: 48; height: 48
                 x: field.width / 2 + (modelData[0] + 0.5 - 800) * field.unit - width / 2
                 y: field.height / 2 + (modelData[1] + 0.5 - 480) * field.unit - height / 2
@@ -131,6 +133,8 @@ Item {
                     ctx.fill()
                 }
                 SequentialAnimation on opacity {
+                    // 组卡期间保留光晕纹理，回到首页从原来的闪烁进度继续。
+                    paused: sky.editing
                     loops: Animation.Infinite
                     PauseAnimation { duration: index * 390 }
                     NumberAnimation { to: 0.60; duration: 760 + index % 3 * 130; easing.type: Easing.InOutSine }

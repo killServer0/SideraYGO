@@ -12,7 +12,6 @@ Item {
     readonly property bool emptySlot: cardData.empty === true
     readonly property alias image: artwork
     readonly property bool artworkReady: artwork.status === Image.Ready || previewArt.status === Image.Ready
-    clip: true
     CardImage {
         id: artwork
         objectName: "cardArtwork"
@@ -44,6 +43,8 @@ Item {
         active: !face.artworkReady
         sourceComponent: Item {
             id: placeholder
+            // 卡图本身在边框内等比显示。只有缺图文字可能越界，避免每张卡单独裁剪。
+            clip: true
             readonly property color cardColor: {
                 switch (face.cardData.kind) {
                 case "spell": return "#4da99b"

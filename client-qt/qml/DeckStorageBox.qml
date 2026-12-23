@@ -108,7 +108,9 @@ AbstractButton {
     onOpeningChanged:lidShell.requestPaint()
     background: Canvas {
         id:shell
-        readonly property real margin:300
+        // 386×120 的盒身在 0～20° 俯角下最多外扩 33，另留阴影和描边。
+        // 透明画布在 4K 下也参与透视采样，合盖时不为翻开的盖板预留整圈空白。
+        readonly property int margin: 48
         x:-margin;y:-margin;width:box.width+margin*2;height:box.height+margin*2
         antialiasing:true
         onPaint: {
@@ -282,7 +284,9 @@ AbstractButton {
         }
         Canvas {
             id:lidShell;z:3
-            readonly property real margin:300
+            objectName:"deckLidCanvas"
+            // 翻盖过程固定使用同一块画布，覆盖 98° 的转角和 56 长的前折边。
+            readonly property int margin: box.opening > 0 ? 180 : shell.margin
             x:-margin;y:-margin;width:box.width+margin*2;height:box.height+margin*2
             antialiasing:true
             onPaint: {

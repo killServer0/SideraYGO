@@ -74,10 +74,12 @@ FocusScope {
     NumberAnimation {id:projectionExpand;target:dialog;property:"reveal";to:1;duration:280;easing.type:Easing.OutCubic}
     NumberAnimation {id:projectionCollapse;target:dialog;property:"reveal";to:0;duration:200;easing.type:Easing.InCubic;onFinished:{dialog.visible=false;dialog.fromProjection=false;dialog.reveal=1}}
     // 列表中的 URL 可能带百分号编码，统一按 url 比较中文、空格等字符。
-    function isCurrentFile(file) { return Qt.url(file).toString() === Qt.url(editor.file).toString() }
-    readonly property var currentEntry: files.find(d => isCurrentFile(d.file))
+    readonly property string currentFileUrl: Qt.url(editor.file).toString()
+    function isCurrentFile(file) { return Qt.url(file).toString() === currentFileUrl }
+    readonly property int currentFileIndex: files.findIndex(d => isCurrentFile(d.file))
+    readonly property var currentEntry: currentFileIndex >= 0 ? files[currentFileIndex] : undefined
     function syncDeckSelection() {
-        deckList.currentIndex=deckList.model.findIndex(d=>isCurrentFile(d.file))
+        deckList.currentIndex=deckList.keyword ? deckList.model.findIndex(d=>isCurrentFile(d.file)) : currentFileIndex
         listedFile=String(editor.file)+":"+String(editor.fileTimes.modifiedAt || 0)
     }
     Connections {
