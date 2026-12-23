@@ -11,6 +11,8 @@ Item {
         id: updater
         property string phase: ""
         property int build: 3
+        property string notes: ""
+        property string installedNotes: ""
         property int updateStep: 0
         property real receivedBytes: 0
         property real totalBytes: 0
@@ -82,6 +84,51 @@ Item {
                 findChild(ui,"replayLibrary").close()
                 updater.phase="";updater.checkResult=""
                 ui.clientUpdater=null
+            }
+        }
+        function test_updateNotes() {
+            client.enableHome()
+            const dialog = findChild(ui, "clientUpdateNotice")
+            const list = findChild(dialog.contentItem, "updateNotesList")
+            const settings = findChild(ui,"appearanceDialog")
+            const history = findChild(ui, "installedLog")
+            const downloads = updater.downloads
+            ui.clientUpdater = updater
+            ui.runningBuild = 2
+            try {
+                updater.installedNotes = "【已安装】\n• 修复选卡问题。"
+                ui.appearance.configure()
+                tryCompare(settings, "opened", true)
+                mouseClick(findChild(settings.contentItem, "settingsTab-2"))
+                const view = findChild(settings.contentItem, "installedNotesButton")
+                tryCompare(view, "visible", true)
+                waitForRendering(ui.contentItem)
+                mouseClick(view)
+                tryCompare(history, "opened", true)
+                compare(findChild(history.contentItem, "updateNotesList").notes, updater.installedNotes)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/installed.png")
+                history.close()
+                settings.close()
+                tryCompare(settings, "visible", false)
+                updater.notes = "【对局】\n" + "• 多选选满后自动确认。\n".repeat(40).trim()
+                updater.phase = "available"
+                tryCompare(dialog, "opened", true)
+                verify(list.visible && list.contentHeight > list.height)
+                list.contentY = 100
+                updater.notes = "【组卡】\n• 点击卡名检索。"
+                tryCompare(list, "contentY", 0)
+                tryVerify(() => list.contentHeight <= list.height)
+                updater.notes = ""
+                verify(!list.visible)
+                mouseClick(findChild(dialog.contentItem, "deferClientUpdate"))
+                tryCompare(dialog, "visible", false)
+                compare(updater.downloads, downloads)
+            } finally {
+                history.close()
+                settings.close()
+                updater.phase = updater.notes = updater.installedNotes = ""
+                ui.runningBuild = 0
+                ui.clientUpdater = null
             }
         }
         function test_clientUpdateWithConsent() {

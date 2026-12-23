@@ -10,7 +10,9 @@ if (-not $Fixture) {
     $fixture = Join-Path $build ('release-test-' + [guid]::NewGuid().ToString('N'))
     $signer = [Security.Cryptography.RSA]::Create(2048)
     try {
-        & "$repo\tools\windows\prepare-release.ps1" -PackageDirectory "$install\versions\$version" -OutputDirectory $fixture -BuildNumber 2 -SigningKey $signer
+        $notesPath = Join-Path $build ('notes-' + [guid]::NewGuid().ToString('N') + '.txt')
+        [IO.File]::WriteAllText($notesPath,"【对局】`n• 点卡即可选择。")
+        & "$repo\tools\windows\prepare-release.ps1" -NotesPath $notesPath -PackageDirectory "$install\versions\$version" -OutputDirectory $fixture -BuildNumber 2 -SigningKey $signer
         $assets = "$fixture\assets"
         $published = Get-ChildItem -LiteralPath $assets -File -Recurse -Force | ForEach-Object {
             [IO.Path]::GetRelativePath($assets,$_.FullName).Replace('\','/')
@@ -25,6 +27,7 @@ if (-not $Fixture) {
         if ($LASTEXITCODE) { throw '发行包本地更新验证失败' }
     } finally {
         $signer.Dispose()
+        if ($notesPath) { [IO.File]::Delete($notesPath) }
         if ([IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($fixture)) -eq $build -and [IO.Path]::GetFileName($fixture) -cmatch '^release-test-[0-9a-f]{32}$' -and [IO.Directory]::Exists($fixture)) {
             Remove-Item -LiteralPath $fixture -Recurse -Force
         }
@@ -69,6 +72,11 @@ if ((Get-TestVersion) -ne $old -or ($requests -join ',') -cne 'sidera-win-x64.js
 Write-Output 'PASS: no update published yet'
 $fault = ''
 $requests.Clear()
+$notes = [IO.File]::ReadAllText("$program\release-notes.txt")
+if ($notes -cne "【对局】`n• 点卡即可选择。" -or
+    -not [IO.File]::ReadAllText("$fixture\SideraYGO-Build-2.txt").Replace("`r","").EndsWith($notes)) {
+    throw '安装包与群公告中的更新日志不一致'
+}
 $state.build = 3
 [IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
 Install-ClientRelease $program
@@ -79,7 +87,8 @@ $state.build = 1
 foreach ($options in @(@{CheckOnly=$true},@{ExpectedBuild=3})) {
     $requests.Clear()
     $notice = Install-ClientRelease $program @options
-    if ($notice -cne 'SIDERA_AVAILABLE=2' -or ($requests -join ',') -cne 'sidera-win-x64.json' -or
+    if ($notice.Count -ne 2 -or $notice[0] -cne ('SIDERA_NOTES=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($notes))) -or
+        $notice[1] -cne 'SIDERA_AVAILABLE=2' -or ($requests -join ',') -cne 'sidera-win-x64.json' -or
         (Get-TestVersion) -ne $old -or (Get-ChildItem -LiteralPath $install -Filter '.package-*')) {
         throw '检查更新或确认目标变更时不应下载组件或安装'
     }

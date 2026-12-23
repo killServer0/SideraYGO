@@ -6,9 +6,16 @@ param(
     [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$BuildNumber,
     [Parameter(Mandatory)][Security.Cryptography.RSA]$SigningKey,
     [string]$EnginePath,
+    [string]$NotesPath = (Join-Path $PSScriptRoot "../../docs/release-notes/$BuildNumber.txt"),
     [string]$Launcher = (Join-Path $PSScriptRoot '../../SideraYGO.exe')
 )
 $ErrorActionPreference = 'Stop'
+# 日志按构建号归档，避免沿用上一版。签名清单、安装目录和群公告共用正文。
+$notes = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $NotesPath).Path,[Text.UTF8Encoding]::new($false,$true)).Replace("`r`n","`n").Trim()
+if ([Text.Encoding]::UTF8.GetByteCount($notes) -gt 16384 -or $notes -notmatch '(?m)^• \S' -or
+    ($notes -split "`n" | Where-Object { $_ -notmatch '^(【[^】]+】|• \S.*)$' })) {
+    throw '更新日志需使用【分组】和逐行的 • 条目，UTF-8 正文最多 16 KiB'
+}
 $package = (Resolve-Path -LiteralPath $PackageDirectory).Path.TrimEnd('\')
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if ($SigningKey.KeySize -lt 2048 -or (Test-Path -LiteralPath $output) -or
@@ -47,11 +54,14 @@ if ($EnginePath) {
 foreach ($script in @('update-runtime.ps1','publish-runtime.ps1','cleanup-runtime.ps1')) {
     [IO.File]::WriteAllText("$program\$script",[IO.File]::ReadAllText("$PSScriptRoot\$script"),[Text.UTF8Encoding]::new($true))
 }
+[IO.File]::WriteAllText("$program\release-notes.txt",$notes)
+[IO.File]::WriteAllText("$output\SideraYGO-Build-$BuildNumber.txt","Sidera YGO · Build $BuildNumber 更新日志`n`n$notes".Replace("`n","`r`n"))
 $state = @{ build=$BuildNumber; publicKey=$SigningKey.ToXmlString($false) } | ConvertTo-Json -Compress
 $files = Get-ChildItem -LiteralPath $program -File -Recurse | Group-Object {
     switch -Wildcard ($_.Name) {
         'SideraYGO.exe' { 'client' }
         'SideraEngine.exe' { 'engine' }
+        'release-notes.txt' { 'updater' }
         '*.ps1' { 'updater' }
         default { 'runtime' }
     }
@@ -68,7 +78,7 @@ $components = foreach ($group in $files) {
     } finally { $zip.Dispose() }
     @{ name=$group.Name; files=@($entries); size=([IO.FileInfo]$archive).Length; sha256=(Get-FileHash -LiteralPath $archive).Hash }
 }
-$manifest = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; components=@($components) } | ConvertTo-Json -Depth 6 -Compress
+$manifest = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; notes=$notes; components=@($components) } | ConvertTo-Json -Depth 6 -Compress
 $bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
 $signature = $SigningKey.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
 $envelope = @{ manifest=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($signature) } | ConvertTo-Json -Compress

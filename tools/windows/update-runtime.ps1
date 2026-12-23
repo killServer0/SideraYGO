@@ -215,6 +215,9 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
         }
         # 检查只读取签名清单。确认后重新验签，目标变化时再次询问。
         if ($CheckOnly -or ($ExpectedBuild -and $ExpectedBuild -ne $build)) {
+            if ($release.notes -is [string] -and $release.notes.Trim() -and [Text.Encoding]::UTF8.GetByteCount($release.notes) -le 16384) {
+                Write-Output ('SIDERA_NOTES=' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($release.notes)))
+            }
             Write-Output "SIDERA_AVAILABLE=$build"
             return
         }
@@ -238,6 +241,8 @@ function Install-ClientRelease([string]$Program, [switch]$CheckOnly, [int]$Expec
                 }
             }
             $state.PSObject.Properties.Remove('engineUpdate')
+            # 日志是只读文本，不影响引擎独立切换。
+            $changed = @($changed | Where-Object { $_.path -cne 'release-notes.txt' })
             if ($changed.Count -eq 1 -and $changed[0].path -ceq 'SideraEngine.exe') {
                 $state | Add-Member -NotePropertyName engineUpdate -NotePropertyValue @{
                     from=$version; sha256=$changed[0].sha256

@@ -53,6 +53,30 @@ Item {
     function configure() { pages.currentIndex=0; settings.open() }
     function closeSettings() { settings.close() }
 
+    AnimatedDialog {
+        id: installedLog
+        parent: Overlay.overlay
+        objectName: "installedLog"
+        title: "更新日志  ·  Build " + sky.runningBuild
+        width: 548
+        modal: true
+        focus: true
+        rightClickEnabled: true
+        onRightClicked: close()
+        contentItem: ColumnLayout {
+            spacing: 18
+            ReleaseNotes {
+                Layout.fillWidth: true
+                notes: sky.clientUpdater?.installedNotes ?? ""
+            }
+            UiButton {
+                Layout.alignment: Qt.AlignHCenter
+                text: "关闭"
+                onClicked: installedLog.close()
+            }
+        }
+    }
+
     // 只在常规启动时读写外观偏好，界面测试和运行包自检不接触玩家设置。
     Loader {
         id: storage
@@ -239,7 +263,10 @@ Item {
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
         }
-        onAboutToHide: if (backgroundCrop.visible) backgroundCrop.reject()
+        onAboutToHide: {
+            installedLog.close()
+            if (backgroundCrop.visible) backgroundCrop.reject()
+        }
         onClosed:save()
         ColumnLayout {
             width:parent.width;spacing:12
@@ -507,6 +534,12 @@ Item {
                             objectName: "settingsCheckUpdate"
                             updater: sky.clientUpdater
                             onReview: settings.close()
+                        }
+                        UiButton {
+                            objectName: "installedNotesButton"
+                            visible: sky.runningBuild > 0 && !!sky.clientUpdater?.installedNotes
+                            text: "更新日志"
+                            onClicked: installedLog.open()
                         }
                         UiButton {
                             text: "项目主页"; onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO")

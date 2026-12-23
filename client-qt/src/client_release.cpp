@@ -1,6 +1,7 @@
 #include "client_release.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #ifdef Q_OS_WIN
@@ -16,6 +17,12 @@ ClientRelease::ClientRelease() {
     connect(&helper_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) completed(false);
     });
+}
+
+QString ClientRelease::installedNotes() const {
+    QFile file(QDir(QCoreApplication::applicationDirPath()).filePath("release-notes.txt"));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 16384) return {};
+    return QString::fromUtf8(file.readAll()).trimmed();
 }
 
 void ClientRelease::setPhase(const QString& phase) {
@@ -43,6 +50,7 @@ void ClientRelease::check() {
 void ClientRelease::checkNow() {
     if(!enabled() || !phase_.isEmpty() || helper_.state()!=QProcess::NotRunning)return;
     build_=0;
+    notes_.clear();
     checkResult_.clear();
     run(true);
 }
@@ -101,6 +109,14 @@ void ClientRelease::completed(bool successful) {
     const int target = match.captured(2).toInt();
     if (successful && target > 0) {
         if (match.captured(1) == "AVAILABLE") {
+            // 助手验签后用 ASCII 行传递 UTF-8，避免 Windows PowerShell 控制台代码页影响中文。
+            notes_.clear();
+            const auto lines = output.left(match.capturedStart()).trimmed();
+            const auto line = lines.mid(lines.lastIndexOf('\n') + 1);
+            if (line.startsWith("SIDERA_NOTES=") && line.size() <= 21861) {
+                const auto bytes = QByteArray::fromBase64(line.mid(13).toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+                if (bytes.size() <= 16384 && bytes.isValidUtf8()) notes_ = QString::fromUtf8(bytes).trimmed();
+            }
             build_ = target;
             setPhase("available");
             return;

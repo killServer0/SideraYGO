@@ -386,22 +386,31 @@ ApplicationWindow {
         visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed)
         modal: true
         focus: true
-        confirmation: true
+        readonly property string notes: window.clientPhase === "available" ? (window.clientUpdater?.notes ?? "") : ""
+        readonly property bool expanded: notes.length > 0
+        confirmation: !expanded
         closePolicy: Popup.NoAutoClose
         rightClickEnabled: !busy
         onRightClicked: window.clientUpdater.dismiss()
-        title: failed ? "更新未完成" : busy ? "正在更新 Sidera YGO" : "发现新版本"
-        width: 392
+        title: failed ? "更新未完成" : busy ? "正在更新 Sidera YGO" : expanded
+            ? "发现新版本  ·  Build " + window.clientUpdater.build : "发现新版本"
+        width: expanded ? 548 : 392
         contentItem: ColumnLayout {
             spacing: 18
+            ReleaseNotes {
+                Layout.fillWidth: true
+                visible: clientNotice.expanded
+                notes: clientNotice.notes
+            }
             Text {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
+                horizontalAlignment: clientNotice.expanded ? Text.AlignLeft : Text.AlignHCenter
                 wrapMode: Text.Wrap
-                color: clientNotice.failed ? Theme.error : Theme.secondary
-                font.pixelSize: 15
+                color: clientNotice.failed ? Theme.error : clientNotice.expanded ? Theme.muted : Theme.secondary
+                font.pixelSize: clientNotice.expanded ? 14 : 15
                 visible: !clientNotice.busy
                 text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
+                    : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
                     : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
             }
             ClientUpdateProgress {
