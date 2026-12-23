@@ -248,8 +248,11 @@ void replay(const QString& file,const QString& output,const QString& playerRoot)
         if(length<0 || length>buffer.size())throw wire::Error("录像查询长度无效");
         if(length){QByteArray message;wire::u8(message,6);wire::u8(message,p);wire::u8(message,l);message+=buffer.left(length);frame(message);}
     };
-    // 初始消息只有张数。在抽起手前记录双方牌序，区域刷新并入第一步，不改变录像步号。
-    for(int p=0;p<2;++p)refreshZone(p,LOCATION_DECK,QUERY_CODE);
+    // 初始消息只有张数。抽起手前补齐双方主卡组和额外卡组，区域刷新并入第一步，不改变录像步号。
+    for(int p=0;p<2;++p) {
+        refreshZone(p,LOCATION_DECK,QUERY_CODE);
+        refreshZone(p,LOCATION_EXTRA,QUERY_CODE);
+    }
     start_duel(duel,setup.options);checkCore();int response=0;bool complete=false;
     // 每批先重现事件，再同步核心快照，避免提前移动卡片或改变实例编号。
     for(int step=0;step<200000;++step) {

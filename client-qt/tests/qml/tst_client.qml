@@ -3529,6 +3529,40 @@ Item {
                 tryCompare(panel,"highlight",null)
             } finally {session.leave()}
         }
+        function test_zzzReplayOpponentExtra(){
+            const session=client.session, field=item("duelField"), tray=item("pileTray")
+            verify(testDriver.startReplayDeckFixture())
+            try {
+                session.seekReplay(1)
+                tryVerify(()=>!item("homeTransition").moving)
+                const cards=Array.from({length:15},(_,i)=>Object.assign({},client.cardInfo(i<13?89631139:46986414),
+                    {instance:9400+i,location:64,known:true,faceDown:i<13,sequence:i}))
+                const binding=createTemporaryObject(temporaryBinding,ui.contentItem,{target:field,property:"scene",
+                    value:Object.assign({},field.scene,{opponentExtra:cards})})
+                waitForRendering(ui.contentItem)
+                mouseClick(item("pile-1-64"))
+                tryVerify(()=>tray.visible)
+                compare(tray.title,"对方额外卡组")
+                compare(tray.entries.length,15)
+                compare(tray.entries.slice(0,3).map(e=>e.sequence),[13,14,0])
+                verifyExtraGrid(tray)
+                const down=item("extraDeckCard-0")
+                compare(down.knownBackAmount,0)
+                mouseMove(down,down.width/2,down.height/2)
+                tryVerify(()=>client.detail.code===89631139)
+                const shuffled=cards.slice()
+                shuffled[0]=Object.assign({},cards[0],{code:14558127,instance:9500})
+                binding.value=Object.assign({},field.scene,{opponentExtra:shuffled})
+                tryVerify(()=>client.detail.code===14558127)
+                verify(!session.replayPlaying)
+                binding.when=false
+                session.swapReplayView()
+                tryCompare(tray,"opened",false)
+                mouseClick(item("pile-1-64"))
+                tryVerify(()=>tray.visible && tray.extra)
+                compare(tray.cards.length,client.scene.opponentExtra.length)
+            } finally {session.leave()}
+        }
         function test_zzzReplayDeckOrder(){
             const session=client.session
             try {

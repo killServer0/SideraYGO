@@ -17,7 +17,7 @@ Control {
     readonly property var request: controller.request
     readonly property bool reveal: !browsing && controller.revealRequest
     readonly property bool selecting: !browsing && controller.cardRequest
-    readonly property bool extra: browsing && (player === 0 || client.session.takeoverMode) && location === 64
+    readonly property bool extra: browsing && location === 64 && controller.canBrowseFullExtra(player)
     readonly property bool mainDeck: browsing && opened && location === 1
     readonly property bool replayDeck: mainDeck && client.session.replayMode
     readonly property var remaining: {
@@ -123,7 +123,7 @@ Control {
         return (first.relativePlayer ? "对方" : "我方") + name
     }
     readonly property string title: browsing
-        ? (player ? "对方" : "我方") + ({1:"主卡组",16:"墓地",32:"除外",128:"超量素材",64:player && !client.session.takeoverMode ? "表侧额外" : "额外卡组"})[location]
+        ? (player ? "对方" : "我方") + ({1:"主卡组",16:"墓地",32:"除外",128:"超量素材",64:extra ? "额外卡组" : "表侧额外"})[location]
         : controller.galleryTitle || sourceName || request.title || (controller.actionRequest ? "选择操作" : "选择卡片")
     readonly property string identity: cards.map(c => c.instance).join("/")
     readonly property int chosenCount: iterative ? (materialLayout?.count || 0) : controller.selected.length
@@ -511,7 +511,8 @@ Control {
                         targetHint: tray.controller.targetHints.find(h=>h.instance===cardData.instance) || null
                         previewByCode: !tray.browsing || tray.extra || tray.mainDeck
                         // 回放洗牌时卡位不动，指针下的卡变了也要同步左栏。
-                        onCardDataChanged: if (tray.replayDeck && hovered && cardData.code) refreshHoverPreview()
+                        onCardDataChanged: if (hovered && cardData.code && (tray.replayDeck || (tray.extra && client.session.replayMode)))
+                            refreshHoverPreview()
                         previewContext: tray.extra || tray.mainDeck ? {player:tray.player, instance:cardData.instance || 0}
                             : !tray.browsing && [0,1].includes(slot.entry.relativePlayer)
                             ? {player:slot.entry.relativePlayer, instance:slot.entry.instance || 0} : null

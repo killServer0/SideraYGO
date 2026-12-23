@@ -183,7 +183,7 @@ Item {
         return !!option.instance && (option.location === 2 || option.location === 4
             || (option.location === 8 && option.sequence <= 5) || option.location === 16 || option.location === 32
             || (option.location === 64 && (client.scene[option.relativePlayer === 1 ? "opponentExtra" : "ownExtra"] || [])
-                .some(c => c.instance === option.instance && (option.relativePlayer === 0 || client.session.takeoverMode || (c.faceDown === false && c.known && c.code > 0)))))
+                .some(c => c.instance === option.instance && (canBrowseFullExtra(option.relativePlayer) || (c.faceDown === false && c.known && c.code > 0)))))
     }
     function optionsFor(instance) { return options.filter(o => o.instance === instance && instance > 0) }
     function selectable(instance) {
@@ -365,12 +365,15 @@ Item {
         }
         return []
     }
+    function canBrowseFullExtra(player) {
+        return player === 0 || client.session.replayMode || client.session.takeoverMode
+    }
     function pileCards(player, location) {
         if (![16,32,64].includes(location)) return []
         if (!player && location === 64) return ownExtraCards
         const key = (player ? "opponent" : "own") + ({16:"Grave",32:"Banished",64:"Extra"})[location]
         const cards = playField?.scene?.[key] || []
-        return location === 64 && !client.session.takeoverMode ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
+        return location === 64 && !canBrowseFullExtra(player) ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
     function canBrowseZone(player, location) {
         if (location === 1) return client.session.replayMode || (player === 0 && client.canInspectDeck)

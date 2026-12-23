@@ -13,7 +13,20 @@ Item {
             client.enableHome()
             verify(client.engine.openReplay(testDriver.takeoverReplayFixture()))
             tryVerify(()=>!client.engine.busy && client.session.replayMode,15000)
-            client.session.seekReplay(1);client.session.swapReplayView();client.session.replaySpeed=2
+            client.session.seekReplay(1)
+            tryVerify(()=>!item("homeTransition").moving)
+            const tray=item("pileTray")
+            for(const player of [0,1]) {
+                waitForRendering(ui.contentItem)
+                mouseClick(item("pile-"+player+"-64"))
+                tryVerify(()=>tray.visible && tray.extra)
+                compare(tray.player,player)
+                compare(tray.cards.length,1)
+                verify(tray.cards[0].faceDown)
+                compare(tray.cards[0].code,23995346)
+                tray.close()
+            }
+            client.session.swapReplayView();client.session.replaySpeed=2
             const start=item("replayTakeover")
             tryVerify(()=>start.visible && start.enabled,5000)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/takeover-entry.png")
@@ -31,7 +44,6 @@ Item {
             const interaction=item("duelInteraction")
             compare(interaction.pileCards(1,64).length,1)
             interaction.browseZone(1,64)
-            const tray=item("pileTray")
             tryVerify(()=>tray.visible)
             compare(tray.cards.length,1);verify(tray.extra)
             tray.close()
