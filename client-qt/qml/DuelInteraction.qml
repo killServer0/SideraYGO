@@ -71,6 +71,8 @@ Item {
         ? positions.hoveredOption : null
     readonly property bool handlesRequest: revealRequest || commandRequest || chainRequest || cardRequest || placeRequest || positionRequest
     readonly property bool needsGallery: cardRequest && selectionNeedsGallery()
+    // 中央选卡按这次允许选择的上限决定手动确认，排序仍在排完时提交。
+    readonly property bool confirmInTray: needsGallery && request.message !== 25 && request.max > 1
     readonly property bool directSelection: placeRequest || (cardRequest && !needsGallery)
     readonly property var phaseOptions: commandRequest ? options.filter(o => o.phase !== undefined) : []
     readonly property var shuffleOption: request.message === 11 ? options.find(o => o.shuffleHand) : undefined
@@ -240,7 +242,7 @@ Item {
     function toggle(index,anchor=null) {
         const option=options.find(o=>o.index===index)
         if(!option)return
-        pickedTile=anchor
+        pickedTile=needsGallery ? null : anchor
         if(request.message === 26) {
             if(option.instance)
                 pickHistory=option.alreadySelected ? pickHistory.filter(p=>p.instance!==option.instance)
@@ -252,8 +254,9 @@ Item {
         const at = next.indexOf(index)
         if(at >= 0) next.splice(at, 1)
         else if(next.length < request.max) next.push(index)
+        else return
         selected = next
-        if(at<0) {
+        if(at<0 && !confirmInTray) {
             if(request.message === 20 || request.message === 23) {
                 if(session.materialSelectionComplete(request.serial,next)) confirm()
             } else if(next.length === request.max || (request.message === 15 && next.length === options.length)) confirm()
@@ -479,7 +482,9 @@ Item {
             pickHistory=request.message===26 ? pickHistory.filter(p=>
                 options.some(o=>o.alreadySelected && o.instance===p.instance)) : []
         }
-        if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)) {
+        // 逐张选材每次只回传一个索引。多张都选完时仍可在列表里撤选或确认。
+        if(request.message === 26 && request.finishable && !options.some(o => !o.alreadySelected)
+            && !(needsGallery && options.length > 1)) {
             session.cancelRequest(request.serial)
             return
         }
@@ -645,19 +650,17 @@ Item {
     UiButton {
         id: nearConfirm
         objectName: "nearConfirm"
-        parent: tile?.inChoiceTray ? cardGallery : interaction
+        parent: interaction
         readonly property bool finish: interaction.request.message===26 && interaction.request.finishable===true
         readonly property Item tile: interaction.pickedTile
         readonly property var spot: {
-            if(!tile?.visible || !tile.chosen || (!interaction.canConfirm && !finish)
+            if(interaction.needsGallery || !tile?.visible || !tile.chosen || (!interaction.canConfirm && !finish)
                 || interaction.chainExpanded || interaction.pileView.opened || interaction.menu.visible)return null
             const field=interaction.playField
             if(!field || !parent.width || !parent.height)return null
-            const bounds=tile.inChoiceTray ? tile.choiceBounds(parent)
-                : tile.mapToItem(parent,Qt.rect(0,0,tile.width,tile.height))
+            const bounds=tile.mapToItem(parent,Qt.rect(0,0,tile.width,tile.height))
             const left=Math.max(6,Math.min(parent.width-width-6,bounds.x+(bounds.width-width)/2))
             const above=bounds.y-height-5, below=bounds.y+bounds.height+5
-            if(tile.inChoiceTray)return Qt.point(left,above)
             // 优先向场心放，两个方向都挡住候选时使用原有底栏按钮。
             const middle=field.mapToItem(parent,field.width/2,field.height/2).y
             for(const top of bounds.y+bounds.height/2>middle ? [above,below] : [below,above]) {
@@ -677,7 +680,7 @@ Item {
         }
         visible: !!spot
         x: spot?.x ?? 0; y: spot?.y ?? 0; z: 25
-        width: 68; height: tile?.inChoiceTray ? 30 : 34
+        width: 68; height: 34
         primary: true
         text: finish ? "完成" : "确认"
         property int pressedSerial: -1

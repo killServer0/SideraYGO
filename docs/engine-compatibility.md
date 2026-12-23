@@ -120,7 +120,7 @@ YGOPro 服务端 `RequestField` 发送的空牌堆 `MSG_START`、一至两条 `M
 - 手牌中等级 1–4 的怪兽通常召唤或盖放、从手牌发动普通魔陷时，先在客户端选择未占用且未禁用的格子。主阶段、战斗阶段和连锁询问均保留原指令。右键或点「取消」回到原操作，不发送指令、不放弃连锁，也不新增练习撤销点。点定格子才提交。
 - 规则 4 及以上的「在灵摆区域发动」只预选左右两端。场地魔法、脚本另有手牌效果或指定区域的魔陷、高星怪兽与特殊召唤沿用引擎流程。盖放魔陷保留引擎自带的取消。
 - 只有紧接着的强制单格请求与提示卡号、手牌实例、玩家、区域种类和格子都匹配，客户端才自动回答。换题、区域限制或重试时按引擎实际请求处理。已提交的发动、解放与费用不能通过取消放置撤销。
-- 多选卡片或区域尚未满足确认条件时，右键撤回最近一次本地点选。空选后按请求权限取消，已可确认的选卡保留右键确认。
+- 多选卡片或区域时，右键撤回最近一次本地点选，空选后按请求权限取消。中央选卡允许选择两张及以上时，选满也要点右侧「确认选择」。逐张选材仍每次回传一个索引，弹窗内已选多张且服务器允许结束时，点确认才发送结束响应。
 - 用 `handActivationWaitsForPlaceAndRestoresChain`、`handActivationDistinguishesSpellsAndHandEffects` 和 `monsterSetWaitsForPlaceAndChecksServerPrompt` 检查联机收发、限制与重试。用 `test_zMonsterSetCancelBeforePlacement`、`test_rightClickUndoesIncompleteCardsAndPlaces` 检查练习中的右键、取消按钮、实际落点、撤销和多选顺序。
 
 ### 练习撤销

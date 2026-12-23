@@ -258,11 +258,6 @@ Control {
         if (!opened) return
         rail.cancelFlick()
         rail.contentY = 0
-        // 分次选材重新发题后，完成按钮仍跟随刚选择的实例。
-        if (iterative && controller.undoPick && request.finishable && requestSerial === request.serial) {
-            const target = entries.findIndex(e => e.index === controller.undoPick.index)
-            if (target >= 0) controller.pickedTile = slots.itemAt(target)?.cardItem || null
-        }
         const last = Math.max(0, rail.contentWidth - rail.width)
         const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
         if (extraGrid && i >= 0)
@@ -275,8 +270,12 @@ Control {
         if (requestSerial !== request.serial || !visible || reveal || mainDeck || overlay) return
         if(entry.copies) {
             const next=entry.copies.find(i=>!controller.selected.includes(i))
-            if(next!==undefined)controller.toggle(next,anchor)
-            else controller.toggle(entry.copies[entry.copies.length-1],anchor)
+            if(next!==undefined && chosenCount<limit)controller.toggle(next,anchor)
+            else {
+                // 已满时再点同名卡，撤回该组最后选入的一张，即使这组还有余量。
+                const last=entry.copies.filter(i=>controller.selected.includes(i)).pop()
+                if(last!==undefined)controller.toggle(last,anchor)
+            }
             return
         }
         const actions = browsing ? entry.actions : entry.choices || [entry]
@@ -382,7 +381,6 @@ Control {
             contentHeight: height + (tray.extraRows - tray.visibleExtraRows) * tray.extraStepY
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            onContentXChanged: if(tray.controller.pickedTile?.inChoiceTray)tray.controller.pickedTile=null
             flickableDirection: tray.extraGrid ? Flickable.VerticalFlick : Flickable.HorizontalFlick
             ScrollBar.vertical: ScrollBar { policy: rail.contentHeight > rail.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             ScrollBar.horizontal: ScrollBar { policy: rail.contentWidth > rail.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
@@ -411,12 +409,10 @@ Control {
             GroupDivider { objectName: "trayChainDivider"; at: tray.splits[1] || 0 }
             Item { id: waves; z: 1000; enabled: false; width: rail.contentWidth; height: rail.contentHeight }
             Repeater {
-                id: slots
                 model: tray.entries.length
                 delegate: Item {
                     id: slot
                     required property int index
-                    readonly property alias cardItem: tile
                     readonly property var entry: tray.entries[index] || ({})
                     readonly property bool playable: !!entry.actions?.length
                     readonly property int position: tray.materialLayout?.positions[index] ?? index
@@ -453,10 +449,6 @@ Control {
                     }
                     CardTile {
                         id: tile
-                        readonly property bool inChoiceTray: tray.selecting
-                        function choiceBounds(host) {
-                            return rail.contentItem.mapToItem(host,Qt.rect(slot.x+x,slot.y+y,width,height))
-                        }
                         objectName: tray.replayDeck ? "replayDeckCard-" + slot.index
                             : tray.overlay ? "overlayCard-" + slot.entry.card.instance : tray.mainDeck ? "remainingCard-" + slot.entry.code : tray.extra ? "extraDeckCard-" + slot.entry.sequence
                             : tray.browsing ? "card-" + (cardData.instance || 0) : "galleryCard-" + (slot.entry.index ?? slot.index)
@@ -554,14 +546,19 @@ Control {
                 width: actions.width - 12; height: 39
                 font.pixelSize: 18; font.weight: Font.DemiBold
                 primary: !tray.browsing && !tray.sortRequest
-                visible: tray.browsing || tray.reveal || (tray.selecting && tray.request.message !== 26
-                    && !(tray.request.message === 15 && tray.request.min === 1 && tray.limit === 1))
-                enabled: tray.browsing || tray.reveal || (tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
-                text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定" : tray.sortRequest ? "撤回" : "确认选择"
+                readonly property bool finish: tray.iterative && tray.request.finishable === true
+                readonly property bool skipSingle: tray.selecting && !tray.iterative && tray.limit <= 1
+                    && tray.request.min === 0 && !tray.chosenCount && tray.controller.canConfirm
+                visible: tray.browsing || tray.reveal || tray.sortRequest || finish || skipSingle
+                    || (tray.selecting && tray.controller.confirmInTray)
+                enabled: tray.browsing || tray.reveal || finish || (tray.sortRequest ? !!tray.chosenCount : tray.controller.canConfirm)
+                text: tray.pending ? "返回选卡" : tray.browsing ? "收起" : tray.reveal ? "确定"
+                    : tray.sortRequest ? "撤回" : skipSingle ? "不选" : "确认选择"
                 onClicked: {
                     if (tray.browsing) tray.close()
                     else if (tray.requestSerial === tray.request.serial) {
                         if (tray.reveal) tray.controller.send(0, tray.requestSerial)
+                        else if (finish) tray.controller.cancelSelection()
                         else if (tray.sortRequest) tray.controller.selected = tray.controller.selected.slice(0,-1)
                         else tray.controller.confirm()
                     }
@@ -570,7 +567,7 @@ Control {
             UiButton {
                 width: actions.width - 12; height: 36
                 font.pixelSize: 17
-                visible: tray.selecting && tray.request.cancelable === true
+                visible: tray.selecting && tray.request.cancelable === true && !primaryAction.finish
                 text: tray.request.cancelLabel || "取消"
                 onClicked: tray.controller.cancelSelection()
             }

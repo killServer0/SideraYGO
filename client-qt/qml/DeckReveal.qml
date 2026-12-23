@@ -145,7 +145,7 @@ Item {
         visible:wave.controls
         x:wave.center.x+(wave.below?100*wave.unit:wave.available*0.415)-width/2
         y:wave.center.y+(wave.below?wave.bandHeight/2+height/2:0)-height/2
-        text:wave.sorting?"撤回":"确认选择"
+        text:wave.sorting?"撤回":wave.request.max===1?"不选":"确认选择"
         enabled:wave.sorting?wave.controller.selected.length>0:wave.controller.canConfirm
         onClicked:wave.sorting?wave.controller.cancelOrFinish():wave.controller.confirm()
     }
