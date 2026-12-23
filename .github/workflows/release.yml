@@ -75,3 +75,14 @@ jobs:
           path: build/candidate/inputs.json
           if-no-files-found: error
           retention-days: 7
+      - name: Retain test diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-test-results
+          path: |
+            build/sidera-main/Testing/Temporary/LastTest.log
+            build/sidera-main/client-qt/*test-results.txt
+            build/sideraygo-portable/deployment-smoke.log
+          if-no-files-found: ignore
+          retention-days: 7
