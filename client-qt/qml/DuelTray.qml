@@ -139,16 +139,45 @@ Control {
     readonly property int visibleExtraRows: Math.min(3, extraRows)
     readonly property real extraCardWidth: {
         if (!visibleExtraRows) return 0
-        // 两侧给波纹留白，最多三排，更多表侧卡只滚动卡片区。
+        // 用最宽的波纹间距和普通卡距分别限宽，避免操作状态变化时卡图跟着缩放。
         const span = width - prompt.width - actions.width - 50 - (extraRows > visibleExtraRows ? 8 : 0)
         const room = controller.stage.height * 0.66 - 48
         return Math.max(1, Math.min(controller.handCardHeight * 177 / 254,
+            (span - (extraColumns - 1) * Geometry.handGap) / extraColumns,
             span / (extraColumns + (extraColumns - 1) * waveGapRatio),
+            (room - (visibleExtraRows - 1) * Geometry.handGap) / visibleExtraRows * 177/254,
             room / (visibleExtraRows * 254/177 + (visibleExtraRows - 1) * waveGapRatio)))
     }
-    readonly property real extraGap: extraCardWidth * waveGapRatio
-    readonly property real extraStepY: extraCardWidth * 254/177 + extraGap
-    readonly property real extraHeight: extraRows ? visibleExtraRows * extraStepY - extraGap + 48 : 0
+    function extraSpacing(a, b) {
+        const ratio = a && b ? waveGapRatio : a || b ? 12/80 : 0
+        return Math.max(Geometry.handGap, extraCardWidth * ratio)
+    }
+    // 每排独立计算横向留白，末排仍然靠左。行间只为相邻两排实际存在的波纹留空。
+    readonly property var extraLayout: {
+        const x = [], y = []
+        let widest = 0, bottom = 0, visibleBottom = 0, previousLit = false
+        const h = extraCardWidth * 254/177
+        for (let row = 0; row < extraRows; ++row) {
+            const first = row*extraColumns, end = Math.min(first+extraColumns, entries.length)
+            let edge = 0, lastLit = false, rowLit = false
+            for (let i = first; i < end; ++i) {
+                const lit = !!entries[i].actions?.length
+                if (i > first) edge += extraSpacing(lastLit, lit)
+                x.push(edge)
+                edge += extraCardWidth
+                lastLit = lit
+                rowLit = rowLit || lit
+            }
+            widest = Math.max(widest, edge)
+            if (row) bottom += extraSpacing(previousLit, rowLit)
+            y.push(bottom)
+            bottom += h
+            if (row < visibleExtraRows) visibleBottom = bottom
+            previousLit = rowLit
+        }
+        return {x, y, width:widest, height:bottom, visibleHeight:visibleBottom}
+    }
+    readonly property real extraHeight: extraRows ? extraLayout.visibleHeight + 48 : 0
     readonly property real labelSpace: showSources ? 24 : 0
     // 主卡组最多四排，录像逐张展示，实战和练习合并同卡号。
     readonly property int deckColumns: Math.min(Math.max(1,entries.length),Math.max(10,Math.ceil(entries.length/4)))
@@ -242,7 +271,7 @@ Control {
         return top + Math.floor(index/grid.left)*grid.rowStep + Math.max(0,rail.contentY-limit)
     }
     function offsetFor(index) {
-        if (extraGrid) return index % extraColumns * (tileWidth + extraGap)
+        if (extraGrid) return extraLayout.x[index] || 0
         if (mainDeck) return index % deckColumns * (tileWidth + deckGap)
         if (!grid) return pileOffsets[index] || 0
         return index < splitAt ? index % grid.left * grid.step
@@ -251,7 +280,7 @@ Control {
     visible: opened
     padding: 0
     background: null
-    readonly property real naturalWidth: extraGrid ? Math.min(extraColumns, entries.length) * (tileWidth + extraGap) - extraGap
+    readonly property real naturalWidth: extraGrid ? extraLayout.width
         : mainDeck ? deckColumns * (tileWidth + deckGap) - deckGap : grid ? grid.width : pileOffsets.length
         ? pileOffsets[pileOffsets.length-1] + tileWidth + cardGap : 0
     readonly property real spare: mainDeck ? 0 : Math.max(0,width-prompt.width-actions.width-naturalWidth-64)
@@ -268,7 +297,7 @@ Control {
         const last = Math.max(0, rail.contentWidth - rail.width)
         const i = instance ? entries.findIndex(e => e.card?.instance === instance) : -1
         if (extraGrid && i >= 0)
-            rail.contentY = Math.max(0, Math.min(rail.contentHeight-rail.height, (Math.floor(i/extraColumns)+0.5)*extraStepY-rail.height/2))
+            rail.contentY = Math.max(0, Math.min(rail.contentHeight-rail.height, extraLayout.y[Math.floor(i/extraColumns)] + (tileHeight-rail.height)/2))
         rail.contentX = i >= 0 ? Math.min(last, Math.max(0, offsetFor(i) + (tileWidth-rail.width)/2))
                               : 0
     }
@@ -389,7 +418,7 @@ Control {
             anchors.bottomMargin: anchors.topMargin
             contentWidth: tray.vertical || tray.mainDeck ? width : Math.max(width, 2 * tray.edgeSpace + tray.offsetFor(tray.entries.length-1) + tray.tileWidth)
             contentHeight: height + (tray.grid ? Math.max(0, tray.grid.rows-2) * tray.grid.rowStep
-                : (tray.extraRows - tray.visibleExtraRows) * tray.extraStepY)
+                : tray.extraLayout.height - tray.extraLayout.visibleHeight)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: tray.vertical ? Flickable.VerticalFlick : Flickable.HorizontalFlick
@@ -432,7 +461,8 @@ Control {
                     readonly property real centeredY: (rail.height - height) / 2 - 2
                     x: rail.startX + tray.offsetFor(position)
                     y: tray.mainDeck ? (rail.height - tray.deckHeight + 32)/2 + Math.floor(position/tray.deckColumns)*(height+tray.deckGap)
-                        : tray.extraGrid ? (rail.contentHeight - tray.extraRows*tray.extraStepY + tray.extraGap)/2 + Math.floor(position/tray.extraColumns)*tray.extraStepY
+                        : tray.extraGrid ? (rail.contentHeight - tray.extraLayout.height)/2
+                            + (tray.extraLayout.y[Math.floor(position/tray.extraColumns)] || 0)
                         : tray.grid ? tray.gridY(position)
                         : rail.contentWidth <= rail.width ? centeredY : Math.min(centeredY,
                             rail.height - cardBar.hitSize - height)

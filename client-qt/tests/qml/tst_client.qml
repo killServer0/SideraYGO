@@ -8058,15 +8058,23 @@ Item {
             compare(rail.contentWidth,rail.width)
             if(tray.entries.length<=30)fuzzyCompare(rail.contentHeight,rail.height,0.01)
             const tile=i=>findChild(tray,"extraDeckCard-"+tray.entries[i].sequence)
-            const first=tile(0), gap=first.width*18/80
+            const first=tile(0)
+            const gap=(a,b)=>Math.max(Geometry.handGap,first.width*(a && b ? 18 : a || b ? 12 : 0)/80)
+            const rowLit=start=>tray.entries.slice(start,start+10).some(e=>e.actions.length)
             const origin=first.mapToItem(rail,0,0)
+            let x=origin.x, y=origin.y
             verify(origin.x>=0 && origin.y>=0)
             for(let i=0;i<tray.entries.length;++i) {
                 const card=tile(i), p=card.mapToItem(rail,0,0)
                 verify(card.visible && card.width>0)
                 fuzzyCompare(card.width/card.height,177/254,0.001)
-                fuzzyCompare(p.x,origin.x+(i%10)*(first.width+gap),0.01)
-                fuzzyCompare(p.y,origin.y+Math.floor(i/10)*(first.height+gap),0.01)
+                if (i%10) x+=first.width+gap(tile(i-1).activatable,card.activatable)
+                else if (i) {
+                    x=origin.x
+                    y+=first.height+gap(rowLit(i-10),rowLit(i))
+                }
+                fuzzyCompare(p.x,x,0.01)
+                fuzzyCompare(p.y,y,0.01)
                 verify(p.x+card.width<=rail.width && p.y+card.height<=rail.contentHeight)
                 verify(card.containmentMask.contains(Qt.point(card.width-1,card.height/2)))
                 verify(!card.containmentMask.contains(Qt.point(card.width+1,card.height/2)))
@@ -8129,10 +8137,35 @@ Item {
             const tile=i=>findChild(ctl.gallery,"galleryCard-"+i).parent
             compare(tile(0).y,tile(9).y)
             compare(tile(0).x,tile(10).x)
-            verify(tile(10).y>tile(0).y+tile(0).height)
+            fuzzyCompare(tile(1).x-tile(0).x-tile(0).width,Geometry.handGap,0.01)
+            fuzzyCompare(tile(10).y-tile(0).y-tile(0).height,Geometry.handGap,0.01)
             mouseClick(findChild(ctl.gallery,"galleryCard-14"))
             compare(testSession.answeredChoices,[14])
             compare(testSession.answeredSerial,409)
+        }
+        function test_extraDeckSpacingByWave() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
+            ctl.handCardHeight=116
+            const cards=Array.from({length:35},(_,i)=>Object.assign({},client.cardInfo(89631139),
+                {instance:700+i,sequence:i,known:true,faceDown:true,location:64,relativePlayer:0}))
+            board.field.scene={ownExtra:cards}
+            const tray=ctl.pileView
+            let width=0
+            for(const count of [0,1,4,12,35]) {
+                testSession.request={serial:810+count,message:11,options:cards.slice(0,count).map((c,index)=>
+                    ({index,instance:c.instance,relativePlayer:0,location:64,sequence:index,action:"特殊召唤"}))}
+                ctl.activateZone(0,64)
+                tryCompare(tray,"visible",true)
+                waitForRendering(board)
+                verifyExtraGrid(tray)
+                if(width)fuzzyCompare(tray.tileWidth,width,0.01,"发光状态不改变卡图尺寸")
+                width=tray.tileWidth
+                const rail=findChild(tray,"galleryGrid")
+                tray.position(734)
+                const last=findChild(tray,"extraDeckCard-34")
+                verify(rail.contentY>0 && last.mapToItem(rail,0,last.height).y<=rail.height)
+                tray.close()
+            }
         }
         function test_extraDeckThreeGroupsWithChain() {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -8201,8 +8234,9 @@ Item {
             }
             verify(!findChild(tile(0),"cardActivityLoader").active)
             fuzzyCompare(place(7).x-place(2).x-tile(2).width,tile(2).width*18/80,0.01)
-            fuzzyCompare(place(0).x-place(7).x-tile(7).width,popup.extraGap,0.01)
-            mouseClick(popup.contentItem,place(2).x+tile(2).width+popup.extraGap/2,place(2).y+tile(2).height/2)
+            fuzzyCompare(place(0).x-place(7).x-tile(7).width,Math.max(Geometry.handGap,tile(7).width*12/80),0.01)
+            fuzzyCompare(place(1).x-place(0).x-tile(0).width,Geometry.handGap,0.01)
+            mouseClick(popup.contentItem,(place(2).x+tile(2).width+place(7).x)/2,place(2).y+tile(2).height/2)
             verify(!board.control.menu.opened && testSession.answerCount===0)
             verify(findChild(popup,"galleryGrid").clip && tile(2).containmentMask,"底栏统一裁剪，悬停不改变点击范围")
             verify(!tile(0).activatable && tile(0).opacity===1 && tile(0).contentItem.opacity===1 && !tile(0).effectActive && !tile(0).activatable)
