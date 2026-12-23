@@ -304,9 +304,10 @@ Rectangle {
         }
         Item { Layout.fillHeight: true }
         RowLayout {
-            Layout.fillWidth: true
+            Layout.fillWidth: !withChat.visible
+            Layout.alignment: Qt.AlignHCenter
             Layout.leftMargin: -4; Layout.rightMargin: -4
-            spacing: 6
+            spacing: withChat.visible ? 18 : 6
             IconAction {
                 objectName: "exportVideo"
                 Layout.fillWidth: !panel.availableChat; caption: true; compactCaption: true
@@ -317,7 +318,6 @@ Rectangle {
                 ToolTip.delay: 0
                 onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,panel.session.replaySpeed,panel.availableChat && withChat.checked)
             }
-            Item { visible: withChat.visible; Layout.fillWidth: true }
             OptionSwitch {
                 id: withChat; objectName: "videoWithChat"
                 visible: panel.availableChat && !panel.exporting
