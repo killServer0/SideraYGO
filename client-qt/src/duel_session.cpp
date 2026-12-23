@@ -351,7 +351,9 @@ bool DuelSession::presentMoveBatch() {
     const auto field=[](int zone){return zone==4 || zone==8;};
     for(int i=0;i<available && moves<128;++i) {
         if(!replayMode_ && pendingPresentation_[i].first!=1)break;
-        const auto& body=replayMode_?replaySteps_[replayPosition_+i].first():pendingPresentation_[i].second;
+        // 隐藏的提示仍分隔两批动作，避免把不同询问前后的移动合在一起。
+        if(replayMode_ && i && replaySteps_[replayPosition_+i].sourceStep!=replaySteps_[replayPosition_+i-1].sourceStep+1)break;
+        const auto& body=replayMode_?replaySteps_[replayPosition_+i].frames.first():pendingPresentation_[i].second;
         // 同步区域属性不另起动作。不能跨过提示、连锁、抽卡或任何玩家输入。
         if(moves && !body.isEmpty() && (body[0]==6 || body[0]==7)) {
             messages.append(body);
@@ -366,7 +368,7 @@ bool DuelSession::presentMoveBatch() {
             ++moves;
         }
         if(replayMode_) {
-            const auto& step=replaySteps_[replayPosition_+i];
+            const auto& step=replaySteps_[replayPosition_+i].frames;
             for(int j=1;j<step.size();++j)messages.append(step[j]);
         }
         ++steps;

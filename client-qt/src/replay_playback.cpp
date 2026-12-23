@@ -126,20 +126,25 @@ bool DuelSession::loadReplay(const QByteArray& cache,int position,int perspectiv
         const auto chat=includeChat?metadata["chat"].toArray():QJsonArray{};
         ChatAnchor anchor;
         QHash<quint64,int> positions;
-        QVector<QList<QByteArray>> steps;QVector<int> turnStarts;
+        QVector<ReplayStep> steps;QVector<int> turnStarts;
+        int sourceStep=0;
         DuelState validation;validation.cardType=cardType;int frames=0;
         QList<quint32> sources;
         while(r.left()) {
             const auto bytes=cachedFrame(r,sources);if(bytes.isEmpty() || ++frames>200000)throw wire::Error("录像事件数量无效");
             validation.apply(bytes);
             const int kind=quint8(bytes[0]);
-            if(kind!=6 || steps.isEmpty())steps.append(QList<QByteArray>{});
+            if(kind!=6)++sourceStep;
+            // 内部描述和选取提示不产生独立画面。保留消息和后续区域刷新，
+            // 与前一步一同应用，不改变引擎缓存和接管标记的原始编号。
+            const bool internal=kind==2 && (bytes[1]==1 || bytes[1]==3);
+            if(steps.isEmpty() || (kind!=6 && !internal))steps.append(ReplayStep{sourceStep,{}});
             // MSG_NEW_TURN 对应的播放步，从 1 开始计数。区域刷新合并在同一步内。
             if(kind==40)turnStarts.append(int(steps.size()));
             if(!chat.isEmpty() && anchor.advance(kind))positions.insert(anchor.key(),int(steps.size()));
-            steps.last().append(bytes);
+            steps.last().frames.append(bytes);
         }
-        if(steps.isEmpty() || quint8(steps[0][0][0])!=4)throw wire::Error("录像缺少初始场面");
+        if(steps.isEmpty() || quint8(steps.first().frames.first()[0])!=4)throw wire::Error("录像缺少初始场面");
         if(position<0 || position>steps.size() || perspective<0 || perspective>1)throw wire::Error("录像位置无效");
         replayChat_.clear();chatCursor_=0;
         int previous=1;
@@ -230,7 +235,7 @@ void DuelSession::stepReplay() {
     const auto scaled=[speed=replaySpeed_](int ms){return qRound(ms/speed);};
     try {
         if(replayPlaying_ && presentMoveBatch())return;
-        const auto& step=replaySteps_[replayPosition_++];
+        const auto& step=replaySteps_[replayPosition_++].frames;
         const auto before=state_;
         for(const auto& message:step) {
             state_.apply(message);state_.perspectivePlayer=replayPerspective_;
@@ -238,12 +243,10 @@ void DuelSession::stepReplay() {
         const auto& message=step.first();const int kind=quint8(message[0]);
         syncReplayChat();
         updateEvent(message);playMessageSound(message);emit stateChanged();
-        // 选择提示和内部描述没有画面。保留原步号和事件，自动播放时不单独停顿。
         // 同一叠内的排序刷新仍保留原步号，整组回收后不为每张再停一次。
         int gap=kind==50 && message.size()==17 && message[6]==1 && message[10]==1 && message[5]==message[9] ? 0 : 160;
-        if(kind==2 && (message[1]==1 || message[1]==3))gap=0;
         // 盖放动作已经落地，紧随的公开直接在原位翻牌。
-        else if(kind==54 && replayPosition_<replayLength() && replaySteps_[replayPosition_].first()[0]==31)gap=0;
+        if(kind==54 && replayPosition_<replayLength() && replaySteps_[replayPosition_].frames.first()[0]==31)gap=0;
         else if(kind==70)gap=340; // 发动及入链轨迹
         else if(kind==75 || kind==76)gap=380; // 无效结果
         else if(kind==61 || kind==63 || kind==65 || kind==71)gap=80; // 前一动作已演出
@@ -268,7 +271,7 @@ void DuelSession::restoreReplayPosition(int position) {
     // 拖动松开后只重建一次场面和公开记录，不重放音效或动画。
     messages_.clear();messageOffset_=0;chainCode_=0;
     for(int i=0;i<position;++i) {
-        const auto& step=replaySteps_[i];
+        const auto& step=replaySteps_[i].frames;
         for(const auto& message:step)state_.apply(message);
         state_.perspectivePlayer=replayPerspective_;
         try {updateEvent(step.first());}

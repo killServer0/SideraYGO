@@ -336,7 +336,10 @@ void EngineService::stopPractice() {
 }
 int EngineService::takeoverResponse() const {
     if(!session_.replayMode() || session_.state().winner>=0)return -1;
-    const auto mark=std::lower_bound(replayDecisions_.cbegin(),replayDecisions_.cend(),session_.replayPosition(),
+    const int position=session_.replayPosition();
+    if(position<1 || position>session_.replayLength())return -1;
+    const int sourceStep=session_.replaySteps_[position-1].sourceStep;
+    const auto mark=std::lower_bound(replayDecisions_.cbegin(),replayDecisions_.cend(),sourceStep,
         [](const QPair<int,int>& value,int step){return value.first<step;});
     return mark==replayDecisions_.cend()?-1:mark->second;
 }

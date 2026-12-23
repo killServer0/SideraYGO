@@ -212,7 +212,11 @@ private:
     void cancelLiveProbe();
     bool startLiveProbe(quint32 target,int extra,const QVariantList& tuners,const QVariantMap& details);
     int practiceFrames_=0;
-    QVector<QList<QByteArray>> replaySteps_;
+    struct ReplayStep {
+        int sourceStep; // 引擎接管标记仍按未过滤的步号定位。
+        QList<QByteArray> frames;
+    };
+    QVector<ReplayStep> replaySteps_;
     QVector<int> replayTurnStarts_;
     void restoreReplayPosition(int position);
     QTimer replayTimer_;

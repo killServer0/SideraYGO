@@ -3828,6 +3828,31 @@ Item {
                 verify(turnOne.checked && !findChild(picker,"logTurn-3").checked)
             } finally {dialog.close();tryCompare(dialog,"visible",false);session.leave()}
         }
+        function test_zzzReplayTurnTrack(){
+            const s=client.session, slider=item("replaySlider"), track=item("replayTrack")
+            try {
+                verify(testDriver.startFastReplayFixture(false,0))
+                s.playReplay(false)
+                waitForRendering(slider)
+                compare(s.replayLength,1)
+                compare(track.edges.length,2)
+                compare(track.cursor,0)
+                compare(slider.offset(1),0)
+                verify(testDriver.startFastReplayFixture(false,50,true))
+                s.seekReplay(51)
+                waitForRendering(slider)
+                compare(s.replayTurnCount,50)
+                verify(track.edges.length>2 && track.edges.length<52)
+                for(let i=1;i<track.edges.length;++i)
+                    verify(track.edges[i]-track.edges[i-1]>=7)
+                fuzzyCompare(track.cursor,track.width/2,0.5)
+                s.seekReplayTurn(26)
+                compare(s.replayPosition,52)
+                fuzzyCompare(track.cursor,slider.offset(52),0.5)
+                s.seekReplay(s.replayLength)
+                fuzzyCompare(track.cursor,track.width,0.5)
+            } finally {s.leave()}
+        }
         function test_zzzReplayScrub(){
             ui.requestActivate()
             const session=client.session

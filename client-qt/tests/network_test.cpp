@@ -613,14 +613,48 @@ private slots:
         s.stepReplay();
         QCOMPARE(s.state().scene()["ownHand"].toList().size(),2);
     }
+    void replaySkipsInternalHintsButKeepsVisibleSelections() {
+        const auto hint=QByteArray::fromHex("02030001000000"),description=QByteArray::fromHex("02010001000000");
+        const auto turn=QByteArray::fromHex("2800"),selection=QByteArray::fromHex("02090002000000");
+        const auto cache=replayCache({start(),hint,description,turn,description,description,hint,
+                                     draw(0,89631139),hint,selection,hint});
+        DuelSession s;QVERIFY(s.loadReplay(cache));s.playReplay(false);
+        QCOMPARE(s.replayLength(),4);
+        s.stepReplay();QCOMPARE(s.replayPosition(),2);QCOMPARE(s.state().turn,1);
+        s.stepReplay();QCOMPARE(s.replayPosition(),3);QCOMPARE(s.state().scene()["ownHand"].toList().size(),1);
+        QSignalSpy events(&s,&DuelSession::animationRequested);
+        s.stepReplay();QCOMPARE(s.replayPosition(),4);
+        QCOMPARE(events.size(),1);QCOMPARE(events.first()[0].toMap()["kind"].toString(),QString("banner"));
+        s.seekReplayTurn(1);QCOMPARE(s.replayPosition(),2);
+        s.seekReplay(3);QCOMPARE(s.state().scene()["ownHand"].toList().size(),1);
+        QVERIFY(s.prepareVideoRange(3,3,0));
+        QCOMPARE(s.replayPosition(),2);QVERIFY(s.advanceVideoStep()>0);
+        QCOMPARE(s.replayPosition(),3);QCOMPARE(s.advanceVideoStep(),-1);
+        DuelSession single;QVERIFY(single.loadReplay(replayCache({start(),hint,description})));
+        QCOMPARE(single.replayLength(),1);QVERIFY(!single.replayPlaying());
+    }
+    void hiddenReplayHintsSeparateMoveBatches() {
+        QList<QByteArray> frames{start()};
+        for(int i=0;i<6;++i) {
+            if(i==3)frames.append(QByteArray::fromHex("02030001000000"));
+            frames.append(move(0,1,39-i,0,16,i,1,100+i));
+        }
+        DuelSession s;QVERIFY(s.loadReplay(replayCache(frames)));
+        QCOMPARE(s.replayLength(),7);
+        s.stepReplay();QCOMPARE(s.replayPosition(),4);
+        QCOMPARE(s.state().scene()["ownGrave"].toList().size(),3);
+        s.stepReplay();QCOMPARE(s.replayPosition(),7);
+        QCOMPARE(s.state().scene()["ownGrave"].toList().size(),6);
+    }
     void replayClipUsesInclusiveStepsAndFrameTime() {
         DuelSession s;
         s.setReplaySpeed(1.5);
         QCOMPARE(s.replaySpeed(),1.5);
         const auto hint=QByteArray::fromHex("02030001000000");
-        QList<QByteArray> frames{start(),draw(0,89631139),hint};
+        QList<QByteArray> frames{start(),draw(0,89631139),hint,QByteArray::fromHex("2800")};
         for(int i=0;i<5;++i)frames.append(move(0,1,38-i,0,16,i,1,100+i));
         QVERIFY(s.loadReplay(replayCache(frames)));
+        QCOMPARE(s.replayLength(),8);
         QVERIFY(!s.prepareVideoRange(0,2,1));
         QVERIFY(!s.prepareVideoRange(4,3,1));
         QVERIFY(!s.prepareVideoRange(1,9,1));
@@ -629,7 +663,8 @@ private slots:
         QCOMPARE(s.replayPerspective(),1);
         QCOMPARE(s.replayLength(),6);
         QCOMPARE(s.state().scene()["opponentHand"].toList().size(),1);
-        QCOMPARE(s.advanceVideoStep(),0);
+        QCOMPARE(s.advanceVideoStep(),qRound(160/1.5));
+        QCOMPARE(s.state().turn,1);
         QCOMPARE(s.replayPosition(),3);
         s.setPresentationEnabled(true);
         s.setAnimationBusy(true);
@@ -2698,8 +2733,10 @@ private slots:
         QCOMPARE(lines.last().toArray()[2].toInt(),90);
         const auto meta=QJsonDocument(QJsonObject{{"players",QJsonArray{"first","second"}},{"chat",lines}}).toJson();
         QByteArray cache="YGEC1\n"+wire::integer(meta.size())+meta;
-        for(const auto& frame:{start(),turn,phase,draw(0,100)})cache+=wire::integer(frame.size())+frame;
+        const auto hint=QByteArray::fromHex("02030001000000");
+        for(const auto& frame:{start(),hint,turn,phase,hint,hint,draw(0,100),hint})cache+=wire::integer(frame.size())+frame;
         DuelSession view;QVERIFY(view.loadReplay(cache));view.playReplay(false);
+        QCOMPARE(view.replayLength(),4);
         QCOMPARE(view.chatEntries().size(),1);QCOMPARE(view.chatEntries()[0].toMap()["author"].toString(),QString("second"));
         QVERIFY(!view.chatEntries()[0].toMap()["self"].toBool());
         view.seekReplay(4);QCOMPARE(view.chatEntries().size(),106);

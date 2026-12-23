@@ -93,7 +93,10 @@ Rectangle {
         Accessible.name: text
         ToolTip.visible: hovered
         ToolTip.text: text
-        background: GlassAction { control: parent; primary: parent.main; radius: width / 2 }
+        background: GlassAction {
+            control: parent; primary: parent.main; radius: width / 2
+            anchors.fill: parent; anchors.margins: control.main ? 2 : 0
+        }
         contentItem: Item {
             ControlIcon {
                 anchors.centerIn: parent
@@ -158,45 +161,62 @@ Rectangle {
             padding: 0
             from: 1; to: Math.max(1,panel.session.replayLength); stepSize: 1
             value: panel.session.replayPosition
-            background: Rectangle {
+            // 轨道、游标和选段使用同一坐标，分段只改变绘制，不改变拖动步距。
+            function offset(step) {
+                return (step-from)*(availableWidth-handle.width)/Math.max(1,to-from)
+            }
+            background: Item {
+                id: track
+                objectName: "replayTrack"
+                x: slider.handle.width/2
                 y: (slider.height-height)/2
-                width: slider.width; height: 4; radius: 2
-                color: Theme.buttonHover
-                Rectangle {
-                    width: slider.visualPosition * parent.width; height: parent.height
-                    color: panel.accent; radius: parent.radius
+                width: slider.availableWidth-slider.handle.width
+                height: 6
+                readonly property real cursor: slider.visualPosition*width
+                readonly property var edges: {
+                    const edges=[0]
+                    // 长局相邻刻度太近时合并显示，保留各回合原有的跳转位置。
+                    for(const step of panel.turns) {
+                        const x=slider.offset(step)
+                        if(x-edges[edges.length-1]>=7 && width-x>=7)edges.push(x)
+                    }
+                    edges.push(width)
+                    return edges
+                }
+                Repeater {
+                    model: track.edges.length-1
+                    Rectangle {
+                        required property int index
+                        readonly property real end: track.edges[index+1]
+                        x: track.edges[index]
+                        width: Math.max(0,end-x-(index<track.edges.length-2 ? 3 : 0))
+                        height: track.height; radius: 2
+                        color: Qt.alpha(Theme.secondary,0.28)
+                        Rectangle {
+                            width: Math.max(0,Math.min(parent.width,track.cursor-parent.x))
+                            height: parent.height; radius: 2
+                            color: track.cursor<parent.end ? panel.accent : Qt.alpha(panel.accent,0.65)
+                        }
+                    }
                 }
                 Rectangle {
                     visible: panel.clipped
-                    readonly property real step: (slider.width-slider.handle.width)/Math.max(1,slider.to-1)
-                    x: slider.handle.width/2+(panel.firstStep-1)*step
-                    width: Math.max(2,(panel.endStep-panel.firstStep)*step)
-                    height: 3; y: 8; radius: 1.5; color: Theme.gold
-                    Rectangle { width: 2; height: 8; y: -5; color: Theme.gold }
-                    Rectangle { anchors.right: parent.right; width: 2; height: 8; y: -5; color: Theme.gold }
-                }
-                Repeater {
-                    model: {
-                        const ticks=[]
-                        for(const step of panel.turns) {
-                            const x=(step-1)*slider.availableWidth/Math.max(1,slider.to-1)
-                            if(!ticks.length || x-ticks[ticks.length-1]>=6)ticks.push(x)
-                        }
-                        return ticks
-                    }
-                    Rectangle {
-                        required property real modelData
-                        x:modelData; width:1; height:9; y:-2
-                        color:Theme.secondary
-                    }
+                    x: Math.min(track.width-2,slider.offset(panel.firstStep))
+                    width: Math.max(2,slider.offset(panel.endStep)-x)
+                    height: 2; y: track.height+4; radius: 1; color: Theme.gold
+                    Rectangle { width: 2; height: 14; anchors.bottom: parent.bottom; color: Theme.gold }
+                    Rectangle { anchors.right: parent.right; anchors.bottom: parent.bottom; width: 2; height: 14; color: Theme.gold }
                 }
             }
-            handle: Rectangle {
+            handle: Item {
                 x: slider.visualPosition * (slider.availableWidth-width)
                 y: (slider.height-height)/2
-                width: 13; height: width; radius: width/2
-                color: slider.pressed || slider.hovered ? Theme.text : panel.accent
-                border.width: 2; border.color: slider.visualFocus ? Theme.text : Theme.primaryInk
+                width: 16; height: slider.height
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: slider.pressed || slider.hovered ? 6 : 4; height: 14; radius: 2
+                    color: Theme.text; border.color: panel.accent
+                }
             }
             // 拖动只预览步数，松开时重建一次场面。
             function commitPosition() {
@@ -304,12 +324,28 @@ Rectangle {
         }
         Item { Layout.fillHeight: true }
         RowLayout {
+            id: exportRow
             Layout.fillWidth: !withChat.visible
             Layout.alignment: Qt.AlignHCenter
             Layout.leftMargin: -4; Layout.rightMargin: -4
             spacing: withChat.visible ? 18 : 6
             IconAction {
+                id: exportButton
                 objectName: "exportVideo"
+                Rectangle {
+                    z: -2
+                    readonly property real pad: withChat.visible ? Math.min(8,Math.max(0,(panel.width-exportRow.width)/2-4)) : 0
+                    x: -pad; y: 0
+                    width: exportRow.width+2*pad
+                    height: exportButton.height; radius: 6
+                    color: Qt.alpha(panel.accent,0.06); border.color: Qt.alpha(panel.accent,0.16)
+                    Rectangle {
+                        visible: withChat.visible
+                        x: parent.pad+exportButton.width+exportRow.spacing/2
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1; height: 16; color: Qt.alpha(panel.accent,0.27)
+                    }
+                }
                 Layout.fillWidth: !panel.availableChat; caption: true; compactCaption: true
                 visible: !panel.exporting
                 text: "导出为视频"
