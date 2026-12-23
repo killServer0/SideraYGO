@@ -628,11 +628,11 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
     case 0x19: {
         const int player=r.u16();
         const auto text=wire::text(r.take(r.left()));
-        if(player==8 && (text.startsWith("Tip:",Qt::CaseInsensitive) || text.startsWith(QStringLiteral("Tip："),Qt::CaseInsensitive))) {
-            enableServerTips();
-            if(!pendingTips_.isEmpty() && pendingTips_.takeFirst())return;
-        }
         if(player>=8) {
+            // 前缀只用于识别支持探测的房间。回复没有请求号，每条系统消息按发送顺序匹配一次。
+            if(!serverTips_ && player==8 && (text.startsWith("Tip:",Qt::CaseInsensitive)
+                || text.startsWith(QStringLiteral("Tip："),Qt::CaseInsensitive)))enableServerTips();
+            if(!pendingTips_.isEmpty() && pendingTips_.takeFirst())return;
             chatNotice_=text;
             emit chatNoticeReceived(text);
             emit soundRequested("chatmessage");

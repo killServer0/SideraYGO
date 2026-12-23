@@ -30,6 +30,10 @@ QByteArray move(int p,int l,int s,int np,int nl,int ns,int pos,quint32 code) {
     for(int v:{p,l,s,0,np,nl,ns,pos})wire::u8(b,v);wire::u32(b,0);return b;
 }
 QByteArray room(int type) {return wire::packet(0x12,QByteArray(20,'\0'))+wire::packet(0x13,QByteArray(1,char(type)));}
+QByteArray chatPacket(int player,const QString& text) {
+    QByteArray body;wire::u16(body,player);body+=wire::utf16(text,int(text.size())+1);
+    return wire::packet(0x19,body);
+}
 QByteArray replayCache(const QList<QByteArray>& frames) {
     const QByteArray metadata="{\"players\":[\"first\",\"second\"]}";
     QByteArray cache="YGEC1\n";wire::u32(cache,metadata.size());cache+=metadata;
@@ -2439,6 +2443,13 @@ private slots:
         QTRY_COMPARE(s.request()["message"].toInt(),13);
         const int serial=s.request()["serial"].toInt();
         QVERIFY(!s.canReconnect());QVERIFY(s.answer(serial,{1}));
+        // 旧连接发出自动探测但没等到回复，新连接的第一条系统消息仍应正常显示和响铃。
+        s.enableServerTips();
+        QSignalSpy probes(&s,&DuelSession::packetSent);
+        first->write(wire::packet(1,QByteArray(1,3)));
+        QTRY_VERIFY(!probes.isEmpty());
+        QCOMPARE(probes.first()[0].toInt(),0x16);
+        QCOMPARE(wire::text(probes.first()[1].toByteArray()),QStringLiteral("/tip"));
         const auto history=s.duelHistory(),chats=s.chatEntries();
         const auto scene=s.state().scene();
         QVERIFY(s.reconnectDuel());QVERIFY(!s.reconnectDuel());QVERIFY(!s.surrender());
@@ -2461,8 +2472,11 @@ private slots:
             +wire::packet(1,QByteArray::fromHex("06010210000000030000000b0000000102000a"))
             +wire::packet(0x18,QByteArray::fromHex("00006400")));
         QTest::qWait(60);QCOMPARE(s.state().scene(),scene);QVERIFY(s.reconnecting());
-        second->write(wire::packet(0x18,QByteArray::fromHex("01005a00"))+question);
+        QSignalSpy sounds(&s,&DuelSession::soundRequested);
+        second->write(wire::packet(0x18,QByteArray::fromHex("01005a00"))+chatPacket(8,"Tip: welcome back")+question);
         QTRY_VERIFY(s.joined() && !s.reconnecting());
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("Tip: welcome back"));
+        QCOMPARE(sounds.size(),1);QCOMPARE(sounds.first()[0].toString(),QStringLiteral("chatmessage"));
         QCOMPARE(s.info()["gameNumber"].toInt(),2);QCOMPARE(s.info()["ownWins"].toInt(),1);
         QCOMPARE(s.state().turn,3);QCOMPARE(s.state().phase,4);QCOMPARE(s.state().lp[1],7200);
         QCOMPARE(s.state().scene()["ownHand"].toList().first().toMap()["code"].toInt(),11);
@@ -2535,17 +2549,34 @@ private slots:
         QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
         QTRY_VERIFY(s.replyWaitSeconds()>=0);
     }
+    void tipRepliesFollowSendOrderWithoutPrefix() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        s.enableServerTips();
+        QSignalSpy sent(&s,&DuelSession::packetSent),sounds(&s,&DuelSession::soundRequested),
+            notices(&s,&DuelSession::chatNoticeReceived);
+        peer->write(room(0)+wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray(1,3)));
+        QTRY_COMPARE(sent.size(),1);
+        QVERIFY(s.sendChat("/tip"));
+        QTRY_COMPARE(sent.size(),3); // 自动、手动、自动，三条回复一起到。
+        peer->write(chatPacket(1,"player")+chatPacket(7,"observer")+chatPacket(11,"[Server]: auto")
+            +chatPacket(8,"manual")+chatPacket(8,"no prefix")+chatPacket(8,"notice"));
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("notice"));
+        QCOMPARE(s.chatEntries().size(),2);
+        QCOMPARE(notices.size(),2);
+        QCOMPARE(notices[0][0].toString(),QStringLiteral("manual"));
+        QCOMPARE(notices[1][0].toString(),QStringLiteral("notice"));
+        QCOMPARE(sounds.size(),4);
+        for(const auto& sound:sounds)QCOMPARE(sound[0].toString(),QStringLiteral("chatmessage"));
+    }
     void opponentTipsAreSilentAndDoNotMaskActionWait() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
-        const auto chat=[](int player,const QString& text){
-            QByteArray body;wire::u16(body,player);body+=wire::utf16(text,int(text.size())+1);
-            return wire::packet(0x19,body);
-        };
         const auto waiting=wire::packet(1,QByteArray(1,3));
         const auto tip=wire::packet(0x16,wire::utf16("/tip",5));
-        peer->write(room(0)+wire::packet(0x15)+chat(8,"Tip: welcome")+wire::packet(1,start())+waiting
+        peer->write(room(0)+wire::packet(0x15)+chatPacket(8,"Tip: welcome")+wire::packet(1,start())+waiting
             +wire::packet(0x18,QByteArray::fromHex("01003c00")));
         QTRY_VERIFY(s.info()["waiting"].toBool());
         QTRY_VERIFY(peer->bytesAvailable()>0);peer->readAll();
@@ -2554,12 +2585,12 @@ private slots:
         QTest::qWait(650);QCOMPARE(sent.size(),0);
         QTRY_COMPARE_WITH_TIMEOUT(peer->bytesAvailable(),tip.size(),1100);
         QCOMPARE(peer->readAll(),tip);
-        peer->write(chat(8,"Tip: auto")+chat(1,"Tip: player")+chat(8,"notice"));
+        peer->write(chatPacket(8,"Tip: auto")+chatPacket(1,"Tip: player")+chatPacket(8,"notice"));
         QTRY_COMPARE(s.chatNotice(),QStringLiteral("notice"));
         QCOMPARE(notices.size(),1);QCOMPARE(sounds.size(),2);
         QCOMPARE(s.chatMessages().size(),1);QCOMPARE(s.replyWaitSeconds(),-1);
         QVERIFY(s.sendChat("/tip"));
-        peer->write(chat(8,"Tip: manual"));
+        peer->write(chatPacket(8,"Tip: manual"));
         QTRY_COMPARE(s.chatNotice(),QStringLiteral("Tip: manual"));
         QCOMPARE(notices.size(),2);QCOMPARE(sounds.size(),3);
         QTRY_VERIFY(sent.size()>=4);
@@ -2570,7 +2601,7 @@ private slots:
             QCOMPARE(args[0].toInt(),0x16);
             QCOMPARE(wire::text(args[1].toByteArray()),QStringLiteral("/tip"));
         }
-        peer->write(chat(8,"Tip: recovered"));
+        peer->write(chatPacket(8,"Tip: recovered"));
         QTRY_COMPARE(s.replyWaitSeconds(),-1);
         QVERIFY(s.info()["waiting"].toBool());
         QCOMPARE(sounds.size(),3);QCOMPARE(notices.size(),2);
@@ -2578,10 +2609,10 @@ private slots:
         QTRY_COMPARE(s.request()["message"].toInt(),13);
         QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
         const auto afterAction=sent.size();
-        peer->write(chat(8,"Tip: late"));
+        peer->write(chatPacket(8,"late reply"));
         QTRY_VERIFY(s.replyWaitSeconds()>=1);
         QCOMPARE(sent.size(),afterAction);
-        QCOMPARE(notices.size(),2);QCOMPARE(s.chatMessages().size(),1);
+        QCOMPARE(notices.size(),2);QCOMPARE(sounds.size(),3);QCOMPARE(s.chatMessages().size(),1);
         peer->disconnectFromHost();QTRY_VERIFY(!s.active());
         QCOMPARE(s.replyWaitSeconds(),-1);
     }

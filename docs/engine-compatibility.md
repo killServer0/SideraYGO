@@ -104,7 +104,9 @@ Windows 回放面板点击「导出为视频」时沿用当前播放倍速和视
 
 对方思考或对方计时时，MyCard 竞技和本次连接已收到 srvpro 系统 `Tip:` 的房间每秒发一次 `/tip`。普通局域网会把命令广播给其他玩家，因此不主动尝试。以进入等待或收到最近一条完整服务器消息为起点，连续 3 秒无消息才显示原有等待提示、手动发送和重连入口。后续探测不清零秒数。收到消息立即收起，自己的操作仍只等对局回包。重连、离场、结算、观战、练习和录像不发送。
 
-srvpro 的回复是发送者 8 的系统消息，没有请求编号。客户端按发送顺序匹配 `Tip:` 或 `Tip：`，在播放音效和发布通知前过滤自动回复。手动回复和普通消息照常显示。切换操作时保留待匹配记录，以便过滤迟到回复，换连接时清空。服务端主动推送的同格式提示若恰好插在请求和回复之间，协议无法精确区分。回归用例为 `opponentTipsAreSilentAndDoNotMaskActionWait` 和 `opponentTipsRequireSupportedRoomAndPlayer`。
+发送者 8 的 `Tip:` 或 `Tip：` 前缀只用于识别房间是否支持探测。支持探测的房间按发送顺序记录自动和手动 `/tip`。每条系统消息（发送者编号 ≥ 8）匹配最早的一次待回复请求，不检查正文。自动请求匹配的消息只计入连接活性，不飘字、不响铃。手动请求的回复和其余公告照常显示并播放提示音。玩家和观战者聊天不参与匹配。
+
+切换操作后保留待匹配记录以过滤迟到回复。重连成功接管或重新入房时清空，旧请求不影响新连接。协议没有请求编号，如果公告先于回复到达，可能拦错公告；一次探测只拦一条，分成多条的后续消息仍可能显示。回归用例为 `tipRepliesFollowSendOrderWithoutPrefix`、`opponentTipsAreSilentAndDoNotMaskActionWait`、`opponentTipsRequireSupportedRoomAndPlayer` 和 `reconnectKeepsMatchAndAcceptsOnlyNewPrompt`。
 
 等待时长只反映本次操作后的消息间隔，无法区分本地网络延迟和服务器处理耗时。提示不会重发操作。用 `duelReplyWaitFollowsGamePackets` 检查收包和断线，用 `test_zLiveLayoutAndGraveRefresh` 检查点击整理手牌后的提示、布局和恢复。
 

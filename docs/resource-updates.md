@@ -86,7 +86,7 @@ python -B -m tools.gitee_release "$env:LOCALAPPDATA/SRDS/SideraYGO-Releases/win-
 
 #### 下次推送内容
 
-暂无待发布条目。
+- 联机对局中，对方思考时自动发送的 `/tip` 按发送顺序拦截一条系统回复，避免因回复格式不同而每秒响铃或飘字。手动发送仍有提示，重连成功后清空旧连接的待回复记录。
 
 #### 已发布版本
 
