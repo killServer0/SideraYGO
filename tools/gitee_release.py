@@ -71,6 +71,9 @@ def release(build, commit):
         if error.code == 404:
             return None
         raise
+    # 标签已推送、发行尚未创建时，Gitee 也可能返回 HTTP 200 和 JSON null。
+    if info is None:
+        return None
     if (info["tag_name"] != tag or info["target_commitish"] != commit or info["prerelease"]
             or info["name"] != f"Sidera YGO · Build {build}" or not isinstance(info["id"], int)):
         raise ValueError("Gitee 发行记录与候选不符")

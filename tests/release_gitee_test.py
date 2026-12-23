@@ -1,4 +1,5 @@
 """模拟 Gitee 发行记录和下载，测试不使用网络或已配置的授权。"""
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -90,6 +91,10 @@ class MirrorTests(unittest.TestCase):
 
 
 class TransportTests(unittest.TestCase):
+    def test_tag_without_release_returns_json_null(self):
+        with patch.object(mirror, "urlopen", return_value=io.BytesIO(b"null")):
+            self.assertIsNone(mirror.release(15, "a" * 40))
+
     def test_annotated_tag(self):
         with patch.object(mirror.subprocess, "check_output",
                           return_value="wrong\trefs/tags/build-14\nright\trefs/tags/build-14^{}\n"):
