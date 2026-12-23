@@ -284,7 +284,7 @@ Control {
             controller.activateOptions(actions, anchor, {player, location, instance:entry.card.instance}, true)
             return
         }
-        if (controller.chainAsking) return
+        if (controller.chainAsking && !(browsing && actions.length)) return
         if (!browsing && controller.pendingGallery) {
             controller.choosePendingEffect(actions, anchor)
             return

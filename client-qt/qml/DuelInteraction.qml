@@ -16,10 +16,11 @@ Item {
     property var acceptedSerial: null
     readonly property bool chainAsking: classic && chainRequest && !!declineOption
         && acceptedSerial !== request.serial
-    function acceptChain(serial) {
+    function acceptChain(serial, cardChosen = false) {
         if (!chainAsking || serial !== request.serial) return
         acceptedSerial = serial
-        if (hiddenChoices) showChoices()
+        // 已点到具体卡片时直接沿用它的操作菜单，不再弹出整组候选。
+        if (!cardChosen && hiddenChoices) showChoices()
     }
     property Item edgeHost
     readonly property real responseWidth: positions.visible ? positions.width
@@ -270,6 +271,7 @@ Item {
     }
     function activateCard(instance, anchor) {
         if(previewing) {pickMaterial(instance);return}
+        if(chainAsking && !activatable(instance)) return
         if(effectSource(instance)) activateOptions(effectActions(instance),anchor)
         else if(actionRequest || cardRequest) activateOptions(optionsFor(instance), anchor)
     }
@@ -302,7 +304,8 @@ Item {
         else browseZone(player,location,instance)
     }
     function activateOptions(choices, anchor, pile=null, direct=false) {
-        if(!choices.length || (chainAsking && !direct)) return
+        if(!choices.length) return
+        if(chainAsking) acceptChain(request.serial, true)
         if(direct && choices.length===1) {
             send(choices[0].index,request.serial)
             return

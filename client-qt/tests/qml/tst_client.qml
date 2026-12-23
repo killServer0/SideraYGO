@@ -6808,6 +6808,46 @@ Item {
             testSession.answer(1082,[1])
             tryCompare(dialog,"visible",false)
         }
+        function test_chainShortcutUsesTheSameMenuAndBackSteps() {
+            const ctl=item("duelInteraction"), cue=item("chainQuestion"), stage=item("duelStage")
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"session",value:testSession})
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"showSignal",value:true})
+            const hand=item("ownHandRow"), card=findChild(hand,"card-13")
+            const action={instance:13,location:2,relativePlayer:0,sequence:2,action:"发动效果"}
+            testSession.request={serial:871,message:16,eventContext:"怪兽特殊召唤成功",options:[
+                Object.assign({},action,{index:2}),Object.assign({},action,{index:5}),{index:6,decline:true}]}
+            tryCompare(cue,"visible",true)
+            mouseClick(findChild(hand,"card-11"))
+            verify(cue.visible && !ctl.menu.visible)
+            mouseClick(card)
+            tryCompare(ctl.menu,"opened",true)
+            verify(!cue.visible && !ctl.chainAsking)
+            compare(ctl.menuOptions.length,1)
+            mouseClick(findChild(ctl.menu.contentItem,"cardAction-2"))
+            tryCompare(ctl.effectDialog,"opened",true)
+            compare(ctl.effectDialog.pending.options.map(o=>o.index),[2,5])
+            ctl.cancelOrFinish()
+            tryCompare(ctl.menu,"opened",true)
+            mouseClick(ctl.menu.contentItem,10,10,Qt.RightButton)
+            tryCompare(ctl.menu,"visible",false)
+            verify(!cue.visible && !ctl.chainAsking)
+            mouseClick(stage,40,220,Qt.RightButton)
+            tryCompare(cue,"visible",true)
+            compare(testSession.answerCount,0)
+            const fieldCard=item("card-42")
+            testSession.request={serial:872,message:16,respondingToChain:true,options:[
+                Object.assign({},action,{index:7,instance:42,location:4,sequence:1}),
+                Object.assign({},action,{index:8,instance:0,location:128}),{index:9,decline:true}]}
+            tryCompare(fieldCard,"activatable",true)
+            verify(ctl.hiddenChoices)
+            mouseClick(fieldCard)
+            tryCompare(ctl.menu,"opened",true)
+            verify(!ctl.gallery.visible && !ctl.chainAsking)
+            compare(testSession.answerCount,0)
+            mouseClick(findChild(ctl.menu.contentItem,"cardAction-7"))
+            compare(testSession.answeredChoices,[7])
+            compare(testSession.answerCount,1)
+        }
         function test_chainQuestionReturnsToBoard() {
             const board = createTemporaryObject(boardFixture, ui.contentItem)
             const fallback = createTemporaryObject(responseComponent, ui.contentItem,
@@ -8345,6 +8385,22 @@ Item {
                 mouseClick(item("pile-1-64"))
                 compare(tray.cards.length,1)
                 verify(ring(6,5) && tray.visible && tray.title==="对方表侧额外")
+                testSession.request={serial:645,message:16,options:[
+                    Object.assign(option(6,6,64),{relativePlayer:1}),{index:7,decline:true}]}
+                tryCompare(tray,"opened",false)
+                mouseClick(item("pile-1-64"))
+                tryCompare(tray,"visible",true)
+                verify(ctl.chainAsking)
+                mouseClick(findChild(tray,"card-9406"))
+                tryCompare(ctl.menu,"opened",true)
+                verify(!ctl.chainAsking && testSession.answeredSerial!==645)
+                ctl.cancelOrFinish()
+                tryCompare(ctl.menu,"visible",false)
+                verify(tray.visible)
+                ctl.cancelOrFinish()
+                verify(!tray.opened && !ctl.chainAsking)
+                ctl.cancelOrFinish()
+                verify(ctl.chainAsking)
                 testSession.request={serial:642,message:16,options:[option(8,4,32),{index:10,decline:true}]}
                 tryCompare(tray,"opened",false)
                 mouseClick(item("pile-0-32"))
@@ -8375,6 +8431,7 @@ Item {
                 tryCompare(tray,"visible",true)
                 mouseClick(findChild(tray,"card-9401"))
                 tryCompare(ctl.effectDialog,"opened",true)
+                verify(!ctl.chainAsking)
                 mouseClick(findChild(ctl.effectDialog.contentItem,"responseOption-1"))
                 compare(testSession.answeredChoices,[9])
                 compare(testSession.answeredSerial,643)
