@@ -13,6 +13,10 @@ from tools import sync_release as sync
 
 class SyncTests(unittest.TestCase):
     def setUp(self):
+        self.prepare(14)
+
+    def prepare(self, build):
+        self.build = build
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -21,25 +25,26 @@ class SyncTests(unittest.TestCase):
         self.current = self.host / site.FEED
         self.current.write_bytes(b"previous")
         self.previous = site.digest(self.current)
-        self.build = 14
         self.commit = "a" * 40
-        self.folder = self.root / "assets/win-14"
+        self.folder = self.root / f"assets/win-{self.build}"
         self.folder.mkdir(parents=True)
         self.exe = self.root / site.SETUP
         self.exe.write_bytes(b"installer")
-        self.source = self.root / "source-14.zip"
+        self.source = self.root / f"source-{self.build}.zip"
         self.source.write_bytes(b"source")
         parts = []
         for name in sorted(site.COMPONENTS):
             part = self.folder / (name + ".zip")
             part.write_bytes(name.encode())
             parts.append(dict(name=name, size=len(name), sha256=site.digest(part)))
-        manifest = dict(format="SideraYGO-win-x64-1", build=14, notes="• 测试", components=parts)
+        manifest = dict(format="SideraYGO-win-x64-1", build=self.build, notes="• 测试", components=parts)
+        if self.build >= 15:
+            manifest["gitee"] = sync.gitee.PROJECT
         payload = self.root / "manifest.bin"
         payload.write_bytes(json.dumps(manifest).encode())
         self.feed = self.root / "assets" / site.FEED
         self.feed.write_text(json.dumps(dict(manifest=base64.b64encode(payload.read_bytes()).decode())))
-        self.info = dict(build=14, rehearsal=False, runId="1", sourceCommit=self.commit,
+        self.info = dict(build=self.build, rehearsal=False, runId="1", sourceCommit=self.commit,
                          previousManifestSha256=self.previous, installerSha256=site.digest(self.exe),
                          sourceSha256=site.digest(self.source), manifestPayloadSha256=site.digest(payload))
         self.inputs = self.root / "inputs.json"
@@ -48,7 +53,7 @@ class SyncTests(unittest.TestCase):
         folder.mkdir()
         shutil.copy(self.exe, folder)
         (folder / "installer.json").write_text(json.dumps(dict(
-            build=14, size=self.exe.stat().st_size, manifestSha256=site.digest(self.feed),
+            build=self.build, size=self.exe.stat().st_size, manifestSha256=site.digest(self.feed),
             sha256=site.digest(self.exe))))
         self.events = []
         self.public = False
@@ -71,7 +76,7 @@ class SyncTests(unittest.TestCase):
             self.public = True
             self.events.append("publish")
             return {}
-        self.assertEqual(path, "git/ref/tags/build-14")
+        self.assertEqual(path, f"git/ref/tags/build-{self.build}")
         return dict(object=dict(sha=self.commit))
 
     def fetch(self, url):
@@ -90,7 +95,7 @@ class SyncTests(unittest.TestCase):
               patch.object(sync, "api", self.api), patch.object(sync, "fetch", self.fetch),
               patch.object(sync, "verify_live", live), patch.object(sync.time, "sleep"),
               patch("builtins.print")):
-            sync.publish(self.root, 14, self.commit)
+            sync.publish(self.root, self.build, self.commit)
 
     def test_order(self):
         self.run_sync()
@@ -160,4 +165,34 @@ class SyncTests(unittest.TestCase):
         (self.folder / "runtime.zip").write_bytes(b"corrupt")
         with self.assertRaises(ValueError):
             self.run_sync()
+        self.assertFalse(self.events)
+
+    def test_mirror_required_before_switch(self):
+        self.prepare(15)
+        named = self.root / "SideraYGO-Setup-Build-15.exe"
+        with (patch.object(sync.gitee, "verify_tag") as tag,
+              patch.object(sync.gitee, "publish", side_effect=ValueError("bad mirror")) as mirror,
+              self.assertRaisesRegex(ValueError, "bad mirror")):
+            self.run_sync()
+        tag.assert_called_once_with(15, self.commit)
+        mirror.assert_called_once_with(15, self.commit, "• 测试", named, site.digest(self.exe))
+        self.assertEqual(self.events, ["init", "stage", "publish"])
+        self.assertEqual(self.current.read_bytes(), b"previous")
+        self.assertEqual(named.read_bytes(), self.exe.read_bytes())
+        checksums = (self.root / "SHA256SUMS.txt").read_text()
+        for path in (named, self.exe):
+            self.assertIn(f"{site.digest(path)}  {path.name}", checksums)
+
+    def test_new_build_order_and_conflicting_copy(self):
+        self.prepare(15)
+        with (patch.object(sync.gitee, "verify_tag"),
+              patch.object(sync.gitee, "publish", side_effect=lambda *args: self.events.append("gitee"))):
+            self.run_sync()
+        self.assertEqual(self.events, ["init", "stage", "publish", "gitee", "switch"])
+        self.prepare(15)
+        named = self.root / "SideraYGO-Setup-Build-15.exe"
+        named.write_bytes(b"other")
+        with patch.object(sync.gitee, "verify_tag"), self.assertRaises(ValueError):
+            self.run_sync()
+        self.assertEqual(named.read_bytes(), b"other")
         self.assertFalse(self.events)

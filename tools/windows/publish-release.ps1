@@ -30,6 +30,12 @@ try {
     $public = [IO.File]::ReadAllText("$PSScriptRoot/release-public.xml").Trim()
     if ($SigningKey.ToXmlString($false) -cne $public) { throw '发布公钥不匹配' }
     $notes = [IO.File]::ReadAllText("$root/docs/release-notes/$BuildNumber.txt").Replace([string][char]13,'').Trim()
+    if ($BuildNumber -ge 15) {
+        if ([string]::IsNullOrWhiteSpace($env:GITEE_TOKEN)) { throw '需要为后台上传配置 GITEE_TOKEN' }
+        if ([IO.File]::ReadAllText("$root/docs/release-notes/$BuildNumber.gitee.txt").Trim() -cne 'xyk_one/SideraYGO') {
+            throw '请核对本次构建的 Gitee 项目路径'
+        }
+    }
     if (!$RunId) {
         $main = Invoke-ReleaseGitHub api "repos/$repo/commits/main" --jq .sha
         if ($main -cne $commit) { throw '已审提交与远端 main 不同' }
@@ -82,7 +88,7 @@ try {
         $out = $target
     }
     & python -B -m tools.sync_release $out $BuildNumber $commit
-    if ($LASTEXITCODE) { throw '未完成同步，请核对网站、GitHub 和备份后继续同一 RunId' }
+    if ($LASTEXITCODE) { throw '未完成同步，请核对网站、GitHub、Gitee 和备份后继续同一 RunId' }
 } finally {
     $env:PATH = $oldPath
     Pop-Location

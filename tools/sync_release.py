@@ -9,6 +9,7 @@ import time
 from urllib.request import Request, urlopen
 import uuid
 
+from tools import gitee_release as gitee
 from tools.release_site import FEED, SETUP, digest, verify_version
 
 REPO = "srds-labs/SideraYGO"
@@ -98,6 +99,17 @@ def publish(root, build, commit):
     folder = assets / version
     verify_version(folder, manifest, feed_hash, exe_hash)
     files = [exe, feed, source, root / "inputs.json"]
+    if build >= 15:
+        if manifest.get("gitee") != gitee.PROJECT:
+            raise ValueError("本版签名清单缺少正确的 Gitee 手动下载入口")
+        gitee.verify_tag(build, commit)
+        named = root / f"SideraYGO-Setup-Build-{build}.exe"
+        if not named.exists():
+            with named.open("xb") as output:
+                output.write(exe.read_bytes())
+        if digest(named) != exe_hash:
+            raise ValueError("已有版本号附件与安装包不同")
+        files.append(named)
     checksums = root / "SHA256SUMS.txt"
     checksums.write_bytes("".join(f"{digest(p)}  {p.name}\n" for p in files).encode())
     files.append(checksums)
@@ -108,6 +120,8 @@ def publish(root, build, commit):
             f"安装包 SHA-256 为 `{exe_hash}`。\n\n"
             f"```powershell\ngh attestation verify .\\{SETUP} -R {REPO} --source-digest {commit} "
             f"--signer-workflow {REPO}/.github/workflows/release.yml --deny-self-hosted-runners\n```")
+    if build >= 15:
+        body = f"Windows x64 · 下载 `{named.name}`。两个安装包内容相同，任选一个即可。\n\n" + body
     path, pending = draft(tag, commit, files, body)
     nonce = uuid.uuid4().hex
     remote = f"{REMOTE}/.stage-{build}-{nonce}"
@@ -133,6 +147,9 @@ def publish(root, build, commit):
     if api("git/ref/tags/" + tag)["object"]["sha"] != commit:
         raise ValueError("公开标签与源码提交不同")
     verify_url(f"{base}/releases/download/{tag}/{SETUP}", exe_hash)
+    if build >= 15:
+        verify_url(f"{base}/releases/download/{tag}/{named.name}", exe_hash)
+        gitee.publish(build, commit, manifest["notes"], named, exe_hash)
     site("switch")
     try:
         for delay in (0, 5, 15):
