@@ -183,6 +183,12 @@ public slots:
     void roomPacket(int opcode,const QString& hex) {
         fixturePeer_->write(sidera::wire::packet(opcode,QByteArray::fromHex(hex.toLatin1())));
     }
+    void warnInactivePlayer() {
+        using namespace sidera;
+        const auto text=QStringLiteral("[Server]: 我方测试玩家 已经很久没有操作了，若继续挂机，将于10秒后被请出房间");
+        QByteArray body;wire::u16(body,11);
+        fixturePeer_->write(wire::packet(0x19,body+wire::utf16(text,int(text.size())+1)));
+    }
     bool resetRecycledFixture() {
         return QFile::rename(directory_.filePath("recycled.yrp"),directory_.filePath("replay/match.yrp"));
     }

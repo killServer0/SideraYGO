@@ -11010,8 +11010,39 @@ Item {
             mouseClick(findChild(item("duelLogDialog").header,"duelLogCloseButton"))
             tryCompare(item("duelLogDialog"),"visible",false)
             compare(JSON.stringify(client.session.request),liveRequest)
+            const warning=item("inactivityWarning"), ring=item("inactivityRing")
+            verify(!warning.visible)
+            const oldSize=[ui.width,ui.height]
+            for(const size of test_layout_data()) {
+                ui.width=size.w;ui.height=size.h
+                waitForRendering(ui.contentItem)
+                const before=layout()
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/inactivity-before-"+size.tag+".png")
+                testDriver.warnInactivePlayer()
+                tryCompare(warning,"visible",true)
+                tryCompare(item("inactivityTime"),"text","10s")
+                waitForRendering(ui.contentItem)
+                compare(layout(),before)
+                const center=ring.mapToItem(shuffle,ring.width/2,ring.height/2)
+                fuzzyCompare(center.x,shuffle.width/2,1,size.tag)
+                verify(center.y<0 && warning.mapToItem(shuffle,0,warning.height).y<shuffle.height/2,size.tag)
+                verify(warning.mapToItem(item("chatPanel"),warning.width,0).x<=0,size.tag)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/inactivity-after-"+size.tag+".png")
+                mouseMove(shuffle,shuffle.width/2,shuffle.height/2)
+                tryVerify(()=>shuffle.hovered)
+                verify(!shuffle.ToolTip.visible,"悬停整理手牌不能挡住剩余秒数")
+                if(size.tag!=="wide") {
+                    mouseClick(shuffle)
+                    tryCompare(warning,"visible",false)
+                    testDriver.showIdleCommand()
+                    tryVerify(()=>shuffle.enabled)
+                }
+            }
+            ui.width=oldSize[0];ui.height=oldSize[1]
+            waitForRendering(ui.contentItem)
             mouseClick(shuffle)
             tryVerify(()=>client.session.request.serial===undefined)
+            verify(!warning.visible)
             verify(!shuffle.enabled)
             const replyWait=item("duelReplyWait")
             verify(!replyWait.visible)

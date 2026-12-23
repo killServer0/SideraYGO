@@ -87,6 +87,14 @@ DuelSession::DuelSession(QObject* parent):QObject(parent) {
         if(tipTimer_.isActive())sendChatMessage(QStringLiteral("/tip"),true);
     });
     clockTimer_.setInterval(1000);
+    inactivityTimer_.setTimerType(Qt::PreciseTimer);
+    connect(&inactivityTimer_,&QTimer::timeout,this,[this]{
+        if(inactivityDeadline_.hasExpired())inactivityTimer_.stop();
+        emit inactivityChanged();
+    });
+    connect(this,&DuelSession::changed,this,[this]{
+        if(inactivityTimer_.isActive() && !canWarnInactivity())setInactivityWarning(0);
+    });
     connect(&clockTimer_,&QTimer::timeout,this,[this]{if(active_ && timePlayer_>=0 && timeLeft_[timePlayer_]>0){--timeLeft_[timePlayer_];emit changed();}});
     timeout_.setSingleShot(true); timeout_.setInterval(10000);
     connect(&timeout_,&QTimer::timeout,this,[this]{fail(QStringLiteral("连接或入房超时"));});
@@ -205,6 +213,24 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     error_.clear(); status_=QStringLiteral("正在连接");
     timeout_.start(); socket_->connectToHost(address_,quint16(port)); emit stateChanged(); emit changed(); return true;
 }
+bool DuelSession::canWarnInactivity() const {
+    return active_ && joined_ && inDuel_ && !observer() && !reconnecting() && !resultPending_
+        && !practiceMode_ && !replayMode_ && !duelEnded_ && state_.winner<0;
+}
+int DuelSession::inactivitySeconds() const {
+    return inactivityTimer_.isActive() ? int((inactivityDeadline_.remainingTime()+999)/1000) : 0;
+}
+void DuelSession::setInactivityWarning(int seconds) {
+    if(seconds>0) {
+        // 每条预警按服务器给出的剩余时间校准，界面繁忙时也不累计计时误差。
+        inactivityDeadline_.setRemainingTime(seconds*1000,Qt::PreciseTimer);
+        inactivityTimer_.start(1000);
+    } else {
+        if(!inactivityTimer_.isActive())return;
+        inactivityTimer_.stop();
+    }
+    emit inactivityChanged();
+}
 void DuelSession::syncTipPolling() {
     // 原版局域网会广播斜杠命令。只在竞技或已收到 srvpro Tip 的房间探测。
     // 我方操作的等待优先，不能让对方计时包或迟到的 Tip 抵消。
@@ -241,6 +267,7 @@ void DuelSession::send(quint8 op,const QByteArray& body) {
     const auto bytes=wire::packet(op,body);
     if(socket_->write(bytes)!=bytes.size()) {if(resumable())interruptDuel();else fail(QStringLiteral("发送失败")); return;}
     if(op==1)timePlayer_=-1;
+    if(op==1 || op==3 || op==4 || op==0x14)setInactivityWarning(0);
     // 效果猜拳也要等另一方提交，不能把等待出拳当作服务器响应慢。
     const bool waitForReply=op==1 && request_.value("message").toInt()!=132;
     if(inDuel_ && !observer() && (waitForReply || op==4 || op==0x14)) {
@@ -311,6 +338,7 @@ bool DuelSession::sendChatMessage(const QString& message,bool automatic) {
     }
     // 原版 CTOS_CHAT：UTF-16LE 文本和一个结尾空字符；显示等待服务器回送。
     send(0x16,wire::utf16(message,int(message.size())+1));
+    if(state_.started && !message.trimmed().startsWith('/'))setInactivityWarning(0);
     return active_ && joined_;
 }
 void DuelSession::fail(const QString& message) {
@@ -629,12 +657,21 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
         const int player=r.u16();
         const auto text=wire::text(r.take(r.left()));
         if(player>=8) {
-            // 前缀只用于识别支持探测的房间。回复没有请求号，每条系统消息按发送顺序匹配一次。
-            if(!serverTips_ && player==8 && (text.startsWith("Tip:",Qt::CaseInsensitive)
-                || text.startsWith(QStringLiteral("Tip："),Qt::CaseInsensitive)))enableServerTips();
-            if(!pendingTips_.isEmpty() && pendingTips_.takeFirst())return;
-            chatNotice_=text;
-            emit chatNoticeReceived(text);
+            // srvpro 会向全房广播预警，正文里只有昵称，没有座次。不能拿它抵消待回的 /tip。
+            static const QRegularExpression warning(QStringLiteral(
+                "^\\[Server\\]: (.+) 已经很久没有操作了，若继续挂机，将于([1-9][0-9]?)秒后被请出房间$"));
+            const auto match=player==11 ? warning.match(text) : QRegularExpressionMatch{};
+            if(match.hasMatch() && canWarnInactivity() && match.captured(1)==names_[seat_]
+                && names_[seat_]!=names_[seat_ ^ 1]) {
+                setInactivityWarning(match.captured(2).toInt());
+            } else {
+                // 前缀只用于识别支持探测的房间。其余系统消息按发送顺序匹配一次。
+                if(!serverTips_ && player==8 && (text.startsWith("Tip:",Qt::CaseInsensitive)
+                    || text.startsWith(QStringLiteral("Tip："),Qt::CaseInsensitive)))enableServerTips();
+                if(!match.hasMatch() && !pendingTips_.isEmpty() && pendingTips_.takeFirst())return;
+                chatNotice_=text;
+                emit chatNoticeReceived(text);
+            }
             emit soundRequested("chatmessage");
             break;
         }

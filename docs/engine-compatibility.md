@@ -92,7 +92,11 @@ Windows 回放面板点击「导出为视频」时沿用当前播放倍速和视
 
 ### 聊天提示和表情
 
-收到 `STOC_CHAT` 后，发送者编号 8 及以上的消息更新 `chatNotice`，每条都发出 `chatNoticeReceived`，即使内容相同也各飘过一次。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
+收到 `STOC_CHAT` 后，发送者编号 8 及以上的普通系统消息更新 `chatNotice`，每条都发出 `chatNoticeReceived`，即使内容相同也各飘过一次。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
+
+srvpro 用编号 11 向全房广播 `[Server]: 昵称 已经很久没有操作了，若继续挂机，将于N秒后被请出房间`。这类预警不参与 `/tip` 匹配。实战中仅当昵称完整匹配自己的房间座位且与对手不同，才在整理手牌上方显示环形倒计时，省去同一条飘字。对手、观战和同名情况仍按普通系统消息显示。每条预警只播放一次原有的 `chatmessage`，倒计时不发声。
+
+每次预警按服务器给出的秒数校准，圆环以 20 秒为一圈。提交对局操作（包括整理手牌）、开局后发出普通聊天、断线或本局结束都会收起警告。斜杠命令和本地鼠标操作不清除。倒计时归零只收起提示，是否离房以服务器为准。
 
 表情沿用普通聊天的 UTF-16LE 文本和结尾空字符。编码和顺序见 YGOMobile 的 [TextureLoader.EMOTICON_KEYS](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/render/field/TextureLoader.java) 和 [EmotionDialog](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/ui/dialogs/lobby/EmotionDialog.java)。点选后发送一条独立编码，收到服务器回送后再展示。接收端在聊天气泡内按原顺序显示文字和已识别的表情，图片来自随包提供的 `qml/art/emotes/`。这套 PNG 由用户提供的去白边图集拆分，原始参考为 [YGOMobile 表情图集](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/assets/data/textures/extra/emoticons.png)。第三排按图集顺序将 `&rage` 显示为坏笑、`&sneaky` 显示为发怒，保留手机端的编码。
 
@@ -104,7 +108,7 @@ Windows 回放面板点击「导出为视频」时沿用当前播放倍速和视
 
 对方思考或对方计时时，MyCard 竞技和本次连接已收到 srvpro 系统 `Tip:` 的房间每秒发一次 `/tip`。普通局域网会把命令广播给其他玩家，因此不主动尝试。以进入等待或收到最近一条完整服务器消息为起点，连续 3 秒无消息才显示原有等待提示、手动发送和重连入口。后续探测不清零秒数。收到消息立即收起，自己的操作仍只等对局回包。重连、离场、结算、观战、练习和录像不发送。
 
-发送者 8 的 `Tip:` 或 `Tip：` 前缀只用于识别房间是否支持探测。支持探测的房间按发送顺序记录自动和手动 `/tip`。每条系统消息（发送者编号 ≥ 8）匹配最早的一次待回复请求，不检查正文。自动请求匹配的消息只计入连接活性，不飘字、不响铃。手动请求的回复和其余公告照常显示并播放提示音。玩家和观战者聊天不参与匹配。
+发送者 8 的 `Tip:` 或 `Tip：` 前缀只用于识别房间是否支持探测。支持探测的房间按发送顺序记录自动和手动 `/tip`。除上述挂机预警外，每条系统消息（发送者编号 ≥ 8）匹配最早的一次待回复请求。自动请求匹配的消息只计入连接活性，不飘字、不响铃。手动请求的回复和其余公告照常显示并播放提示音。玩家和观战者聊天不参与匹配。
 
 切换操作后保留待匹配记录以过滤迟到回复。重连成功接管或重新入房时清空，旧请求不影响新连接。协议没有请求编号，如果公告先于回复到达，可能拦错公告；一次探测只拦一条，分成多条的后续消息仍可能显示。回归用例为 `tipRepliesFollowSendOrderWithoutPrefix`、`opponentTipsAreSilentAndDoNotMaskActionWait`、`opponentTipsRequireSupportedRoomAndPlayer` 和 `reconnectKeepsMatchAndAcceptsOnlyNewPrompt`。
 

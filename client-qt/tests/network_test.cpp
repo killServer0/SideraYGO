@@ -2549,6 +2549,74 @@ private slots:
         QVERIFY(s.answer(s.request()["serial"].toInt(),{1}));
         QTRY_VERIFY(s.replyWaitSeconds()>=0);
     }
+    void inactivityWarningSurvivesPendingTip() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        s.enableServerTips();
+        QSignalSpy sent(&s,&DuelSession::packetSent),sounds(&s,&DuelSession::soundRequested),
+            notices(&s,&DuelSession::chatNoticeReceived);
+        const QString name=QStringLiteral("星 海");
+        peer->write(room(1)+wire::packet(0x20,wire::utf16(name,20)+char(1))
+            +wire::packet(0x15)+wire::packet(1,start())+wire::packet(1,QByteArray(1,3)));
+        QTRY_COMPARE(sent.size(),1);
+        sounds.clear();
+        const auto warning=QStringLiteral("[Server]: 星 海 已经很久没有操作了，若继续挂机，将于20秒后被请出房间");
+        peer->write(chatPacket(11,warning)+chatPacket(8,"tip reply"));
+        QTRY_COMPARE(sounds.size(),1);
+        QCOMPARE(sounds.first()[0].toString(),QStringLiteral("chatmessage"));
+        QCOMPARE(notices.size(),0);
+        QCOMPARE(s.inactivitySeconds(),20);
+        QVERIFY(s.chatMessages().isEmpty());
+        s.leave();
+        QCOMPARE(s.inactivitySeconds(),0);
+    }
+    void inactivityWarningTargetsOnlyNamedPlayer() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        const auto warning=QStringLiteral("[Server]: 星 已经很久没有操作了，若继续挂机，将于10秒后被请出房间");
+        for(int seat:{0,1,7}) {
+            DuelSession s;QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",seat==7));
+            QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+            const auto other=seat==1 ? QStringLiteral("星") : QStringLiteral("星海");
+            peer->write(room(seat)+wire::packet(0x20,wire::utf16(other,20)+char(0))
+                +wire::packet(0x20,wire::utf16(QStringLiteral("星"),20)+char(1))
+                +wire::packet(0x15)+wire::packet(1,start()));
+            QTRY_VERIFY(s.state().started);
+            QSignalSpy notices(&s,&DuelSession::chatNoticeReceived);
+            peer->write(chatPacket(11,warning)+chatPacket(11,QString(warning).replace("10","0"))
+                +chatPacket(0,warning)+chatPacket(8,warning));
+            QTRY_COMPARE(notices.size(),3);
+            QCOMPARE(s.inactivitySeconds(),0);
+            QCOMPARE(s.chatMessages().size(),1);
+        }
+    }
+    void inactivityWarningResyncsAndClears() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        peer->write(room(0)+wire::packet(0x20,wire::utf16("Alice",20)+char(0))
+            +wire::packet(0x15)+wire::packet(1,start()));
+        QTRY_VERIFY(s.state().started);
+        QSignalSpy sounds(&s,&DuelSession::soundRequested);
+        const auto warn=[&](int seconds) {
+            peer->write(chatPacket(11,QStringLiteral("[Server]: Alice 已经很久没有操作了，若继续挂机，将于%1秒后被请出房间").arg(seconds)));
+        };
+        warn(20);QTRY_COMPARE(s.inactivitySeconds(),20);
+        QVERIFY(s.sendChat(" /tip"));QCOMPARE(s.inactivitySeconds(),20);
+        QVERIFY(!s.sendChat(" "));QCOMPARE(s.inactivitySeconds(),20);
+        peer->write(chatPacket(1,"hello")+chatPacket(11,"[Server]: unrelated"));
+        QTRY_COMPARE(s.chatNotice(),QStringLiteral("[Server]: unrelated"));
+        QCOMPARE(s.inactivitySeconds(),20);
+        sounds.clear();
+        warn(10);QTRY_COMPARE(s.inactivitySeconds(),10);
+        QTRY_COMPARE(s.inactivitySeconds(),9);
+        QCOMPARE(sounds.size(),1);
+        QVERIFY(s.sendChat("ok"));QCOMPARE(s.inactivitySeconds(),0);
+        warn(1);QTRY_COMPARE(s.inactivitySeconds(),1);QTRY_COMPARE(s.inactivitySeconds(),0);
+        QVERIFY(s.active());QCOMPARE(sounds.size(),2);
+        warn(10);QTRY_COMPARE(s.inactivitySeconds(),10);
+        peer->write(wire::packet(7));QTRY_COMPARE(s.inactivitySeconds(),0);
+    }
     void tipRepliesFollowSendOrderWithoutPrefix() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));

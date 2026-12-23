@@ -16,6 +16,60 @@ Item {
     implicitWidth: grid.implicitWidth
     implicitHeight: grid.implicitHeight
     readonly property real unit: handDock ? width / 176 : 1
+    // 倒计时浮在整理手牌图标上方，不参与按钮布局，也不接收鼠标事件。
+    Item {
+        id: warning
+        objectName: "inactivityWarning"
+        readonly property int seconds: controls.handDock ? controls.session.inactivitySeconds : 0
+        visible: seconds > 0
+        width: controls.width
+        height: 62 * controls.unit
+        y: 10 * controls.unit - height
+        Item {
+            width: 176; height: 62
+            transformOrigin: Item.TopLeft
+            scale: controls.unit
+            Rectangle {
+                x: -12; width: 200; height: 62
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#003f172b" }
+                    GradientStop { position: 0.26; color: "#e043192c" }
+                    GradientStop { position: 0.76; color: "#da421b2d" }
+                    GradientStop { position: 1; color: "#003f172b" }
+                }
+            }
+            Canvas {
+                id: ring
+                objectName: "inactivityRing"
+                x: (37 - width) / 2; y: 5; width: 52; height: 52
+                readonly property real fraction: Math.min(1, warning.seconds / 20)
+                onFractionChanged: if (visible) requestPaint()
+                onVisibleChanged: if (visible) requestPaint()
+                onPaint: {
+                    const c = getContext("2d")
+                    c.clearRect(0, 0, width, height)
+                    c.lineCap = "round"; c.lineWidth = 3
+                    c.beginPath(); c.arc(26, 26, 23, 0, 2 * Math.PI)
+                    c.strokeStyle = "#704051"; c.stroke()
+                    c.beginPath(); c.arc(26, 26, 23, -Math.PI / 2, (2 * fraction - 0.5) * Math.PI)
+                    c.strokeStyle = "#ff737c"; c.stroke()
+                }
+                Text {
+                    objectName: "inactivityTime"
+                    anchors.centerIn: parent; anchors.verticalCenterOffset: 1
+                    text: warning.seconds + "s"
+                    font.family: "Oxanium"; font.pixelSize: 22; font.bold: true
+                    color: "#ff848c"
+                }
+            }
+            Column {
+                x: 54; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                Text { text: "请尽快操作"; font.pixelSize: 20; font.weight: Font.DemiBold; color: "#fff4f4" }
+                Text { text: "否则将被请出房间"; font.pixelSize: 14; color: "#ffb7bc" }
+            }
+        }
+    }
     Rectangle {
         visible: controls.handDock
         x: 37 * controls.unit
@@ -95,7 +149,8 @@ Item {
                             controls.shuffleRequested(controls.shuffleOption.index, pressedSerial)
                     } else controls.session.chainMode = controls.session.chainMode === modelData.mode ? 0 : modelData.mode
                 }
-                ToolTip.visible: hovered; ToolTip.text: modelData.label
+                ToolTip.visible: hovered && !warning.visible
+                ToolTip.text: modelData.label
             }
         }
     }

@@ -5,6 +5,7 @@
 #include "shadow_feed.h"
 #include "deck_document.h"
 #include <QElapsedTimer>
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QTcpSocket>
 #include <QProcess>
@@ -52,6 +53,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(bool reconnecting READ reconnecting NOTIFY changed)
     Q_PROPERTY(bool reconnectFailed READ reconnectFailed NOTIFY changed)
     Q_PROPERTY(int replyWaitSeconds READ replyWaitSeconds NOTIFY replyWaitChanged)
+    Q_PROPERTY(int inactivitySeconds READ inactivitySeconds NOTIFY inactivityChanged)
     Q_PROPERTY(bool siding READ siding NOTIFY changed)
     Q_PROPERTY(bool sideSubmitted READ sideSubmitted NOTIFY changed)
     Q_PROPERTY(QVariantMap submittedDeck READ submittedDeck NOTIFY changed)
@@ -133,6 +135,7 @@ public:
     void setHandMemory(bool enabled);
     QString eventText() const { return eventText_; }
     int replyWaitSeconds() const {return replyWaitSeconds_;}
+    int inactivitySeconds() const;
     bool active() const { return active_; }
     bool resultPending() const { return resultPending_; }
     bool finalResultPending() const { return resultPending_ && (duelEnded_ || !active_ || roomMode_==0); }
@@ -184,6 +187,7 @@ signals:
     void shadowSynchronized(int cards,int unknown,bool checkedDraw);
     void requestChanged();
     void replyWaitChanged();
+    void inactivityChanged();
     void packetSent(quint8 opcode, const QByteArray& payload);
     void animationRequested(const QVariantMap& event);
     void soundRequested(const QString& sound);
@@ -307,6 +311,10 @@ private:
     bool waitingForLanding_=false;
     void startPresentationTimer(int duration,bool moving);
     QTimer clockTimer_;
+    bool canWarnInactivity() const;
+    void setInactivityWarning(int seconds);
+    QDeadlineTimer inactivityDeadline_;
+    QTimer inactivityTimer_;
     void syncTipPolling();
     bool sendChatMessage(const QString& message,bool automatic);
     bool serverTips_=false;
