@@ -20,7 +20,13 @@ function Install-Source($Name, $Url, $Hash, $Folder, $ExpectedFile, [string[]]$E
     New-Item -ItemType Directory -Path $staging | Out-Null
     $extractArguments = @('-xf', $archive, '-C', $staging)
     foreach ($pattern in $Exclude) { $extractArguments += "--exclude=$pattern" }
-    & tar @extractArguments
+    Write-Output "解压 $Name"
+    # Windows 托管环境的 tar 在此 XZ 文件上长期无输出。沿用同一份固定摘要的源码。
+    if ($env:GITHUB_ACTIONS -eq 'true' -and $Name -eq 'libarchive') {
+        & python -B -m tarfile --filter data -e $archive $staging
+    } else {
+        & tar @extractArguments
+    }
     if ($LASTEXITCODE -ne 0) { throw "解压 $Name 失败" }
     $source = Join-Path $staging $Folder
     if (-not (Test-Path -LiteralPath (Join-Path $source $ExpectedFile))) { throw "$Name 源码不完整" }
