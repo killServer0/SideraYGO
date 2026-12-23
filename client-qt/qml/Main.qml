@@ -9,8 +9,9 @@ ApplicationWindow {
     id: window
     width: 1440
     height: 940
-    minimumWidth: 1100
-    minimumHeight: 760
+    readonly property var windowDisplay: client.createWindowDisplay(window)
+    minimumWidth: windowDisplay.minimum.width
+    minimumHeight: windowDisplay.minimum.height
     visible: true
     title: "Sidera YGO"
     property alias startupAnimation: intro.active
@@ -391,11 +392,15 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: clientNotice.failed ? Theme.error : Theme.secondary
                 font.pixelSize: 15
+                visible: !clientNotice.busy
                 text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
-                    : clientNotice.busy ? "更新完成后将自动应用。"
                     : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
             }
-            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: clientNotice.busy; visible: running }
+            ClientUpdateProgress {
+                visible: clientNotice.busy
+                Layout.fillWidth: true
+                updater: window.clientUpdater
+            }
             RowLayout {
                 visible: !clientNotice.busy
                 Layout.alignment: Qt.AlignHCenter

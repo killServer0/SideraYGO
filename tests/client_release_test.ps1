@@ -39,6 +39,12 @@ $old = Get-TestVersion
 $program = "$install\versions\$old"
 . "$program\update-runtime.ps1"
 $requests = [Collections.Generic.List[string]]::new()
+$reports = [Collections.Generic.List[string]]::new()
+$realReport = ${function:Send-ReleaseProgress}
+function Send-ReleaseProgress([int]$Step,[long]$Received=0,[long]$Total=0) {
+    $reports.Add("$Step,$Received,$Total")
+    & $realReport $Step $Received $Total
+}
 function Read-ReleaseAsset([string]$Relative,[long]$Limit) {
     $requests.Add($Relative)
     if ($fault -eq 'empty') { return }
@@ -78,6 +84,7 @@ foreach ($options in @(@{CheckOnly=$true},@{ExpectedBuild=3})) {
         throw '检查更新或确认目标变更时不应下载组件或安装'
     }
 }
+if ($reports.Count) { throw '只检查更新时不应报告安装进度' }
 Write-Output 'PASS: signed check and changed target require consent before downloads'
 $expected = (Get-FileHash -LiteralPath "$program\SideraYGO.exe").Hash
 [IO.File]::WriteAllText("$program\SideraYGO.exe",'old fixture')
@@ -100,7 +107,13 @@ foreach ($fault in @('offline','signature','archive','startup')) {
 }
 $fault = ''
 $requests.Clear()
+$reports.Clear()
 $result = @(Install-ClientRelease $program -ExpectedBuild 2)
+$size = (Get-Item "$fixture\assets\win-2\client.zip").Length
+if (($reports -join '|') -cne "0,0,$size|0,$size,$size|1,0,0|2,0,0|3,0,0") {
+    throw '程序更新的下载量或四阶段顺序错误'
+}
+Write-Output 'PASS: exact download total excludes reused files and precedes verification, smoke and apply'
 if ($result[-1] -cne 'SIDERA_READY=2') { throw '确认安装后未通知客户端重启' }
 $new = Get-TestVersion
 if (([IO.File]::ReadAllText("$install\versions\$new\release.json") | ConvertFrom-Json).engineUpdate) {
@@ -150,3 +163,18 @@ $installed = [IO.File]::ReadAllText("$updated\release.json") | ConvertFrom-Json
 if ($installed.engineUpdate -or $installed.build -ne 2 -or $installed.publicKey -cne $state.publicKey -or
     ($requests -join ',') -cne 'sidera-win-x64.json,win-2/updater.zip') { throw '维护脚本变更未按组件更新或发布公钥发生变化' }
 Write-Output 'PASS: only updater.zip downloaded, signing key preserved'
+
+# 同次更新跨组件时，第二个包接着前一个包的字节数继续计数。
+$program = $updated
+[IO.File]::WriteAllText("$program\release.json",($state | ConvertTo-Json -Compress))
+[IO.File]::WriteAllText("$program\SideraYGO.exe",'old client')
+[IO.File]::WriteAllText("$program\SideraEngine.exe",'old engine')
+$requests.Clear()
+$reports.Clear()
+Install-ClientRelease $program -ExpectedBuild 2
+$first = (Get-Item "$fixture\assets\$($requests[1])").Length
+$total = $size + (Get-Item "$fixture\assets\win-2\engine.zip").Length
+if ($requests.Count -ne 3 -or ($reports -join '|') -cne "0,0,$total|0,$first,$total|0,$total,$total|1,0,0|2,0,0|3,0,0") {
+    throw '下载多个组件时进度未连续累计'
+}
+Write-Output 'PASS: download byte counts accumulate across multiple components'

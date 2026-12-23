@@ -10,6 +10,7 @@ if(MSVC)
 endif()
 
 qt_add_library(sidera_client_model STATIC
+    src/window_display.cpp src/window_display.h
     src/resource_update.cpp src/resource_update.h
     src/app_identity.cpp src/app_identity.h
     src/card_display.cpp src/card_display.h
@@ -50,6 +51,7 @@ qt_add_qml_module(SideraYGO
     URI Sidera.Client
     VERSION 1.0
     QML_FILES qml/CardImage.qml qml/CardDisplaySettings.qml qml/PracticePanel.qml qml/LegacyImportDialog.qml qml/ResourceNotice.qml qml/Main.qml qml/HomeTransition.qml qml/ResourceStartup.qml qml/CardTile.qml qml/ZonePanel.qml qml/FieldRow.qml qml/DuelField.qml
+    qml/WindowSettings.qml qml/ClientUpdateProgress.qml
     qml/DeckReveal.qml
     qml/StartupLogo.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml

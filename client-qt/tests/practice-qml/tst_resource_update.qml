@@ -10,6 +10,9 @@ Item {
         id: updater
         property string phase: ""
         property int build: 3
+        property int updateStep: 0
+        property real receivedBytes: 0
+        property real totalBytes: 0
         property bool enabled: true
         property string checkResult: ""
         property int checks: 0
@@ -17,7 +20,12 @@ Item {
         property int downloads: 0
         property int restarts: 0
         function dismiss() { phase = "" }
-        function install() { downloads++; phase = "installing" }
+        function install() {
+            downloads++
+            updateStep = 0
+            receivedBytes = totalBytes = 0
+            phase = "installing"
+        }
         function restart() { restarts++; phase = "" }
     }
     TestCase {
@@ -101,11 +109,29 @@ Item {
                 mouseClick(confirm)
                 compare(updater.downloads,1)
                 verify(!confirm.visible && !later.visible)
+                const progress = findChild(dialog.contentItem,"clientUpdateProgress")
+                const percent = findChild(dialog.contentItem,"clientUpdatePercent")
+                const status = findChild(dialog.contentItem,"clientUpdateStatus")
+                verify(progress.visible && !percent.visible)
+                updater.totalBytes = 40000000
+                updater.receivedBytes = 24800000
+                compare(percent.text,"62%")
+                compare(status.text,"24.8 / 40.0 MB")
+                verify(percent.visible)
+                for (let step = 1; step <= 3; ++step) {
+                    updater.updateStep = step
+                    compare(progress.step,step)
+                    verify(!percent.visible)
+                    verify(status.text.includes(["","校验","启动","应用"][step]))
+                }
                 updater.phase = "failed"
+                verify(!progress.visible)
                 compare(confirm.text,"重试")
                 compare(updater.restarts,0)
                 mouseClick(confirm)
                 compare(updater.downloads,2)
+                compare(progress.step,0)
+                verify(!percent.visible)
                 verify(testDriver.startFastReplayFixture())
                 updater.phase = "ready"
                 wait(150)

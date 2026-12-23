@@ -6,6 +6,7 @@
 #include "replay_video.h"
 #include "resource_startup.h"
 #include "client_release.h"
+#include "window_display.h"
 #include "resource_update.h"
 #include "tab_focus_filter.h"
 #include <QCommandLineParser>
@@ -188,7 +189,10 @@ int main(int argc, char* argv[]) {
     bool qmlWarning = false;
     QObject::connect(&engine, &QQmlEngine::warnings, &app, [&qmlWarning](const QList<QQmlError>&) { qmlWarning = true; });
     engine.rootContext()->setContextProperty("client", &controller);
-    engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(QWindow::Maximized)},
+    const bool useDisplaySettings = !smokeProfile && !parser.isSet("connection-check") && !parser.isSet("window-size");
+    const auto initialVisibility = useDisplaySettings && QSettings().value("display/fullScreen").toBool()
+        ? QWindow::FullScreen : QWindow::Maximized;
+    engine.setInitialProperties({{QStringLiteral("visibility"), QVariant::fromValue(initialVisibility)},
                                  {QStringLiteral("runningBuild"),sidera::runningBuild(QCoreApplication::applicationDirPath())},
                                  {QStringLiteral("startupAnimation"), !smokeProfile && !parser.isSet("join") && !parser.isSet("connection-check")},
                                  {QStringLiteral("videoExport"),QVariant::fromValue<QObject*>(&video)},
@@ -197,6 +201,9 @@ int main(int argc, char* argv[]) {
     if(engine.rootObjects().isEmpty()) return 1;
     auto window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
     if(!window) return 1;
+    if (useDisplaySettings) {
+        if (auto* display = window->findChild<sidera::WindowDisplay*>()) display->restore();
+    }
     if (!managedHome.isEmpty() && !parser.isSet("resource-home") && !parser.isSet("join")
         && !parser.isSet("connection-check")) {
         sidera::afterFirstFrame(*window,[&controller]{controller.legacyImport()->discover();});

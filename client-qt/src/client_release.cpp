@@ -9,6 +9,7 @@
 
 namespace sidera {
 ClientRelease::ClientRelease() {
+    connect(&helper_, &QProcess::readyReadStandardOutput, this, &ClientRelease::readOutput);
     connect(&helper_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         completed(code == 0 && status == QProcess::NormalExit);
     });
@@ -59,13 +60,41 @@ void ClientRelease::run(bool checkOnly) {
     if (checkOnly) args << "-CheckOnly";
     else args << "-ExpectedBuild" << QString::number(build_);
     helper_.setArguments(args);
+    output_.clear();
+    step_ = received_ = total_ = 0;
+    emit progressChanged();
     setPhase(checkOnly ? "checking" : "installing");
     helper_.start();
 }
 
+void ClientRelease::readOutput() {
+    // QProcess 的读取边界可能落在一行中间。最终结果仍必须是进程正常退出前的末行。
+    const auto start = output_.lastIndexOf('\n') + 1;
+    output_ += helper_.readAllStandardOutput();
+    if (phase_ != "installing") return;
+    static const QRegularExpression progress(R"(^SIDERA_PROGRESS=([0-3]),([0-9]{1,12}),([0-9]{1,12})$)");
+    for (auto begin = start; ; ) {
+        const auto end = output_.indexOf('\n', begin);
+        if (end < 0) break;
+        const auto match = progress.match(QString::fromLatin1(output_.mid(begin, end - begin)).trimmed());
+        begin = end + 1;
+        if (!match.hasMatch()) continue;
+        const auto step = match.captured(1).toInt();
+        const auto done = match.captured(2).toLongLong();
+        const auto total = match.captured(3).toLongLong();
+        if (step < step_ || done > total || (step && total)
+            || (!step && (done < received_ || (total_ && total != total_)))) continue;
+        step_ = step;
+        received_ = done;
+        total_ = total;
+        emit progressChanged();
+    }
+}
+
 void ClientRelease::completed(bool successful) {
     const bool checking = phase_ == "checking";
-    const auto output = QString::fromLatin1(helper_.readAllStandardOutput()).trimmed();
+    readOutput();
+    const auto output = QString::fromLatin1(output_).trimmed();
     // 助手可输出维护日志，只接受最后一行的明确结果。无更新也是正常退出。
     static const QRegularExpression result(R"((?:^|\n)SIDERA_(AVAILABLE|READY)=([1-9][0-9]*)$)");
     const auto match = result.match(output);

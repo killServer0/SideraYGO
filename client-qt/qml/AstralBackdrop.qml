@@ -242,6 +242,7 @@ Item {
                     Repeater {
                         model: [
                             { title: "外观", icon: "spark", page: 0 },
+                            { title: "显示", icon: "screen", page: 5 },
                             { title: "辅助功能", icon: "filter", page: 4 },
                             { title: "卡片显示", icon: "search", page: 3 },
                             { title: "数据与资源", icon: "folder", page: 1 },
@@ -261,6 +262,7 @@ Item {
             }
             StackLayout {
                 id: pages
+                Layout.preferredHeight: currentIndex === 5 ? displayPage.implicitHeight : -1
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 12
@@ -557,8 +559,13 @@ Item {
                     }
                     Item { Layout.fillHeight: true }
                 }
+                WindowSettings {
+                    id: displayPage
+                    host: sky.Window.window
+                }
             }
             RowLayout {
+                visible: pages.currentIndex !== 5
                 Layout.fillWidth:true; Layout.preferredHeight:34
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0

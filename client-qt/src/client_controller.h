@@ -68,6 +68,7 @@ public:
     QObject* engine() {return &engine_;}
     QObject* mycard() {return &mycard_;}
     bool homeMode() const {return homeEnabled_ && !session_.resultPending() && (!session_.active() || session_.inLobby() || session_.practiceMode()) && !session_.replayMode();}
+    Q_INVOKABLE QObject* createWindowDisplay(QObject* window);
     Q_INVOKABLE void enableHome();
     Q_INVOKABLE bool restartPractice();
     Q_INVOKABLE QVariantList deckFiles() const;

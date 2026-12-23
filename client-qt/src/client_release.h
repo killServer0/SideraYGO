@@ -9,6 +9,9 @@ class ClientRelease final : public QObject {
     Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
     Q_PROPERTY(QString checkResult READ checkResult NOTIFY changed)
     Q_PROPERTY(int build READ build NOTIFY changed)
+    Q_PROPERTY(int updateStep MEMBER step_ NOTIFY progressChanged)
+    Q_PROPERTY(qint64 receivedBytes MEMBER received_ NOTIFY progressChanged)
+    Q_PROPERTY(qint64 totalBytes MEMBER total_ NOTIFY progressChanged)
 public:
     ClientRelease();
     void check();
@@ -25,10 +28,15 @@ public:
     bool launchUpdated() const;
 signals:
     void changed();
+    void progressChanged();
 private:
     void run(bool checkOnly);
     void setPhase(const QString& phase);
     void completed(bool successful);
+    void readOutput();
+    QByteArray output_;
+    int step_ = 0;
+    qint64 received_ = 0, total_ = 0;
     QProcess helper_;
     QString phase_,checkResult_;
     QElapsedTimer failureCheck_;

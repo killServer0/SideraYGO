@@ -292,6 +292,9 @@ public slots:
         if (held) QTest::keyPress(item->window(), Qt::Key_Tab);
         else QTest::keyRelease(item->window(), Qt::Key_Tab);
     }
+    void pressF11(QQuickItem* item) {
+        QTest::keyClick(item->window(), Qt::Key_F11);
+    }
     void pressEscape(QQuickItem* item) {
         QTest::keyClick(item->window(), Qt::Key_Escape);
     }

@@ -1,4 +1,5 @@
 #include "client_controller.h"
+#include "window_display.h"
 #include "player_files.h"
 #include "resource_update.h"
 #include <QCoreApplication>
@@ -15,6 +16,11 @@
 #include <algorithm>
 
 namespace sidera {
+QObject* ClientController::createWindowDisplay(QObject* window) {
+    auto* host = qobject_cast<QWindow*>(window);
+    return host ? new WindowDisplay(host) : nullptr;
+}
+
 // 只在启用资源时读取与两套已加载快照对应的版本。更新待切换时仍显示旧版本。
 static QVariantMap loadedVersions(const QString& base, const QString& extra) {
     if (extra.isEmpty()) return {};

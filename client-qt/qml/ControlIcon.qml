@@ -24,7 +24,10 @@ Canvas {
         function circle(x,y,r) {
             ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.stroke()
         }
-        if(kind==="close") {
+        if(kind==="screen") {
+            ctx.strokeRect(2,4,20,13)
+            stroke(12,17,12,21);stroke(8,21,16,21)
+        } else if(kind==="close") {
             stroke(5,5,19,19);stroke(19,5,5,19)
         } else if(kind==="back" || kind==="forward") {
             if(kind==="forward"){ctx.translate(24,0);ctx.scale(-1,1)}
