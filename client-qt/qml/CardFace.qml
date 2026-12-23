@@ -13,24 +13,6 @@ Item {
     readonly property alias image: artwork
     readonly property bool artworkReady: artwork.status === Image.Ready || previewArt.status === Image.Ready
     clip: true
-    readonly property color cardColor: {
-        switch (cardData.kind) {
-        case "spell": return "#4da99b"
-        case "trap": return "#be87b7"
-        case "fusion": return "#a78ed0"
-        case "synchro": return "#c8d2d6"
-        case "xyz": return "#8992a0"
-        case "link": return "#729bd8"
-        default: return "#c6a376"
-        }
-    }
-    Rectangle {
-        visible: !face.emptySlot && !face.concealed && !face.artworkReady
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
-        height: 3
-        radius: 1
-        color: face.cardColor
-    }
     CardImage {
         id: artwork
         objectName: "cardArtwork"
@@ -55,39 +37,64 @@ Item {
         sourceSize: Qt.size(177, 254)
         fillMode: Image.PreserveAspectFit
     }
-    Column {
+    // 默认卡面命中缓存时，不创建缺图用的色条和文字布局。
+    Loader {
+        anchors.fill: parent
         z: 1
-        visible: !face.emptySlot && !face.artworkReady
-        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
-        anchors.verticalCenterOffset: face.cardData.faceDown === true && !face.concealed ? -5 : 0
-        spacing: 5
-        Text {
-            visible: face.concealed || !face.compact || face.height >= 60
-            width: parent.width
-            text: face.concealed ? "?" : (face.cardData.typeLabel || "卡片")
-            color: face.concealed ? "#687b92" : face.cardColor
-            font.pixelSize: face.compact ? 11 : 13
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
+        active: !face.artworkReady
+        sourceComponent: Item {
+            id: placeholder
+            readonly property color cardColor: {
+                switch (face.cardData.kind) {
+                case "spell": return "#4da99b"
+                case "trap": return "#be87b7"
+                case "fusion": return "#a78ed0"
+                case "synchro": return "#c8d2d6"
+                case "xyz": return "#8992a0"
+                case "link": return "#729bd8"
+                default: return "#c6a376"
+                }
+            }
+            Rectangle {
+                visible: !face.emptySlot && !face.concealed
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 4 }
+                height: 3
+                radius: 1
+                color: placeholder.cardColor
+            }
+            Column {
+                visible: !face.emptySlot
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 6 }
+                anchors.verticalCenterOffset: face.cardData.faceDown === true && !face.concealed ? -5 : 0
+                spacing: 5
+                Text {
+                    visible: face.concealed || !face.compact || face.height >= 60
+                    width: parent.width
+                    text: face.concealed ? "?" : (face.cardData.typeLabel || "卡片")
+                    color: face.concealed ? "#687b92" : placeholder.cardColor
+                    font.pixelSize: face.compact ? 11 : 13
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    visible: !face.concealed && face.showName
+                    width: parent.width
+                    text: face.cardData.name || ""
+                    color: Theme.text
+                    font.pixelSize: face.compact ? 11 : 12
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    maximumLineCount: face.compact ? (face.height < 60 ? 2 : 3) : 4
+                    elide: Text.ElideRight
+                }
+            }
+            Text {
+                visible: face.emptySlot
+                anchors.centerIn: parent
+                text: "+"
+                color: "#334252"
+                font.pixelSize: 18
+            }
         }
-        Text {
-            visible: !face.concealed && face.showName
-            width: parent.width
-            text: face.cardData.name || ""
-            color: Theme.text
-            font.pixelSize: face.compact ? 11 : 12
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            maximumLineCount: face.compact ? (face.height < 60 ? 2 : 3) : 4
-            elide: Text.ElideRight
-        }
-    }
-    Text {
-        z: 1
-        visible: face.emptySlot
-        anchors.centerIn: parent
-        text: "+"
-        color: "#334252"
-        font.pixelSize: 18
     }
 }

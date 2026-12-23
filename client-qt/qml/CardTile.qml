@@ -60,7 +60,11 @@ AbstractButton {
     readonly property bool readingDetail: visible && detailHovered && !emptySlot
         && !!cardData.code && !cardData.viewLocked && cardData.known !== false
     onReadingDetailChanged: Window.window?.trackReading?.(tile,readingDetail)
-    onHoveredChanged: refreshHoverPreview()
+    onHoveredChanged: {
+        if (hovered) tipLoader.active=true
+        refreshHoverPreview()
+    }
+    onCounterHoveredChanged: if (counterHovered) tipLoader.active=true
     function refreshHoverPreview() {
         if(hovered && previewByCode && cardData.code && !emptySlot) {
             // 选卡时同名卡也要查询这一方已用的次数，单卡次数仍按实例区分。
@@ -79,7 +83,7 @@ AbstractButton {
     Accessible.name: cardData.name || "空卡位"
     Accessible.description: cardData.inferred ? "位置为推测" : concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
     property bool actionMenuOpen:false
-    readonly property alias hoverTip: cardTip
+    readonly property var hoverTip: tipLoader.item || tile.ToolTip
     // 按目标实例反查每一环。来源可能已因费用离开原区域，使用发动时公开的卡名和地点。
     readonly property string targetText: {
         if (!hovered || cardData.viewLocked || cardData.inferred) return ""
@@ -104,31 +108,36 @@ AbstractButton {
         + (!concealed && cardData.overlayCount ? "\n超量素材：" + cardData.overlayCount : "")
         + (!concealed && cardData.counterText ? "\n" + cardData.counterText : "")
         + (cardData.inferred ? "\n位置为推测" : "")
-    ToolTip {
-        id: cardTip
-        parent: Overlay.overlay
-        visible: (tile.hovered || tile.counterHovered) && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
-        delay: tile.counterHovered || tile.targetText ? 100 : 450
-        text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || ""
-            : [tile.ToolTip.text, tile.concealed ? "" : tile.hintText, tile.targetText].filter(Boolean).join("\n")
-        width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
-        contentItem: Text {text: cardTip.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13}
-        background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
-        onAboutToShow: placeTip()
-        onHeightChanged: if (visible && tile.targetText) placeTip()
-        function placeTip() {
-            if(!parent)return
-            // 在弹层坐标中取四角包围盒，避开 180° 旋转和场地矩阵对默认提示定位的影响。
-            const points=[[0,0],[tile.width,0],[tile.width,tile.height],[0,tile.height]].map(p=>tile.mapToItem(parent,p[0],p[1]))
-            const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y))
-            // 对象提示优先放在卡图上方，避免挡住同排的来源卡和环号。
-            if (tile.targetText && !tile.counterHovered && top >= height+20) {
-                x=Math.max(8,Math.min(parent.width-width-8,(left+right-width)/2))
-                y=top-height-12
-                return
+    // 首次悬停才需要弹层和文字测量，未悬停的卡片只保留提示文本。
+    Loader {
+        id: tipLoader
+        active: false
+        sourceComponent: ToolTip {
+            id: cardTip
+            parent: Overlay.overlay
+            visible: (tile.hovered || tile.counterHovered) && !tile.actionMenuOpen && !tile.emptySlot && !tile.cardData.viewLocked && text.trim().length>0
+            delay: tile.counterHovered || tile.targetText ? 100 : 450
+            text: tile.counterHovered && !tile.concealed ? tile.cardData.counterText || ""
+                : [tile.ToolTip.text, tile.concealed ? "" : tile.hintText, tile.targetText].filter(Boolean).join("\n")
+            width: Math.min(320,implicitWidth,parent ? parent.width-16 : 320)
+            contentItem: Text {text: cardTip.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: Theme.text; font.pixelSize: 13}
+            background: Rectangle {color: Theme.panelRaised;border.color: Theme.borderSoft;radius: 4}
+            onAboutToShow: placeTip()
+            onHeightChanged: if (visible && tile.targetText) placeTip()
+            function placeTip() {
+                if(!parent)return
+                // 在弹层坐标中取四角包围盒，避开 180° 旋转和场地矩阵对默认提示定位的影响。
+                const points=[[0,0],[tile.width,0],[tile.width,tile.height],[0,tile.height]].map(p=>tile.mapToItem(parent,p[0],p[1]))
+                const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x)),top=Math.min(...points.map(p=>p.y))
+                // 对象提示优先放在卡图上方，避免挡住同排的来源卡和环号。
+                if (tile.targetText && !tile.counterHovered && top >= height+20) {
+                    x=Math.max(8,Math.min(parent.width-width-8,(left+right-width)/2))
+                    y=top-height-12
+                    return
+                }
+                x=Math.max(8,Math.min(parent.width-width-8,right+8+width<=parent.width-8 ? right+8 : left-width-8))
+                y=Math.max(8,Math.min(parent.height-height-8,top))
             }
-            x=Math.max(8,Math.min(parent.width-width-8,right+8+width<=parent.width-8 ? right+8 : left-width-8))
-            y=Math.max(8,Math.min(parent.height-height-8,top))
         }
     }
     background: Rectangle {

@@ -13,11 +13,23 @@ FocusScope {
     property string lastSearch: ""
     onMatchesChanged: lastSearch=""
     property bool initializingSearch: false
-    // 只保留上一次打开的普通组卡界面。换文档或进入对局时释放，不在首页预建卡位。
+    // 首页投影稳定后分帧准备当前牌表，不触发搜索、预览和文件扫描。
+    property bool homeIdle: false
+    property int warmSlots: 0
+    readonly property int warmTarget: homeIdle && canKeepGrid && !keepGrid && !visible
+        ? editor.sections.reduce((n, group) => n + group.cards.length, 0) : 0
+    Timer {
+        interval: dialog.warmSlots ? 16 : 250
+        repeat: true
+        running: dialog.warmSlots < dialog.warmTarget
+        onTriggered: dialog.warmSlots = Math.min(dialog.warmTarget, dialog.warmSlots + 4)
+    }
+    // 换文档或进入对局时释放，避免保留两副牌。
+    function releaseGrid() { warmSlots=0; keepGrid=false }
     readonly property bool canKeepGrid: !fromReplay && !editor.siding && (!session.active || session.inLobby)
     property bool keepGrid: false
-    onCanKeepGridChanged: if (!canKeepGrid) keepGrid=false
-    onEditorChanged: { keepGrid=false; lastSearch="" }
+    onCanKeepGridChanged: if (!canKeepGrid) releaseGrid()
+    onEditorChanged: { releaseGrid(); lastSearch="" }
     Connections {
         target: client
         function onCatalogChanged() { dialog.lastSearch="" }
@@ -72,7 +84,7 @@ FocusScope {
         target: dialog.editor
         function onChanged() {
             if (dialog.editor.dirty || dialog.editor.file !== saved.file) saved.stop()
-            if (!dialog.visible) { dialog.keepGrid=false; return }
+            if (!dialog.visible) { dialog.releaseGrid(); return }
             const key=String(dialog.editor.file)+":"+String(dialog.editor.fileTimes.modifiedAt || 0)
             if(!dialog.fromReplay && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
         }
@@ -468,6 +480,7 @@ FocusScope {
             DeckEditorGrid {
                 id: deckAreas
                 retainSlots: dialog.keepGrid
+                warmSlots: dialog.warmSlots
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing
                 height: parent.height
                 width: dialog.editor.siding ? parent.width

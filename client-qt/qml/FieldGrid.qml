@@ -10,7 +10,11 @@ Canvas {
     Behavior on cornerOpacity { NumberAnimation { duration: 260 } }
     onCornerOpacityChanged: requestPaint()
     property var extraMonsters: []
-    onExtraMonstersChanged: requestPaint()
+    // 换卡、更新数值或重放消息时，只有两个额外区的角标变色才需要重画整张牌桌。
+    readonly property color leftExtraCorner: cornerColor(2,2)
+    readonly property color rightExtraCorner: cornerColor(2,4)
+    onLeftExtraCornerChanged: requestPaint()
+    onRightExtraCornerChanged: requestPaint()
     function cornerColor(row,column) {
         if(row!==2) return row<2 ? Theme.fieldOpponentCorner : Theme.fieldOwnCorner
         if(column===0) return Theme.fieldOpponentCorner

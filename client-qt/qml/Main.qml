@@ -1580,6 +1580,8 @@ ApplicationWindow {
     }
     DeckEditorDialog {
         id: deckEditorDialog
+        homeIdle: workspace.resourceHomeIdle && !homeProjection.loading && !window.clientPhase
+            && !window.resourcePhase && !window.offerEngine
         onSeriesRequested: (name, code) => seriesDialog.lookup(name, code)
         editor: replayLibrary.deckDocument || client.deckEditor
         replayTitle: replayLibrary.deckDocument ? replayLibrary.deckTitle : ""

@@ -611,6 +611,27 @@ Item {
             }
             client.engine.stopPractice()
         }
+        function test_editorPreparesCurrentDeckAtHome(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const editor=item("deckEditorDialog")
+            const groups=client.deckEditor.sections
+            const count=groups.reduce((n,group)=>n+group.cards.length,0)
+            verify(count>4)
+            tryCompare(editor,"warmSlots",count)
+            verify(!editor.visible)
+            const first=item("editorCard-0-0")
+            mouseClick(item("homeEdit"))
+            try {
+                verify(editor.opened)
+                compare(item("editorCard-0-0"),first)
+                for(let i=0;i<groups.length;++i){
+                    const cards=groups[i].cards
+                    if(cards.length)compare(item("editorCard-"+i+"-"+(cards.length-1)).modelData.code,cards[cards.length-1].code)
+                }
+            } finally { editor.close() }
+        }
         function test_homeShortcutsAndSettings(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
