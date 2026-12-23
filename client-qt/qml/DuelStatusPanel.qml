@@ -16,6 +16,10 @@ Item {
     readonly property url ownAvatar: own.avatarSource
     readonly property real homeAccountWidth: own.width
     readonly property url opponentAvatar: other.avatarSource
+    property var videoPortraits: []
+    property bool replayMode: false
+    readonly property var replayCache: replayMode ? new Map() : null
+    function portraits() { return [own.snapshot(),other.snapshot()] }
     readonly property real clockTop: lifeTop + 49
     readonly property real clockHeight: 31
     readonly property string uiFontFamily: "Microsoft YaHei UI"
@@ -95,7 +99,10 @@ Item {
     }
     component PlayerPanel: Item {
         id: player
-        readonly property url avatarSource: avatar.status === Image.Ready ? avatar.imageSource : ""
+        readonly property url avatarSource: avatar.readySource
+        readonly property string videoPortrait: status.videoPortraits[relativePlayer] || ""
+        readonly property var portraitCache: status.replayCache
+        function snapshot() { return avatar.snapshot() }
         property int relativePlayer: 0
         readonly property bool opponent: relativePlayer === 1
         readonly property bool loginEntry: status.homeProfile && !status.accountLoggedIn && !opponent
@@ -187,7 +194,8 @@ Item {
                 anchors.fill: parent
                 cornerRadius: portrait.imageRadius
                 accountName: player.accountName
-                sharedSource: player.loginEntry ? "art/mycard-icon.png" : ""
+                sharedSource: player.loginEntry ? "art/mycard-icon.png" : player.videoPortrait
+                replayCache: player.portraitCache
                 lookupEnabled: player.avatarLookup
             }
             Rectangle {

@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -57,7 +59,16 @@ int encode(ClientController& client,const QString& path,int rate,int fps,int max
     QQmlApplicationEngine engine;
     engine.addImageProvider("cardtone",new CardToneProvider);
     engine.rootContext()->setContextProperty("client",&client);
-    engine.setInitialProperties({{"videoRendering",true},{"avatarLookupEnabled",false},
+    QStringList portraits;
+    QFile file("portraits.json");
+    if(file.open(QIODevice::ReadOnly) && file.size()<=4*1024*1024) {
+        const auto images=QJsonDocument::fromJson(file.readAll()).array();
+        for(const auto& image:images) {
+            const auto data=image.toString();
+            portraits.append(data.startsWith("data:image/png;base64,")?data:QString());
+        }
+    }
+    engine.setInitialProperties({{"videoRendering",true},{"avatarLookupEnabled",false},{"videoPortraits",portraits},
                                  {"width",viewport.width()},{"height",viewport.height()}});
     engine.loadFromModule("Sidera.Client","Main");
     auto* window=qobject_cast<QQuickWindow*>(engine.rootObjects().value(0));

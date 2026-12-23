@@ -3749,6 +3749,84 @@ Item {
                 }
             } finally {session.leave()}
         }
+        function test_zzzReplayAvatars(){
+            const s=client.session,hud=item("fieldStatusPanel")
+            const a=item("playerAvatar-0"),b=item("playerAvatar-1")
+            const endpoint=a.endpoint
+            try {
+                ui.width=1100;ui.height=760
+                verify(testDriver.startChatReplayFixture())
+                s.seekReplay(3)
+                tryCompare(hud,"visible",true)
+                a.endpoint=b.endpoint=testDriver.avatarFixtureEndpoint()
+                testDriver.resetAvatarRequests()
+                waitForRendering(hud)
+                const paper=Qt.resolvedUrl("../../qml/art/rps-paper.svg"),rock=Qt.resolvedUrl("../../qml/art/rps-rock.svg")
+                a.imageSource=paper
+                b.imageSource=rock
+                tryVerify(()=>hud.replayCache.size===2)
+                ui.avatarLookupEnabled=true
+                tryCompare(a,"accountName","first")
+                tryCompare(b,"accountName","second")
+                verify(a.lookupEnabled && b.lookupEnabled)
+                mouseClick(item("replaySwap"))
+                tryCompare(a,"accountName","second")
+                tryCompare(b,"accountName","first")
+                tryCompare(hud,"ownAvatar",rock)
+                tryCompare(hud,"opponentAvatar",paper)
+                compare(testDriver.avatarRequestCount("first"),0)
+                compare(testDriver.avatarRequestCount("second"),0)
+            } finally {
+                ui.avatarLookupEnabled=false
+                a.endpoint=b.endpoint=endpoint
+                s.leave()
+            }
+        }
+        function test_zzzVideoPortraits(){
+            const s=client.session,panel=item("replayPanel"),hud=item("fieldStatusPanel")
+            const a=item("playerAvatar-0"),b=item("playerAvatar-1"),old=panel.exporter
+            const recorder={busy:false,folder:"",error:"",progress:0,clearError:function(){},
+                start:function(first,last,speed,chat,images){this.images=images}}
+            try {
+                ui.width=1920;ui.height=1080
+                verify(testDriver.startChatReplayFixture())
+                s.seekReplay(3)
+                tryCompare(panel,"visible",true)
+                panel.exporter=recorder
+                waitForRendering(hud)
+                a.imageSource=Qt.resolvedUrl("../../qml/art/rps-paper.svg")
+                b.imageSource=Qt.resolvedUrl("../../qml/art/rps-rock.svg")
+                tryCompare(a,"status",Image.Ready)
+                tryCompare(b,"status",Image.Ready)
+                waitForRendering(hud)
+                mouseClick(item("exportVideo"))
+                a.imageSource=b.imageSource=""
+                ui.videoRendering=true
+                if(recorder.images) ui.videoPortraits=recorder.images
+                waitForRendering(hud)
+                if(captureDirectory){
+                    wait(200)
+                    grabImage(ui.contentItem).save(captureDirectory+"/video-portraits.png")
+                    ui.videoPortraits=[]
+                    wait(200)
+                    grabImage(ui.contentItem).save(captureDirectory+"/video-default.png")
+                    ui.videoPortraits=recorder.images
+                }
+                verify(!!recorder.images)
+                verify(recorder.images[0].startsWith("data:image/png;base64,"))
+                verify(recorder.images[1].startsWith("data:image/png;base64,"))
+                verify(recorder.images[0]!==recorder.images[1])
+                tryCompare(a,"status",Image.Ready)
+                tryCompare(b,"status",Image.Ready)
+                compare(String(hud.ownAvatar),recorder.images[0])
+                compare(String(hud.opponentAvatar),recorder.images[1])
+            } finally {
+                if(recorder.images) ui.videoPortraits=[]
+                ui.videoRendering=false
+                panel.exporter=old
+                s.leave()
+            }
+        }
         function test_zzzReplayVideoTable(){
             const s=client.session, field=item("duelField")
             ui.width=1920;ui.height=1080

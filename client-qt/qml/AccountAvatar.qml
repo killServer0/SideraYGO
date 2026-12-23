@@ -8,12 +8,19 @@ Item {
     property url imageSource: ""
     // 入口标志或聊天复用的记分牌头像，优先于账号查询结果。
     property url sharedSource: ""
+    property var replayCache: null
     property real cornerRadius: 0
     property int generation: 0
     property var pendingRequest: null
     property int attempts: 0
     property int retryDelay: 1000
     readonly property int status: picture.status
+    readonly property url readySource: picture.status === Image.Ready ? picture.source : ""
+    // 只在点击导出时保存已经画好的头像，换视角期间不能沿用上一位玩家的画面。
+    function snapshot() {
+        if (refreshTimer.running || !roundedPicture.visible || roundedPicture.paintedSource !== readySource) return ""
+        return roundedPicture.toDataURL("image/png")
+    }
     function refresh() {
         ++generation
         timeout.stop()
@@ -21,8 +28,8 @@ Item {
         if(pendingRequest) pendingRequest.abort()
         pendingRequest = null
         attempts = 0
-        imageSource = ""
-        lookup()
+        imageSource = lookupEnabled && replayCache?.get(accountName) || ""
+        if (!String(imageSource)) lookup()
     }
     function retryLater() {
         if(lookupEnabled && accountName.trim().length && attempts < 3 && !retry.running) {
@@ -88,13 +95,18 @@ Item {
     }
     Image {
         id: picture; anchors.fill: parent; source: String(avatar.sharedSource) ? avatar.sharedSource : avatar.imageSource
-        asynchronous: true; cache: avatar.cornerRadius > 0
+        asynchronous: !String(source).startsWith("data:image/png;base64,"); cache: avatar.cornerRadius > 0
         fillMode: Image.PreserveAspectFit
         visible: status === Image.Ready && avatar.cornerRadius <= 0
         onSourceChanged: if(roundedPicture.visible) roundedPicture.requestPaint()
         onStatusChanged: {
             if(status === Image.Error) avatar.retryLater()
-            else if(status === Image.Ready) retry.stop()
+            else if(status === Image.Ready) {
+                retry.stop()
+                if (avatar.replayCache && avatar.accountName && !refreshTimer.running
+                    && !String(avatar.sharedSource) && String(avatar.imageSource))
+                    avatar.replayCache.set(avatar.accountName,avatar.imageSource)
+            }
         }
     }
     Canvas {

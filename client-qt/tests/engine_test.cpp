@@ -1480,8 +1480,16 @@ end
         QFile existing(original);
         QVERIFY(existing.open(QIODevice::WriteOnly));
         existing.write("original");existing.close();
-        video.start(2,4,1.5);
+        // 另一方没有头像时仍保留原来的位置，退出回放也不影响本次导出。
+        const QStringList portraits{QString(),QStringLiteral("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")};
+        video.start(2,4,1.5,false,portraits);
         QVERIFY(video.busy());
+        const auto jobs=folder.entryList(QDir::Dirs|QDir::Hidden|QDir::NoDotAndDotDot);
+        QCOMPARE(jobs.size(),1);
+        QFile snapshot(folder.filePath(jobs.first()+"/portraits.json"));
+        QVERIFY(snapshot.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(snapshot.readAll()).array(),QJsonArray::fromStringList(portraits));
+        snapshot.close();
         s.leave();
         QTRY_VERIFY_WITH_TIMEOUT(!video.busy(),60000);
         QVERIFY2(video.error().isEmpty(),qPrintable(video.error()));

@@ -5,6 +5,8 @@
 #include <QDir>
 #include <QEvent>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QStandardPaths>
 #ifdef Q_OS_WIN
 #include <shlobj.h>
@@ -70,7 +72,7 @@ void ReplayVideo::cancel() {
     cancelled_=true;
     process_.kill();
 }
-void ReplayVideo::start(int first,int last,double speed,bool chat) {
+void ReplayVideo::start(int first,int last,double speed,bool chat,const QStringList& portraits) {
     auto& session=client_.duelSession();
     if(busy() || !session.replayMode() || first<1 || first>last || last>session.replayLength())return;
     error_.clear();result_=QUrl();progress_=0;cancelled_=false;
@@ -81,6 +83,12 @@ void ReplayVideo::start(int first,int last,double speed,bool chat) {
     // 复制已成功还原的消息，关闭回放、改名或播放下一局都不影响本次导出。
     if(!job_->isValid() || !QFile::copy(engine->replayCachePath(),job_->filePath("playback.bin"))) {
         complete(OutputError);return;
+    }
+    // 两个头像按点击导出时的视角排列，与录像副本一同清理，不改写 YRP。
+    if(portraits.size()==2) {
+        QFile file(job_->filePath("portraits.json"));
+        if(file.open(QIODevice::WriteOnly))
+            file.write(QJsonDocument(QJsonArray::fromStringList(portraits)).toJson(QJsonDocument::Compact));
     }
     baseName_=folder+"/"+QFileInfo(engine->replayFileName()).completeBaseName().left(90);
     if(first>1 || last<session.replayLength())baseName_+=QString(" (%1-%2)").arg(first).arg(last);

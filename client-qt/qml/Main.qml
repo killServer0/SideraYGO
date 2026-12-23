@@ -144,6 +144,7 @@ ApplicationWindow {
         installResources()
     }
     property bool avatarLookupEnabled: true
+    property var videoPortraits: []
     property bool videoRendering: false
     property var videoExport: null
     property bool exitApproved: false
@@ -822,6 +823,9 @@ ApplicationWindow {
                         info: intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
                         live: client.liveMode && !intermission.idle
                         avatarLookupEnabled: window.avatarLookupEnabled
+                        videoPortraits: window.videoRendering ? window.videoPortraits : []
+                        // 按本局昵称复用已加载的头像，换视角不重新请求，退出录像后释放。
+                        replayMode: !window.videoRendering && (window.session.replayMode || window.session.takeoverMode)
                         homeScale: window.sizes.hud / Theme.homeSizes.hud
                     }
                     // 练习起手由牌堆飞入。手牌栏直接用镜头到位后的布局，落下后不再随桌面上移。
@@ -1297,6 +1301,7 @@ ApplicationWindow {
                         visible: window.replayLayout && !window.videoRendering
                         engine: client.engine
                         exporter: window.videoExport
+                        scoreboard: fieldStatus
                         session: window.session
                     }
                     PracticePanel {
