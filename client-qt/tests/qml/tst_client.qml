@@ -3619,7 +3619,8 @@ Item {
                     const [x,y,w,h]=boundsOf(item("exportVideo"),panel)
                     const [cx,cy,cw,ch]=boundsOf(box,panel)
                     fuzzyCompare(y+h/2,cy+ch/2,1)
-                    verify(cx-x-w>=12 && cx-x-w<=28,size.tag+" 导出和聊天开关保持适当间距")
+                    fuzzyCompare(w,cw,1,size.tag+" 导出和聊天开关等宽")
+                    fuzzyCompare(cx-x-w,panel.dividerHeight,1,size.tag+" 两个点击区域由竖线分隔")
                     fuzzyCompare((x+cx+cw)/2,panel.width/2,1,size.tag+" 导出和聊天开关整体居中")
                     const speed=boundsOf(item("replaySpeed"),panel)
                     verify(cy-speed[1]-speed[3]>=6,size.tag+" 导出行与倍速分开")
@@ -3642,7 +3643,11 @@ Item {
                 waitForRendering(panel)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-controls.png")
                 s.seekReplay(2)
+                const exportButton=item("exportVideo")
+                mouseMove(exportButton,exportButton.width/2,exportButton.height/2)
+                tryVerify(()=>item("exportHint").visible)
                 mouseClick(item("clipStart"))
+                compare(panel.firstStep,2,"导出提示不会拦截设置片段起点")
                 mouseClick(item("replayRate-0.5"))
                 mouseClick(item("exportVideo"))
                 compare(recorder.range,[2,3,0.5])
@@ -3680,10 +3685,15 @@ Item {
                 compare(item("clipStart").text,"设起点")
                 compare(item("clipEnd").text,"设终点")
                 verify(!findChild(panel,"videoRate"))
-                verify(!item("videoWithChat").visible && !item("openVideoFolder").visible)
+                const chatToggle=item("videoWithChat")
+                verify(chatToggle.visible && !chatToggle.enabled && !chatToggle.checked)
+                mouseClick(chatToggle)
+                verify(!chatToggle.checked && !item("openVideoFolder").visible)
                 mouseMove(button,button.width/2,button.height/2)
-                tryVerify(()=>button.ToolTip.visible)
-                compare(button.ToolTip.text,button.hint)
+                const hint=item("exportHint")
+                tryVerify(()=>hint.visible)
+                compare(hint.text,button.hint)
+                verify(hint.mapToItem(item("clipStart"),0,hint.height).y<=0)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-export-hint.png")
                 for(const rate of [0.5,1,1.5,2,4]) {
                     mouseClick(item("replayRate-"+rate))
@@ -3734,6 +3744,32 @@ Item {
                 compare(panel.firstStep,1)
             } finally {panel.exporter=null;s.leave()}
         }
+        function test_zzzReplayChatKeepsControlsFixed(){
+            const s=client.session, panel=item("replayPanel"), history=item("duelHistory")
+            const names=["replayPanel","replaySlider","replayPlay","replaySpeed","clipStart","clipEnd",
+                         "exportVideo","videoWithChat","replayTakeover","replaySwap","replayExit"]
+            const geometry=()=>names.map(name=>boundsOf(item(name),ui.contentItem))
+            try {
+                for(const size of test_layout_data()) {
+                    ui.width=size.w; ui.height=size.h
+                    verify(testDriver.startChatReplayFixture())
+                    s.seekReplay(3)
+                    tryCompare(item("replayChat"),"visible",true)
+                    waitForRendering(panel)
+                    const withChat=geometry(), logHeight=history.height, chatHeight=item("replayChat").height
+                    verify(item("videoWithChat").enabled)
+                    s.leave()
+                    verify(testDriver.startFastReplayFixture(false,3))
+                    s.seekReplay(3)
+                    tryCompare(item("replayChat"),"visible",false)
+                    waitForRendering(panel)
+                    verify(item("videoWithChat").visible && !item("videoWithChat").enabled)
+                    compare(geometry(),withChat,size.tag+" 有无聊天时控件位置和尺寸一致")
+                    verify(history.height>=logHeight+chatHeight-1,size.tag+" 记录占满空出的聊天区")
+                    s.leave()
+                }
+            } finally {s.leave()}
+        }
         function test_zzzReplayPanelLayout(){
             const session=client.session, panel=item("replayPanel"), history=item("duelHistory")
             const controls=["replaySlider","replayPrevious","replayPlay","replayNext","replayPreviousTurn",
@@ -3744,8 +3780,13 @@ Item {
                 session.playReplay(false)
                 tryCompare(panel,"visible",true)
                 verify(!item("surrenderButton").visible && item("fieldStatusPanel").surrenderHeight===0)
-                verify(item("replaySwap").caption && item("replayExit").caption)
-                verify(!item("replayPreviousTurn").iconAfter && item("replayNextTurn").iconAfter)
+                const swap=item("replaySwap")
+                compare(swap.text,"视角")
+                compare(swap.symbol,"swap")
+                compare(swap.Accessible.name,"切换视角")
+                compare(swap.ToolTip.text,"切换视角")
+                compare(item("replayExit").text,"退出")
+                compare(item("replayTakeover").text,"接管")
                 verify(!item("chatPanel").visible && !item("chatInput").visible)
                 for(const size of test_layout_data()) {
                     ui.width=size.w; ui.height=size.h
@@ -3756,15 +3797,20 @@ Item {
                     compare(panel.width,item("cardInformationPanel").width,"录像左右边栏等宽")
                     fuzzyCompare(panel.y+panel.height,panel.parent.height,1)
                     const before=positions()
-                    const row=["clipStart","replayPrevious","replayPlay","replayNext","clipEnd"]
-                    const [gx,gy,gw,gh]=boundsOf(item("replayTransportGlass"),panel)
-                    const [px,py,pw,ph]=boundsOf(item("replayPlay"),panel)
-                    fuzzyCompare(gx+gw/2,px+pw/2,1)
-                    fuzzyCompare(gy+gh/2,py+ph/2,1)
-                    verify(gh<ph && gw>pw,size.tag+" 播放键略高于共用底板")
-                    fuzzyCompare(gx,boundsOf(item("replayPrevious"),panel)[0],1)
-                    const next=boundsOf(item("replayNext"),panel)
-                    fuzzyCompare(gx+gw,next[0]+next[2],1)
+                    const row=["replayPreviousTurn","replayPrevious","replayPlay","replayNext","replayNextTurn"]
+                    const [px,py,pw,ph]=before[2]
+                    fuzzyCompare(px+pw/2,panel.width/2,1)
+                    verify(pw>=46 && ph>=46,size.tag+" 播放键点击范围覆盖整个圆形")
+                    const start=boundsOf(item("clipStart"),panel),end=boundsOf(item("clipEnd"),panel)
+                    fuzzyCompare(start[1],end[1],1)
+                    fuzzyCompare(start[0]+end[0]+end[2],panel.width,1)
+                    verify(start[0]+start[2]+16<=end[0],size.tag+" 两端点之间留出剪刀图标")
+                    verify(start[1]>=before[6][1]+before[6][3] && start[1]+start[3]<=boundsOf(item("exportVideo"),panel)[1])
+                    for(const name of ["replayTakeover","replayExit"]) {
+                        const action=item(name)
+                        fuzzyCompare(action.width,swap.width,1)
+                        fuzzyCompare(action.y,swap.y,1)
+                    }
                     let edge=0
                     for(const name of row) {
                         const [x,y,w,h]=boundsOf(item(name),panel)
@@ -3774,7 +3820,7 @@ Item {
                     }
                     for(const [x,y,w,h] of before)
                         verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag)
-                    for(const [i,j] of [[0,2],[2,4],[4,6],[6,7]])
+                    for(const [i,j] of [[0,2],[2,6],[6,7]])
                         verify(before[i][1]+before[i][3]<=before[j][1],"回放操作分行且不重叠")
                     for(const rate of [0.5,1,1.5,2,4]) {
                         mouseClick(item("replayRate-"+rate))
@@ -3810,12 +3856,14 @@ Item {
                 const prev=item("replayPreviousTurn"),next=item("replayNextTurn")
                 compare(prev.text,"上一回合");compare(next.text,"下一回合")
                 compare(prev.symbol,"turn-prev");compare(next.symbol,"turn-next")
-                compare(item("replayPrevious").symbol,"chevron")
-                compare(item("replayNext").symbol,"chevron")
-                verify(item("replayPrevious").backwards && !item("replayNext").backwards)
+                compare(item("replayPrevious").symbol,"previous")
+                compare(item("replayNext").symbol,"next")
                 waitForRendering(ui.contentItem)
                 verify(!prev.enabled && next.enabled)
-                verify(!prev.contentItem.truncated && !next.contentItem.truncated)
+                for(const button of [prev,next]) {
+                    const caption=findChild(button,"turnCaption")
+                    verify(caption.visible && !caption.truncated && caption.implicitWidth<=button.width)
+                }
                 mouseClick(next)
                 compare(session.info.turn,1);compare(session.replayPosition,2)
                 verify(!prev.enabled && next.enabled && !session.replayPlaying)

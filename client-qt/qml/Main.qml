@@ -1219,8 +1219,8 @@ ApplicationWindow {
                     width: parent.width
                     height: window.videoRendering ? (window.session.hasReplayChat ? parent.height*0.36 : 0)
                         : window.practiceLayout ? practiceControls.implicitHeight
-                        : replayChat.visible ? Math.max(292, Math.min(316, parent.height*0.32))
-                        : window.replayLayout ? Math.min(parent.height*0.48, 424) : parent.height*0.28
+                        : window.replayLayout ? Math.max(292, Math.min(316, parent.height*0.32))
+                        : parent.height*0.28
                     ReplayPanel {
                         id: replayControls
                         objectName: "replayPanel"
