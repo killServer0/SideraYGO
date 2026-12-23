@@ -13,6 +13,10 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QDateTime>
+#ifdef Q_OS_WIN
+#include <QScopeGuard>
+#include <qt_windows.h>
+#endif
 #include <algorithm>
 
 namespace sidera {
@@ -273,8 +277,50 @@ QObject* ClientController::openReplayDeck(int row,int seat) {
     return &replayDeck_;
 }
 
+#ifdef Q_OS_WIN
+// 仅用于验证已有列表。一次读取目录项自带的时间和大小，避免 Qt 逐个查询文件。
+// 遇到重解析点、枚举异常或任何差异，交回下方的 Qt 路径重新判定文件及目录。
+template<class Cache>
+static bool deckFilesUnchanged(const QString& root,const Cache& cached) {
+    const auto millis=[](FILETIME time) {
+        const auto ticks=(quint64(time.dwHighDateTime)<<32)|time.dwLowDateTime;
+        return qint64(ticks/10000)-11644473600000LL; // 1601 至 1970 的毫秒差
+    };
+    QStringList pending{root};
+    qsizetype count=0;
+    while(!pending.isEmpty()) {
+        const auto prefix=pending.takeLast()+"/";
+        const auto pattern=QDir::toNativeSeparators(prefix+"*").toStdWString();
+        WIN32_FIND_DATAW entry;
+        const auto handle=FindFirstFileExW(pattern.c_str(),FindExInfoBasic,&entry,FindExSearchNameMatch,nullptr,0);
+        if(handle==INVALID_HANDLE_VALUE)return false;
+        const auto close=qScopeGuard([handle]{FindClose(handle);});
+        do {
+            if(entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)return false;
+            if(entry.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN|FILE_ATTRIBUTE_SYSTEM))continue;
+            const auto name=QString::fromWCharArray(entry.cFileName);
+            if(entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                if(name!="." && name!="..")pending.append(prefix+name);
+            } else if(name.endsWith(".ydk",Qt::CaseInsensitive)) {
+                const auto it=cached.constFind(prefix+name);
+                const auto size=(qint64(entry.nFileSizeHigh)<<32)|entry.nFileSizeLow;
+                if(it==cached.cend() || it->size!=size || it->modified!=millis(entry.ftLastWriteTime)
+                   || it->created!=millis(entry.ftCreationTime))return false;
+                ++count;
+            }
+        } while(FindNextFileW(handle,&entry));
+        if(GetLastError()!=ERROR_NO_MORE_FILES)return false;
+    }
+    return count==cached.size();
+}
+#endif
+
 QVariantList ClientController::deckFiles() const {
     QVariantList result;const QDir folder(deckDirectory().toLocalFile());
+#ifdef Q_OS_WIN
+    if(!deckBoxes_.isEmpty() && deckBoxes_.size()==sortedDeckFiles_.size()
+       && deckFilesUnchanged(folder.path(),deckBoxes_))return sortedDeckFiles_;
+#endif
     QHash<QString,BoxCacheEntry> current;
     QDirIterator files(folder.path(),{"*.ydk"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
     while(files.hasNext()) {
@@ -300,6 +346,7 @@ QVariantList ClientController::deckFiles() const {
         const auto x=a.toMap(),y=b.toMap();const auto xt=x["modifiedAt"].toLongLong(),yt=y["modifiedAt"].toLongLong();
         return xt!=yt?xt>yt:x["name"].toString().localeAwareCompare(y["name"].toString())<0;
     });
+    sortedDeckFiles_=result;
     return result;
 }
 QVariantList ClientController::previewDeck(const QUrl& file) const {
@@ -429,6 +476,7 @@ bool ClientController::applyResourceUpdate() {
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);
     deckBoxes_.clear();
+    sortedDeckFiles_.clear();
     applyDisplay();
     resourceVersions_ = loadedVersions(root_,superPreRoot_);
     engine_.setDataRoot(root_,superPreRoot_,next->replayScripts);
@@ -474,6 +522,7 @@ bool ClientController::loadResources(const QUrl& directory,const QString& superP
         }
     }
     deckBoxes_.clear();
+    sortedDeckFiles_.clear();
     const bool loaded = catalog_.load(root_, &error_, superPre);
     if(loaded) applyDisplay();
     deckEditor_.setBanlists(banlists());

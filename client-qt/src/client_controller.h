@@ -163,6 +163,7 @@ private:
         QString kind;
     };
     mutable QHash<QString,BoxCacheEntry> deckBoxes_;
+    mutable QVariantList sortedDeckFiles_;
     ReplayIndex replayIndex_{this};
     LegacyImport legacyImport_{this};
     QVariantMap resourceVersions_;

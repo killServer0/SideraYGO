@@ -1041,7 +1041,20 @@ private slots:
                 QCOMPARE(files.first().toMap()["boxKind"].toString(),i==1?QString("normal"):QString("effect"));
             }
         }
+        QVERIFY(QDir().mkpath(dir.filePath("deck/sub")));
+        const auto copy=dir.filePath("deck/sub/copy.ydk");
+        QVERIFY(file.copy(copy));
+        QCOMPARE(client.deckFiles().size(),2);
+        QCOMPARE(client.deckFiles().size(),2);
+        QVERIFY(QFile::rename(copy,dir.filePath("deck/sub/renamed.ydk")));
+        const auto renamed=client.deckFiles();
+        QCOMPARE(renamed.size(),2);
+        QVERIFY(std::any_of(renamed.cbegin(),renamed.cend(),[](const QVariant& entry){
+            return entry.toMap().value("name").toString()=="sub/renamed";
+        }));
         QVERIFY(file.remove());
+        QCOMPARE(client.deckFiles().size(),1);
+        QVERIFY(QFile::remove(dir.filePath("deck/sub/renamed.ydk")));
         QVERIFY(client.deckFiles().isEmpty());
     }
     void decksSortByModificationAndChooseDatedBanlist() {

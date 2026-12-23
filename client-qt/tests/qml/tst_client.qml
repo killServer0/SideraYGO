@@ -826,6 +826,36 @@ Item {
                 compare(first.modelData.code,14558127)
             } finally {dialog.close();editor.clear()}
         }
+        function test_editorReopenReusesSlotsAndResults() {
+            const editor=client.deckEditor, dialog=item("deckEditorDialog")
+            const results=item("deckSearchResults"), query=item("deckSearchInput")
+            editor.clear()
+            try {
+                verify(editor.add(89631139))
+                dialog.open()
+                mouseClick(item("resetDeckFilters"))
+                waitForRendering(ui.contentItem)
+                const slot=item("editorCard-0-0"), hit=results.itemAtIndex(0)
+                verify(!!hit)
+                dialog.close()
+                waitForRendering(ui.contentItem)
+                dialog.open()
+                waitForRendering(ui.contentItem)
+                compare(item("editorCard-0-0"),slot)
+                compare(results.itemAtIndex(0),hit)
+                compare(client.detail.code,89631139)
+                // 检索防抖尚未触发就退出，重开仍应立即应用新条件和新牌表。
+                query.text="14558127"
+                dialog.close()
+                editor.clear()
+                verify(editor.add(46986414))
+                dialog.open()
+                compare(item("editorCard-0-0").modelData.code,46986414)
+                compare(client.detail.code,46986414)
+                compare(dialog.matches[0].code,14558127)
+                compare(results.count,1)
+            } finally { query.text=""; dialog.close(); editor.clear() }
+        }
         function test_deckEditorSearchAndTransfer() {
             client.deckEditor.clear()
             const dialog=item("deckEditorDialog")

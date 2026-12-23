@@ -11,7 +11,8 @@ Item {
     signal inspect(var card)
 
     readonly property bool exchanging: !!opening || editor.siding
-    readonly property var sections: !visible ? [] : opening ? opening.sections : editor.sections
+    property bool retainSlots: false
+    readonly property var sections: !retainSlots && !visible ? [] : opening ? opening.sections : editor.sections
     readonly property int gap: height >= 760 ? 5 : 4
     readonly property int inset: exchanging ? 7 : 10
     readonly property int rail: exchanging ? (width < 620 ? 72 : 88) : 0
@@ -162,6 +163,7 @@ Item {
                 contentWidth: width
                 contentHeight: Math.max(0, Math.ceil(tiles.count / columns) * cellHeight - grid.rowGap)
                 boundsBehavior: Flickable.StopAtBounds
+                onVisibleChanged: if (!visible && grid.retainSlots) { cancelFlick(); contentY = 0 }
                 ScrollBar.vertical: ScrollBar {}
                 Repeater {
                     id: tiles

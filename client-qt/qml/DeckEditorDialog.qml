@@ -10,6 +10,18 @@ FocusScope {
     property var editor: client.deckEditor
     property var session: client.session
     property var matches: []
+    property string lastSearch: ""
+    onMatchesChanged: lastSearch=""
+    property bool initializingSearch: false
+    // 只保留上一次打开的普通组卡界面。换文档或进入对局时释放，不在首页预建卡位。
+    readonly property bool canKeepGrid: !fromReplay && !editor.siding && (!session.active || session.inLobby)
+    property bool keepGrid: false
+    onCanKeepGridChanged: if (!canKeepGrid) keepGrid=false
+    onEditorChanged: { keepGrid=false; lastSearch="" }
+    Connections {
+        target: client
+        function onCatalogChanged() { dialog.lastSearch="" }
+    }
     property var preview: ({})
     onPreviewChanged: if(preview.code)client.inspectCode(preview.code)
     property var files: []
@@ -60,8 +72,9 @@ FocusScope {
         target: dialog.editor
         function onChanged() {
             if (dialog.editor.dirty || dialog.editor.file !== saved.file) saved.stop()
+            if (!dialog.visible) { dialog.keepGrid=false; return }
             const key=String(dialog.editor.file)+":"+String(dialog.editor.fileTimes.modifiedAt || 0)
-            if(dialog.visible && !dialog.fromReplay && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
+            if(!dialog.fromReplay && !dialog.editor.siding && key!==dialog.listedFile){dialog.files=client.deckFiles();dialog.syncDeckSelection()}
         }
     }
     function withSavedDraft(action) {
@@ -71,8 +84,11 @@ FocusScope {
     onVisibleChanged: {
         if(!visible){saved.stop();libraryDialog.close();closed();return}
         if(editor.siding){preview=editor.sections[0].cards[0] || ({});return}
+        keepGrid=canKeepGrid
         if(!fromReplay){files=client.deckFiles();syncDeckSelection()}
+        initializingSearch=true
         filters.search()
+        initializingSearch=false
         preview=editor.sections[0].cards[0] || matches[0] || ({})
     }
     Connections {
@@ -451,6 +467,7 @@ FocusScope {
             }
             DeckEditorGrid {
                 id: deckAreas
+                retainSlots: dialog.keepGrid
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing
                 height: parent.height
                 width: dialog.editor.siding ? parent.width
@@ -484,9 +501,15 @@ FocusScope {
                         readonly property int selectedList: dialog.editor.banlistIndex
                         onSelectedListChanged: if (dialog.visible && limitMask) search()
                         onSearchRequested: (text, options) => {
-                            dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options, dialog.editor)
+                            // 复用上次结果，避免相同查询重建整个 GridView。禁限筛选还取决于当前表。
+                            const key = JSON.stringify([text, options, filters.rangeError, limitMask ? selectedList : -1])
+                            if (key !== dialog.lastSearch) {
+                                dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options, dialog.editor)
+                                dialog.lastSearch = key
+                            }
                             results.positionViewAtBeginning()
-                            if (dialog.matches.length && !filters.scoped) dialog.preview = dialog.matches[0]
+                            if (!dialog.initializingSearch && dialog.matches.length && !filters.scoped)
+                                dialog.preview = dialog.matches[0]
                         }
                     }
                     GridView {

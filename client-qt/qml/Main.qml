@@ -468,7 +468,6 @@ ApplicationWindow {
         // 从投影展开时保留背景，进入编辑后整页替换，避免操作穿透到对局。
         // 开屏期间父项禁用输入，首页仍需在字标移动时淡入。
         readonly property bool coveredByEditor: deckEditorDialog.parent === editorLayer && deckEditorDialog.visible
-        enabled: !coveredByEditor
         visible: !coveredByEditor || deckEditorDialog.reveal < 1
         readonly property int frameInset: 12
         anchors.margins: frameInset
@@ -1568,6 +1567,14 @@ ApplicationWindow {
         scale: Math.min(workspace.width / 1280, workspace.height / 940)
         width: workspace.width / scale
         height: workspace.height / scale
+        // 展开、收起时首页仍在绘制，只拦截输入，避免整棵牌桌控件树反复切换 enabled。
+        MouseArea {
+            anchors.fill: parent
+            visible: workspaceLayout.coveredByEditor && workspaceLayout.visible
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            onWheel: wheel => wheel.accepted = true
+        }
     }
     DeckEditorDialog {
         id: deckEditorDialog
