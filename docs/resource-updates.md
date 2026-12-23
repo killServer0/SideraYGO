@@ -28,7 +28,15 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「设置 → 关于 → 更新日志」查看当前运行目录内的日志。下次更新时，助手在验签后通过 `SIDERA_NOTES` 行传递 UTF-8 正文的 Base64 编码，最后一行仍为 `SIDERA_AVAILABLE`。新版弹窗默认展开日志，正文独立滚动，玩家仍可稍后再说。目标改变时重新展示对应版本的日志，旧清单无日志时保留短确认窗。
 
+#### 发布前源码检查
+
+从 Build 13 起，给 `prepare-release.ps1` 传 `-PreviousRelease <上一版正式发行归档目录>`。使用干净的 Git 检出和同次构建的 Package，确保本地有上版归档记录的提交。脚本先验上一版清单的签名及构建号，再由 `tools/check_release_source.py` 核对上一版 `inputs.json` 和源码 ZIP 的 SHA-256，对比实际发布内容、上版提交和当前提交。发行目录自动保存本次源码 ZIP 和 `inputs.json`，不要手动覆盖它们。只上传 assets。
+
+丢失源码文件、界面标识、测试名，或者修改了上版额外带入的未提交文件，都会停止打包。若为已核实的重命名、替换或移除，把报告对应的完整行及原因（以 # 开头）提交到 `docs/release-notes/<构建号>.removals.txt`。多余的例外也会被拒绝。主程序还要包含关键功能标识。检查不能证明交互行为相同，仍需执行上次发布的功能回归、当前测试和隔离升级。分离签名时传入既有公钥对象及 `-StageOnly`，在本机签署输出的 manifest.bin，验签后才能生成正式清单和安装包。
+
 #### 下次推送内容
+
+- Build 12 Fix1（构建 13）：恢复辅助开关、泡影列、重复诱发合并、时点询问、取对象动画、悬停节奏、登录换焦和聊天滚动，详见 [更新日志](release-notes/13.txt)。
 
 #### 已发布版本
 
@@ -70,7 +78,7 @@ Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「�
 3. 校验压缩包和落盘文件，在独立的 `.package-<GUID>` 目录运行隔离的离屏首页自检。成功后在维护锁内再次确认原版本仍为当前版本，再复用本地发布与清理流程。网络、签名、校验或自检失败均保留当前程序。安装失败时可重试或继续使用当前版本。只有收到已确认构建号的安装成功结果且没有未保存的卡组、录像和进行中的任务，才自动应用。需要重启时先等待资源线程退出并释放会话锁，再调用外层启动器。外层启动器不在线替换。
 4. 回退时先关闭客户端，确认没有更新或打包任务，核对 `.previous-<当前程序版本>` 指向的目录和启动检查日志，再把 `current.txt` 恢复为该版本号。回退后可用 `--offline` 暂停本次检查。资源快照单独由 `resources/active.json` 控制。
 
-用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。从首次私发起保管好同一发布密钥，每次构建使用严格递增的正整数。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
+用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa -PreviousRelease $previous`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。从首次私发起保管好同一发布密钥，每次构建使用严格递增的正整数。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
 
 - 在打包机上使用 [NSIS 3](https://nsis.sourceforge.io/Download)（已验证 3.13），运行 `./tools/windows/prepare-installer.ps1 -ReleaseDirectory $newPath -MakeNSIS $makeNSIS`，其中 `$makeNSIS` 为 makensis.exe 的路径。脚本核对清单签名与程序文件后生成 `$newPath\SideraYGO-Setup.exe`。更新清单的签名不提供 Windows Authenticode 发行商认证。
 - `portable/` 和 `SideraYGO-win-x64-<构建号>.zip` 供打包与隔离测试使用。脚本只在本地生成文件，私发时不创建 GitHub Release。发行验收应使用独立 Windows 用户或无同名安装的测试环境，检查安装、启动、升级后重装旧包、卸载和原目录重装。卸载仅移除已知程序文件，后续版本新增的文件可能保留。

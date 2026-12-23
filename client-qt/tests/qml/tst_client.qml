@@ -519,12 +519,26 @@ Item {
             }
         }
         function test_failedLoginKeepsPasswordForRetry() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
             const dialog=item("mycardDialog")
             dialog.account=accountFixture;accountFixture.loggedIn=false
             try {
                 dialog.openProfile();tryCompare(dialog,"opened",true)
                 const name=findChild(dialog,"mycardAccount"),password=findChild(dialog,"mycardPassword"),login=findChild(dialog,"mycardLogin")
-                name.text="fixture";password.text="fixture-password"
+                tryCompare(name,"activeFocus",true)
+                name.text="fixture"
+                keyClick(Qt.Key_Tab)
+                verify(password.activeFocus)
+                password.text="fixture-password"
+                keyClick(Qt.Key_Tab,Qt.ShiftModifier)
+                verify(name.activeFocus)
+                keyClick(Qt.Key_Backtab)
+                verify(password.activeFocus)
+                keyClick(Qt.Key_Tab)
+                verify(name.activeFocus)
+                compare(name.text,"fixture")
+                compare(password.text,"fixture-password")
                 mouseClick(login);compare(password.text,"fixture-password")
                 verify(dialog.opened);verify(login.enabled)
                 accountFixture.loggedIn=true;accountFixture.changed()
@@ -640,6 +654,8 @@ Item {
             }
         }
         function test_accountLoginReturnsHomeAndProfileShowsHistory() {
+            ui.requestActivate()
+            tryCompare(ui,"active",true)
             const dialog=item("mycardDialog")
             dialog.account=accountFixture
             try {
@@ -696,6 +712,9 @@ Item {
                 const name=findChild(dialog,"mycardAccount"),password=findChild(dialog,"mycardPassword")
                 tryVerify(()=>name.visible && password.visible)
                 waitForRendering(ui.contentItem)
+                verify(name.activeFocus)
+                keyClick(Qt.Key_Tab)
+                verify(password.activeFocus)
                 name.text="another";password.text="fixture"
                 mouseClick(findChild(dialog,"mycardLogin"))
                 compare(accountFixture.error,"密码不正确")
@@ -789,9 +808,9 @@ Item {
             mouseMove(results,results.cellWidth/2,38)
             mouseMove(second,second.width-6,20)
             verify(second.containsMouse)
-            // 慢速横穿同一张卡，累计用时超过一次悬停。
+            // 连续横穿同一张卡，总时长超过 50 毫秒，单次移动间隔留出调度余量。
             for (let i=1;i<=4;++i) {
-                wait(45)
+                wait(20)
                 mouseMove(second,second.width*(1-i/5),20)
                 compare(client.detail.code,53129443)
             }
@@ -2163,6 +2182,11 @@ Item {
             compare(known.backOpacity,1);compare(hidden.backOpacity,0)
             compare(findChild(hand,"card-903").contentItem.opacity,1)
             compare(findChild(hand,"card-903").backOpacity,0)
+            try {
+                ui.appearance.showKnownArt=false
+                verify(known.concealed && hidden.concealed)
+                verify(!findChild(hand,"card-903").concealed)
+            } finally { ui.appearance.showKnownArt=true }
             compare(hand.pointFor(0,hand).rotation,0)
             hand.opponentHand=false;compare(known.contentItem.opacity,1);compare(known.backOpacity,0)
         }
@@ -2220,6 +2244,17 @@ Item {
                 compare(tile.contentItem.opacity,1);compare(tile.backOpacity,0)
             }
             verify(findChild(panel,"card-907").concealed)
+            try {
+                ui.appearance.showKnownArt=false
+                for(const tile of [findChild(board.field,"card-904"),findChild(panel,"card-905")]){
+                    verify(tile.concealed && tile.backOpacity===0)
+                    compare(findChild(tile,"cardArtwork").record,null)
+                    compare(tile.cardData.code,89631139)
+                }
+                verify(!findChild(panel,"card-906").concealed)
+                verify(findChild(panel,"card-907").concealed)
+            } finally { ui.appearance.showKnownArt=true }
+            compare(findChild(board.field,"card-904").backOpacity,1)
         }
         function test_opponentTurnsBeforeLandingAndKeepsKnownSets() {
             const from=Geometry.rectangle(350,30,90,130,0),to=Geometry.rectangle(480,300,90,130,180)
@@ -2570,6 +2605,12 @@ Item {
             compare(card.backOpacity,0)
             flight.progress=1;verify(!card.concealed);compare(card.contentItem.opacity,1);compare(flight.pose.rotation,0)
             compare(card.backOpacity,1)
+            try {
+                ui.appearance.showKnownArt=false
+                verify(card.concealed)
+                flight.progress=0.5
+                verify(!card.concealed)
+            } finally { ui.appearance.showKnownArt=true }
             animation.clear()
         }
         function test_effectSetRevealsInPlace() {
@@ -3152,6 +3193,68 @@ Item {
             grid.positionViewAtBeginning()
             panel.cards=cards.slice(0,30)
             tryVerify(()=>grid.atYEnd && grid.itemAtIndex(29).cardData.instance===129)
+        }
+        function test_impermanenceColumns(){
+            const board=createTemporaryObject(boardFixture,ui.contentItem)
+            const field=board.field
+            function column(i){return findChild(field,"impermanenceColumn-"+i)}
+            verify(!column(1))
+            field.impermanenceColumns=2
+            tryVerify(()=>!!column(1))
+            const first=column(1)
+            verify(!first.enabled)
+            const top=findChild(field,"fieldSlot-1-8-3"), bottom=findChild(field,"fieldSlot-0-8-1")
+            compare(first.mapToItem(top,0,0),Qt.point(0,0))
+            compare(first.mapToItem(bottom,first.width,first.height),Qt.point(bottom.width,bottom.height))
+            tryVerify(()=>first.travel>0)
+            const arcs=[0,1].map(i=>findChild(first,"impermanenceArc-"+i))
+            const phases=arcs.map(arc=>arc.phase)
+            verify(phases[0]!==phases[1])
+            tryVerify(()=>arcs.every((arc,i)=>arc.phase!==phases[i]))
+            first.playbackRate=0
+            first.elapsed=0.10
+            fuzzyCompare(first.discharge,0.78,0.001)
+            compare(first.powerLoss,0)
+            first.elapsed=0.195
+            fuzzyCompare(first.discharge,1,0.001)
+            first.elapsed=0.25
+            compare(first.discharge,0)
+            compare(first.powerLoss,1)
+            for(const [i,slot] of [top,bottom].entries()){
+                const edge=findChild(first,"impermanenceSpell-"+i)
+                compare(edge.border.color.toString(),Theme.negationEdge)
+                compare(edge.height,slot.height-6)
+                compare(edge.mapToItem(slot,edge.width/2,edge.height/2),Qt.point(slot.width/2,slot.height/2))
+            }
+            first.playbackRate=1
+            if(captureDirectory){
+                wait(600)
+                grabImage(field).save(captureDirectory+"/impermanence.png")
+                wait(140)
+                grabImage(field).save(captureDirectory+"/impermanence-next.png")
+            }
+            field.impermanenceColumns=18
+            tryVerify(()=>!!column(4))
+            compare(column(1),first)
+            verify(findChild(column(4),"impermanenceArc-0").phase!==arcs[0].phase)
+            verify(!column(0) && !column(2) && !column(3))
+            try {
+                ui.appearance.showImpermanenceColumns=false
+                tryVerify(()=>!column(1) && !column(4))
+                compare(field.impermanenceColumns,18)
+            } finally { ui.appearance.showImpermanenceColumns=true }
+            tryVerify(()=>!!column(1) && !!column(4))
+            field.live=true
+            field.phase=4
+            field.impermanenceColumns=31
+            testSession.request={serial:184,message:11,options:[
+                {index:0,phase:8,label:"进入战斗阶段"},{index:1,phase:512,label:"结束回合"}]}
+            tryVerify(()=>column(0)?.phaseTextVisible && column(2)?.phaseTextVisible && column(4)?.phaseTextVisible)
+            verify(!column(1).phaseTextVisible && !column(3).phaseTextVisible)
+            testSession.request={}
+            tryVerify(()=>!column(2).phaseTextVisible && !column(4).phaseTextVisible)
+            field.impermanenceColumns=0
+            tryVerify(()=>!column(1) && !column(4))
         }
         function test_fieldCornersTrackOccupiedExtraZone(){
             const board=createTemporaryObject(boardFixture,ui.contentItem)
@@ -4188,37 +4291,45 @@ Item {
             verify(!slide.visible && top.visible)
             compare(pile.topCard.instance,cards[cards.length-1].instance)
         }
-        function test_onlyTargetOutlineFlashes_data() {
-            return [{tag:"field",location:4,duration:500},{tag:"fast",location:4,duration:160},
-                    {tag:"grave",location:16,duration:500},{tag:"hand",location:2,duration:500}]
+        function test_targetFlashByLocation_data() {
+            return [{tag:"monster",location:4,duration:500},{tag:"setSpell",location:8,duration:500},
+                    {tag:"grave",location:16,duration:200},{tag:"banished",location:32,duration:200},
+                    {tag:"hand",location:2,duration:150}]
         }
-        function test_onlyTargetOutlineFlashes(data) {
+        function test_targetFlashByLocation(data) {
             const board=createTemporaryObject(boardFixture,ui.contentItem)
             const animation=createTemporaryObject(animationComponent,board,{locate:()=>Geometry.rectangle(200,80,90,130,0)})
             board.field.fieldHints=Qt.binding(()=>animation.fieldHints)
             const card={instance:990,code:89631139,known:true,location:data.location,targetSources:[991]}
             const pos={player:0,location:data.location,sequence:0,position:1}
-            board.field.scene=data.location===4?{ownMonsters:[card]}:{ownGrave:[card]}
+            const onField=data.location===4 || data.location===8
+            if(data.location===8)card.faceDown=true
+            const slide=data.location===16 || data.location===32
+            board.field.scene=data.location===4?{ownMonsters:[card]}:data.location===8?{ownSpells:[card]}
+                :data.location===32?{ownBanished:[card]}:{ownGrave:[card]}
             const hand=createTemporaryObject(handComponent,board,{cards:[card]})
             hand.targetHints=Qt.binding(()=>animation.targetHints)
             animation.play({kind:"target",from:pos,to:pos,card:card,fromCard:card,duration:data.duration})
             const hint=animation.flights[0]
             const resting=findChild(data.location===2?hand:board.field,"card-990")
-            const tile=data.location===16?findChild(board.field,"targetSlide-0-16"):resting
+            const tile=slide?findChild(board.field,"targetSlide-0-"+data.location):resting
             const mark=findChild(tile,"cardRelationOutline")
             tryVerify(()=>hint.departed && mark.item)
-            const cycles=data.duration<200?1:3
+            const cycles=onField?3:1
             const inset=mark.item.inset
             for(let step=0;step<=cycles*2;step++) {
                 hint.progress=step/(cycles*2)
-                fuzzyCompare(mark.opacity,step%2?0.15:1,0.001)
+                fuzzyCompare(mark.opacity,!onField && step%2?0.15:1,0.001)
                 compare(mark.scale,1)
                 compare(mark.item.inset,inset)
                 compare(tile.opacity,1)
-                compare(tile.contentItem.opacity,1)
+                const face=onField && step%2?5/255:1
+                fuzzyCompare(tile.contentItem.opacity,face,0.001)
+                fuzzyCompare(tile.background.opacity,face,0.001)
             }
             animation.clear()
-            if(data.location===16)verify(!tile.visible)
+            if(slide)verify(!tile.visible)
+            compare(resting.contentItem.opacity,1)
             const settled=findChild(resting,"cardRelationOutline")
             verify(settled.visible)
             compare(settled.opacity,1)
@@ -4266,6 +4377,7 @@ Item {
             const pos={location:4,player:data.opponent?1:0,sequence:0,position:1}
             animation.play({kind:data.kind,from:pos,to:pos,card:card,fromCard:card,duration:1000})
             tryVerify(()=>animation.flights[0].departed)
+            if(data.kind==="target")tryVerify(()=>tile.faceOpacity<0.5)
             waitForRendering(animation,100)
             compare(findChild(tile,"negationFilter").item,tone)
             const during=grabImage(ui.contentItem)
@@ -4273,8 +4385,10 @@ Item {
                 const part=findChild(field,id),p=part.mapToItem(ui.contentItem,part.width/2,part.height/2)
                 const cx=Math.round(p.x*scale),cy=Math.round(p.y*scale)
                 verify(cx>=9 && cy>=5 && cx+9<=before.width && cy+5<=before.height)
+                let changed=false
                 for(let y=cy-5;y<cy+5;y++) for(let x=cx-9;x<cx+9;x++)
-                    if(before.pixel(x,y)!==during.pixel(x,y)) compare(during.pixel(x,y),before.pixel(x,y),id+" 不应被提示覆盖")
+                    if(before.pixel(x,y)!==during.pixel(x,y))changed=true
+                compare(changed,data.kind==="target" && id==="card-990",id+" 只有取对象时的卡面应该闪烁")
             }
             verify(data.kind==="target"?tile.showingTarget:tile.effectActive)
             animation.clear()
@@ -5990,36 +6104,47 @@ Item {
         }
         function test_chatNoticeAndEmotes() {
             const chat=item("chatPanel"), list=item("chatMessages"), input=item("chatInput")
-            const notice=item("chatSystemText"), area=item("chatNoticeView"), picker=item("chatEmotePicker")
+            const lines=item("chatNoticeLines"), area=item("chatNoticeView"), picker=item("chatEmotePicker")
+            client.session.chatNoticeReceived("Tip")
+            client.session.chatNoticeReceived("Tip")
+            compare(lines.count,2)
+            compare(lines.itemAt(0).text,lines.itemAt(1).text)
+            verify(lines.itemAt(1).x>lines.itemAt(0).x+lines.itemAt(0).width)
             const rows=Array.from({length:30},(_,i)=>({
                 author:"夜航星",role:"对方",side:"opponent",text:i===29?"好呀&good":"消息 "+i
             }))
             const sent=[]
-            const session={active:true,joined:true,chatEntries:rows,chatNotice:"",sendChat:code=>{sent.push(code);return true}}
+            const session={active:true,joined:true,chatEntries:rows,sendChat:code=>{sent.push(code);return true}}
             createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"session",value:session})
-            tryVerify(()=>list.count===30 && list.atYEnd && !notice.visible)
-            const banner=createTemporaryObject(temporaryBinding,ui.contentItem,{target:chat,property:"notice",value:"欢迎来到房间"})
-            tryVerify(()=>notice.visible && notice.opacity===1 && list.atYEnd)
-            compare(notice.text,"欢迎来到房间")
-            compare(notice.textFormat,Text.PlainText)
-            tryCompare(notice,"y",0)
+            tryVerify(()=>list.count===30 && list.contentHeight>list.height && list.atYEnd && lines.count===0)
             waitForRendering(chat)
-            compare(notice.horizontalAlignment,Text.AlignHCenter)
-            verify(notice.font.pixelSize<input.font.pixelSize)
-            const top=notice.mapToItem(chat,0,0).y
+            verify(list.height>100)
             mouseWheel(list,40,40,0,480)
-            tryVerify(()=>!list.atYEnd && !list.moving)
+            tryVerify(()=>!list.atYEnd && !list.moving && item("chatLatest").visible)
+            waitForRendering(chat)
             const offset=list.contentY-list.originY
-            banner.value="很长的通知".repeat(30)
-            tryVerify(()=>notice.lineCount>2 && area.interactive)
-            area.contentY=40
-            banner.value="上一条"
-            banner.value="本局由夜航星先攻"
-            tryCompare(notice,"opacity",1)
-            tryCompare(notice,"y",0)
-            compare(notice.text,banner.value)
-            compare(area.contentY,0)
-            compare(notice.mapToItem(chat,0,0).y,top)
+            const top=list.y, height=list.height
+            const tip="Tip: 你最近太胡了，所以发牌姬把你的备牌放在了卡组最下方。"
+            area.enqueue(tip)
+            area.enqueue("下一条\n提示")
+            compare(lines.count,2)
+            const first=lines.itemAt(0), second=lines.itemAt(1)
+            compare(first.x,area.width)
+            compare(first.text,tip)
+            compare(first.textFormat,Text.PlainText)
+            compare(first.lineCount,1)
+            verify(area.clip && first.width>area.width && first.font.pixelSize<input.font.pixelSize)
+            compare(second.text,"下一条 提示")
+            const gap=second.x-first.x-first.width
+            verify(gap>=3*first.font.pixelSize)
+            tryVerify(()=>first.x<0 && first.x+first.width>area.width)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-notice.png")
+            tryVerify(()=>second.x<area.width-10 && first.x+first.width>0,8000)
+            fuzzyCompare(second.x-first.x-first.width,gap,0.01)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-notice-tail.png")
+            tryCompare(lines,"count",0,8000)
+            compare(list.y,top)
+            compare(list.height,height)
             fuzzyCompare(list.contentY-list.originY,offset,1)
             verify(!list.unread && list.count===30)
             list.showLatest()
@@ -6031,7 +6156,6 @@ Item {
                 const button=item("chatEmoteButton")
                 compare(button.x+button.width,item("sendChatButton").x)
                 verify(button.x>=input.width-input.rightPadding)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-notice.png")
                 mouseClick(item("chatEmoteButton"))
                 tryCompare(picker,"opened",true)
                 const corner=picker.contentItem.mapToItem(chat,0,picker.availableHeight)
@@ -6150,7 +6274,6 @@ Item {
                 return [start.x,start.y,end.x-start.x,end.y-start.y]
             }
             try {
-                override(chat,"notice","欢迎来到房间，请保持良好的对局礼仪。")
                 override(chat,"entries",[
                     {side:"opponent",role:"对方",author:"测试玩家",text:"准备好了吗？"},
                     {side:"own",self:true,role:"我方",author:"Player",text:"你好"}
@@ -6160,13 +6283,12 @@ Item {
                 override(control,"showSignal",true)
                 override(control,"phaseName","准备阶段")
                 tryVerify(()=>messages.itemAtIndex(1)!==null)
-                tryCompare(item("chatSystemText"),"y",0)
                 const row=messages.itemAtIndex(1), body=findChild(row,"chatMessageText")
                 compare(body.font.pixelSize,16)
                 compare(item("chatInput").font.pixelSize,body.font.pixelSize)
                 override(item("cardInformationPanel"),"card",client.cardInfo(89631139))
                 const targets=[chat,body,findChild(row,"chatBubble"),item("chatInput"),item("sendChatButton"),
-                    item("chatSystemText"),item("chatEmoteButton"),item("chainQuestion"),item("chainYes"),item("chainQuestionText"),item("cardEffectText"),
+                    item("chatNoticeView"),item("chatEmoteButton"),item("chainQuestion"),item("chainYes"),item("chainQuestionText"),item("cardEffectText"),
                     item("detailArtwork"),item("detailLevel"),item("detailType"),item("detailATK"),item("detailDEF"),
                     item("playerFrame-0"),item("centerOverlay")]
                 // 低于下限时重排，放大后再缩回也应恢复每个控件的原始位置和尺寸。
@@ -6805,6 +6927,26 @@ Item {
             show("主要阶段 1","对方从额外卡组特殊召唤两只以上怪兽成功时",2)
             tryVerify(()=>clock.y+clock.height===clock.parent.height-13)
         }
+        function test_emptyTimingWaitsForContinue() {
+            const ctl=item("duelInteraction"), cue=item("chainQuestion")
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"session",value:testSession})
+            createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"showSignal",value:true})
+            const question=item("chainQuestionText"), button=item("chainDecline")
+            testSession.request={serial:1084,message:16,eventContext:"结束阶段中",options:[{index:0,decline:true}]}
+            tryVerify(()=>cue.visible && button.visible && !item("chainYes").visible)
+            compare(item("timingEvent").text,"结束阶段中")
+            compare(question.text,"没有可以发动的效果")
+            compare(button.text,"继续")
+            waitForRendering(cue)
+            verify(!question.truncated && question.lineCount===1)
+            verifyCenterCue(cue)
+            if(captureDirectory){wait(150);grabImage(ui.contentItem).save(captureDirectory+"/empty-timing.png")}
+            mouseClick(button)
+            tryCompare(testSession,"answeredChoices",[0])
+            testSession.request={serial:1085,message:16,respondingToChain:true,options:[{index:0,decline:true}]}
+            tryVerify(()=>cue.visible && !item("chainQuestionSource").visible)
+            compare(question.text,"没有可以发动的效果")
+        }
         function test_longChainKeepsEffectAndHint() {
             const ctl=item("duelInteraction"),cue=item("chainQuestion")
             createTemporaryObject(temporaryBinding,ui.contentItem,{target:ctl,property:"session",value:testSession})
@@ -6817,7 +6959,7 @@ Item {
             waitForRendering(cue)
             verifyCenterCue(cue)
             verify(!source.truncated && source.contentHeight<=source.height)
-            compare(question.text,"无可发动")
+            compare(question.text,"没有可以发动的效果")
             const q=question.mapToItem(source,0,0)
             verify(q.x>=source.width || q.y>=source.height)
             verify(button.mapToItem(question,0,0).x>=question.width)

@@ -273,7 +273,7 @@ ApplicationWindow {
     }
     Timer {
         id: hoverPreview
-        interval: 120
+        interval: 50
         property Item source: null
         property var show: null
         function finish() {
@@ -822,6 +822,7 @@ ApplicationWindow {
                         }
                         DuelField {
                             hintedZones: duelAnimations.hintedZones
+                            impermanenceColumns: window.session.info.impermanenceColumns || 0
                             id: duelField
                             enabled: !intermission.idle
                             TapHandler {

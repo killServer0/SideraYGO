@@ -1,4 +1,5 @@
 #include "duel_session.h"
+#include "chain_candidates.h"
 #include <QFile>
 #include <QCoreApplication>
 #include <QDir>
@@ -154,6 +155,11 @@ DuelSession::~DuelSession() {
 void DuelSession::setChainMode(int mode) {
     if(mode<0 || mode>3 || mode==chainMode_) return;
     chainMode_=mode;emit changed();
+}
+void DuelSession::setPauseOnEmptySummon(bool enabled) {
+    if(pauseOnEmptySummon_==enabled)return;
+    pauseOnEmptySummon_=enabled;
+    emit pauseOnEmptySummonChanged();
 }
 void DuelSession::setHandMemory(bool enabled) {
     if(handMemory_==enabled) return;
@@ -578,6 +584,7 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
         const auto text=wire::text(r.take(r.left()));
         if(player>=8) {
             chatNotice_=text;
+            emit chatNoticeReceived(text);
             emit soundRequested("chatmessage");
             break;
         }
@@ -1095,7 +1102,10 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     } else if(msg==2) {
         const int type=r.u8(),player=r.u8();const auto value=r.u32();
         if(type==5 || type==10) events.append(QVariantMap{{"kind","showCard"},{"style","activate"},{"duration",650},{"card",QVariantMap{{"code",value},{"known",true}}}});
-        else if(type==11) events.append(QVariantMap{{"kind","zones"},{"mask",state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
+        else if(type==11) {
+            if(!state_.isImpermanenceHint(player,value))
+                events.append(QVariantMap{{"kind","zones"},{"mask",player!=state_.perspectivePlayer?(value<<16)|(value>>16):value},{"duration",667}});
+        }
         else if(replayMode_ || observer() || player!=state_.perspectivePlayer) {
             const auto label=selectionLabel(type,value);
             if(showSelection(label))events.append(QVariantMap{{"kind","banner"},{"duration",667},{"text",selectionMessage(label)}});
@@ -1337,7 +1347,7 @@ void DuelSession::updateEvent(const QByteArray& message,const DuelState* before)
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
     } else if(msg==61 || msg==63 || msg==65) {
         eventText_=desc(1604+msg-61);summoning_=false;
-    } else if(msg==70) chainCode_=r.u32();
+    } else if(msg==70) {summoning_=false;chainCode_=r.u32();}
     else if(msg==71) eventText_=formatQuestion(desc(1609),{name(chainCode_)});
     else if(msg==74 || msg==41 || msg==5) {summoning_=false;eventText_.clear();}
     else if(msg==90 || msg==91 || msg==92) {
@@ -1528,10 +1538,26 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
         publishRequest(QStringLiteral("选择 %1–%2 张卡").arg(min).arg(max),options,min,max,cancel,"cards",details);
     } else if(msg==16) {
         int n=r.u8(),specount=r.u8();r.skip(8);bool forced=false;
+        // 每道询问只在遇到完全相同的第二项时读取脚本，保留第一项的原始响应编号。
+        enum class Merge { First, Keep, Collapse };
+        QHash<QByteArray,Merge> duplicates;
         for(int i=0;i<n;++i) {
+            const auto start=body.size()-r.left();
             const int flag=r.u8(),mandatory=r.u8();
             forced|=mandatory!=0;
             auto code=r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),sub=r.u8();auto d=r.u32();
+            if(n>1 && !flag && !mandatory && code && (d>>4)==code && materialInfo && mode!=PromptMode::History) {
+                const auto entry=body.mid(start,body.size()-r.left()-start);
+                auto it=duplicates.find(entry);
+                if(it==duplicates.end())duplicates.insert(entry,Merge::First);
+                else {
+                    if(*it==Merge::First) {
+                        const auto script=materialInfo(code).value("script").toString();
+                        *it=eventIndependentActivation(script,code,d,l,s) ? Merge::Collapse : Merge::Keep;
+                    }
+                    if(*it==Merge::Collapse)continue;
+                }
+            }
             auto item=located(option(QStringLiteral("发动 · ")+name(code),wire::integer(i),code,d),p,l,s,sub);
             item.insert("action",flag&2?QStringLiteral("重置"):flag&1?QStringLiteral("适用效果"):QStringLiteral("发动效果"));
             item.insert("operationEffect",(flag&1)!=0);
@@ -1541,12 +1567,13 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
             options.append(item);
         }
         if(!forced) {auto decline=option(QStringLiteral("不连锁"),wire::integer(-1));decline.insert("decline",true);options.append(decline);}
-        // 沿用原版 specount 判定；诱发与强制效果始终交给玩家选择。
-        const bool skip=specount!=0x7f && !forced && ((summoning_ && n==0)
-            || ((chainMode_==1 || ((n==0 || specount==0) && chainMode_!=2)) && (n==0 || chainMode_!=3)));
+        // 「全部」默认仅跳过召唤无效的空询问。召唤成功或已有卡发动后，按新时点处理。
+        const bool skip=specount!=0x7f && !forced && (chainMode_==2
+            ? summoning_ && n==0 && !pauseOnEmptySummon_
+            : chainMode_==1 || n==0 || (chainMode_==0 && specount==0));
         // 预选中改变时点设置，也不能在取消时替玩家放弃原来的连锁机会。
         if(skip && (!takeoverMode_ || n==0) && mode==PromptMode::Normal) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
-        QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("此时没有可以发动的效果，是否要确认场上的情况？")
+        QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("没有可以发动的效果")
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;
         // 冻结询问时的连锁状态。光效和后续演出都不能改变玩家正在回答的问题。

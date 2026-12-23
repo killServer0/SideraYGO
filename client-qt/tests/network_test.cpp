@@ -1,4 +1,5 @@
 #include "duel_session.h"
+#include "chain_candidates.h"
 #include "client_controller.h"
 #include <QtTest>
 #include <QTcpServer>
@@ -2884,13 +2885,17 @@ private slots:
         QTRY_COMPARE(s.chatMessages().size(),1);
         QCOMPARE(s.chatMessages().first(),QStringLiteral("Alice：你好 <b>测试</b>"));
         QCOMPARE(s.chatEntries().first().toMap()["text"].toString(),QStringLiteral("你好 <b>测试</b>"));
+        QSignalSpy received(&s,&DuelSession::chatNoticeReceived);
         QByteArray notices;
-        for(int i=0;i<=100;++i) {
-            QByteArray notice;wire::u16(notice,8);notice+=wire::utf16(QString::number(i),4);
+        for(int i=0;i<=101;++i) {
+            QByteArray notice;wire::u16(notice,8);notice+=wire::utf16(QString::number(qMin(i,100)),4);
             notices+=wire::packet(0x19,notice);
         }
         peer->write(notices);
         QTRY_COMPARE(s.chatNotice(),QStringLiteral("100"));
+        QTRY_COMPARE(received.size(),102);
+        QCOMPARE(received[100][0].toString(),QStringLiteral("100"));
+        QCOMPARE(received[101][0].toString(),QStringLiteral("100"));
         QCOMPARE(s.chatOffset(),0);
         QCOMPARE(s.chatEntries().size(),1);
         QCOMPARE(s.chatMessages(),QStringList{QStringLiteral("Alice：你好 <b>测试</b>")});
@@ -3065,6 +3070,67 @@ private slots:
             QCOMPARE(s.info()["opponentName"].toString(),seat==1?QStringLiteral("Alice"):QStringLiteral("Bob"));
         }
     }
+    void activationDependsOnTriggerEvent() {
+        auto script=[](quint32 code) {
+            QFile f(QFINDTESTDATA("../../script/c"+QString::number(code)+".lua"));
+            return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        // 神碑之泉只在条件中引用发动的速攻魔法。忍者要取那批怪兽，圣天树按该次伤害回复。
+        const auto fountain=script(92107604),ninja=script(15198996),tree=script(39880350);
+        QVERIFY(!ninja.isEmpty() && !tree.isEmpty());
+        auto merge=[](const QString& lua) {return eventIndependentActivation(lua,92107604,92107604u*16,8,5);};
+        QVERIFY(merge(fountain));
+        QVERIFY(!eventIndependentActivation(ninja,15198996,15198996u*16,2,0));
+        QVERIFY(!eventIndependentActivation(tree,39880350,39880350u*16,4,2));
+        QVERIFY(!eventIndependentActivation(fountain,92107604,92107604u*16,8,0));
+        QVERIFY(!merge({}));
+        QVERIFY(!merge(QString(fountain).replace("Stringid(id,1)","Stringid(id,0)")));
+        QVERIFY(!merge(QString(fountain).replace("s.operation(e,tp,eg","s.operation(e,tp,cards")));
+        QVERIFY(!merge(QString(fountain).replace("e3:SetTarget(s.target)","e3:SetTarget(aux.unknown)")));
+        QVERIFY(!merge(QString(fountain).replace("e3:SetTarget(s.target)","e3:SetTarget(s.target)\n\te3:SetCost(s.condition)")));
+        QVERIFY(!merge(QString(fountain).replace("Duel.Draw(tp,ct","Duel.Draw(tp,ev")));
+        QVERIFY(!merge(QString(fountain).replace("Duel.Draw(tp,ct","Duel.Draw(tp,Duel.GetChainEvent(0)")));
+    }
+    void repeatedChainEventsKeepOriginalResponses() {
+        constexpr quint32 field=77103950,bird=94145021;
+        QHash<quint32,QString> scripts;
+        for(auto code:{field,bird}) {
+            QFile f(QFINDTESTDATA("../../script/c"+QString::number(code)+".lua"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            scripts.insert(code,QString::fromUtf8(f.readAll()));
+        }
+        auto entry=[](quint32 code,int location,int sequence,int id) {
+            QByteArray b(2,'\0');wire::u32(b,code);
+            for(int v:{0,location,sequence,1})wire::u8(b,v);
+            wire::u32(b,code*16+id);return b;
+        };
+        const auto destroy=entry(field,8,5,1),lock=entry(bird,2,0,0),second=entry(bird,2,1,0);
+        const auto other=entry(bird,2,0,1);
+        auto check=[&](int special,const QList<QByteArray>& entries,int count,int choice,int expected,int reads=1) {
+            QByteArray b;wire::u8(b,16);wire::u8(b,0);wire::u8(b,entries.size());wire::u8(b,special);
+            b.append(8,'\0');for(const auto& e:entries)b+=e;
+            QByteArray cache="YQPR1\n";
+            for(const auto& frame:{start(),move(0,1,39,0,8,5,1,field),draw(0,bird),draw(0,bird),b}) {
+                wire::u32(cache,frame.size());cache+=frame;
+            }
+            DuelSession s;QSignalSpy sent(&s,&DuelSession::practiceResponse);
+            int lookups=0;
+            s.materialInfo=[&](quint32 code){++lookups;return QVariantMap{{"script",scripts.value(code)}};};
+            QVERIFY(s.loadPractice(cache,true));QCOMPARE(sent.size(),0);
+            QCOMPARE(lookups,reads);
+            const auto options=s.request()["options"].toList();
+            QCOMPARE(options.size(),count+1);QVERIFY(options.last().toMap()["decline"].toBool());
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{options[choice].toMap()["index"]}));
+            QCOMPARE(sent.size(),1);QCOMPARE(sent.first()[0].toByteArray(),wire::integer(expected));
+        };
+        check(0x7f,{destroy,destroy,destroy},1,0,0);
+        check(2,{lock,lock},1,1,-1);
+        check(4,{lock,lock,second,lock},2,1,2);
+        check(4,{lock,other,lock,other},3,2,3,2);
+        check(2,{lock,second},2,1,1,0);
+        scripts.clear();
+        check(2,{lock,lock},2,1,1);
+    }
     void timingModesMatchLegacyRules() {
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester","",false));
@@ -3087,12 +3153,75 @@ private slots:
             }
             else {QTRY_COMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());QCOMPARE(sent[0][1].toByteArray(),wire::integer(-1));}
         }
-        // 显示时点也不在召唤无效窗口显示无可发动卡片的空询问。
-        peer->write(wire::packet(1,start())+wire::packet(1,move(0,0,0,0,4,0,1,89631139)));
-        QByteArray summoning(1,char(60));wire::u32(summoning,89631139);summoning+=QByteArray::fromHex("00040001");
-        peer->write(wire::packet(1,summoning));s.setChainMode(2);sent.clear();
-        peer->write(wire::packet(1,QByteArray::fromHex("10000000")+QByteArray(8,'\0')));
-        QTRY_COMPARE(sent.size(),1);QCOMPARE(sent[0][1].toByteArray(),wire::integer(-1));QVERIFY(s.request().isEmpty());
+    }
+    void allTimingWaitsForEmptyResponsesOnOpponentTurn() {
+        DuelSession s;s.setChainMode(2);
+        s.description=[](quint32 id) {
+            if(id==23)return QStringLiteral("即将结束主要阶段");
+            if(id==26)return QStringLiteral("结束阶段中");
+            return QString::number(id);
+        };
+        const auto feed=[&](const QList<QByteArray>& frames,bool reset=false) {
+            QByteArray cache=reset?"YQPR1\n":"YQPD1\n";
+            for(const auto& frame:frames){wire::u32(cache,frame.size());cache+=frame;}
+            return s.loadPractice(cache,reset);
+        };
+        QVERIFY(feed({start(),QByteArray::fromHex("2801"),QByteArray::fromHex("290400"),
+                      move(0,0,0,1,4,0,1,89631139)},true));
+        QSignalSpy sent(&s,&DuelSession::practiceResponse);
+        const auto empty=QByteArray::fromHex("10000000")+QByteArray(8,'\0');
+        auto checkEmpty=[&](const QByteArray& event,const QString& context) {
+            sent.clear();
+            QVERIFY(feed({event,empty}));
+            QCOMPARE(sent.size(),0);
+            QCOMPARE(s.request()["message"].toInt(),16);
+            QCOMPARE(s.request()["title"].toString(),QStringLiteral("没有可以发动的效果"));
+            if(!context.isEmpty())QCOMPARE(s.request()["eventContext"].toString(),context);
+            QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+            QCOMPARE(sent.size(),1);QCOMPARE(sent[0][0].toByteArray(),wire::integer(-1));
+        };
+        QVERIFY(!s.pauseOnEmptySummon());
+        for(int msg:{60,62,64}) {
+            QByteArray attempt(1,char(msg));wire::u32(attempt,89631139);attempt+=QByteArray::fromHex("01040001");
+            sent.clear();
+            QVERIFY(feed({attempt,empty}));
+            QVERIFY(s.request().isEmpty());
+            QCOMPARE(sent.size(),1);QCOMPARE(sent[0][0].toByteArray(),wire::integer(-1));
+            checkEmpty(QByteArray(1,char(msg+1)),{});
+
+            s.setPauseOnEmptySummon(true);
+            checkEmpty(attempt,{});
+            for(int mode:{0,1,3}) {
+                s.setChainMode(mode);sent.clear();
+                QVERIFY(feed({attempt,empty}));
+                QVERIFY(s.request().isEmpty());QCOMPARE(sent.size(),1);
+            }
+            s.setChainMode(2);s.setPauseOnEmptySummon(false);
+            QVERIFY(feed({QByteArray(1,char(msg+1))}));
+        }
+        // 真正能无效召唤的卡必须可选，随后对该卡的连锁响应也应停下。
+        QByteArray attempt(1,char(60));wire::u32(attempt,89631139);attempt+=QByteArray::fromHex("01040001");
+        QByteArray available=QByteArray::fromHex("10000100")+QByteArray(10,'\0');
+        wire::u32(available,41420027);available+=QByteArray::fromHex("00080000");wire::u32(available,0);
+        sent.clear();
+        QVERIFY(feed({move(0,1,39,0,8,0,8,41420027),attempt,available}));
+        QCOMPARE(sent.size(),0);QCOMPARE(s.request()["options"].toList().size(),2);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{0}));
+        QCOMPARE(sent.size(),1);QCOMPARE(sent[0][0].toByteArray(),wire::integer(0));
+        QByteArray chain(1,char(70));wire::u32(chain,41420027);
+        chain+=QByteArray::fromHex("000800000008000000000001");
+        QVERIFY(feed({chain}));
+        checkEmpty(QByteArray::fromHex("4701"),{});
+        QVERIFY(feed({QByteArray::fromHex("4a")}));
+        checkEmpty(QByteArray::fromHex("02010017000000"),QStringLiteral("即将结束主要阶段"));
+        // 仅切换阶段不应自行生成询问。
+        QVERIFY(feed({QByteArray::fromHex("290002")}));
+        QCOMPARE(s.state().phase,0x200);
+        QVERIFY(s.request().isEmpty());
+        checkEmpty(QByteArray::fromHex("0201001a000000"),QStringLiteral("结束阶段中"));
+        s.setChainMode(3);sent.clear();
+        QVERIFY(feed({empty}));
+        QCOMPARE(sent.size(),1);QVERIFY(s.request().isEmpty());
     }
     void eventContextAndRealtimeCardValues() {
         DuelState state;state.apply(start(1));state.apply(move(0,0,0,1,4,0,1,89631139));

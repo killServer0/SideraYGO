@@ -11,6 +11,11 @@ Item {
     required property bool home
     required property bool editing
     property int runningBuild: 0
+    readonly property string buildLabel: {
+        if (runningBuild <= 0) return "开发版"
+        const fix = /^【(Build [0-9]+ Fix[0-9]+)】/.exec(clientUpdater?.installedNotes || "")
+        return (fix ? fix[1] + "  ·  " : "") + "Build " + runningBuild
+    }
     property var clientUpdater: null
     property int variant: 0
     property bool stars: true
@@ -31,6 +36,8 @@ Item {
     property bool glass: true
     property bool light: true
     property bool showPileCounts: true
+    property bool showKnownArt: true
+    property bool showImpermanenceColumns: true
     readonly property var styles: [
         {name:"星海", title:"ASTRAL", accent:"#9deafa", panel:"#16223e", tint:"#070e22"},
         {name:"静夜", title:"NOCTURNE", accent:"#a4e6cb", panel:"#142f34", tint:"#052124"},
@@ -57,7 +64,7 @@ Item {
         id: installedLog
         parent: Overlay.overlay
         objectName: "installedLog"
-        title: "更新日志  ·  Build " + sky.runningBuild
+        title: "更新日志  ·  " + sky.buildLabel
         width: 548
         modal: true
         focus: true
@@ -91,6 +98,8 @@ Item {
             property bool glass: true
             property bool light: true
             property bool showPileCounts: true
+            property bool showKnownArt: true
+            property bool showImpermanenceColumns: true
             property string ownMain: "stardust"
             property string ownExtra: "stardust"
             property string opponentMain: "stardust"
@@ -101,7 +110,8 @@ Item {
             sky.backgroundKey=item.backgroundFile
             sky.fieldTransparency=Math.max(0, Math.min(100, item.fieldTransparency))
             sky.sidebarTransparency=Math.max(0, Math.min(100, item.sidebarTransparency))
-            sky.showPileCounts=item.showPileCounts
+            sky.showPileCounts=item.showPileCounts;sky.showKnownArt=item.showKnownArt
+            sky.showImpermanenceColumns=item.showImpermanenceColumns
             backs.choices=[item.ownMain,item.ownExtra,item.opponentMain,item.opponentExtra]
         }
     }
@@ -259,7 +269,8 @@ Item {
             storage.item.fieldTransparency=sky.fieldTransparency
             storage.item.sidebarTransparency=sky.sidebarTransparency
             storage.item.glass=sky.glass;storage.item.light=sky.light
-            storage.item.showPileCounts=sky.showPileCounts
+            storage.item.showPileCounts=sky.showPileCounts;storage.item.showKnownArt=sky.showKnownArt
+            storage.item.showImpermanenceColumns=sky.showImpermanenceColumns
             storage.item.ownMain=backs.choices[0];storage.item.ownExtra=backs.choices[1]
             storage.item.opponentMain=backs.choices[2];storage.item.opponentExtra=backs.choices[3]
         }
@@ -520,7 +531,7 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         objectName: "runningVersion"
                         text: (Qt.application.version ? "v" + Qt.application.version + "  ·  " : "")
-                            + (sky.runningBuild > 0 ? "Build " + sky.runningBuild : "开发版")
+                            + sky.buildLabel
                         color: sky.accent
                     }
                     Label {
@@ -549,7 +560,7 @@ Item {
                 CardDisplaySettings {}
                 ColumnLayout {
                     spacing: 12
-                    Label {objectName:"assistanceTitle";text:"辅助功能";font.pixelSize:15;font.bold:true}
+                    Label { objectName: "assistanceTitle"; text: "辅助功能"; font.pixelSize: 16; font.bold: true }
                     OptionSwitch {
                         id: pileCounts
                         objectName: "showPileCounts"
@@ -588,10 +599,39 @@ Item {
                         objectName: "handMemory"
                         text: "明牌记录"
                         checked: client.session.handMemory
-                        onToggled: client.session.handMemory=checked
+                        onToggled: client.session.handMemory = checked
                         ToolTip.visible: hovered
                         ToolTip.delay: 320
-                        ToolTip.text: "位置为推测"
+                        ToolTip.text: "洗牌后记录对方已知手牌，位置为推测"
+                    }
+                    OptionSwitch {
+                        objectName: "showKnownArt"
+                        text: "已知牌透视"
+                        checked: sky.showKnownArt
+                        onToggled: sky.showKnownArt = checked
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 320
+                        ToolTip.text: "透过卡背显示已知牌的插画，关闭后仍可悬停查看详情"
+                    }
+                    OptionSwitch {
+                        objectName: "showImpermanenceColumns"
+                        text: "高亮显示「无限泡影」作用列"
+                        checked: sky.showImpermanenceColumns
+                        onToggled: sky.showImpermanenceColumns = checked
+                    }
+                    OptionSwitch {
+                        objectName: "pauseOnEmptySummon"
+                        text: "召唤无效时点也停顿"
+                        checked: client.session.pauseOnEmptySummon
+                        onToggled: client.session.pauseOnEmptySummon = checked
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.right: parent.indicator.left
+                            anchors.rightMargin: 16
+                            text: "仅限「全部」时点，没有可发动的效果时生效"
+                            color: Theme.secondary
+                            font.pixelSize: 13
+                        }
                     }
                     OptionSwitch {
                         objectName: "autoRps"
@@ -637,10 +677,13 @@ Item {
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
                     text: "恢复辅助功能默认值"
-                    enabled: client.autoRps || !sky.showPileCounts || client.session.handMemory
+                    enabled: client.autoRps || !sky.showPileCounts || client.session.handMemory || !sky.showKnownArt || client.session.pauseOnEmptySummon
+                             || !sky.showImpermanenceColumns
                     onClicked: {
                         client.autoRps = false
-                        sky.showPileCounts = true; client.session.handMemory = false
+                        sky.showPileCounts = true; client.session.handMemory = false; sky.showKnownArt = true
+                        sky.showImpermanenceColumns = true
+                        client.session.pauseOnEmptySummon = false
                     }
                 }
                 Item {Layout.fillWidth:true}

@@ -1,11 +1,12 @@
 #pragma once
 
 #include <QKeyEvent>
+#include <QQuickItem>
 #include <QQuickWindow>
 
 namespace sidera {
 
-// 在 Qt Quick 把按键交给当前控件前拦截焦点导航，弹窗也沿用同一规则。
+// 默认拦截焦点导航，只有显式配对的输入框允许相互切换。
 class TabFocusFilter final : public QObject {
 public:
     explicit TabFocusFilter(QObject* app) : QObject(app) {
@@ -28,7 +29,17 @@ private:
             else if (key->key() == Qt::Key_Tab && key->modifiers() == Qt::NoModifier)
                 window->setProperty("tabHeld", true);
         }
-        return !shortcut;
+        if (shortcut)
+            return false;
+        auto* focus = window->activeFocusItem();
+        if (focus && event->type() == QEvent::KeyPress) {
+            auto* target = focus->property("tabFocusTarget").value<QQuickItem*>();
+            if (target && target->window() == window && target->isVisible() && target->isEnabled()) {
+                const bool reverse = key->key() == Qt::Key_Backtab || key->modifiers().testFlag(Qt::ShiftModifier);
+                target->forceActiveFocus(reverse ? Qt::BacktabFocusReason : Qt::TabFocusReason);
+            }
+        }
+        return true;
     }
 };
 

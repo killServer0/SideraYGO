@@ -7,6 +7,12 @@ namespace sidera {
 using wire::Reader;
 using wire::Error;
 namespace {
+bool isImpermanence(quint32 code) {
+    return code==10045474 || code==10045475; // 原画、异画
+}
+int columnBit(int player,int sequence) {
+    return 1 << (player ? 4-sequence : sequence);
+}
 int key(int p, int l) {
     if(p < 0 || p > 1 || (l != 1 && l != 2 && l != 4 && l != 8 && l != 16 && l != 32 && l != 64))
         throw Error("不支持的玩家或区域");
@@ -350,6 +356,10 @@ QVariantMap DuelState::info() const {
             {"turn",turn},{"turnPlayer",turnPlayer ^ perspectivePlayer},{"firstPlayer",perspectivePlayer},{"phase",phase},{"phaseName",phases.value(phase)},{"chains",chainCount},
             {"finished",winner>=0},{"winner",winner>=0 && winner<2?winner ^ perspectivePlayer:winner},{"winReason",winReason},
             {"deckReversed",deckReversed},{"disabledField",disabledField},{"chainLinks",links},{"rule",rule},{"cannotCheckGrave",cannotCheckGrave_[perspectivePlayer]}};
+    int columns=0;
+    for(int i=0;i<5;++i)
+        if(impermanenceColumns_ & (1<<i)) columns|=columnBit(perspectivePlayer,i);
+    result.insert("impermanenceColumns",columns);
     // 只存实例。回放切视角、同场移位或翻开守备怪兽时，按当前场面重新投影。
     if(attack_.attacker) {
         const auto from=locationOf(attack_.attacker);
@@ -473,7 +483,13 @@ void DuelState::query(DuelCard& c, int p, int l, const QByteArray& bytes) {
             else if(bit == 0x2000) c.reasonCard=value?packedInstance(value):0;
             else if(bit == 0x4000) {const int target=packedInstance(value);if(target) equipTargets_[c.id]=target;else equipTargets_.remove(c.id);}
             else if(bit == 0x40000 && value<2) c.owner=int(value);
-            else if(bit == 0x80000) c.values.insert("status",value);
+            else if(bit == 0x80000) {
+                c.values.insert("status",value);
+                if(pendingImpermanence_.target && c.id==pendingImpermanence_.target) {
+                    if(l==4 && (c.position&5) && (value&1)) impermanenceColumns_|=pendingImpermanence_.column;
+                    pendingImpermanence_={};
+                }
+            }
             else if(bit == 0x200000) c.values.insert("lscale",value);
             else if(bit == 0x400000) c.values.insert("rscale",value);
             else if(bit == 0x40) c.values.insert("currentAttribute",value);
@@ -516,11 +532,38 @@ void DuelState::recordChainChoice(int player, const QString& label) {
         return;
     }
 }
+bool DuelState::isImpermanenceHint(int player,quint32 mask) const {
+    // 脚本只在实际注册列效果后提示该魔陷格，掩码以发动者为基准。
+    if(player<0 || player>1 || !(mask&0x1f00) || (mask&(mask-1)))return false;
+    for(const auto& link:chainLinks_)
+        if(link.value("resolving").toBool() && !link.value("negated").toBool()
+           && link.value("player").toInt()==player && isImpermanence(link.value("code").toUInt()))return true;
+    return false;
+}
+void DuelState::checkImpermanenceResolution(int link) {
+    // 联机服只向对方和观战者转发 HINT_ZONE。我方须等本环后的刷新确认目标从有效变为无效。
+    const auto& entry=chainLinks_.value(link);
+    if(!isImpermanence(entry.value("code").toUInt()) || entry.value("negated").toBool()
+       || !entry.value("resolving").toBool() || spectator_)return;
+    const int player=entry.value("player").toInt();
+    if(player!=perspectivePlayer || chainTargets_.value(link).size()!=1)return;
+    const int target=*chainTargets_[link].cbegin();
+    const auto& spells=zone(player,8);
+    for(int i=0;i<5;++i) {
+        if(spells[i].id!=entry.value("instance").toInt() || !spells[i].flippedFromSet
+           || (impermanenceColumns_&columnBit(player,i)))continue;
+        for(const auto& monster:zone(player^1,4))
+            if(monster.id==target && (monster.position&5) && !(monster.values.value("status").toUInt()&1))
+                pendingImpermanence_={target,columnBit(player,i)};
+        break;
+    }
+}
 void DuelState::resumeTurn(const DuelState& previous) {
     // 服务端只回传回合方。只在明确换人时加一，重建后的新实例不沿用单卡标记。
     turn=qMax(1,previous.turn+(turnPlayer!=previous.turnPlayer));
     if(turn!=previous.turn)return;
     turnEffects_=previous.turnEffects_;
+    impermanenceColumns_=previous.impermanenceColumns_;
     for(int p:{0,1})procedureOrigins_[p]=previous.procedureOrigins_[p];
     for(auto it=previous.chainLinks_.cbegin();it!=previous.chainLinks_.cend();++it) {
         const auto& old=it.value();
@@ -533,6 +576,8 @@ void DuelState::resumeTurn(const DuelState& previous) {
     }
 }
 void DuelState::resetTurnUses() {
+    impermanenceColumns_=0;
+    pendingImpermanence_={};
     turnEffects_.clear();
     procedureOrigins_[0].clear();
     procedureOrigins_[1].clear();
@@ -589,6 +634,7 @@ void DuelState::apply(const QByteArray& b) {
 }
 void DuelState::parse(Reader& r) {
     const int msg = r.u8();
+    if(msg!=6 && msg!=7)pendingImpermanence_={};
     // 同一实例离墓后可能在本次连锁内再次入墓。保留来源追踪，但不再沿用旧环的展示顺序。
     const auto leaveGrave = [this](int id, int player=-1, int sequence=-1) {
         for(auto& link : chainLinks_) {
@@ -664,6 +710,7 @@ void DuelState::parse(Reader& r) {
         c.reason=reason;c.reasonCard=0;
         if(l!=nl)c.summonKind=0;
         c.fromFaceUpExtra=l==64 && (pos&5);
+        if(l!=8 || nl!=8 || set)c.flippedFromSet=false;
         c.position = npos;
         c.values.remove("hintType");
         c.values.remove("hintValue");
@@ -677,8 +724,9 @@ void DuelState::parse(Reader& r) {
         break;
     }
     case 53: {
-        auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); r.u8(); int pos=r.u8();
+        auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); int oldPos=r.u8(),pos=r.u8();
         auto& c=at(p,l,s);
+        c.flippedFromSet=l==8 && (oldPos&0xa) && (pos&5);
         for(int view:{0,1})c.historyCodes[view]=historyCode(c,p,l,view);
         reveal(p,c,code);
         if(pos&0xA) c.values.remove("currentNameCode");
@@ -760,7 +808,7 @@ void DuelState::parse(Reader& r) {
         phase=r.u16();
         if(phase!=0x20 && phase!=0x40)clearAttackDeclaration();
         break;
-    case 5: clearAttackDeclaration();winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
+    case 5: impermanenceColumns_=0;clearAttackDeclaration();winner=r.u8();winReason=r.u8();started=false;activeEffect_=0;chainCards_.clear();chainLinks_.clear();chainTargets_.clear();break;
     case 32: {
         int p=r.u8(); for(auto& c:zone(p,1)) { c.code=0; c.values.clear(); c.reversed=false; c.forgetHistory(); } break;
     }
@@ -880,6 +928,7 @@ void DuelState::parse(Reader& r) {
     case 72: {const int link=r.u8();activeEffect_=chainCards_.value(link);resolvingEffect_=true;if(chainLinks_.contains(link))chainLinks_[link]["resolving"]=true;break;}
     case 73: case 75: case 76: {
         const int link=r.u8();
+        if(msg==73)checkImpermanenceResolution(link);
         if(activeEffect_==chainCards_.value(link)) activeEffect_=0;
         if(chainLinks_.contains(link)) {
             auto& entry=chainLinks_[link];
@@ -944,6 +993,8 @@ void DuelState::parse(Reader& r) {
         const int type=r.u8(), player=r.u8();
         const auto value=r.u32();
         if(type==4) selectChainOption(player,value); // HINT_OPSELECTED，观战、练习和录像也会收到。
+        if(type==11 && isImpermanenceHint(player,value))
+            for(int i=0;i<5;++i)if(value==(1u<<(8+i)))impermanenceColumns_|=columnBit(player,i);
         break;
     }
     case 110: {

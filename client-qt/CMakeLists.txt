@@ -56,6 +56,7 @@ qt_add_qml_module(SideraYGO
     qml/WindowSettings.qml qml/ClientUpdateProgress.qml qml/ReleaseNotes.qml
     qml/DeckReveal.qml
     qml/StartupLogo.qml
+    qml/ImpermanenceColumn.qml
     qml/HistoryEntry.qml qml/HistoryCard.qml qml/HistoryBranches.qml
     qml/DiceRoll.qml qml/OpeningDuel.qml qml/OpeningCard.qml qml/OpeningArt.js
     qml/ConnectionDialog.qml qml/HomeRoomBar.qml qml/MyCardDialog.qml qml/MyCardMonth.qml qml/PracticeOpeningDialog.qml qml/DeckStorageBox.qml qml/DeckTitle.qml qml/ResponseDialog.qml qml/DuelInteraction.qml qml/CardStatus.qml qml/TimingControls.qml qml/DuelStatusPanel.qml qml/DuelAnimations.qml qml/AttackEffects.js qml/FieldPrompt.qml qml/ControlIcon.qml

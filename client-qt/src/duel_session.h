@@ -29,12 +29,12 @@ class DuelSession : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QVariantList players READ players NOTIFY changed)
-    Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
-    Q_PROPERTY(QVariantList duelHistory READ duelHistory NOTIFY duelHistoryChanged)
-    Q_PROPERTY(QVariantList historyGroups READ historyGroups NOTIFY duelHistoryChanged)
     Q_PROPERTY(int messageOffset READ messageOffset NOTIFY changed)
     Q_PROPERTY(int chatOffset READ chatOffset NOTIFY changed)
     Q_PROPERTY(QList<int> replayTurnStarts READ replayTurnStarts NOTIFY replayReset)
+    Q_PROPERTY(QStringList messages READ messages NOTIFY changed)
+    Q_PROPERTY(QVariantList duelHistory READ duelHistory NOTIFY duelHistoryChanged)
+    Q_PROPERTY(QVariantList historyGroups READ historyGroups NOTIFY duelHistoryChanged)
     Q_PROPERTY(QStringList chatMessages READ chatMessages NOTIFY changed)
     Q_PROPERTY(bool hasReplayChat READ hasReplayChat NOTIFY changed)
     Q_PROPERTY(QVariantList chatEntries READ chatEntries NOTIFY changed)
@@ -45,6 +45,7 @@ class DuelSession : public QObject {
     Q_PROPERTY(QList<quint32> matchOpponentCards READ matchOpponentCards NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap request READ request NOTIFY requestChanged)
     Q_PROPERTY(int chainMode READ chainMode WRITE setChainMode NOTIFY changed)
+    Q_PROPERTY(bool pauseOnEmptySummon READ pauseOnEmptySummon WRITE setPauseOnEmptySummon NOTIFY pauseOnEmptySummonChanged)
     Q_PROPERTY(bool handMemory READ handMemory WRITE setHandMemory NOTIFY handMemoryChanged)
     Q_PROPERTY(QString eventText READ eventText NOTIFY changed)
     Q_PROPERTY(bool canReconnect READ canReconnect NOTIFY changed)
@@ -99,9 +100,9 @@ public:
     bool replayPlaying() const {return replayPlaying_;}
     int replayPosition() const {return replayPosition_;}
     int replayLength() const {return int(replaySteps_.size());}
+    QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     int replayTurnCount() const {return int(replayTurnStarts_.size());}
     double replaySpeed() const {return replaySpeed_;}
-    QList<int> replayTurnStarts() const {return replayTurnStarts_;}
     void setReplaySpeed(double speed);
     bool loadReplay(const QByteArray& cache,int position=0,int perspective=0,bool includeChat=true);
     void swapTakeoverView();
@@ -124,6 +125,8 @@ public:
     Q_INVOKABLE void cancelRequest(int serial);
     int chainMode() const { return chainMode_; }
     void setChainMode(int mode);
+    bool pauseOnEmptySummon() const { return pauseOnEmptySummon_; }
+    void setPauseOnEmptySummon(bool enabled);
     bool handMemory() const { return handMemory_; }
     void setHandMemory(bool enabled);
     QString eventText() const { return eventText_; }
@@ -141,12 +144,12 @@ public:
     QString status() const { return status_; }
     QString error() const { return error_; }
     QVariantList players() const;
+    int messageOffset() const {return messageOffset_;}
+    int chatOffset() const {return chatOffset_;}
     QStringList messages() const { return messages_; }
     QVariantList duelHistory() const {return journal_.entries();}
     QVariantList historyGroups() const {return journal_.groups();}
     QStringList chatMessages() const { return chatMessages_; }
-    int messageOffset() const {return messageOffset_;}
-    int chatOffset() const {return chatOffset_;}
     bool hasReplayChat() const {return replayMode_ && !replayChat_.isEmpty();}
     QVariantList chatEntries() const { return chatEntries_; }
     QString chatNotice() const { return chatNotice_; }
@@ -173,6 +176,7 @@ signals:
     void changed();
     void infoChanged();
     void stateChanged();
+    void pauseOnEmptySummonChanged();
     void handMemoryChanged();
     void duelHistoryChanged();
     void shadowSynchronized(int cards,int unknown,bool checkedDraw);
@@ -181,6 +185,7 @@ signals:
     void packetSent(quint8 opcode, const QByteArray& payload);
     void animationRequested(const QVariantMap& event);
     void soundRequested(const QString& sound);
+    void chatNoticeReceived(const QString& text);
     void sideStarted();
     void replayReset();
     void takeoverViewChanged();
@@ -314,6 +319,7 @@ private:
     bool readyPending_=false;
     DuelState state_;
     DuelJournal journal_;
+    int messageOffset_=0,chatOffset_=0;
     QStringList messages_;
     QStringList chatMessages_;
     QVariantList chatEntries_;
@@ -329,7 +335,6 @@ private:
     int chatSeatSwap_=0; // 按网络顺序更新，不使用可能仍在播放上一阶段的场面状态。
     QVariantMap request_;
     QVector<QByteArray> responses_;
-    int messageOffset_=0,chatOffset_=0;
     int serial_=0, responseOpcode_=1, requestMessage_=0;
     QByteArray lastPrompt_;
     // command 非空时还在本地选格，提交后只匹配紧接着的这张手牌的放置请求。
@@ -340,7 +345,8 @@ private:
     };
     HandPlacement handPlacement_;
     bool handMemory_=false;
-    int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、显示、可用。
+    int chainMode_=3; // 启动时选中可用时点；0/1/2/3 分别为默认、忽略、全部、可用。
+    bool pauseOnEmptySummon_=false;
     bool summoning_=false;
     quint32 chainCode_=0;
     QString eventText_;

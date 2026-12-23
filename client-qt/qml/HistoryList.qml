@@ -97,9 +97,9 @@ ListView {
         const first = itemAtIndex(readingIndex)
         if (first) {
             readingOffset = contentY - first.y
+            savedSerial = firstSerial
             readingKey = rowKey(readingIndex)
         }
-            savedSerial = firstSerial
     }
     function restore() {
         if (scrolling) return

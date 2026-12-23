@@ -366,6 +366,66 @@ private slots:
         c.setManagedUserRoot({});
         QVERIFY(!c.hasVoice());
     }
+    void impermanenceColumns() {
+        const auto mask=[](const DuelState& s){return s.info().value("impermanenceColumns").toInt();};
+        DuelState initial;
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800",
+                "3201000000000000000104000100000000","3222489900000000000008010800000000",
+                "35224899000008010801"})
+            initial.apply(QByteArray::fromHex(hex));
+        const auto resolve=[](DuelState& s){
+            for(const auto* hex:{"4622489900000801010008010000000001","530101040001","4701","4801"})
+                s.apply(QByteArray::fromHex(hex));
+        };
+        auto board=initial;
+        board.perspectivePlayer=1;
+        board.apply(QByteArray::fromHex("020b0000020000")); // 其他区域提示
+        QCOMPARE(mask(board),0);
+        resolve(board);
+        QCOMPARE(mask(board),0);
+        board.apply(QByteArray::fromHex("020b0000020000"));
+        QCOMPARE(mask(board),8);
+        for(const auto* hex:{"4901","4a","3222489900000801010010000100000000","290002"})
+            board.apply(QByteArray::fromHex(hex));
+        QCOMPARE(mask(board),8); // 入墓和进入结束阶段仍有效
+        board.perspectivePlayer=0;
+        QCOMPARE(mask(board),2);
+        for(const auto* hex:{"4623489900010800010108000000000001","4701","4801","020b0100010000","4901","4a"})
+            board.apply(QByteArray::fromHex(hex));
+        QCOMPARE(mask(board),18); // 对方最左列映射到我方最右列，兼容异画
+        auto resumed=initial;
+        resumed.resumeTurn(board);
+        QCOMPARE(mask(resumed),18);
+        board.apply(QByteArray::fromHex("2801"));
+        QCOMPARE(mask(board),0);
+        resumed.apply(QByteArray::fromHex("050001"));
+        QCOMPARE(mask(resumed),0);
+
+        // 发动方没有收到提示，只接受本环处理后目标的无效状态刷新。
+        const auto disabled=QByteArray::fromHex("070104000c0000000000080001000000");
+        auto mine=initial;
+        resolve(mine);
+        mine.apply(QByteArray::fromHex("4901"));
+        QCOMPARE(mask(mine),0);
+        mine.apply(disabled);
+        QCOMPARE(mask(mine),2);
+        for(const auto* hex:{"4c01","4b01","3222489900000801010010000100000000",
+                             "35010000000104000108","070104000c0000000000080001000000"}) {
+            auto failed=initial;
+            resolve(failed);
+            failed.apply(QByteArray::fromHex(hex));
+            failed.apply(QByteArray::fromHex("4901"));
+            failed.apply(disabled);
+            QCOMPARE(mask(failed),0);
+        }
+        auto hand=initial;
+        hand.apply(QByteArray::fromHex("3222489900000801010002000100000000"));
+        hand.apply(QByteArray::fromHex("3222489900000200010008010100000000"));
+        resolve(hand);
+        hand.apply(QByteArray::fromHex("4901"));
+        hand.apply(disabled);
+        QCOMPARE(mask(hand),0);
+    }
     void summonSoundFollowsOrigin() {
         DuelState initial;
         initial.apply(QByteArray::fromHex("040005401f0000401f000028000f0028000f00"));

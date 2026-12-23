@@ -29,6 +29,10 @@ AbstractButton {
     property var fieldHint: null
     property var targetHint: fieldHint?.motion === "target" ? fieldHint : null
     readonly property bool showingTarget: targetHint?.departed === true
+    readonly property bool flashingFace: showingTarget && [4, 8].includes(targetHint?.sourceLocation?.location)
+    // 只让卡面和底色一起明暗变化，框、数值和连锁标记保持可读。
+    readonly property real faceOpacity: flashingFace
+        ? 1 - (250 / 255) * (1 - Math.abs((targetHint.progress * 6) % 2 - 1)) : 1
     // 目标常显，来源只在悬停其目标时显示。兼任来源和目标的卡不向下传递高亮。
     readonly property bool isRelationTarget: enabled && !!cardData.instance && !!cardData.targetSources?.length
     readonly property bool relationFocused: enabled && !!cardData.instance && client.hoveredInstance > 0
@@ -47,7 +51,7 @@ AbstractButton {
     readonly property bool hoverRim: detailHovered && !emptySlot && (!!cardData.instance || !!waveSurface)
     readonly property bool artworkReady: surface.artworkReady
     readonly property bool emptySlot: cardData.empty === true
-    readonly property bool concealed: cardData.kind === "hidden"
+    readonly property bool concealed: Theme.opaqueBack(cardData, knownBackAmount, Window.window)
     implicitWidth: 70
     implicitHeight: implicitWidth * 254 / 177
     padding: 0
@@ -81,7 +85,7 @@ AbstractButton {
     }
     focusPolicy: Qt.NoFocus
     Accessible.name: cardData.name || "空卡位"
-    Accessible.description: cardData.inferred ? "位置为推测" : concealed ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
+    Accessible.description: cardData.inferred ? "位置为推测" : cardData.kind === "hidden" ? "身份未公开" : (knownBackAmount ? "里侧，身份已知" : "")
     property bool actionMenuOpen:false
     readonly property var hoverTip: tipLoader.item || tile.ToolTip
     // 按目标实例反查每一环。来源可能已因费用离开原区域，使用发动时公开的卡名和地点。
@@ -141,6 +145,7 @@ AbstractButton {
         }
     }
     background: Rectangle {
+        opacity: tile.faceOpacity
         radius: tile.stardustBack ? width * 0.04 : 2
         color: tile.emptySlot ? "#151e29" : (tile.concealed ? "#202c3a" : "#283240")
         border.width: 1
@@ -148,6 +153,7 @@ AbstractButton {
     }
     contentItem: CardFace {
         id: surface
+        opacity: tile.faceOpacity
         cardData: tile.cardData
         compact: tile.compact
         showName: tile.showName
@@ -179,7 +185,7 @@ AbstractButton {
                     anchors.fill: parent
                     visible: parent.status !== Image.Ready
                     color: "transparent"
-                    border.color: "#bb4658"
+                    border.color: Theme.negationEdge
                     border.width: Math.max(1, 3 * tile.markerScale)
                 }
             }
@@ -263,8 +269,8 @@ AbstractButton {
         readonly property real pulse: tile.relationFocused ? (Window.window?.relationPulse ?? 0) : 0
         // 只动边框，不改变卡图、蓝色发动流光或点击区域。
         scale: 1 - 0.10 * pulse
-        // 等待分批取对象时不提前亮框，只在自己的提示时段闪烁。
-        opacity: tile.targetHint ? (tile.showingTarget ? tile.targetHint.pulse : 0)
+        // 轮到这张卡时才亮框。场上闪卡面，其他区域沿用边框提示。
+        opacity: tile.flashingFace ? 1 : tile.targetHint ? (tile.showingTarget ? tile.targetHint.pulse : 0)
             : tile.trace && !tile.tracedTarget ? 0.28 : 1
         sourceComponent: Canvas {
             antialiasing: true

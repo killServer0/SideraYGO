@@ -91,6 +91,7 @@ AnimatedDialog {
         Rectangle {x:24;y:parent.height-1;width:parent.width-48;height:1;color:Theme.borderSoft}
     }
     component AccountInput: TextField {
+        readonly property Item tabFocusTarget: this === username ? password : username
         onTextEdited: if (!dialog.account.busy && dialog.account.error) dialog.account.cancel()
         implicitHeight:44
         leftPadding:13;rightPadding:13

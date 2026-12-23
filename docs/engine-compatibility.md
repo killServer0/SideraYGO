@@ -15,6 +15,12 @@
 
 涉及用户配置迁移时，读取 [开发交接的兼容说明](DEVELOPMENT_HANDOFF.md#6-兼容与后续注意事项) 和 [迁移验收](MIGRATION_VALIDATION.md)：保留中间版本退出登录状态，不覆盖已有最终配置，不重新导入已退出账号，不删除旧数据。测试使用独立设置与不透明密文；不输出敏感内容。
 
+### 重复的连锁候选
+
+`MSG_SELECT_CHAIN` 为同一效果保留多次触发，但候选中没有事件卡组、数值和原因。客户端只在同一询问中出现逐字节相同的可选发动项时读取当前脚本。仅对能定位到本卡唯一直接注册的延迟诱发或快速效果做判断。发动条件可以检查事件，费用、取对象和处理引用事件参数时必须保留选择。脚本缺失、复制效果、回调不明确和必发项均保留。客户端不执行脚本，也不根据描述文字推断等价。
+
+合并后保留首次出现的协议编号，其他项目仍按各自原始编号响应。选择是否发动和后续取对象照常进行。此判断依赖客户端脚本与服务器一致，无法证明任意 Lua 脚本等价。回归用例为 `activationDependsOnTriggerEvent` 和 `repeatedChainEventsKeepOriginalResponses`。
+
 ### 抽卡来源
 
 练习和录像从本地核心的抽卡处理器读取效果卡。只记录墓地或场上、除外、额外表侧的来源。临时缓存的抽卡帧可附带 `DSRC` 和小端 32 位卡号，客户端在验证和播放前剥离，旧缓存仍可读取。原始 YRP、网络协议和回放步号不变。
@@ -78,11 +84,11 @@ Windows 回放面板点击「导出为视频」时沿用当前播放倍速和视
 
 ### 聊天提示和表情
 
-收到 `STOC_CHAT` 后，发送者编号 8 及以上的消息只更新 `chatNotice`。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
+收到 `STOC_CHAT` 后，发送者编号 8 及以上的消息更新 `chatNotice`，每条都发出 `chatNoticeReceived`，即使内容相同也各飘过一次。玩家和观战者沿用原来的聊天记录与淘汰计数。不要按昵称识别系统。
 
 表情沿用普通聊天的 UTF-16LE 文本和结尾空字符。编码和顺序见 YGOMobile 的 [TextureLoader.EMOTICON_KEYS](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/render/field/TextureLoader.java) 和 [EmotionDialog](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/src/main/java/cn/garymb/ygomobile/ui/dialogs/lobby/EmotionDialog.java)。点选后发送一条独立编码，收到服务器回送后再展示。接收端在聊天气泡内按原顺序显示文字和已识别的表情，图片来自随包提供的 `qml/art/emotes/`。这套 PNG 由用户提供的去白边图集拆分，原始参考为 [YGOMobile 表情图集](https://github.com/fallenstardust/YGOMobile-cn-ko-en/blob/9a052c7cf174d4cd7012060e306e8395d8415ffb/mobile/assets/data/textures/extra/emoticons.png)。第三排按图集顺序将 `&rage` 显示为坏笑、`&sneaky` 显示为发怒，保留手机端的编码。
 
-用 `chatIsSeparateFromConnectionLog`、`chatAndTipUseLegacyWireFormat` 检查提示替换和发包。用 `test_chatNoticeAndEmotes`、`test_chatSenderStylesAndLongMessages` 和 `test_zLiveLayoutAndGraveRefresh` 核对滚动、草稿、混排及模拟房间收发。
+用 `chatIsSeparateFromConnectionLog`、`chatAndTipUseLegacyWireFormat` 检查重复提示和发包。用 `test_chatNoticeAndEmotes`、`test_chatSenderStylesAndLongMessages` 和 `test_zLiveLayoutAndGraveRefresh` 核对滚动、草稿、混排及模拟房间收发。
 
 ### 联机操作等待
 
@@ -111,7 +117,9 @@ YGOPro 服务端 `RequestField` 发送的空牌堆 `MSG_START`、一至两条 `M
 
 ### 对方手牌与盖卡推测
 
-「设置 → 外观 → 辅助功能」中的「设置 → 辅助功能」中的「明牌记录」默认关闭，选择保存在本机。开启后，联机对战中对方洗手时，只在参与该次洗牌且位置仍不确定的手牌间调换推测卡名。悬停开关或推测卡片时显示「位置为推测」。关闭后立即清除手牌和盖卡的位置推测，保留仍可确定位置的明牌。
+「设置 → 辅助功能」中的「明牌记录」默认关闭，选择保存在本机。开启后，联机对战中对方洗手时，只在参与该次洗牌且位置仍不确定的手牌间调换推测卡名。悬停开关或推测卡片时会提示位置为推测。关闭后立即清除手牌和盖卡的位置推测，保留仍可确定位置的明牌。
+
+同栏的「牌堆张数」和「已知牌透视」默认开启。关闭前者只隐藏双方牌堆上的数字。关闭后者时，已知里侧卡显示完整卡背，悬停仍可查看详情，公开展示时仍会翻开。这两项均不改变对局记录和可见信息的判定。
 
 从手牌盖到普通魔陷区时，按陷阱、速攻魔法、其他非场地魔法的顺序推测，同级优先沿用原位置。怪兽区和场地区分别只匹配怪兽和场地魔法。推测仅供显示，后续公开卡号时以实际卡号为准。
 

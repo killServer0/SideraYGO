@@ -26,6 +26,7 @@ struct DuelCard {
     quint32 reason = 0;
     int reasonCard = 0, summonedBy = -1, summonKind = 0, summonTurn = 0;
     bool fromFaceUpExtra = false;
+    bool flippedFromSet = false;
 };
 
 // 仅保存服务器授予当前连接的状态；不从卡组顺序推测未公开卡片。
@@ -34,6 +35,7 @@ public:
     using Zone = QVector<DuelCard>;
     void apply(const QByteArray& message);
     void resumeTurn(const DuelState& previous);
+    bool isImpermanenceHint(int player, quint32 mask) const;
     bool selectChainOption(int player, quint32 option);
     void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
@@ -104,6 +106,12 @@ private:
     int packedInstance(quint32 address) const;
     QMap<int,int> chainCards_;
     QMap<int,QVariantMap> chainLinks_;
+    // 以 0 号玩家从左到右的五列保存，切换视角只改变显示顺序。
+    int impermanenceColumns_ = 0;
+    struct PendingImpermanence {
+        int target = 0, column = 0;
+    } pendingImpermanence_;
+    void checkImpermanenceResolution(int link);
     QVector<QVariantMap> turnEffects_;
     QMap<quint32,int> procedureOrigins_[2];
     int selectedHandSummon_ = 0;

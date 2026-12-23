@@ -60,7 +60,7 @@ Item {
     readonly property string question: {
         if(theirs)return "对方思考中"
         if(responding) {
-            if(emptyResponse)return "无可发动"
+            if(emptyResponse)return "没有可以发动的效果"
             if(mandatory)return "发动必发效果"
             if(trigger)return "是否发动诱发效果？"
             // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
@@ -231,7 +231,7 @@ Item {
             y: chainQuestion.stacked ? 11 : (parent.height-height)/2
             width: Math.max(1, parent.width-40-(chainQuestion.stacked ? 0 : chainQuestion.controlsWidth+34))
             readonly property string plain: signalBar.sourceName ? signalBar.sourceName+"的效果发动"
-                : signalBar.chain && !signalBar.trigger ? signalBar.question : ""
+                : signalBar.chain && !signalBar.trigger && !signalBar.emptyResponse ? signalBar.question : ""
             textFormat: Text.StyledText
             text: signalBar.sourceName
                 ? signalBar.sourceName.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'<font color="#e0ebf5">的效果发动</font>'
@@ -258,8 +258,8 @@ Item {
                 width: Math.max(1,parent.width-chainButtons.width-12)
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property bool contextual: signalBar.responding && !signalBar.emptyResponse && !signalBar.chain && !signalBar.trigger
-                readonly property string plain: signalBar.emptyResponse ? "无可发动"
-                    : signalBar.chain && !signalBar.trigger ? "是否连锁？" : signalBar.question
+                readonly property string plain: signalBar.chain && !signalBar.trigger && !signalBar.emptyResponse
+                    ? "是否连锁？" : signalBar.question
                 textFormat: contextual ? Text.StyledText : Text.PlainText
                 text: contextual ? '<font color="#ffdb9f">' + signalBar.timing.replace(/&/g,"&amp;").replace(/</g,"&lt;")
                     + '</font>' + plain.slice(signalBar.timing.length) : plain
@@ -349,7 +349,7 @@ Item {
         readonly property bool docked: !!controller.responseHost && !controller.classic
         parent: docked ? controller.responseHost : signalBar
         readonly property real preferredScale: controller.sizes.cue / 100
-        // 极长的连锁卡名和「无可发动」可能同时出现。先按目标字号排版，超高才等比收小。
+        // 极长的连锁卡名和空响应提示可能同时出现。先按目标字号排版，超高才等比收小。
         scale: docked && height>0 ? Math.min(preferredScale,Math.max(0,parent.height-12)/height) : preferredScale
         readonly property bool response:signalBar.responding
         readonly property bool yielding:!docked && (response || signalBar.direct)

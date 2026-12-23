@@ -56,6 +56,16 @@ var number = "#f1f5ff"
 var tunerLevel = "#50ffcf"
 var increased = "#ade8d1"
 var decreased = "#edb0a8"
+// 无效卡片和无限泡影生效列共用两次放电、断电失色的节奏。
+var negationEdge = "#bb4658"
+var negationFlash = "#b8f4ff"
+function negationDischarge(progress) {
+    return Math.max(0, 0.78-Math.abs(progress-0.2)*12, 1-Math.abs(progress-0.39)*11)
+}
+function negationPowerLoss(progress) {
+    const t=Math.max(0,Math.min(1,(progress-0.43)/0.055))
+    return t*t*(3-2*t)
+}
 var link = "#a4c9ff"
 var badge = "#ed0c1933"
 var badgeBorder = "#593c6598"
@@ -96,6 +106,10 @@ function backIndex(player, location, card) {
 function showsKnownBack(card, opponentHand, replayMode) {
     if (card.empty || card.known === false || card.kind === "hidden") return false
     return opponentHand ? !replayMode && !card.publicHand : card.faceDown === true
+}
+// 只切换卡面绘制，保留已知身份供悬停读卡和操作使用。
+function opaqueBack(card, knownBackAmount, win) {
+    return card.kind === "hidden" || (knownBackAmount > 0 && win?.appearance?.showKnownArt === false)
 }
 var selected = "#adffe2"
 var operable = "#ffd360"

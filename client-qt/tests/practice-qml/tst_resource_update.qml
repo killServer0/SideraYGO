@@ -97,6 +97,9 @@ Item {
             ui.runningBuild = 2
             try {
                 updater.installedNotes = "【已安装】\n• 修复选卡问题。"
+                compare(ui.appearance.buildLabel,"Build 2")
+                updater.installedNotes = "【Build 1 Fix1】\n• 修复选卡问题。"
+                compare(ui.appearance.buildLabel,"Build 1 Fix1  ·  Build 2")
                 ui.appearance.configure()
                 tryCompare(settings, "opened", true)
                 mouseClick(findChild(settings.contentItem, "settingsTab-2"))

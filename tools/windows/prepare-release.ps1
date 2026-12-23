@@ -6,6 +6,8 @@ param(
     [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$BuildNumber,
     [Parameter(Mandatory)][Security.Cryptography.RSA]$SigningKey,
     [string]$EnginePath,
+    [string]$PreviousRelease,
+    [switch]$StageOnly,
     [string]$NotesPath = (Join-Path $PSScriptRoot "../../docs/release-notes/$BuildNumber.txt"),
     [string]$Launcher = (Join-Path $PSScriptRoot '../../SideraYGO.exe')
 )
@@ -24,6 +26,21 @@ $smoke = [regex]::Match([IO.File]::ReadAllText("$package\deployment-smoke.log"),
 if (-not $smoke.Success) { throw '运行包未通过离屏验证' }
 foreach ($name in @('SideraYGO.exe','SideraEngine.exe','LICENSE','THIRD_PARTY_NOTICES.md')) {
     if (-not [IO.File]::Exists("$package\$name")) { throw "缺少 $name" }
+}
+# 发行用上一版实际归档核对。旧版 Build 2 仅用于 CI 中的一次性签名夹具。
+if ($BuildNumber -ge 13) {
+    if (!$PreviousRelease) { throw '请用 -PreviousRelease 指定上一版正式发行归档' }
+    $prior = (Resolve-Path -LiteralPath $PreviousRelease).Path
+    $previousEnvelope = Get-Content -Raw -LiteralPath "$prior/assets/sidera-win-x64.json" | ConvertFrom-Json
+    $priorBytes = [Convert]::FromBase64String($previousEnvelope.manifest)
+    if (!$SigningKey.VerifyData($priorBytes,[Convert]::FromBase64String($previousEnvelope.signature),
+            [Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)) {
+        throw '上一版清单签名与本次发布公钥不一致'
+    }
+    $previous = [Text.Encoding]::UTF8.GetString($priorBytes) | ConvertFrom-Json
+    if ($previous.build -ne ($BuildNumber - 1)) { throw '上一版清单构建号不匹配' }
+    & python -B "$PSScriptRoot/../check_release_source.py" $prior $BuildNumber "$package/SideraYGO.exe" $output
+    if ($LASTEXITCODE) { throw '发布前源码或运行包检查失败，停止签名' }
 }
 $version = [guid]::NewGuid().ToString('N')
 $install = "$output\portable\build\sideraygo-portable"
@@ -80,9 +97,20 @@ $components = foreach ($group in $files) {
 }
 $manifest = @{ format='SideraYGO-win-x64-1'; build=$BuildNumber; notes=$notes; components=@($components) } | ConvertTo-Json -Depth 6 -Compress
 $bytes = [Text.Encoding]::UTF8.GetBytes($manifest)
-$signature = $SigningKey.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
-$envelope = @{ manifest=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($signature) } | ConvertTo-Json -Compress
-[IO.File]::WriteAllText("$assets\sidera-win-x64.json",$envelope)
+if ($BuildNumber -ge 13) {
+    $inputs = Get-Content -Raw -LiteralPath "$output/inputs.json" | ConvertFrom-Json
+    if ((Get-FileHash -LiteralPath "$program/SideraYGO.exe").Hash -ne $inputs.clientSha256) {
+        throw '检查后主程序发生变化，停止签名'
+    }
+}
+if ($StageOnly) {
+    [IO.File]::WriteAllBytes("$output/manifest.bin",$bytes)
+    Write-Output '待本机签名，未生成发布清单'
+} else {
+    $signature = $SigningKey.SignData($bytes,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $envelope = @{ manifest=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($signature) } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText("$assets\sidera-win-x64.json",$envelope)
+}
 [IO.File]::WriteAllText("$program\release.json",$state)
 # 不将开发机路径等本地日志信息带入发行目录。
 [IO.File]::WriteAllText("$program\deployment-smoke.log",$smoke.Value)

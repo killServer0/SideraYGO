@@ -1,0 +1,5 @@
+# 静态系统消息改回连续滚动的 chatNoticeLines。
+qml:chatSystemText
+# 同一套用例扩展为 targetFlashByLocation，分别验证场上卡面和牌堆边框。
+test:client-qt/tests/qml/tst_client.qml:onlyTargetOutlineFlashes
+test:client-qt/tests/qml/tst_client.qml:onlyTargetOutlineFlashes_data

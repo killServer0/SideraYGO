@@ -13,7 +13,12 @@ Item {
     readonly property bool sessionActive: !!session?.active
     onSessionActiveChanged: if (!sessionActive) chatInput.clear()
     property var entries: session.chatEntries
-    property string notice: session.chatNotice
+    onSessionChanged: notices.clear()
+    Connections {
+        target: panel.session?.chatNoticeReceived ? panel.session : null
+        function onChatNoticeReceived(text) { noticeView.enqueue(text) }
+    }
+    ListModel { id: notices }
     Rectangle {
         x: 12; y: -1; width: parent.width - 24; height: 1
         color: Theme.glassLine
@@ -30,7 +35,45 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 28
             Label { text: "聊天"; font.pixelSize: 16; font.weight: Font.DemiBold; color: Theme.text }
-            Item { Layout.fillWidth: true }
+            Item {
+                id: noticeView; objectName: "chatNoticeView"
+                Layout.fillWidth: true; implicitHeight: 28
+                Layout.leftMargin: 6
+                clip: true
+                readonly property bool connected: !!panel.session?.active
+                onConnectedChanged: if (!connected) notices.clear()
+
+                // 共用位移，后一条从右边缘或前一条末尾三字之后进入。
+                property real distance: 0
+                function enqueue(text) {
+                    const line = text.replace(/[\r\n\u2028\u2029]+/g, " ").trim()
+                    if (!line) return
+                    if (!notices.count) distance = 0
+                    const tail = lines.itemAt(lines.count - 1)
+                    const start = tail ? Math.max(width, tail.x + tail.width + 3 * tail.font.pixelSize) : width
+                    notices.append({message: line, origin: distance + start})
+                }
+                Repeater {
+                    id: lines; objectName: "chatNoticeLines"
+                    model: notices
+                    Text {
+                        required property string message
+                        required property real origin
+                        x: origin - noticeView.distance
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: message; textFormat: Text.PlainText; wrapMode: Text.NoWrap
+                        color: Theme.chatNotice; font.pixelSize: 13
+                    }
+                }
+                FrameAnimation {
+                    running: noticeView.visible && lines.count > 0
+                    onTriggered: {
+                        noticeView.distance += Math.min(frameTime, 0.1) * 78
+                        const first = lines.itemAt(0)
+                        if (first && first.x + first.width <= 0) notices.remove(0)
+                    }
+                }
+            }
             IconAction {
                 objectName: "chatReconnect"
                 Layout.preferredWidth: 28; Layout.preferredHeight: 28
@@ -50,33 +93,6 @@ Item {
                     width: 6; height: 6; radius: 3; color: Theme.gold
                 }
                 onClicked: chatMessages.showLatest()
-            }
-        }
-        Item {
-            visible: panel.notice.length > 0
-            Layout.fillWidth: true
-            implicitHeight: Math.ceil(noticeFont.lineSpacing) + 6
-            FontMetrics { id: noticeFont; font: noticeText.font }
-            Flickable {
-                id: noticeView; objectName: "chatNoticeView"
-                anchors.fill: parent; anchors.margins: 2
-                clip: true; boundsBehavior: Flickable.StopAtBounds
-                contentHeight: noticeText.height
-                interactive: contentHeight > height
-                ScrollBar.vertical: ScrollBar { policy: noticeView.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
-                Text {
-                    id: noticeText; objectName: "chatSystemText"
-                    x: 7; width: parent.width - 14
-                    height: Math.max(implicitHeight, noticeView.height)
-                    verticalAlignment: Text.AlignVCenter
-                    text: panel.notice; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                    color: Theme.chatNotice; font.pixelSize: 13
-                    horizontalAlignment: Text.AlignHCenter
-                    onTextChanged: {
-                        noticeView.cancelFlick()
-                        noticeView.contentY = 0
-                    }
-                }
             }
         }
         HistoryList {

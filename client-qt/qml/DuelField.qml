@@ -92,6 +92,7 @@ Item {
     property var collectionCounts:[]
     readonly property bool collecting: collectionCounts.length>0
     property double hintedZones: 0
+    property int impermanenceColumns: 0
     function presentationCenterFor(target) {
         // 场地外层都是普通布局项；逐层读取位置，建立祖先移动的绑定依赖。
         const scale = fitScale
@@ -293,6 +294,27 @@ Item {
                     cornerOpacity: field.homeMode ? 0.22 : 1
                     extraMonsters: field.scene.extraMonsters || []
                     cellOpacity: field.matOpacity * 2 / 3 * (countdown.active ? 0.32 : 1)
+                }
+                // 与格线共用透视，置于所有卡片、操作提示和点击区域下方。
+                Repeater {
+                    model: 5
+                    delegate: Loader {
+                        required property int index
+                        x: 180 + 128 * index; y: 40
+                        width: 128; height: 640
+                        enabled: false
+                        active: !field.homeMode && !field.collecting && !field.collectingPractice
+                            && Window.window?.appearance?.showImpermanenceColumns !== false
+                            && (field.impermanenceColumns & (1 << index)) !== 0
+                        opacity: field.duelCardOpacity
+                        sourceComponent: ImpermanenceColumn {
+                            columnIndex: parent.index
+                            objectName: "impermanenceColumn-" + columnIndex
+                            phaseTextVisible: columnIndex === 0 ? phaseIndicator.visible
+                                : field.interaction?.phaseOptions?.some(option => (option.phase === 512 ? 4 : 2) === columnIndex) ?? false
+                            playbackRate: field.playbackRate
+                        }
+                    }
                 }
                 Repeater {
                     id:zoneRows

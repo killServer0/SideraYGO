@@ -453,7 +453,7 @@ Item {
             property bool departed:false
             property real progress:0
             required property real rate
-            readonly property real pulse:0.15+0.85*Math.abs(Math.cos(progress*Math.PI*(duration*rate<200?1:3)))
+            readonly property real pulse:0.15+0.85*Math.abs(Math.cos(progress*Math.PI*(duration*rate<250?1:3)))
             SequentialAnimation {
                 running:true
                 PauseAnimation {duration:hint.delay}
@@ -493,6 +493,7 @@ Item {
             readonly property string backPath: Window.window?.appearance?.cardBacks?.sourceFor(backIndex) || ""
             property bool opponentHand: false
             readonly property bool knownSet: Theme.showsKnownBack(card, opponentHand)
+            readonly property bool concealed: Theme.opaqueBack(card, knownSet, Window.window)
             property string motion:"dissolve"
             property int instance:0
             property var from
@@ -502,12 +503,12 @@ Item {
             width:177;height:254
             transform:Matrix4x4 {matrix:Geometry.matrix(dissolve.from.corners)}
             // 同一张卡的 24 个碎片只解析一次卡面、监听一次高清图更新。
-            readonly property string maskSource: dissolve.knownSet ? Theme.backSource(dissolve.backPath, true) : ""
+            readonly property string maskSource: dissolve.knownSet && !dissolve.concealed ? Theme.backSource(dissolve.backPath, true) : ""
             CardImage {
                 id: dissolveFace
                 visible: false
-                record: dissolve.card
-                fallback:dissolve.card.kind==="hidden"?Theme.backSource(dissolve.backPath):(dissolve.card.image || "")
+                record: dissolve.concealed ? null : dissolve.card
+                fallback:dissolve.concealed ? Theme.backSource(dissolve.backPath) : (dissolve.card.image || "")
                 sourceSize:Qt.size(354,508); asynchronous:true; cache:true; mipmap:true
             }
             // 小片按错开的节奏向上收散，保留完整卡图直到各片开始离开。
@@ -814,9 +815,8 @@ Item {
             readonly property bool summoning:style==="summon" || style==="special"
             readonly property bool negated: style === "negate"
             // 两次短促放电后骤暗，整张卡同时失色。沿用消息时长和统一的退场时序。
-            readonly property real discharge: negated ? Math.max(
-                0, 0.78-Math.abs(progress-0.2)*12, 1-Math.abs(progress-0.39)*11) : 0
-            readonly property real powerLoss: negated ? animationSurface.smooth((progress-0.43)/0.055) : 0
+            readonly property real discharge: negated ? Theme.negationDischarge(progress) : 0
+            readonly property real powerLoss: negated ? Theme.negationPowerLoss(progress) : 0
             readonly property color lightColor:style==="special"?Theme.link:summoning?Theme.own:Theme.gold
             readonly property real entrance:1-Math.pow(1-Math.min(1,progress/0.26),3)
             readonly property real departure:animationSurface.smooth((progress-0.8)/0.2)
@@ -864,7 +864,7 @@ Item {
                         objectName: "powerCutShade"
                         anchors.fill: parent
                         visible: show.negated
-                        color: show.powerLoss > 0 ? "#050910" : "#b8f4ff"
+                        color: show.powerLoss > 0 ? "#050910" : Theme.negationFlash
                         opacity: show.powerLoss > 0
                             ? show.powerLoss*(0.72-0.6*animationSurface.smooth((show.progress-0.5)/0.19))
                             : 0.32*show.discharge
