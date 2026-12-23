@@ -141,3 +141,38 @@ New-Item -ItemType Directory -Path (Join-Path $orphanPath 'deck') | Out-Null
 & $cleaner -InstallPath $fixture
 if (-not (Test-Path (Join-Path $orphanPath 'SideraYGO.exe')) -or [IO.File]::ReadAllText((Join-Path $orphanPath 'deck/private.ydk')) -ne 'player data') { throw '版本中的玩家数据被清理' }
 Write-Output 'PASS: version with embedded player data is retained entirely'
+
+# 用真实文件锁阻止目录移动，在首次等待时解除占用，避免依赖测试机调度时间。
+$next = [guid]::NewGuid().ToString('N')
+$stage = New-Package $next
+$busy = [IO.File]::Open((Join-Path $stage 'SideraEngine.exe'), 'Open', 'Read', 'None')
+try {
+    & {
+        function Start-Sleep([int]$Milliseconds) {
+            Assert-Current $sixth
+            if ($Milliseconds -le 0) { throw '占用时未设置等待时间' }
+            $busy.Dispose()
+        }
+        & $publisher -StagingPath $stage -InstallPath $fixture -Version $next -ExpectedCurrent $sixth
+    }
+    Assert-Current $next
+    if ((Get-Content (Join-Path $fixture ".previous-$next")).Trim() -ne $sixth) { throw '重试后回退版本不正确' }
+    Write-Output 'PASS: transient staging lock releases before activation'
+} finally { $busy.Dispose() }
+
+$blocked = [guid]::NewGuid().ToString('N')
+$stage = New-Package $blocked
+$busy = [IO.File]::Open((Join-Path $stage 'SideraYGO.exe'), 'Open', 'Read', 'None')
+try {
+    $rejected = $false
+    try { & $publisher -StagingPath $stage -InstallPath $fixture -Version $blocked -ExpectedCurrent $next }
+    catch {
+        if (($_.Exception.GetBaseException().HResult -band 0xffff) -notin 5,32,33) { throw }
+        $rejected = $true
+    }
+    Assert-Current $next
+    if (!$rejected -or !(Test-Path $stage) -or (Test-Path (Join-Path $fixture "versions/$blocked"))) {
+        throw '持续占用时未保留原版本及暂存目录'
+    }
+    Write-Output 'PASS: persistent staging lock stops activation without changing the pointer'
+} finally { $busy.Dispose() }

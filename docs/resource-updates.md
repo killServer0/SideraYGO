@@ -90,7 +90,7 @@ python -B -m tools.gitee_release "$env:LOCALAPPDATA/SRDS/SideraYGO-Releases/win-
 
 #### 下次推送内容
 
-暂无。
+- 安装更新时，如果新版本文件被短暂占用，客户端会自动重试。持续占用时保留原版本。
 
 #### 已发布版本
 
