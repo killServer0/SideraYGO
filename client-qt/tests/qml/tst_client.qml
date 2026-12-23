@@ -3465,7 +3465,7 @@ Item {
         function test_zzzVideoWithChat(){
             const s=client.session,panel=item("replayPanel")
             const recorder={busy:false,progress:0,folder:"",error:"",chat:null,
-                start:function(first,last,rate,chat){this.chat=chat},clearError:function(){}}
+                start:function(first,last,rate,chat){this.chat=chat;this.range=[first,last,rate]},clearError:function(){}}
             try {
                 ui.width=1100;ui.height=760
                 panel.exporter=recorder
@@ -3475,15 +3475,47 @@ Item {
                 const box=item("videoWithChat")
                 waitForRendering(panel)
                 verify(box.visible && !box.checked)
+                verify(!findChild(panel,"saveCleanReplay"))
                 mouseClick(item("exportVideo"))
                 compare(recorder.chat,false)
                 mouseClick(box)
                 mouseClick(item("exportVideo"))
                 compare(recorder.chat,true)
-                mouseClick(item("toggleReplayChat"))
-                verify(item("replayChat").visible && !item("duelHistory").visible)
-                verify(!findChild(item("replayChat"),"chatInput").visible)
+                const chat=item("replayChat"), history=item("duelHistory")
+                verify(chat.visible && history.visible && panel.visible)
+                verify(!findChild(chat,"chatInput").visible)
+                verify(!findChild(panel,"toggleReplayChat"))
+                const messages=item("chatMessages")
+                tryCompare(messages,"count",2)
+                const originalSide=s.chatEntries[0].self
+                mouseClick(item("replaySwap"))
+                compare(s.chatEntries[0].self,!originalSide)
+                mouseClick(item("replaySwap"))
+                s.seekReplay(1)
+                tryCompare(messages,"count",1)
+                s.seekReplay(3)
+                tryCompare(messages,"count",2)
+                for(const size of test_layout_data()) {
+                    ui.width=size.w; ui.height=size.h
+                    waitForRendering(panel)
+                    verify(history.height>100 && chat.height>100,size.tag)
+                    verify(history.mapToItem(chat,0,history.height).y<=0,size.tag)
+                    verify(chat.mapToItem(panel,0,chat.height).y<=0,size.tag)
+                    for(const name of ["clipStart","clipEnd","videoWithChat","exportVideo","replayTakeover","replaySwap","replayExit"]) {
+                        const [x,y,w,h]=boundsOf(item(name),panel)
+                        verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag+" "+name)
+                    }
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-replay-"+size.tag+".png")
+                }
+                ui.width=1100;ui.height=760
+                waitForRendering(panel)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/chat-controls.png")
+                s.seekReplay(2)
+                mouseClick(item("clipStart"))
+                mouseClick(item("replayRate-0.5"))
+                mouseClick(item("exportVideo"))
+                compare(recorder.range,[2,3,0.5])
+                compare(recorder.chat,true)
                 ui.width=1920;ui.height=1080;ui.videoRendering=true
                 waitForRendering(panel.parent)
                 verify(item("chatPanel").visible && item("duelHistory").visible)
@@ -3502,25 +3534,43 @@ Item {
                 s.playReplay(false)
                 tryCompare(panel,"visible",true)
                 waitForRendering(panel)
-                mouseClick(item("exportVideo"))
-                compare(recorder.range,[1,41,1.5])
+                const button=item("exportVideo")
+                compare(button.text,"导出为视频")
+                compare(button.hint,"可在上方选择导出片段")
+                verify(!findChild(panel,"videoRate"))
+                mouseMove(button,button.width/2,button.height/2)
+                tryVerify(()=>button.ToolTip.visible)
+                compare(button.ToolTip.text,button.hint)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-export-hint.png")
+                for(const rate of [0.5,1,1.5,2,4]) {
+                    mouseClick(item("replayRate-"+rate))
+                    mouseClick(button)
+                    compare(recorder.range,[1,41,rate])
+                }
                 s.seekReplay(10)
                 mouseClick(item("clipStart"))
                 s.seekReplay(28)
                 mouseClick(item("clipEnd"))
                 s.swapReplayView()
                 s.seekReplay(14)
-                compare(item("exportVideo").text,"导出片段")
-                mouseClick(item("exportVideo"))
-                compare(recorder.range,[10,28,1.5])
+                compare(button.text,"导出为视频")
+                compare(item("clipStart").step,10)
+                compare(item("clipEnd").step,28)
+                mouseClick(button)
+                compare(recorder.range,[10,28,4])
                 compare(s.replayPosition,14)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-clip.png")
+                mouseClick(item("replayRate-2"))
+                mouseClick(button)
+                compare(recorder.range,[10,28,2])
                 panel.exporter=Object.assign({},recorder,{folder:"file:///example/"})
                 waitForRendering(panel)
                 verify(item("exportVideo").width>=item("exportVideo").implicitWidth)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-folder.png")
                 mouseClick(item("clipReset"))
                 verify(!panel.clipped)
+                mouseClick(button)
+                compare(panel.exporter.range,[1,41,2])
                 mouseClick(item("clipEnd"))
                 s.seekReplay(16)
                 mouseClick(item("clipStart"))
@@ -3551,6 +3601,14 @@ Item {
                     compare(panel.width,item("cardInformationPanel").width,"录像左右边栏等宽")
                     fuzzyCompare(panel.y+panel.height,panel.parent.height,1)
                     const before=positions()
+                    const row=["clipStart","replayPrevious","replayPlay","replayNext","clipEnd"]
+                    let edge=0
+                    for(const name of row) {
+                        const [x,y,w,h]=boundsOf(item(name),panel)
+                        verify(x>=edge-1 && x+w<=panel.width,size.tag+" "+name)
+                        fuzzyCompare(y+h/2,before[2][1]+before[2][3]/2,1)
+                        edge=x+w
+                    }
                     for(const [x,y,w,h] of before)
                         verify(x>=0 && y>=0 && w>0 && h>0 && x+w<=panel.width && y+h<=panel.height,size.tag)
                     for(const [i,j] of [[0,2],[2,4],[4,6],[6,7]])

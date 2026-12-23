@@ -1141,7 +1141,6 @@ ApplicationWindow {
                     }
                     DuelHistory {
                         objectName: "duelHistory"
-                        visible: !replayControls.showChat || window.videoRendering
                         readOnly: window.videoRendering
                         Layout.fillWidth: true; Layout.fillHeight: true
                         messages: window.session.historyGroups
@@ -1150,8 +1149,9 @@ ApplicationWindow {
                     Item {
                         id: replayChat
                         objectName: "replayChat"
-                        visible: window.replayLayout && replayControls.showChat && !window.videoRendering
-                        Layout.fillWidth: true; Layout.fillHeight: true
+                        visible: window.replayLayout && replayControls.availableChat && !window.videoRendering
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(210,activityPanel.height*0.22)
                     }
                 }
                 Rectangle {
@@ -1214,6 +1214,7 @@ ApplicationWindow {
                     width: parent.width
                     height: window.videoRendering ? (window.session.hasReplayChat ? parent.height*0.36 : 0)
                         : window.practiceLayout ? practiceControls.implicitHeight
+                        : replayChat.visible ? 302
                         : window.replayLayout ? Math.min(parent.height*0.48, 424) : parent.height*0.28
                     ReplayPanel {
                         id: replayControls

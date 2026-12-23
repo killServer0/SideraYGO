@@ -8,14 +8,8 @@ Rectangle {
     required property var session
     property var exporter: null
     property var engine: null
-    property bool showChat: false
-    property bool copyFailed: false
     readonly property bool availableChat: !!session.hasReplayChat
-    onAvailableChatChanged: {
-        showChat=false
-        withChat.checked=false
-        copyFailed=false
-    }
+    onAvailableChatChanged: withChat.checked=false
     property int firstStep: 1
     property int lastStep: 0
     readonly property int endStep: lastStep || session.replayLength
@@ -55,11 +49,39 @@ Rectangle {
         font.pixelSize: 14
         leftPadding: 2; rightPadding: 2
     }
+    component ClipBoundary: UiButton {
+        id: boundary
+        required property int step
+        width: 56; height: 48
+        anchors.verticalCenter: parent.verticalCenter
+        padding: 0
+        Accessible.name: text + "，第 " + step + " 步"
+        ToolTip.visible: hovered
+        ToolTip.text: "将当前步设为" + text
+        contentItem: Item {
+            Column {
+                anchors.centerIn: parent
+                spacing: 1
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: boundary.text
+                    font.pixelSize: 13; font.weight: Font.DemiBold
+                    color: boundary.hovered ? Theme.text : Theme.gold
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: boundary.step
+                    font.pixelSize: 14
+                    color: panel.clipped ? Theme.gold : Theme.secondary
+                }
+            }
+        }
+    }
     component Transport: UiButton {
         id: control
         required property string symbol
         property bool main: false
-        width: main ? 54 : 42
+        width: main ? transport.playSize : transport.stepSize
         height: width
         anchors.verticalCenter: parent.verticalCenter
         Accessible.name: text
@@ -82,19 +104,13 @@ Rectangle {
         spacing: 0
         RowLayout {
             Layout.fillWidth: true
+            visible: !panel.availableChat
             Layout.preferredHeight: 26
             spacing: 7
             ControlIcon { width: 20; height: 20; kind: "film"; ink: panel.accent }
             Label { text: "录像回放"; font.pixelSize: 16; font.bold: true; color: Theme.text }
             Item { Layout.fillWidth: true }
-            UiButton {
-                objectName: "toggleReplayChat"
-                visible: panel.availableChat
-                text: panel.showChat ? "记录" : "聊天"
-                flat: true; leftPadding: 3; rightPadding: 3
-                onClicked: panel.showChat=!panel.showChat
-            }
-            Rectangle { visible: !panel.availableChat; width: 6; height: 6; radius: 3; color: panel.playing ? panel.accent : Theme.muted }
+            Rectangle { width: 6; height: 6; radius: 3; color: panel.playing ? panel.accent : Theme.muted }
             Label {
                 text: panel.playing ? "播放中" : panel.atEnd ? "已结束" : "已暂停"
                 color: panel.playing ? panel.accent : Theme.secondary
@@ -180,9 +196,22 @@ Rectangle {
         }
         Item { Layout.fillHeight: true }
         Row {
+            id: transport
             Layout.alignment: Qt.AlignHCenter
+            Layout.leftMargin: -panel.inset
+            Layout.rightMargin: -panel.inset
             Layout.preferredHeight: 54
-            spacing: Math.min(26, panel.width * 0.08)
+            readonly property real playSize: Math.min(54, panel.width * 0.19)
+            readonly property real stepSize: Math.min(42, panel.width * 0.13)
+            spacing: Math.max(0, (panel.width - 16 - 2 * startMark.width - playSize - 2 * stepSize) / 4)
+            ClipBoundary {
+                id: startMark
+                objectName: "clipStart"; text: "片段起点"; step: panel.firstStep
+                onClicked: {
+                    panel.firstStep=panel.session.replayPosition
+                    if(panel.endStep<panel.firstStep)panel.lastStep=0
+                }
+            }
             Transport {
                 objectName: "replayPrevious"; text: "上一步"; symbol: "previous"
                 enabled: panel.session.replayPosition > 1
@@ -198,6 +227,13 @@ Rectangle {
                 objectName: "replayNext"; text: "下一步"; symbol: "next"
                 enabled: panel.session.replayPosition < panel.session.replayLength
                 onClicked: { panel.session.playReplay(false); panel.session.stepReplay() }
+            }
+            ClipBoundary {
+                objectName: "clipEnd"; text: "片段终点"; step: panel.endStep
+                onClicked: {
+                    panel.lastStep=panel.session.replayPosition
+                    if(panel.firstStep>panel.lastStep)panel.firstStep=1
+                }
             }
         }
         Item { Layout.fillHeight: true }
@@ -248,123 +284,42 @@ Rectangle {
         Item { Layout.fillHeight: true }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.borderSoft }
         Item { Layout.fillHeight: true }
-        RowLayout {
-            Layout.fillWidth: true; spacing: 3
-            UiButton {
-                objectName: "clipStart"
-                Layout.fillWidth: true; Layout.preferredWidth: 1
-                leftPadding: 2; rightPadding: 2; flat: true
-                text: "起点 " + panel.firstStep
-                ToolTip.visible: hovered
-                ToolTip.text: "将当前步设为起点"
-                onClicked: {
-                    panel.firstStep=panel.session.replayPosition
-                    if(panel.endStep<panel.firstStep)panel.lastStep=0
-                }
+        CheckBox {
+            Layout.alignment: Qt.AlignHCenter
+            visible: !panel.exporting && panel.availableChat
+            id: withChat; objectName: "videoWithChat"
+            text: "视频带聊天"
+            font.pixelSize: 13; padding: 0; spacing: 4
+            indicator: Rectangle {
+                width: 16; height: 16; y: (parent.height-height)/2
+                radius: 4; border.color: panel.accent; color: "transparent"
+                Label { anchors.centerIn: parent; text: "✓"; visible: withChat.checked; color: panel.accent }
             }
-            Label { text: "—"; color: Theme.muted }
-            UiButton {
-                objectName: "clipEnd"
-                Layout.fillWidth: true; Layout.preferredWidth: 1
-                leftPadding: 2; rightPadding: 2; flat: true
-                text: "终点 " + panel.endStep
-                ToolTip.visible: hovered
-                ToolTip.text: "将当前步设为终点"
-                onClicked: {
-                    panel.lastStep=panel.session.replayPosition
-                    if(panel.firstStep>panel.lastStep)panel.firstStep=1
-                }
-            }
-            IconAction {
-                objectName: "clipReset"
-                symbol: "reset"; text: "恢复整局"; iconSize: 15
-                enabled: panel.clipped
-                onClicked: panel.resetRange()
-            }
-        }
-        RowLayout {
-            Layout.fillWidth: true; spacing: 2
-            visible: panel.availableChat && !panel.exporting
-            CheckBox {
-                id: withChat; objectName: "videoWithChat"
-                text: "视频带聊天"
-                font.pixelSize: 13; padding: 0; spacing: 4
-                indicator: Rectangle {
-                    width: 16; height: 16; y: (parent.height-height)/2
-                    radius: 4; border.color: panel.accent; color: "transparent"
-                    Label { anchors.centerIn: parent; text: "✓"; visible: withChat.checked; color: panel.accent }
-                }
-                contentItem: Label { text: withChat.text; color: Theme.text; font: withChat.font; leftPadding: 20 }
-            }
-            Item { Layout.fillWidth: true }
-            UiButton {
-                objectName: "saveCleanReplay"
-                text: panel.copyFailed ? "保存失败，重试" : "另存无聊天录像"
-                font.pixelSize: 13; flat: true; leftPadding: 1; rightPadding: 1
-                onClicked: {
-                    panel.copyFailed=!panel.engine.saveCleanReplay(client.replayDirectory)
-                    if(!panel.copyFailed)Qt.openUrlExternally(client.replayDirectory)
-                }
-            }
+            contentItem: Label { text: withChat.text; color: Theme.text; font: withChat.font; leftPadding: 20 }
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 4
-            UiButton {
-                id: exportRate
-                objectName: "videoRate"
-                property real rate: 1.5
+            IconAction {
+                objectName: "clipReset"
                 visible: !panel.exporting
-                text: (panel.hasVideo ? "" : "视频 ")+rate+"×"
-                leftPadding: 6; rightPadding: 24
-                ControlIcon {
-                    anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter
-                    width: 16; height: 16; kind: "chevron"; ink: exportRate.labelInk
-                    rotation: rateMenu.visible ? 180 : 0
-                }
-                ToolTip.visible: hovered && !rateMenu.visible
-                ToolTip.text: "视频倍速"
-                onClicked: rateMenu.open()
-                Menu {
-                    id: rateMenu
-                    background: AstralGlass { floating: true; tintOpacity: 1 }
-                    width: 96
-                    y: -height
-                    Repeater {
-                        model: speed.rates
-                        MenuItem {
-                            required property real modelData
-                            objectName: "videoRate-"+modelData
-                            id: speedOption
-                            text: modelData+"×"
-                            contentItem: Label {
-                                text: speedOption.text
-                                horizontalAlignment: Text.AlignHCenter
-                                color: exportRate.rate === speedOption.modelData ? panel.accent : Theme.text
-                                font.bold: exportRate.rate === speedOption.modelData
-                            }
-                            background: Rectangle {
-                                color: speedOption.highlighted ? Theme.buttonHover : "transparent"
-                                Rectangle {
-                                    visible: exportRate.rate === speedOption.modelData
-                                    width: 2; height: parent.height; color: panel.accent
-                                }
-                            }
-                            onTriggered: exportRate.rate=modelData
-                        }
-                    }
-                }
+                enabled: panel.clipped
+                symbol: "reset"; text: "恢复整局"; iconSize: 16
+                onClicked: panel.resetRange()
             }
             IconAction {
                 objectName: "exportVideo"
                 Layout.fillWidth: true; caption: true; compactCaption: true
                 visible: !panel.exporting
-                text: panel.clipped ? "导出片段" : "导出整局"
+                text: "导出为视频"
                 symbol: "export"; iconSize: 16; idleInk: panel.accent
-                hint: "导出 MP4 视频 · 30 MB 以内"
-                onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,exportRate.rate,panel.availableChat && withChat.checked)
+                hint: "可在上方选择导出片段"
+                ToolTip.delay: 0
+                onClicked: if(panel.exporter)panel.exporter.start(panel.firstStep,panel.endStep,panel.session.replaySpeed,panel.availableChat && withChat.checked)
             }
             IconAction {
-                visible: !panel.exporting && panel.hasVideo
+                visible: !panel.exporting
+                enabled: panel.hasVideo
+                opacity: enabled ? 1 : 0
                 text: "打开视频目录"; symbol: "folder"; iconSize: 16
                 onClicked: Qt.openUrlExternally(panel.exporter.folder)
             }
@@ -379,20 +334,33 @@ Rectangle {
             }
         }
         Item { Layout.fillHeight: true }
-        PairButton {
-            objectName: "replayTakeover"; text: panel.engine?.busy ? "正在接管…" : "从此处接管"
-            caption: true; symbol: "play"; visible: !!panel.engine
-            enabled: !!panel.engine?.canTakeOverReplay
-            onClicked: panel.engine.takeOverReplay()
-        }
         Label {
             Layout.fillWidth: true; visible: !!panel.engine?.error
             text: panel.engine?.error || ""; color: Theme.error; wrapMode: Text.Wrap
         }
-        RowLayout {
-            Layout.fillWidth: true; spacing: 8
-            PairButton { objectName: "replaySwap"; text: "切换视角"; caption: true; symbol: "swap"; iconSize: 16; onClicked: panel.session.swapReplayView() }
-            PairButton { objectName: "replayExit"; text: "退出录像"; caption: true; symbol: "exit-practice"; iconSize: 16; onClicked: { if(panel.engine?.busy)panel.engine.cancel();else panel.session.leave() } }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: panel.availableChat ? 3 : 2
+            columnSpacing: 8; rowSpacing: 0
+            PairButton {
+                objectName: "replayTakeover"
+                Layout.columnSpan: panel.availableChat ? 1 : 2
+                text: panel.availableChat ? (panel.engine?.busy ? "接管中" : "接管")
+                    : panel.engine?.busy ? "正在接管…" : "从此处接管"
+                caption: true; symbol: "play"; visible: !!panel.engine
+                enabled: !!panel.engine?.canTakeOverReplay
+                onClicked: panel.engine.takeOverReplay()
+            }
+            PairButton {
+                objectName: "replaySwap"; text: panel.availableChat ? "视角" : "切换视角"
+                caption: true; symbol: "swap"
+                onClicked: panel.session.swapReplayView()
+            }
+            PairButton {
+                objectName: "replayExit"; text: panel.availableChat ? "退出" : "退出录像"
+                caption: true; symbol: "exit-practice"
+                onClicked: { if(panel.engine?.busy)panel.engine.cancel();else panel.session.leave() }
+            }
         }
     }
 }
