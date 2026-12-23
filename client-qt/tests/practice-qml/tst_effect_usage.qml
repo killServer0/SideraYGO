@@ -240,6 +240,16 @@ Item {
             ready()
             hover(item("card-"+ui.scene.ownMonsters[2].instance),code,data.first?"①②":"②",data.first?"terra-both":"terra-second")
         }
+        function test_distinguishLimitedDestruction() {
+            // 两段都写了破坏，只有场上发动的①每回合限一次。
+            room()
+            const code=35699
+            send("32"+le(code)+"000000000004020100000000",
+                 "46"+le(code)+"00040200000402"+le(code*16)+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),code,"①","limited-destroy")
+        }
         function test_marshmaoSummonTrigger() {
             room()
             const cat=10966439

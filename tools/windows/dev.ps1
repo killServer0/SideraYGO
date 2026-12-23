@@ -25,6 +25,16 @@ function Invoke-Native([string]$File, [string[]]$Arguments) {
 }
 
 function Invoke-ExtraTests {
+    # 日常运行包有完整快照时，用客户端定位规则检查新卡和脚本变化。CI 精简夹具不作全库统计。
+    if ((Test-Path 'build/sideraygo-portable/resources/active.json') -and (Get-Command node -ErrorAction SilentlyContinue)) {
+        $version = & node -p 'process.versions.node'
+        if ([version]$version -ge [version]'22.13.0') {
+            $report = 'build/effect-audit.json'
+            $audit = @('tools/effect_audit.mjs', '--output', $report)
+            if (Test-Path $report) { $audit += @('--compare', $report) }
+            Invoke-Native 'node' $audit
+        }
+    }
     Invoke-Native 'python' @('-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', '*_test.py')
     Invoke-Native 'python' @('-B', 'tests/replay_hand_visibility_test.py')
     foreach ($test in @('card_data_compat_test', 'deck_share_test')) {

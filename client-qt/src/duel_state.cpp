@@ -570,7 +570,7 @@ void DuelState::resumeTurn(const DuelState& previous) {
         auto link=chainLinks_.find(it.key());
         if(link!=chainLinks_.end() && link->value("code")==old.value("code")
            && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
-            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated"})
+            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase"})
                 if(old.contains(key))link->insert(key,old.value(key));
         } else if(old.value("confirmed").toBool())turnEffects_.append(old);
     }
@@ -605,6 +605,7 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player,
         if(!link.value("confirmed").toBool() || link.value("player").toInt()!=player
            || !matches(link.value("code").toUInt())) return;
         result.append(QVariantMap{{"description",link.value("description")},
+            {"phase",link.value("phase")},{"chain",link.value("number")},
             {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
             {"sameInstance",instance && link.value("instance").toInt()==instance},
@@ -919,7 +920,7 @@ void DuelState::parse(Reader& r) {
         if(source && code) reveal(p,*source,code);
         recordPublic(cp,code,source);
         chainCards_[link]=activeEffect_;chainCount=qMax(chainCount,link);
-        chainLinks_[link]={{"number",link},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
+        chainLinks_[link]={{"number",link},{"phase",phase},{"instance",activeEffect_},{"code",code & 0x7fffffff},{"description",desc},
             {"player",cp},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};
         if(cl==16) chainLinks_[link]["graveTop"]=int(zone(cp,16).size())-1;
         break;

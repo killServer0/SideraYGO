@@ -622,6 +622,17 @@ private slots:
         state.apply(QByteArray::fromHex("a0000400010763d5e250"));
         QVERIFY(used(0).isEmpty());
     }
+    void effectTimingSurvivesPhaseChange() {
+        DuelState state;
+        for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400",
+                "32e322c001000000000008020500040002","46e322c00100080205000802302e021c01",
+                "4701","4901","4a","290002"})state.apply(QByteArray::fromHex(hex));
+        const auto uses=state.effectUses(29369059,0,0);
+        QCOMPARE(uses.size(),1);
+        QCOMPARE(state.phase,0x200);
+        QCOMPARE(uses.first().toMap()["phase"].toInt(),4);
+        QCOMPARE(uses.first().toMap()["chain"].toInt(),1);
+    }
     void turnEffectHistoryFollowsReplay() {
         const QByteArray meta=R"({"players":["first","second"]})";
         QByteArray cache="YGEC1\n";wire::u32(cache,meta.size());cache+=meta;

@@ -805,6 +805,66 @@ TestCase {
         compare(hit(8,source+"\n"+source),null)
     }
 
+    function test_limitAndOriginDisambiguate() {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\n"
+            +"e:SetRange(LOCATION_MZONE)\ne:SetCountLimit(1)\ne:SetCategory(CATEGORY_DESTROY)\nc:RegisterEffect(e)"
+        const hit=(text,script=source,location=4)=>Effects.locate(text,{code,source:script,location},0,0,{sameInstance:true})
+        const first="①：1回合1次，以1张卡为对象才能发动。那张卡破坏。"
+        const other="②：这张卡被战斗破坏送去墓地的场合发动。场上1张卡破坏。"
+        compare(hit(first+"\n"+other)?.text,first)
+        compare(hit(first+"\n"+first.replace("①","②")),null)
+        const named="这个卡名的②的效果1回合只能使用1次。\n"+first+"\n②：自己主要阶段才能发动。场上1张卡破坏。"
+        compare(hit(named,source.replace("Limit(1)","Limit(1,id)"))?.text,named.split("\n")[2])
+        const hand="①：把这张卡从手卡丢弃才能发动。这个回合，自己可以在盖放的回合发动陷阱卡。"
+        const grave="②：这张卡在墓地存在的场合才能发动。场上1张卡破坏。"
+        const two="这个卡名的①②的效果1回合各能使用1次。\n"+hand+"\n"+grave
+        const a=source.replace("MZONE","HAND").replace("Limit(1)","Limit(1,id)").replace("e:SetCategory(CATEGORY_DESTROY)","")
+        const b=source.replace("MZONE","GRAVE").replace("Limit(1)","Limit(1,id+o)")
+        compare(hit(two,a+"\n"+b,2)?.text,hand)
+        compare(hit(two,a+"\n"+b,16)?.text,grave)
+        compare(hit(two,a+"\n"+b.replace("LOCATION_GRAVE","LOCATION_GRAVE+LOCATION_HAND"),2),null)
+        compare(hit(two,a+"\n"+b,4),null)
+        const legacy="1回合1次，可以把场上1张卡破坏。"
+        compare(hit(legacy)?.text,legacy)
+        compare(hit(legacy+"这张卡不会被战斗破坏。"),null)
+    }
+    function test_timingSeparatesIdenticalDescriptions() {
+        const text="这个卡名的①②的效果1回合各能使用1次。\n①：以1张卡为对象才能发动。那张卡破坏。\n②：自己结束阶段发动。自己抽1张。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1,id)\ne:SetCategory(CATEGORY_DESTROY)\nc:RegisterEffect(e)\n"
+            +"local f=e:Clone()\nf:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_TRIGGER_F)\nf:SetCode(EVENT_PHASE+PHASE_END)\n"
+            +"f:SetCountLimit(1,id+o)\nf:SetCategory(CATEGORY_DRAW)\nc:RegisterEffect(f)"
+        const hit=(phase,chain=1)=>Effects.locate(text,{code,source,location:4},0,0,{sameInstance:true,phase,chain})
+        compare(hit(0),null)
+        compare(hit(4)?.text,text.split("\n")[1])
+        compare(hit(4,2),null)
+        compare(hit(512)?.text,text.split("\n")[2])
+    }
+    function test_graveTriggerAndCost() {
+        const text="这个卡名的①②的效果1回合各能使用1次。\n①：把1张卡送去墓地才能发动。从卡组把1只怪兽特殊召唤。\n"
+            +"②：这张卡在墓地存在的状态，魔法卡被送去自己墓地的场合才能发动。这张卡特殊召唤。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1,id)\ne:SetCategory(CATEGORY_SPECIAL_SUMMON)\nc:RegisterEffect(e)\n"
+            +"local f=e:Clone()\nf:SetType(EFFECT_TYPE_FIELD+EFFECT_TYPE_TRIGGER_O)\nf:SetCode(EVENT_TO_GRAVE)\n"
+            +"f:SetRange(LOCATION_GRAVE)\nf:SetCountLimit(1,id+o)\nc:RegisterEffect(f)"
+        const hit=location=>Effects.locate(text,{code,source,location},0,0,{sameInstance:false})
+        compare(hit(4)?.text,text.split("\n")[1])
+        compare(hit(16)?.text,text.split("\n")[2])
+    }
+    function test_triggerZonesAndDuplicateEvents() {
+        const body="这个卡名的①②的效果1回合各能使用1次。\n①：这张卡送去墓地的场合才能发动。自己抽1张。\n②：以1张卡为对象才能发动。那张卡破坏。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_TRIGGER_O+EFFECT_TYPE_SINGLE)\n"
+            +"e:SetCode(EVENT_TO_GRAVE)\ne:SetCountLimit(1,id)\ne:SetCategory(CATEGORY_DRAW)\nc:RegisterEffect(e)\n"
+            +"local f=Effect.CreateEffect(c)\nf:SetType(EFFECT_TYPE_IGNITION)\nf:SetRange(LOCATION_PZONE)\n"
+            +"f:SetCountLimit(1,id+o)\nf:SetCategory(CATEGORY_DESTROY)\nc:RegisterEffect(f)"
+        const hit=(s,location)=>Effects.locate(body,{code,source:s,location},0,0,{sameInstance:false})
+        compare(hit(source,16)?.text,body.split("\n")[1])
+        compare(hit(source,8)?.text,body.split("\n")[2])
+        compare(hit(source.replace("PZONE","FZONE"),8)?.text,body.split("\n")[2])
+        compare(hit(source.replace("SINGLE","FIELD"),8),null)
+        compare(hit(source.replace("LOCATION_PZONE","LOCATION_HAND+LOCATION_GRAVE"),16),null)
+        compare(hit(source,0),null)
+    }
     function test_noDescriptionUsesActivationLocation() {
         // 连接栗子球的两个注册都没有 SetDescription，①解放自身后所在区域会变化。
         const body="1星怪兽1只\n这个卡名的②的效果1回合只能使用1次。\n"
