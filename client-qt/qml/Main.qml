@@ -979,7 +979,8 @@ ApplicationWindow {
                     visible: !window.preparingPractice && !window.videoRendering
                     width: Math.max(0, parent.width - 32)
                     height: duelInteraction.pileView.mainDeck ? Math.max(180,duelInteraction.pileView.deckHeight)
-                        : Math.max(212, window.reserveHeight, duelInteraction.pileView.extraHeight)
+                        : Math.max(duelInteraction.trayBaseHeight, duelInteraction.pileView.opened
+                            ? duelInteraction.pileView.layoutHeight : duelInteraction.gallery.layoutHeight)
                     x: (parent.width-width)/2
                     y: duelInteraction.cueCenter.y-height/2
                     AstralGlass {
@@ -1701,6 +1702,7 @@ ApplicationWindow {
         waiting:!!window.session.info.waiting
         presentationCenter: workspace.fieldCenter
         trayHost: reserve
+        trayBaseHeight: Math.max(212, window.reserveHeight)
         responseHost: responseDock
         edgeHost: fieldEdges
         chainMarkers: chainStrip

@@ -10,6 +10,7 @@ Item {
     property var session: client.session
     property var ownExtraCards: []
     property Item trayHost: interaction
+    property real trayBaseHeight: 178
     property Item responseHost
     property Item chainMarkers
     property bool classic: false
@@ -551,7 +552,7 @@ Item {
         x: interaction.chainInset
         width: parent.width - x
         anchors.bottom: parent.bottom
-        height: parent === interaction ? Math.max(178, extraHeight) : parent.height
+        height: parent === interaction ? Math.max(interaction.trayBaseHeight, layoutHeight) : parent.height
     }
     BottomTray {
         id: pileTray

@@ -1456,7 +1456,7 @@ Item {
             const cards=Array.from({length:42},(_,i)=>Object.assign({},client.cardInfo(89631139),{
                 code:89631139,index:i,instance:9000+i,sequence:i,known:true,faceDown:false,
                 relativePlayer:0,location:i%2 ? 16 : 32,available:2}))
-            const vertical=data.tag==="extra"
+            const vertical=["extra","overlay","selection"].includes(data.tag)
             let view, dialog, tray
             if(data.tag==="counters") {
                 testSession.request={serial:989,message:22,mode:"counters",title:"移除指示物",options:cards,counterRequired:2}
@@ -1490,10 +1490,13 @@ Item {
                 const plus=findChild(view,"counterPlus-0")
                 verify(plus.mapToItem(bar,0,plus.height).y<=0)
             } else if(vertical) {
-                const last=findChild(view,"extraDeckCard-9")
-                verify(last.mapToItem(bar,last.width,0).x<=0)
+                const prefix=data.tag==="extra" ? "extraDeckCard-" : data.tag==="selection" ? "galleryCard-" : "overlayCard-"
+                for(let i=0;i<cards.length;++i) {
+                    const tile=findChild(view,prefix+(data.tag==="overlay" ? 9000+i : i))
+                    verify(tile.mapToItem(bar,tile.width,0).x<=0.01)
+                }
             } else {
-                const edge=findChild(view,data.tag==="selection" ? "materialSource" : data.tag==="overlay" ? "overlayCard-9000" : "card-9000")
+                const edge=findChild(view,"card-9000")
                 verify(edge.mapToItem(bar,0,edge.height).y<=0)
             }
             // 从可见滑块两侧的透明留白分别按下，拖到另一端再拖回来。
@@ -7488,47 +7491,92 @@ Item {
                 }
             } finally {tray.close();bind.when=false}
         }
-        function test_onlySameSourceCandidatesOverlap() {
+        function verifyFlatCards(tray) {
+            const rail=findChild(tray,"galleryGrid")
+            const boxes=[]
+            fuzzyCompare(rail.contentWidth,rail.width,0.01)
+            for(const entry of tray.entries) {
+                const tile=findChild(tray,"galleryCard-"+entry.index)
+                const p=tile.mapToItem(rail.contentItem,0,0)
+                const label=findChild(tile.parent,"materialSource")
+                const bottom=label.visible ? label.mapToItem(rail.contentItem,0,label.height).y : p.y+tile.height
+                verify(tile.width>0 && tile.height>0 && p.x>=0 && p.y>=0)
+                verify(p.x+tile.width<=rail.width+0.01 && bottom<=rail.contentHeight+0.01)
+                verify(!label.visible || (!label.truncated && label.width===tile.width))
+                verify(tile.containmentMask.contains(Qt.point(tile.width-1,tile.height/2)))
+                for(const b of boxes)
+                    verify(b.right<p.x || p.x+tile.width<b.x || b.bottom<p.y || bottom<b.y,
+                           "卡图及来源标签之间必须留空")
+                boxes.push({x:p.x,y:p.y,right:p.x+tile.width,bottom})
+            }
+        }
+        function test_flatMaterialCandidates() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
             const tray=ctl.gallery, rail=findChild(tray,"galleryGrid")
             const options=[2,2,16,16,16,16,16,32,32].map((location,i)=>({
                 location,relativePlayer:i===5 || i===6 ? 1 : 0,instance:8400+i,index:10+i,sequence:i,code:89631139}))
             const tile=i=>findChild(tray,"galleryCard-"+(10+i))
-            const gap=(i,j)=>tile(j).parent.x-tile(i).parent.x-tile(i).width
             testSession.request={serial:951,message:15,min:1,max:1,options}
             tryCompare(tray,"opened",true)
             waitForRendering(board)
-            for(let i=1;i<9;++i)verify(gap(i-1,i)>0)
+            verifyFlatCards(tray)
+            compare(tile(0).parent.y,tile(8).parent.y)
             board.width=900
             waitForRendering(board)
-            for(let i=1;i<9;++i) {
-                const same=[1,3,4,6,8].includes(i)
-                verify(same ? gap(i-1,i)<0 : gap(i-1,i)>0)
-                const label=findChild(tile(i-1).parent,"materialSource")
-                verify(!label.truncated && label.width<=tile(i).parent.x-tile(i-1).parent.x+0.01)
-            }
-            mouseMove(tile(2),10,30)
-            tryVerify(()=>tile(2).hovered && tile(2).parent.z>tile(3).parent.z)
-            mouseClick(tile(3),4,30)
-            compare(testSession.answeredChoices,[13])
+            verifyFlatCards(tray)
+            verify(tile(0).parent.y<tile(8).parent.y)
+            compare(rail.contentHeight,rail.height)
+            mouseClick(tile(8),tile(8).width-3,30)
+            compare(testSession.answeredChoices,[18])
             testSession.request={serial:952,message:15,materialHint:511,min:2,max:4,options}
             tryCompare(tray,"requestSerial",952)
             mouseClick(tile(1),10,30)
             const divider=findChild(tray,"trayDivider")
             const title=findChild(tray,"trayTitleDivider")
-            verify(divider.visible && gap(1,0)>0 && gap(0,2)>0 && gap(2,3)<0)
+            verify(divider.visible && tile(1).parent.x+tile(1).width<divider.x)
             compare(divider.width,title.width)
             compare(divider.height,title.height)
             mouseClick(tile(3),10,30)
-            verify(gap(1,3)>0 && gap(3,0)>0 && gap(2,4)<0 && gap(4,5)>0)
+            compare(ctl.selected,[11,13])
+            verifyFlatCards(tray)
+            for(let i=0;i<9;++i)
+                verify(i===1 || i===3 ? tile(i).parent.x+tile(i).width<divider.x : tile(i).parent.x>divider.x)
             ctl.cancelOrFinish()
             compare(ctl.selected,[11])
-            verify(gap(2,3)<0)
+            verifyFlatCards(tray)
             ctl.cancelOrFinish()
-            verify(!divider.visible && gap(0,1)<0)
+            verify(!divider.visible)
             board.width=660
             waitForRendering(board)
-            verify(rail.contentWidth>rail.width && gap(4,5)>0 && gap(6,7)>0)
+            verifyFlatCards(tray)
+            verify(rail.contentHeight>rail.height)
+            rail.contentY=rail.contentHeight-rail.height
+            mouseClick(tile(8))
+            compare(ctl.selected,[18])
+            verifyFlatCards(tray)
+            rail.contentY=rail.contentHeight-rail.height
+            waitForRendering(board)
+            verify(tile(8).mapToItem(rail,0,0).y>=0,"浏览末行时左侧已选素材仍可撤回")
+            mouseClick(tile(8))
+            compare(ctl.selected,[])
+        }
+        function test_flatGalleryRequests() {
+            const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
+            const tray=ctl.gallery, rail=findChild(tray,"galleryGrid")
+            const options=Array.from({length:14},(_,index)=>({index,sequence:index,instance:5800+index,
+                code:89631139,location:16,relativePlayer:0}))
+            for(const message of [15,25,26,31,16]) {
+                testSession.request={serial:960+message,message,min:1,max:14,
+                    localOnly:message===31,revealedCards:message===31 ? options : [],
+                    options:message===16 ? options.map(o=>Object.assign({},o,{operationEffect:true})) : options}
+                if(message===16)ctl.openPendingEffects()
+                tryCompare(tray,"visible",true)
+                waitForRendering(board)
+                compare(tray.entries.length,14)
+                verifyFlatCards(tray)
+                compare(rail.contentHeight,rail.height)
+                verify(findChild(tray,"galleryCard-13").parent.y>findChild(tray,"galleryCard-0").parent.y)
+            }
         }
         function test_materialGroupsAndSources() {
             const board=createTemporaryObject(boardFixture,ui.contentItem), ctl=board.control
@@ -8004,29 +8052,6 @@ Item {
             compare(testSession.answeredSerial, 62)
             compare(testSession.answeredChoices, [7])
         }
-        function verifyExtraRow(tray, prefix) {
-            const rail=findChild(tray,"galleryGrid")
-            compare(rail.contentX,0)
-            compare(rail.contentWidth,rail.width)
-            let previousX, top
-            for(let i=0;i<15;++i) {
-                const card=findChild(tray,prefix+i)
-                verify(card && card.visible && card.width>0)
-                const p=card.mapToItem(rail,0,0)
-                if(!i) {
-                    top=p.y
-                    verify(p.x>=0)
-                } else {
-                    verify(p.x>previousX,"每张额外卡都应露出可点击的部分")
-                    fuzzyCompare(p.x-previousX,tray.stride,0.01)
-                }
-                fuzzyCompare(p.y,top,0.01)
-                fuzzyCompare(card.width/card.height,177/254,0.001)
-                verify(p.y>=0 && p.y+card.height<=rail.height)
-                previousX=p.x
-                verify(p.x+card.width<=rail.width,"第 "+(i+1)+" 张额外卡不能超过底栏右边界")
-            }
-        }
         function verifyExtraGrid(tray) {
             const rail=findChild(tray,"galleryGrid")
             compare(rail.contentX,0)
@@ -8098,10 +8123,13 @@ Item {
             testSession.request={serial:409,message:15,min:1,max:1,options:cards.map((card,index)=>Object.assign({},card,{index}))}
             tryCompare(ctl.gallery,"opened",true)
             waitForRendering(board)
-            verifyExtraRow(ctl.gallery,"galleryCard-")
-            compare(ctl.gallery.height,178)
-            compare(ctl.gallery.tileHeight,ctl.gallery.height-40)
-            verify(ctl.gallery.stride<ctl.gallery.tileWidth)
+            verifyFlatCards(ctl.gallery)
+            const rail=findChild(ctl.gallery,"galleryGrid")
+            compare(rail.contentHeight,rail.height)
+            const tile=i=>findChild(ctl.gallery,"galleryCard-"+i).parent
+            compare(tile(0).y,tile(9).y)
+            compare(tile(0).x,tile(10).x)
+            verify(tile(10).y>tile(0).y+tile(0).height)
             mouseClick(findChild(ctl.gallery,"galleryCard-14"))
             compare(testSession.answeredChoices,[14])
             compare(testSession.answeredSerial,409)
@@ -9256,7 +9284,7 @@ Item {
             waitForRendering(board)
             const rail=findChild(ctl.gallery,"galleryGrid")
             mouseClick(findChild(ctl.gallery,"galleryCard-2"))
-            rail.contentX=240
+            rail.contentY=240
             ctl.activateZone(0,16)
             tryCompare(ctl.pileView,"opened",true)
             waitForRendering(board)
@@ -9264,7 +9292,7 @@ Item {
             mouseClick(findChild(ctl.pileView,"trayPrimary"))
             tryCompare(ctl.gallery,"visible",true)
             waitForRendering(board)
-            compare(ctl.selected,[2]);compare(rail.contentX,240)
+            compare(ctl.selected,[2]);compare(rail.contentY,240)
             const confirm=findChild(ctl.gallery,"trayPrimary")
             verify(confirm.enabled && confirm.visible)
             mouseClick(confirm)
@@ -10096,15 +10124,15 @@ Item {
             tryCompare(ctl.gallery,"visible",true)
             const grid=findChild(ctl.gallery.contentItem,"galleryGrid")
             // 等待列表定位后再开始手动滚动。
-            tryVerify(()=>grid.contentWidth>grid.width+78)
+            tryVerify(()=>grid.contentHeight>grid.height+78)
             verify(first.visible && second.visible,JSON.stringify(strip.links))
             verifyFieldCenter(ctl.gallery)
             waitForRendering(grid)
             mouseClick(findChild(grid,"galleryCard-0"),8,40)
             compare(ctl.selected,[0])
-            grid.contentX=78
+            grid.contentY=78
             waitForRendering(grid)
-            compare(grid.contentX,78)
+            compare(grid.contentY,78)
             ctl.browseZone(1,16)
             tryCompare(ctl.pileView,"visible",true)
             verify(!ctl.gallery.visible && ctl.gallery.opened && first.visible && second.visible)
@@ -10112,8 +10140,8 @@ Item {
             ctl.pileView.close()
             verify(ctl.gallery.visible)
             compare(ctl.selected,[0])
-            compare(grid.contentX,78)
-            grid.contentX=0
+            compare(grid.contentY,78)
+            grid.contentY=0
             mouseClick(findChild(grid,"galleryCard-1"),8,40)
             tryVerify(()=>client.session.request.serial===undefined)
             testDriver.sendFixtureMessage("4802")
