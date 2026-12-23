@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Dialogs
 import "../../qml" as App
 
 Item {
@@ -161,13 +162,22 @@ Item {
                 testDriver.useTemporaryReplayLibrary(false)
             }
         }
+        function openTransfers() {
+            mouseClick(item("deckTransferButton"))
+            const menu=item("deckTransferMenu")
+            tryCompare(menu,"opened",true)
+            return menu
+        }
         function test_copyDeckLink() {
-            const button=item("copyDeckLink")
+            const menu=openTransfers()
+            const button=findChild(menu.contentItem,"copyDeckLink")
             verify(button.enabled)
             const expected=client.deckEditor.deckLink()
             verify(expected.startsWith("http://deck.ourygo.top/?ygotype=deck&v=1&d="))
             mouseClick(button)
             compare(button.symbol,"confirm")
+            tryCompare(menu,"visible",false)
+            compare(item("deckTransferButton").symbol,"confirm")
             // 离屏平台的剪贴板仅在测试进程内存在。
             const query=item("deckSearchInput")
             query.clear()
@@ -176,6 +186,94 @@ Item {
             query.clear()
             client.deckEditor.clear()
             verify(!button.enabled)
+        }
+        function test_transferFileDialogs() {
+            const editor=client.deckEditor
+            compare(editor.saveAs("File-Menu"),"")
+            const source=editor.file
+            for(const importing of [true,false]) {
+                const picker=item(importing ? "deckImportFileDialog" : "deckExportFileDialog")
+                const options=picker.options
+                picker.options=FileDialog.DontUseNativeDialog
+                picker.currentFolder=client.deckDirectory
+                try {
+                    const menu=openTransfers()
+                    mouseClick(findChild(menu.contentItem,importing ? "importDeckFile" : "exportDeckFile"))
+                    tryCompare(menu,"visible",false)
+                    tryCompare(picker,"visible",true)
+                    compare(picker.fileMode,importing ? FileDialog.OpenFile : FileDialog.SaveFile)
+                    verify(picker.nameFilters[0].includes("*.ydk"))
+                } finally {
+                    picker.close()
+                    picker.options=options
+                }
+                compare(editor.file,source)
+                verify(!editor.dirty)
+            }
+            compare(editor.recycleDeck(source),"")
+        }
+        function test_importLink() {
+            const editor=client.deckEditor, list=item("editorDeckList")
+            const link=editor.deckLink()+"&name=Link-Test"
+            verify(editor.add(89631139,2))
+            const count=list.count
+            const menu=openTransfers()
+            const control=name=>findChild(menu.contentItem,name)
+            verify(control("importDeckFile").visible && control("exportDeckFile").visible)
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-menu.png")
+            mouseClick(control("importDeckLink"))
+            const input=control("deckLinkInput"), submit=control("submitDeckLink")
+            tryCompare(input,"activeFocus",true)
+            verify(!submit.enabled)
+            input.text="invalid"
+            mouseClick(submit)
+            verify(!!menu.problem)
+            compare(input.text,"invalid")
+            compare(editor.data.side.length,1)
+            const discard=item("discardDeckChanges")
+            verify(!discard.visible)
+            input.text=link
+            compare(menu.problem,"")
+            keyClick(Qt.Key_Return)
+            tryCompare(discard,"opened",true)
+            const actions=findChild(discard.contentItem,"discardDeckActions")
+            verify(!!actions)
+            mouseClick(actions.children.find(child=>child.text==="返回编辑"))
+            tryCompare(discard,"visible",false)
+            verify(menu.visible && editor.dirty && editor.canUndo)
+            compare(input.text,link)
+            compare(list.count,count)
+            mouseClick(submit)
+            tryCompare(discard,"opened",true)
+            mouseClick(actions.children.find(child=>child.text==="放弃并继续"))
+            tryCompare(discard,"visible",false)
+            tryCompare(menu,"visible",false)
+            compare(list.count,count+1)
+            compare(list.currentValue,editor.file)
+            compare(editor.title,"Link-Test")
+            compare(editor.data.main,[46986414])
+            compare(editor.data.side,[])
+            verify(!editor.dirty && !editor.canUndo)
+            compare(editor.recycleDeck(editor.file),"")
+        }
+        function test_transferDismissal() {
+            const menu=openTransfers()
+            const control=name=>findChild(menu.contentItem,name)
+            mouseClick(control("importDeckLink"))
+            const field=control("deckLinkInput")
+            field.text="draft"
+            mouseClick(field,10,10,Qt.RightButton)
+            tryCompare(menu,"entering",false)
+            verify(menu.visible)
+            mouseClick(control("importDeckLink"))
+            compare(field.text,"draft")
+            mouseClick(item("editorCardMouse-0-0"),10,10,Qt.RightButton)
+            tryCompare(menu,"visible",false)
+            compare(client.deckEditor.data.main.length,1)
+            openTransfers()
+            verify(!menu.entering && !field.text)
+            testDriver.pressEscape(menu.contentItem)
+            tryCompare(menu,"visible",false)
         }
         function test_shortcutHelp() {
             const button = item("deckShortcutButton"), popup = item("deckShortcutPopup")

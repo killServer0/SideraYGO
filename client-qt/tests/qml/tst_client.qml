@@ -881,7 +881,18 @@ Item {
             verify(!input.visible)
             const bar=item("editorToolbar")
             const buttons=Array.from(bar.children).filter(c=>c.caption)
-            compare(buttons.map(c=>c.text),["撤销","排序","新建","重命名","删除","导入","导出","复制链接","另存为","保存"])
+            compare(buttons.map(c=>c.text),["撤销","排序","新建","重命名","删除","导入导出","另存为","保存"])
+            const transfer=item("deckTransferButton")
+            mouseClick(transfer)
+            const menu=item("deckTransferMenu")
+            tryCompare(menu,"opened",true)
+            const entries=["importDeckFile","importDeckLink","exportDeckFile","copyDeckLink"].map(name=>findChild(menu.contentItem,name))
+            compare(entries.map(e=>e.text),["从文件导入","从链接导入","导出为文件","导出为链接"])
+            for(let i=0;i<entries.length;++i) {
+                verify(entries[i].visible && entries[i].x===entries[0].x)
+                if(i)verify(entries[i].y>=entries[i-1].y+entries[i-1].height)
+            }
+            menu.close()
             for(const button of buttons) {
                 verify(button.visible && button.width>=button.implicitWidth-1,button.text)
                 verify(button.x+button.width<=bar.width,button.text)
@@ -9066,6 +9077,8 @@ Item {
             compare(item("deckSearchResults").count,2)
             compare(client.detail.code,53129443)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/series-editor.png")
+            // 筛选刚显示时尚未铺满检索栏，等布局完成后再点实际位置。
+            waitForRendering(filter)
             mouseClick(filter)
             tryCompare(filter,"visible",false)
             compare(item("deckSearchResults").count,client.cardCount)

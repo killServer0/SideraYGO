@@ -46,6 +46,8 @@ public:
     Q_INVOKABLE bool open(const QUrl& file);
     void openSnapshot(const DeckList& deck);
     Q_INVOKABLE QString deckLink() const;
+    Q_INVOKABLE bool validDeckLink(const QString& text) const;
+    Q_INVOKABLE QString importDeckLink(const QString& text);
     Q_INVOKABLE bool save(const QUrl& file);
     Q_INVOKABLE bool exportFile(const QUrl& file);
     Q_INVOKABLE QString suggestedCopyName() const;
@@ -93,6 +95,7 @@ private:
     QString libraryDirectory_;
     bool importExternal_=true;
     QString saveDirectory() const;
+    QString createLibraryDeck(const DeckList& cards,const QString& directory,const QString& base);
     QString checkLibraryFile(const QUrl& expected) const;
     std::function<bool(const QString&)> recycler_;
     void edited(const DeckList& previous);

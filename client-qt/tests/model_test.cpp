@@ -212,6 +212,68 @@ private slots:
         QVERIFY(doc.deckLink()!=saved);
         QVERIFY(doc.dirty() && doc.undo());
         QCOMPARE(doc.deckLink(),saved);
+        doc.setLibraryDirectory(dir.path());
+        QVERIFY(doc.validDeckLink(saved));
+        QCOMPARE(doc.importDeckLink(saved),QString());
+        QCOMPARE(doc.title(),QStringLiteral("青眼 &测试#1 (2)"));
+        QCOMPARE(doc.data(),cards.data());
+        QVERIFY(!doc.dirty() && !doc.canUndo());
+        QVERIFY(doc.open(doc.file()));
+        QCOMPARE(doc.data(),cards.data());
+    }
+    void importDeckLinkFormats() {
+        QTemporaryDir dir;
+        DeckDocument doc;doc.setLibraryDirectory(dir.path());
+        for(int size=1;size<=60;++size) {
+            DeckList cards;
+            for(int i=0;i<size;++i)cards.zones[0].append(10000000+i/3);
+            for(int i=0;i<size%16;++i)cards.zones[1].append(20000000+i);
+            doc.openSnapshot(cards);
+            const auto link=doc.deckLink();
+            QVERIFY(link.contains("&v=1&"));
+            QCOMPARE(doc.importDeckLink(link),QString());
+            QCOMPARE(doc.data(),cards.data());
+        }
+        DeckList legacy;
+        legacy.zones[0]={9,9,9,9,134217728};
+        legacy.zones[2]={0xffffffffu};
+        doc.openSnapshot(legacy);
+        auto link=doc.deckLink();
+        QVERIFY(link.contains("&v=0&"));
+        link.replace("http:","https:");
+        QCOMPARE(doc.importDeckLink("  "+link+"&name=..%2Fescape  "),QString());
+        QCOMPARE(doc.data(),legacy.data());
+        QVERIFY(doc.title().startsWith(QStringLiteral("导入的卡组")));
+        QCOMPARE(QFileInfo(doc.file().toLocalFile()).absolutePath(),dir.path());
+        doc.beginSide(legacy,legacy);
+        QVERIFY(!doc.importDeckLink(link).isEmpty());
+        doc.endSide();
+    }
+    void invalidDeckLinkPreservesDraft() {
+        QTemporaryDir dir;
+        DeckDocument doc;doc.setLibraryDirectory(dir.path());
+        DeckList cards;cards.zones[0]={14558127,89631139};
+        doc.openSnapshot(cards);
+        QCOMPARE(doc.saveAs("已保存"),QString());
+        const auto file=doc.file();
+        const auto good=doc.deckLink().section("&name=",0,0);
+        QVERIFY(doc.remove(0,0));
+        const auto draft=doc.data();
+        const QString prefix="http://deck.ourygo.top/?ygotype=deck&";
+        const QStringList invalid={"", "https://example.com/", good.chopped(1),good+"A",good+"&v=1",
+            prefix+"v=2",prefix+"v=1&d=AAA",prefix+"v=1&d=AAA!",prefix+"v=1&d=AQAAAAAAAA",
+            prefix+"v=0&main=1&main=2&extra=&side=",prefix+"v=0&main=1&extra=",
+            prefix+"v=0&main=1*91&extra=&side=",prefix+"v=0&main=0&extra=&side=",
+            prefix+"v=0&main=1*0&extra=&side=",prefix+"v=0&main=4294967296&extra=&side=",
+            prefix+"v=0&main=12_13**2&extra=&side=",prefix+"v=0&main=1&extra=&side=2*4294967295"};
+        for(const auto& link:invalid) {
+            QVERIFY2(!doc.validDeckLink(link),qPrintable(link));
+            QVERIFY(!doc.importDeckLink(link).isEmpty());
+            QCOMPARE(doc.file(),file);QCOMPARE(doc.data(),draft);
+            QVERIFY(doc.dirty() && doc.canUndo());
+        }
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(),1);
+        QVERIFY(doc.undo());QCOMPARE(doc.data(),cards.data());
     }
     void personalSoundSelection() {
         QTemporaryDir dir;QVERIFY(dir.isValid());

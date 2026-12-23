@@ -62,6 +62,7 @@ qt_add_qml_module(SideraYGO
     qml/DuelPromptGlass.qml qml/DuelPromptButton.qml qml/CounterPicker.qml qml/ActionBeam.qml qml/ResultFrame.qml qml/ResultHeading.qml
     qml/TurnSignal.qml qml/DuelActionLabel.qml qml/DuelRibbon.qml qml/DuelPromptFrame.qml qml/DockAccent.qml qml/DockFace.qml qml/WaitHeading.qml qml/AttackGlow.qml qml/DuelNumber.qml qml/ChainStrip.qml qml/ChainTrail.qml qml/Discharge.qml
     qml/GlassAction.qml qml/GlassInput.qml qml/OptionSwitch.qml qml/ConfirmationActions.qml
+    qml/DeckTransferMenu.qml
     qml/PhaseAction.qml qml/PhaseAnnouncement.qml
     qml/ChainMarkers.qml qml/ChainBadge.qml qml/ChainAurora.qml qml/ChatEmotes.js qml/DuelClock.qml qml/FieldCountdown.qml
     RESOURCES

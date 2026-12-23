@@ -184,7 +184,7 @@ FocusScope {
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: dialog.visible && dialog.enabled && dialog.editor.canUndo
-                 && !(dialog.Window.window.activeFocusItem instanceof TextInput) && !discardDialog.visible && !libraryDialog.visible
+                 && !(dialog.Window.window.activeFocusItem instanceof TextInput) && !discardDialog.visible && !libraryDialog.visible && !transfer.checked
         onActivated: dialog.editor.undo()
     }
     ColumnLayout {
@@ -382,20 +382,17 @@ FocusScope {
                 enabled: !!dialog.currentEntry
                 onClicked: libraryDialog.show("delete")
             }
-            IconAction { visible: !dialog.fromReplay; symbol: "import"; compactCaption: editorToolbar.narrow; caption: true; text: "导入"; hint: "导入卡组"; onClicked: dialog.withSavedDraft(() => openFile.open()) }
-            IconAction { symbol: "export"; compactCaption: editorToolbar.narrow; caption: true; text: "导出"; hint: "导出 YDK 文件"; onClicked: exportFile.open() }
-            IconAction {
-                objectName: "copyDeckLink"
-                symbol: copied.running ? "confirm" : "link"; compactCaption: editorToolbar.narrow; caption: true; text: "复制链接"; hint: "复制卡组链接"
-                enabled: editorToolbar.hasCards
-                onClicked: {
-                    linkText.text = dialog.editor.deckLink()
-                    linkText.selectAll()
-                    linkText.copy()
-                    copied.restart()
-                }
-                TextEdit { id: linkText; visible: false; readOnly: true; textFormat: TextEdit.PlainText }
-                Timer { id: copied; interval: 1200 }
+            DeckTransferMenu {
+                id: transfer
+                editor: dialog.editor
+                allowImport: !dialog.fromReplay
+                hasCards: editorToolbar.hasCards
+                onImportFileRequested: dialog.withSavedDraft(() => openFile.open())
+                onExportFileRequested: exportFile.open()
+                onImportLinkRequested: link => dialog.withSavedDraft(() => {
+                    if (transfer.importLink(link))
+                        dialog.preview = dialog.editor.sections.find(s => s.cards.length)?.cards[0] || ({})
+                })
             }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction {
@@ -594,9 +591,15 @@ FocusScope {
             }
         }
     }
-    FileDialog {id:openFile;title:"导入卡组到本地";nameFilters:["YGOPro 卡组 (*.ydk)"];onAccepted:dialog.editor.open(selectedFile)}
+    FileDialog {
+        id: openFile
+        objectName: "deckImportFileDialog"
+        title: "导入卡组到本地"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
+        onAccepted: dialog.editor.open(selectedFile)
+    }
     FileDialog {
         id: exportFile
+        objectName: "deckExportFileDialog"
         title: "导出卡组"; fileMode: FileDialog.SaveFile
         defaultSuffix: "ydk"; nameFilters: ["YGOPro 卡组 (*.ydk)"]
         onAccepted: if (dialog.editor.exportFile(selectedFile) && !dialog.fromReplay) {
@@ -730,6 +733,7 @@ FocusScope {
                 color: Theme.secondary; maximumLineCount: 3; elide: Text.ElideRight
             }
             ConfirmationActions {
+                objectName: "discardDeckActions"
                 cancelText: "返回编辑"
                 confirmText: "放弃并继续"; confirmIcon: "delete"
                 onCanceled: discardDialog.close()

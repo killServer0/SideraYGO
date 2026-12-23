@@ -10,6 +10,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QTextStream>
+#include <QUrlQuery>
 #include <algorithm>
 #include <utility>
 #include <QDateTime>
@@ -153,6 +154,91 @@ QString DeckDocument::deckLink() const {
     cards.side=copyZone(deck_.zones[2]);
     return QString::fromStdString(ygo::ExportDeckLink(cards, file_.isEmpty() ? std::string{} : title().toStdString()));
 }
+namespace {
+struct SharedDeck {
+    DeckList cards;
+    QString name;
+};
+
+bool appendCopies(QVector<quint32>& zone, quint32 code, uint copies) {
+    if(!code || !copies || copies>90-zone.size())return false;
+    for(uint i=0;i<copies;++i)zone.append(code);
+    return true;
+}
+
+// 对应 ExportDeckLink 的 v1。前两个字节是各区条目数，每条为 2 位数量和 27 位卡号。
+bool readCompactDeck(const QString& payload, DeckList& deck) {
+    const auto encoded=payload.toLatin1();
+    const auto bytes=QByteArray::fromBase64(encoded,QByteArray::Base64UrlEncoding|QByteArray::AbortOnBase64DecodingErrors);
+    if(bytes.size()<2 || bytes.toBase64(QByteArray::Base64UrlEncoding|QByteArray::OmitTrailingEquals)!=encoded)return false;
+    const int counts[]={quint8(bytes[0]),quint8(bytes[1])>>4,quint8(bytes[1])&15};
+    const int bits=16+29*(counts[0]+counts[1]+counts[2]);
+    if(bytes.size()!=(bits+7)/8)return false;
+    int offset=16;
+    auto read=[&](int width) {
+        quint32 value=0;
+        for(int i=0;i<width;++i,++offset)
+            value=(value<<1)|((quint8(bytes[offset/8])>>(7-offset%8))&1);
+        return value;
+    };
+    for(int z=0;z<3;++z)for(int i=0;i<counts[z];++i) {
+        const auto copies=read(2);
+        if(!appendCopies(deck.zones[z],read(27),copies))return false;
+    }
+    return read((8-bits%8)%8)==0;
+}
+
+std::optional<SharedDeck> parseDeckLink(const QString& text) {
+    if(text.size()>16384)return {};
+    const QUrl url(text.trimmed(),QUrl::StrictMode);
+    if(!url.isValid() || (url.scheme()!="http" && url.scheme()!="https") || url.host()!="deck.ourygo.top"
+       || !url.userInfo().isEmpty() || (!url.path().isEmpty() && url.path()!="/"))return {};
+    const QUrlQuery query(url);
+    auto field=[&](const QString& key) {
+        const auto items=query.allQueryItemValues(key,QUrl::FullyDecoded);
+        return items.size()==1 ? items.first() : QString{};
+    };
+    if(field("ygotype")!="deck")return {};
+    SharedDeck result;
+    const auto version=field("v");
+    if(version=="1") {
+        if(!readCompactDeck(field("d"),result.cards))return {};
+    } else if(version=="0") {
+        // v0 用下划线分隔卡号，重复数量写在星号后面。空区域也要保留。
+        for(int z=0;z<3;++z) {
+            const auto section=field(keys[z]);
+            if(section.isNull())return {};
+            if(section.isEmpty())continue;
+            for(const auto& entry:section.split('_')) {
+                const auto pair=entry.split('*');
+                if(pair.size()>2)return {};
+                for(const auto& part:pair)
+                    if(part.isEmpty() || !std::all_of(part.cbegin(),part.cend(),[](QChar c){return c>='0' && c<='9';}))return {};
+                if(!appendCopies(result.cards.zones[z],pair.first().toUInt(),pair.size()==2?pair.last().toUInt():1))return {};
+            }
+        }
+    } else return {};
+    if(result.cards.zones[0].isEmpty() && result.cards.zones[1].isEmpty() && result.cards.zones[2].isEmpty())return {};
+    result.name=playerFileBaseName(field("name"),".ydk");
+    if(result.name.isEmpty() || result.name.size()>230)result.name=QStringLiteral("导入的卡组");
+    return result;
+}
+}
+
+bool DeckDocument::validDeckLink(const QString& text) const {
+    return parseDeckLink(text).has_value();
+}
+
+QString DeckDocument::importDeckLink(const QString& text) {
+    if(siding_ || libraryDirectory_.isEmpty())return QStringLiteral("暂时无法导入卡组。");
+    const auto incoming=parseDeckLink(text);
+    if(!incoming)return QStringLiteral("请粘贴有效的卡组链接。");
+    const QDir folder(libraryDirectory_);
+    QString base=incoming->name;
+    for(int n=2;folder.exists(base+".ydk");++n)base=incoming->name+QString(" (%1)").arg(n);
+    return createLibraryDeck(incoming->cards,libraryDirectory_,base);
+}
+
 QString DeckDocument::title() const {return siding_?QStringLiteral("换备"):file_.isEmpty()?QStringLiteral("未命名卡组"):QFileInfo(file_.toLocalFile()).completeBaseName();}
 QVariantMap DeckDocument::fileTimes() const {
     const QFileInfo info(file_.toLocalFile());if(!info.isFile())return {};
@@ -236,15 +322,18 @@ QString DeckDocument::saveAs(const QString& name) {
     if(siding_ || libraryDirectory_.isEmpty())return QStringLiteral("暂时无法保存到卡组库。");
     const auto base=playerFileBaseName(name,".ydk");
     if(const auto problem=deckNameError(base);!problem.isEmpty())return problem;
-    const QDir folder(saveDirectory());
+    return createLibraryDeck(deck_,saveDirectory(),base);
+}
+QString DeckDocument::createLibraryDeck(const DeckList& cards,const QString& directory,const QString& base) {
+    const QDir folder(directory);
     const auto path=folder.filePath(base+".ydk");
     try {validateResourceLocation(path);}
     catch(const std::exception&){return QStringLiteral("不能保存到链接目录或链接文件。");}
     if(QFileInfo::exists(path))return QStringLiteral("已有同名卡组，请换一个名字。");
     const auto target=QUrl::fromLocalFile(path);
-    if(!folder.mkpath(".") || !writeNewPlayerFile(target,deck_.toYdk()))
+    if(!folder.mkpath(".") || !writeNewPlayerFile(target,cards.toYdk()))
         return QStringLiteral("无法新建卡组，请检查名称和目录权限。");
-    file_=target;saved_=deck_;dirty_=false;history_.clear();error_.clear();
+    deck_=cards;file_=target;saved_=deck_;dirty_=false;history_.clear();error_.clear();
     emit changed();return {};
 }
 QString DeckDocument::checkLibraryFile(const QUrl& expected) const {
