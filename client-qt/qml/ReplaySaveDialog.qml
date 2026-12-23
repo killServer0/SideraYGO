@@ -159,7 +159,7 @@ AnimatedDialog {
                 Layout.preferredHeight: 44
                 leftPadding: 0; rightPadding: 0
                 color: Theme.text; font.pixelSize: 16
-                placeholderText: "留空按时间命名"
+                placeholderText: dialog.games.find(game => game.id === dialog.selectedId)?.defaultName || "留空按时间命名"
                 selectByMouse: true
                 background: GlassInput { invalid: !!dialog.problem }
                 onTextEdited: dialog.problem = ""

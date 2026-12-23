@@ -60,6 +60,9 @@ quint64 ChatAnchor::key() const {
 namespace {
 constexpr int chatLimit=1024*1024;
 constexpr auto chatMagic="SIDCHAT1";
+// 压缩流后、可选的聊天尾段前保存比赛 UUID 和局次。旧客户端仍能直接读到聊天。
+constexpr auto gameMagic="SIDGAME1";
+constexpr int gameSize=16+4+8;
 int chatOffset(const QByteArray& bytes) {
     if(bytes.size()<45 || !(bytes[8]&1) || !bytes.endsWith(chatMagic))return -1;
     const auto length=qFromLittleEndian<quint32>(bytes.constData()+bytes.size()-12);
@@ -72,8 +75,9 @@ QByteArray withoutReplayChat(const QByteArray& replay) {
     const int offset=chatOffset(replay);
     return offset<0?QByteArray{}:replay.left(offset);
 }
-QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat) {
-    if(chat.isEmpty())return replay;
+QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game) {
+    const bool grouped=!game.match.isNull() && game.number>0 && game.number<=100;
+    if(chat.isEmpty() && !grouped)return replay;
     const int header=replay.startsWith("yrp2")?80:32;
     if(replay.size()<=header || chatOffset(replay)>=0)return replay;
     const auto payload=QJsonDocument(chat).toJson(QJsonDocument::Compact);
@@ -93,6 +97,8 @@ QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat) {
         qToLittleEndian<quint32>(quint32(size),replay.data()+16);
         replay.append(packed.constData(),length);
     }
+    if(grouped)replay+=game.match.toRfc4122()+wire::integer(game.number)+gameMagic;
+    if(chat.isEmpty())return replay;
     return replay+payload+wire::integer(payload.size())+chatMagic;
 }
 
@@ -132,8 +138,15 @@ ReplaySetup readReplaySetup(const QString& file) {
         if(result!=SZ_OK || dst!=size)throw wire::Error("录像解压失败");
         // 只有位于已消费压缩流以外的完整扩展才参与回放，损坏时保留原对局。
         const int offset=chatOffset(bytes);
-        if(offset>=0 && offset>=bytes.size()-body.size()+qsizetype(src))
+        const auto compressedEnd=bytes.size()-body.size()+qsizetype(src);
+        const auto tail=offset>=compressedEnd ? offset : bytes.size();
+        if(offset>=compressedEnd)
             setup.chat=QJsonDocument::fromJson(bytes.mid(offset,bytes.size()-offset-12)).array();
+        if(tail-gameSize>=compressedEnd && bytes.mid(tail-8,8)==gameMagic) {
+            const auto match=QUuid::fromRfc4122(bytes.mid(tail-gameSize,16));
+            const auto number=qFromLittleEndian<quint32>(bytes.constData()+tail-12);
+            if(!match.isNull() && number>=1 && number<=100)setup.game={match,int(number)};
+        }
         body=decoded;
     }
     if(body.size()>bodyLimit)throw wire::Error("录像内容过大");

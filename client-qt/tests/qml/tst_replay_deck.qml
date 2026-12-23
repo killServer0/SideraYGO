@@ -47,6 +47,37 @@ Item {
                 tryCompare(library,"visible",false)
             }
         }
+        function test_matchTabs() {
+            const library=findChild(ui,"replayLibrary")
+            const list=findChild(library.contentItem,"localReplayList")
+            testDriver.useMatchReplayLibrary(true)
+            try {
+                library.open()
+                tryCompare(library,"opened",true)
+                tryCompare(library.catalog,"busy",false)
+                tryCompare(list,"count",1)
+                tryVerify(()=>!!list.itemAtIndex(0))
+                const row=list.itemAtIndex(0)
+                compare(row.record.game,1)
+                compare(row.record.first.name,"Sirius")
+                const second=findChild(row,"replayGame-2")
+                verify(second && second.visible)
+                mouseClick(second)
+                tryCompare(row.record,"game",2)
+                compare(row.record.first.name,"Vega")
+                compare(row.record.first.opening[0],89631139)
+                compare(row.record.name,"note-2")
+                verify(!library.loading)
+                mouseClick(findChild(row,"replayGame-3"))
+                compare(row.record.game,3)
+                compare(row.record.name,"note-3")
+                verify(library.opened && !library.loading)
+            } finally {
+                library.close()
+                tryCompare(library,"visible",false)
+                testDriver.useMatchReplayLibrary(false)
+            }
+        }
         function test_openBothPlayersAndReturn() {
             const library=findChild(ui,"replayLibrary")
             const editor=findChild(ui,"deckEditorDialog")

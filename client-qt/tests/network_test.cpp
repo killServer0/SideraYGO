@@ -1032,6 +1032,65 @@ private slots:
         QVERIFY(!session.saveReplay(0,QUrl::fromLocalFile(dir.filePath("replay/"+name+".yrp"))));
         QCOMPARE(read(name),replay(2));
     }
+    void matchReplayDelivery_data() {
+        QTest::addColumn<bool>("batch");
+        QTest::newRow("one-at-a-time")<<false;
+        QTest::newRow("all-after-g3")<<true;
+    }
+    void matchReplayDelivery() {
+        QFETCH(bool,batch);
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        ClientController client;client.setManagedUserRoot(dir.path());client.setAutoSaveReplays(batch);
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray settings(20,0);settings[5]=1;
+        QByteArray packets=wire::packet(0x12,settings)+wire::packet(0x13,QByteArray(1,0)),later;
+        for(int n=1;n<=3;++n) {
+            packets+=wire::packet(0x15,{})+wire::packet(1,start(n%2));
+            if(n!=2)packets+=wire::packet(0x19,QByteArray(2,0)+wire::utf16(QString("chat%1").arg(n),6));
+            packets+=wire::packet(1,QByteArray::fromHex("050000"));
+            QByteArray yrp="yrp1";
+            for(int x:{0x1362,16,n,0,1700000000+n,0,0})wire::u32(yrp,x);
+            yrp+=wire::utf16("first",20)+wire::utf16("second",20);
+            for(int x:{8000,5,1,0,1,100+n,0,0,0})wire::u32(yrp,x);
+            if(n==2)packets+=wire::packet(0x17,"bad");
+            (batch?later:packets)+=wire::packet(0x17,yrp);
+            if(n<3)packets+=wire::packet(7,{});
+        }
+        peer->write(packets+later);QTRY_COMPARE(s.replays().size(),3);
+        QCOMPARE(s.unsavedReplayCount(),batch?0:3);
+        QUuid match;
+        for(int n:{3,1,2}) {
+            const auto game=s.replays().at(n-1).toMap();
+            QVERIFY(game["title"].toString().contains(QString("G%1").arg(n)));
+            const auto name=QDateTime::fromSecsSinceEpoch(1700000000+n).toString("yyyy-MM-dd HH-mm-ss")+QString(" G%1").arg(n);
+            if(!batch)QCOMPARE(client.saveLocalReplay(game["id"].toULongLong(),{})["name"].toString(),name);
+            const auto setup=readReplaySetup(dir.filePath("replay/"+name+".yrp"));
+            if(match.isNull())match=setup.game.match;
+            QVERIFY(!match.isNull());QCOMPARE(setup.game.match,match);QCOMPARE(setup.game.number,n);
+            QCOMPARE(setup.chat.size(),n==2?0:1);
+            if(n!=2)QCOMPARE(setup.chat.first().toArray().last().toString(),QString("chat%1").arg(n));
+        }
+        client.refreshReplays();
+        auto& index=*static_cast<ReplayIndex*>(client.replayIndex());QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.rowCount(),1);QCOMPARE(index.matched(),3);
+        QCOMPARE(index.get(0)["games"].toList(),QVariantList({1,2,3}));
+        QCOMPARE(index.get(0)["game"].toInt(),1);
+        index.selectGame(0,2);QCOMPARE(index.deck(0,0).zones[0].first(),102u);
+        auto file=index.get(0)["file"].toUrl();
+        QVERIFY(index.renameReplay(file,"final").isEmpty());
+        index.filter("final");QCOMPARE(index.matched(),1);QCOMPARE(index.get(0)["game"].toInt(),2);
+        index.filter("");QCOMPARE(index.get(0)["game"].toInt(),2);
+        client.refreshReplays();QTRY_VERIFY(!index.busy());QCOMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["name"].toString(),QString("final"));
+        index.setRecycler([&](const QString& path){return QFile::rename(path,dir.filePath("removed.yrp"));});
+        QVERIFY(index.deleteReplay(index.get(0)["file"].toUrl()).isEmpty());
+        QCOMPARE(index.get(0)["games"].toList(),QVariantList({1,3}));
+        QCOMPARE(index.get(0)["game"].toInt(),1);
+        client.setAutoSaveReplays(false);
+    }
     void autoSaveOnlyNewPlayerReplays() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         ClientController client;

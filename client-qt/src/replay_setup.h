@@ -1,6 +1,7 @@
 #pragma once
 #include <QByteArray>
 #include <QHash>
+#include <QUuid>
 #include <QJsonArray>
 #include <functional>
 #include <QString>
@@ -17,10 +18,15 @@ struct ChatAnchor {
     bool advance(int event);
     quint64 key() const;
 };
-QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat);
+struct ReplayGame {
+    QUuid match;
+    int number=0;
+};
+QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game={});
 QByteArray withoutReplayChat(const QByteArray& replay);
 struct ReplaySetup {
     QJsonArray chat;
+    ReplayGame game;
     quint32 magic, seed, startTime, options;
     quint32 seeds[8]{};
     QString first, second;

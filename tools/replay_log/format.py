@@ -73,6 +73,15 @@ class Replay:
         if flags & 1:
             if not 0 < size <= 0x80000:
                 raise ReplayError("解压长度超出原生录像限制")
+            # Sidera 的可选尾段位于原生压缩流之外，不能当成额外响应交给解码器。
+            if body.endswith(b"SIDCHAT1") and len(body) > 12:
+                length = int.from_bytes(body[-12:-8], "little")
+                if 0 < length <= 1024 * 1024 and length + 12 < len(body):
+                    body = body[:-12-length]
+            if body.endswith(b"SIDGAME1") and len(body) > 28:
+                number = int.from_bytes(body[-12:-8], "little")
+                if 0 < number <= 100 and any(body[-28:-12]):
+                    body = body[:-28]
             lc, lp, pb = props[0] % 9, props[0] // 9 % 5, props[0] // 45
             dictionary = int.from_bytes(props[1:5], "little")
             if pb > 4 or lc + lp > 4 or dictionary > 64 * 1024 * 1024:

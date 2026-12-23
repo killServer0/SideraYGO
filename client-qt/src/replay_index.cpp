@@ -89,6 +89,24 @@ struct DeckNaming {
     }
 };
 
+// 已改名的旧录像保持原始字节。只给有对应开局时间且内容完全一致的文件补上局次。
+using LegacyGames=QHash<quint32,QHash<QByteArray,ReplayGame>>;
+LegacyGames loadLegacyGames(const QString& directory) {
+    QFile file(QDir(directory).filePath("replay-matches.json"));
+    if(!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024)return {};
+    LegacyGames games;
+    for(const auto& value:QJsonDocument::fromJson(file.readAll()).array()) {
+        const auto item=value.toObject();
+        const auto match=QUuid(item.value("match").toString());
+        const int number=item.value("game").toInt();
+        const auto hash=QByteArray::fromHex(item.value("sha256").toString().toLatin1());
+        const auto start=item.value("started").toInteger();
+        if(!match.isNull() && number>0 && number<=3 && hash.size()==32 && start>0 && start<=0xffffffffLL)
+            games[quint32(start)].insert(hash,{match,number});
+    }
+    return games;
+}
+
 QVariantMap summarizePlayer(const ReplaySetup& setup,int seat,const CardCatalog& catalog,
                             const DeckNaming& naming,QStringList& keywords) {
     const auto name=(seat?setup.second:setup.first).simplified();
@@ -129,7 +147,7 @@ void ReplayIndex::clear() {
         watcher_=nullptr;
     }
     beginResetModel();
-    entries_.clear();visible_.clear();directory_.clear();
+    entries_.clear();visible_.clear();matchRows_.clear();matched_=0;directory_.clear();
     endResetModel();
     emit progressChanged();
 }
@@ -159,6 +177,7 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     watcher_->setFuture(promise.future());
     emit progressChanged();
     QThreadPool::globalInstance()->start([directory,catalog,website=websiteTitles_,work=std::move(promise)]() mutable {
+        const auto legacy=loadLegacyGames(directory);
         const auto naming=website?DeckNaming{}:DeckNaming::load(directory);
         const auto ids=loadReplayCardIds(QDir(directory).absoluteFilePath(".."));
         Batch batch;
@@ -182,6 +201,16 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
                 }
                 const auto oldCodes=setup.resolveCardIds(ids,[&](quint32 code){return !catalog.cardName(code).isEmpty();});
                 for(auto code:oldCodes)keywords<<QString::number(code);
+                if(setup.game.match.isNull() && legacy.contains(setup.startTime)) {
+                    QFile source(record["file"].toUrl().toLocalFile());
+                    if(source.open(QIODevice::ReadOnly) && source.size()==record["size"].toLongLong()) {
+                        const auto hash=QCryptographicHash::hash(source.read(2*1024*1024),QCryptographicHash::Sha256);
+                        setup.game=legacy.value(setup.startTime).value(hash);
+                    }
+                }
+                entry.match=setup.game.match;
+                entry.number=setup.game.number;
+                if(entry.number)keywords<<QStringLiteral("G%1").arg(entry.number);
                 if(setup.startTime) {
                     const auto time=QDateTime::fromSecsSinceEpoch(setup.startTime).toString("yyyy-MM-dd HH:mm:ss");
                     record.insert("started",time);
@@ -229,11 +258,11 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
     const auto stale=QStringLiteral("录像已变动，请重新打开录像库后再试。");
     const QDir root(directory_);
     if(directory_.isEmpty() || root.dirName()!="replay")return stale;
-    const auto it=std::find_if(visible_.cbegin(),visible_.cend(),[&](int i){
-        return entries_.at(i).record.value("file").toUrl()==file;
+    const auto it=std::find_if(visible_.cbegin(),visible_.cend(),[&](const Row& row){
+        return entries_.at(row.current()).record.value("file").toUrl()==file;
     });
     if(it==visible_.cend())return stale;
-    const int row=int(it-visible_.cbegin()),id=*it;
+    const int row=int(it-visible_.cbegin()),id=it->current();
     const auto& record=entries_.at(id).record;
     const QFileInfo src(file.toLocalFile());
     if(!src.isFile() || src.suffix().compare("yrp",Qt::CaseInsensitive) || !inPlayerDirectory(directory_,file)
@@ -266,19 +295,16 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
             return {};
         }
     }
-    beginRemoveRows({},row,row);
-    visible_.removeAt(row);
-    if(action==Action::Delete) {
-        entries_.removeAt(id);
-        for(auto& i:visible_)if(i>id)--i;
-    }
-    endRemoveRows();
+    beginResetModel();
+    if(action==Action::Delete)entries_.removeAt(id);
+    rebuildRows();
+    endResetModel();
     emit progressChanged();
     return {};
 }
 
 void ReplayIndex::append(const Batch& batch) {
-    QList<int> added;
+    const int first=scanned();
     for(auto entry:batch) {
         if(websiteTitles_)for(int seat=0;seat<2;++seat) {
             const auto name=titles_.value(entry.keys[seat]).toObject().value("name").toString();
@@ -287,15 +313,58 @@ void ReplayIndex::append(const Batch& batch) {
             auto player=entry.record.value(side).toMap();
             player["series"]=name;entry.record[side]=player;
         }
-        if(matches(entry))added.append(scanned());
         entries_.append(entry);
     }
-    if(!added.isEmpty()) {
-        beginInsertRows({},rowCount(),rowCount()+int(added.size())-1);
-        visible_.append(added);
-        endInsertRows();
-    }
+    addRows(first,true);
     emit progressChanged();
+}
+
+void ReplayIndex::rebuildRows() {
+    visible_.clear();matchRows_.clear();matched_=0;
+    addRows(0,false);
+}
+
+void ReplayIndex::addRows(int first,bool notify) {
+    // 同一场可跨扫描批次，甚至按 G3、G1、G2 保存。首行位置沿用最近保存时间。
+    const int existing=rowCount();
+    QList<Row> added;
+    QSet<int> changed;
+    for(int id=first;id<scanned();++id) {
+        const auto& entry=entries_.at(id);
+        if(!matches(entry))continue;
+        ++matched_;
+        const auto match=entry.match;
+        const int number=entry.number;
+        int row=matchRows_.value(match,-1);
+        auto at=[&](int i)->Row& {return i<existing?visible_[i]:added[i-existing];};
+        // 重复保存的同一小局保留为独立副本，不覆盖任何文件。
+        if(row<0 || at(row).games.contains(number)) {
+            const int next=existing+int(added.size());
+            if(row<0 && !match.isNull())matchRows_.insert(match,next);
+            row=next;
+            added.append(Row{});
+        }
+        auto& group=at(row);
+        group.games.insert(number,id);
+        const int choice=choices_.value(match);
+        group.selected=group.games.contains(choice)?choice:group.games.firstKey();
+        if(row<existing)changed.insert(row);
+    }
+    if(!added.isEmpty()) {
+        if(notify)beginInsertRows({},existing,existing+int(added.size())-1);
+        visible_.append(added);
+        if(notify)endInsertRows();
+    }
+    for(int row:changed)emit dataChanged(index(row),index(row),{Qt::UserRole});
+}
+
+void ReplayIndex::selectGame(int row,int number) {
+    if(row<0 || row>=rowCount())return;
+    auto& group=visible_[row];
+    if(!group.games.contains(number) || !number)return;
+    group.selected=number;
+    choices_.insert(entries_.at(group.current()).match,number);
+    emit dataChanged(index(row),index(row),{Qt::UserRole});
 }
 
 void ReplayIndex::saveTitles() {
@@ -307,11 +376,10 @@ void ReplayIndex::saveTitles() {
 }
 
 void ReplayIndex::applyTitles(const QSet<QString>& keys) {
-    QList<int> visible;
-    int first=-1,last=-1;
+    bool changed=false,refilter=false;
     for(int i=0;i<entries_.size();++i) {
         auto& entry=entries_[i];
-        bool changed=false;
+        const bool before=matches(entry);
         for(int seat=0;seat<2;++seat) {
             if(!keys.contains(entry.keys[seat]))continue;
             const auto name=titles_.value(entry.keys[seat]).toObject().value("name").toString();
@@ -321,16 +389,12 @@ void ReplayIndex::applyTitles(const QSet<QString>& keys) {
             player["series"]=name;entry.record[side]=player;
             changed=true;
         }
-        if(!matches(entry))continue;
-        if(changed) {
-            last=int(visible.size());
-            if(first<0)first=last;
-        }
-        visible.append(i);
+        if(before!=matches(entry))refilter=true;
     }
-    if(visible!=visible_) {
-        beginResetModel();visible_=std::move(visible);endResetModel();
-    } else if(first>=0)emit dataChanged(index(first),index(last),{Qt::UserRole});
+    if(refilter) {
+        beginResetModel();rebuildRows();endResetModel();
+        emit progressChanged();
+    } else if(changed && rowCount())emit dataChanged(index(0),index(rowCount()-1),{Qt::UserRole});
 }
 
 void ReplayIndex::requestTitles() {
@@ -401,18 +465,27 @@ void ReplayIndex::filter(const QString& text) {
     if(terms==terms_)return;
     beginResetModel();
     terms_=terms;
-    visible_.clear();
-    for(int i=0;i<scanned();++i)if(matches(entries_.at(i)))visible_.append(i);
+    rebuildRows();
     endResetModel();
+    emit progressChanged();
 }
 
 QVariantMap ReplayIndex::get(int row) const {
-    return row>=0 && row<rowCount()?entries_.at(visible_.at(row)).record:QVariantMap{};
+    if(row<0 || row>=rowCount())return {};
+    const auto& group=visible_.at(row);
+    auto record=entries_.at(group.current()).record;
+    if(group.selected) {
+        QVariantList games;
+        for(int number:group.games.keys())games.append(number);
+        record.insert("games",games);
+        record.insert("game",group.selected);
+    }
+    return record;
 }
 
 DeckList ReplayIndex::deck(int row,int seat) const {
     if(row<0 || row>=rowCount() || seat<0 || seat>1)return {};
-    return entries_.at(visible_.at(row)).decks[seat];
+    return entries_.at(visible_.at(row).current()).decks[seat];
 }
 
 QVariant ReplayIndex::data(const QModelIndex& index,int role) const {

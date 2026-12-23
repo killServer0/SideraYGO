@@ -1,6 +1,7 @@
 """协议推进回归：python -B -m unittest discover -s tests -p replay_log_test.py。"""
 from pathlib import Path
 import struct
+import lzma
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -91,6 +92,19 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(r.seed, 123)
         self.assertEqual(r.seeds, ())
         self.assertEqual(r.responses, [b"\x01\0\0\0"])
+
+    def test_match_and_chat_metadata_after_compressed_stream(self):
+        data = self.container()
+        props = struct.pack("<BI3x", 93, 1 << 20)
+        stream = lzma.compress(data[32:], format=lzma.FORMAT_RAW,
+                               filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 20}])
+        compressed = data[:8] + struct.pack("<I", 17) + data[12:24] + props + stream
+        game = bytes(range(16)) + struct.pack("<I", 2) + b"SIDGAME1"
+        chat = b"[]" + struct.pack("<I", 2) + b"SIDCHAT1"
+        for tail in (game, chat, game + chat):
+            self.assertEqual(self.read_container(compressed + tail).responses, [b"\x01\0\0\0"])
+        with self.assertRaises(ReplayError):
+            self.read_container(compressed + b"unrecognized")
 
     def test_yrp2_uses_extended_seed(self):
         r = self.read_container(self.container(extended=True))

@@ -1,6 +1,7 @@
 #include "card_catalog.h"
 #include "app_identity.h"
 #include <QSettings>
+#include <QCryptographicHash>
 #include "client_controller.h"
 #include "player_files.h"
 #include "replay_setup.h"
@@ -973,6 +974,33 @@ private slots:
         DeckList restored;QString readError;QVERIFY(DeckList::read(saved,restored,readError));
         QCOMPARE(restored.data(),index.deck(0,0).data());
         QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
+    }
+    void legacyReplayGroupsRequireMatchingContent() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto root=dir.filePath("replay");QVERIFY(QDir().mkpath(root));
+        const auto match=QUuid::createUuid();
+        QJsonArray records;
+        for(int n:{1,2,3}) {
+            QByteArray data="yrp1";
+            const int started=1700000000+n;
+            for(int x:{0x1362,16,n,0,started,0,0})wire::u32(data,x);
+            data+=wire::utf16("first",20)+wire::utf16("second",20);
+            for(int x:{8000,5,1,0,1,100+n,0,0,0})wire::u32(data,x);
+            records.append(QJsonObject{{"started",started},{"match",match.toString(QUuid::WithoutBraces)},
+                {"game",n},{"sha256",QString::fromLatin1(QCryptographicHash::hash(data,QCryptographicHash::Sha256).toHex())}});
+            if(n==2)data[12]=4; // 开局时间相同，种子不同，不能误合并。
+            QFile file(root+QString("/renamed-%1.yrp").arg(n));QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(data),data.size());
+        }
+        QFile meta(root+"/replay-matches.json");QVERIFY(meta.open(QIODevice::WriteOnly));
+        meta.write(QJsonDocument(records).toJson());meta.close();
+        CardCatalog catalog;ReplayIndex index(nullptr);
+        index.scan(root,catalog);QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.scanned(),3);QCOMPARE(index.rowCount(),2);
+        const int row=index.get(0).contains("game")?0:1;
+        QCOMPARE(index.get(row)["games"].toList(),QVariantList({1,3}));
+        index.selectGame(row,3);QCOMPARE(index.get(row)["name"].toString(),QString("renamed-3"));
+        QVERIFY(!index.get(1-row).contains("game"));
     }
     void replayRenameAndSystemRecycle() {
         QTemporaryDir dir;QVERIFY(dir.isValid());

@@ -4,6 +4,8 @@
 #include <QFutureWatcher>
 #include <QJsonObject>
 #include <QQueue>
+#include <QMap>
+#include <QUuid>
 #include <QSet>
 #include <QVariantMap>
 #include <QUrl>
@@ -19,6 +21,7 @@ class ReplayIndex : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY progressChanged)
     Q_PROPERTY(int scanned READ scanned NOTIFY progressChanged)
+    Q_PROPERTY(int matched READ matched NOTIFY progressChanged)
 public:
     explicit ReplayIndex(QObject* parent):QAbstractListModel(parent) {}
     ~ReplayIndex() override;
@@ -30,6 +33,8 @@ public:
     Q_INVOKABLE void clear();
     Q_INVOKABLE void filter(const QString& text);
     Q_INVOKABLE QVariantMap get(int row) const;
+    Q_INVOKABLE void selectGame(int row,int number);
+    int matched() const {return matched_;}
     DeckList deck(int row,int seat) const;
     bool busy() const {return watcher_!=nullptr;}
     int scanned() const {return int(entries_.size());}
@@ -42,6 +47,8 @@ private:
     struct Entry {
         QVariantMap record;
         QString keywords;
+        QUuid match;
+        int number=0;
         DeckList decks[2];
         QString keys[2];
         QVector<quint32> mains[2];
@@ -64,7 +71,16 @@ private:
     QString changeFile(const QUrl& file,Action action,QString name);
     QString directory_;
     Batch entries_;
-    QList<int> visible_;
+    struct Row {
+        QMap<int,int> games; // 原始局次 → entries_ 下标，不按筛选结果重新编号
+        int selected=0;
+        int current() const {return games.value(selected,-1);}
+    };
+    QList<Row> visible_;
+    QHash<QUuid,int> matchRows_,choices_;
+    int matched_=0;
+    void rebuildRows();
+    void addRows(int first,bool notify);
     QStringList terms_;
     QFutureWatcher<Batch>* watcher_=nullptr;
 };

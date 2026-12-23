@@ -95,6 +95,7 @@ public:
     bool sideSubmitted() const {return sideSubmitted_;}
     QVariantMap submittedDeck() const {return deck_.data();}
     QVariantList replays() const;
+    QString replayDefaultName(quint64 id) const;
     int unsavedReplayCount() const;
     bool replayMode() const {return replayMode_;}
     bool replayPlaying() const {return replayPlaying_;}
@@ -324,7 +325,7 @@ private:
     bool siding_=false,sideSubmitted_=false;
     DeckList deck_,matchDeck_,pendingDeck_;
     QByteArray createPacket_;
-    struct ReplayEntry {QByteArray bytes;QString title;bool saved=false;quint64 id=0;};
+    struct ReplayEntry {QByteArray bytes;QString title;bool saved=false;quint64 id=0;QString defaultName;};
     QVector<ReplayEntry> replays_;
     quint64 nextReplayId_=1;
     bool waiting_=false;
@@ -348,7 +349,11 @@ private:
     QVariantList chatEntries_;
     ChatAnchor chatAnchor_;
     QElapsedTimer chatClock_;
-    QJsonArray recordedChat_;
+    // 以网络开局顺序保存，独立于场面动画进度和已保存列表。
+    struct ReplayRound { qint64 started; QJsonArray chat; };
+    QList<ReplayRound> replayRounds_;
+    QUuid replayMatch_;
+    int receivedReplays_=0;
     int chatBytes_=0;
     struct ReplayLine {int step,player;QString text;};
     QVector<ReplayLine> replayChat_;

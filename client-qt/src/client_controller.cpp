@@ -161,8 +161,9 @@ void ClientController::setAutoSaveReplays(bool enabled) {
 QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& name) {
     const auto fail=[](const QString& error){return QVariantMap{{"error",error}};};
     if(!replayId && !engine_.canSavePractice())return fail(QStringLiteral("当前练习暂时无法保存。"));
-    const QString base=name.trimmed().isEmpty()?QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss")
-                                                :replayBaseName(name);
+    const auto suggested=session_.replayDefaultName(replayId);
+    const QString base=!name.trimmed().isEmpty()?replayBaseName(name)
+        :suggested.isEmpty()?QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss"):suggested;
     if(base.isEmpty())return fail(QStringLiteral("请换一个文件名，不能包含路径或保留字符。"));
     if(base.size()>251)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
     const QDir folder(replayDirectory().toLocalFile());

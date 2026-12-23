@@ -485,7 +485,7 @@ AnimatedDialog {
             Layout.leftMargin: 16
             Layout.topMargin: 5
             spacing: 0
-            Line { width: library.timeWidth + 14; text: "开局时间 / 录像名"; color: Theme.muted }
+            Line { width: library.timeWidth + 14; text: "开局时间 / 局次"; color: Theme.muted }
             Repeater {
                 model: ["先攻", "后攻"]
                 Row {
@@ -520,11 +520,12 @@ AnimatedDialog {
                 required property int index
                 required property var record
                 readonly property string time: record.started || record.modified
+                readonly property bool grouped: !!record.game
                 width: list.width - 12
                 height: 86
                 padding: 0
                 hoverEnabled: true
-                Accessible.name: "播放 " + record.name
+                Accessible.name: "播放 " + (grouped ? "G" + record.game + " " : "") + record.name
                 background: Rectangle {
                     color: row.down ? Theme.buttonDown : row.hovered ? Theme.buttonHover : "transparent"
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSoft }
@@ -535,12 +536,58 @@ AnimatedDialog {
                         x: 16; width: library.timeWidth - 10
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
-                        readonly property bool automaticName: /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/.test(row.record.name)
+                        readonly property bool automaticName: /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( G\d+)?$/.test(row.record.name)
                         HoverHandler { id: timeHover }
                         ToolTip.visible: automaticName && timeHover.hovered
                         ToolTip.text: library.tip(row.record.name + ".yrp")
-                        Line { text: row.time.slice(0,10) + (row.record.started ? "" : "  修改"); color: Theme.muted }
-                        Line { text: row.time.slice(11); font.pixelSize: 18; font.bold: true; color: Theme.text }
+                        Line {
+                            visible: !row.grouped
+                            text: row.time.slice(0,10) + (row.record.started ? "" : "  修改"); color: Theme.muted
+                        }
+                        Line {
+                            text: (row.grouped ? row.time.slice(5,10) + "   " : "") + row.time.slice(11)
+                            font.pixelSize: row.grouped ? 15 : 18; font.bold: true; color: Theme.text
+                        }
+                        Flickable {
+                            visible: row.grouped
+                            width: parent.width - 6; height: 29
+                            contentWidth: gameTabs.width; contentHeight: height
+                            boundsBehavior: Flickable.StopAtBounds
+                            clip: true
+                            onContentWidthChanged: contentX = 0
+                            Row {
+                                id: gameTabs
+                                spacing: 5
+                                Repeater {
+                                    model: row.record.games || []
+                                    delegate: AbstractButton {
+                                        id: game
+                                        required property int modelData
+                                        readonly property bool chosen: row.record.game === modelData
+                                        objectName: "replayGame-" + modelData
+                                        width: modelData < 10 ? 32 : 49; height: 29
+                                        hoverEnabled: true
+                                        Accessible.name: "切换到第 " + modelData + " 局"
+                                        Accessible.checked: chosen
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        onClicked: library.catalog.selectGame(row.index, modelData)
+                                        contentItem: Line {
+                                            text: "G" + game.modelData
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                            font.pixelSize: 16; font.bold: game.chosen
+                                            color: game.chosen ? library.accent : game.hovered ? Theme.text : Theme.secondary
+                                        }
+                                        background: Item {
+                                            Rectangle {
+                                                anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
+                                                width: 22; height: 2; color: library.accent; visible: game.chosen
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         Line {
                             visible: !parent.automaticName && !row.record.problem
                             text: row.record.name; width: parent.width - 14
@@ -625,7 +672,7 @@ AnimatedDialog {
             Layout.fillWidth: true
             spacing: 12
             Label {
-                text: search.text.trim() ? list.count + " / " + library.catalog.scanned + " 份录像" : list.count + " 份录像"
+                text: search.text.trim() ? library.catalog.matched + " / " + library.catalog.scanned + " 份录像" : library.catalog.scanned + " 份录像"
                 color: library.accent; font.bold: true; font.pixelSize: 14
             }
             Label {
