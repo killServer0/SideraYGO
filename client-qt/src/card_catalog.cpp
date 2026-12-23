@@ -213,7 +213,7 @@ void CardCatalog::setDisplay(const QString& language,const QJsonObject& names,co
         const auto row=names.value(id).toObject();
         if(row.isEmpty()) continue;
         Translation entry;
-        for(const auto& value : row) entry.aliases.append(value.toString());
+        for(const auto& value : row) if(value.isString()) entry.aliases.append(value.toString());
         entry.aliases.removeDuplicates();
         entry.name=row.value(language).toString();
         // zh-CN 还收录了其他中文译文，只对有简中官方译名的卡启用。

@@ -25,9 +25,9 @@ bool usesEffects(const QString& language) {
     return language=="sc_name" || language=="jp_name" || language=="en_name";
 }
 
-// 旧缓存只有日英卡文。仍可离线使用，补简中时不能带旧 ETag 请求 304。
-bool needsEffects(const QString& language,const QJsonObject& effects) {
-    return usesEffects(language) && (effects.isEmpty() || (language=="sc_name" && !effects.contains("scIncluded")));
+// 旧卡文只按卡密存放，无法离线确认归属。重新下载前保留译名，正文沿用本地。
+bool needsEffects(const QString& language,const QJsonObject& names,const QJsonObject& source) {
+    return usesEffects(language) && (!names.value("cidIncluded").toBool() || source.isEmpty());
 }
 
 bool save(const QString& path, const QByteArray& data) {
@@ -53,7 +53,7 @@ void prepare(QObject* owner, const QString& path, Parse parse, Done done) {
     });
     watcher->setFuture(QtConcurrent::run([path,parse] {
         auto result = parse();
-        if(result.size()<10000 || !save(path,QJsonDocument(result).toJson(QJsonDocument::Compact)))
+        if(result.isEmpty() || !save(path,QJsonDocument(result).toJson(QJsonDocument::Compact)))
             return QJsonObject{};
         return result;
     }));
@@ -90,22 +90,28 @@ QJsonObject CardDisplay::readNames(const QByteArray& zip, const QByteArray& chec
             const auto value=card[key].toString().trimmed();
             if(!value.isEmpty() && value.size()<=256 && !value.contains('<')) names.insert(key,value);
         }
-        if(!names.isEmpty()) result.insert(QString::number(code),names);
+        if(names.isEmpty()) continue;
+        if(card["cid"].toInt()>0) names.insert("cid",card["cid"]);
+        result.insert(QString::number(code),names);
     }
+    if(result.size()<10000) return {};
+    result.insert("cidIncluded",true);
     result.insert("md5",QString::fromLatin1(checksum));
     return result;
 }
 
-QJsonObject CardDisplay::readEffects(const QByteArray& json) {
+QJsonArray CardDisplay::readEffects(const QByteArray& json) {
     const auto cards=QJsonDocument::fromJson(json).array();
     static const QMap<QString,QString> keys{{"ja","jp_name"},{"en","en_name"},{"zh-CN","sc_name"}};
-    QJsonObject result;
+    QJsonArray result;
     for(const auto& row : cards) {
         const auto card=row.toObject();
-        const int code=card["password"].toInt();
-        if(code<=0) continue;
-        QJsonObject effects;
+        const int code=card["password"].toInt(), cid=card["konami_id"].toInt();
+        if(code<=0 && cid<=0) continue;
+        QJsonObject names, effects;
         for(const auto& [lang,key] : keys.asKeyValueRange()) {
+            const auto name=clean(card["name"][lang].toString());
+            if(!name.isEmpty() && name.size()<=256) names.insert(key,name);
             auto text=clean(card["text"][lang].toString());
             const auto pendulum=clean(card["pendulum_effect"][lang].toString());
             if(text.isEmpty() || text.size()>8192 || pendulum.size()>8192) continue;
@@ -116,9 +122,63 @@ QJsonObject CardDisplay::readEffects(const QByteArray& json) {
             }
             effects.insert(key,text);
         }
-        if(!effects.isEmpty()) result.insert(QString::number(code),effects);
+        if(!effects.isEmpty())
+            result.append(QJsonObject{{"cid",cid},{"code",code},{"names",names},{"effects",effects}});
     }
     return result;
+}
+
+QJsonObject CardDisplay::matchEffects(const QJsonObject& names,const QJsonArray& rows) {
+    if(rows.isEmpty() || names.isEmpty()) return {};
+    // 保留重复键的歧义，不能由下载顺序决定卡文。
+    QHash<int,int> byCid, byCode;
+    const auto index=[](QHash<int,int>& map,int key,int position) {
+        if(key>0) map.insert(key,map.contains(key) ? -1 : position);
+    };
+    for(int i=0;i<rows.size();++i) {
+        index(byCid,rows[i]["cid"].toInt(),i);
+        index(byCode,rows[i]["code"].toInt(),i);
+    }
+    QHash<int,int> cidCounts;
+    for(const auto& row : names) {
+        const int cid=row.toObject()["cid"].toInt();
+        if(cid>0) ++cidCounts[cid];
+    }
+    QJsonObject result;
+    for(auto it=names.constBegin();it!=names.constEnd();++it) {
+        if(!it.value().isObject()) continue;
+        const auto card=it.value().toObject();
+        const int cid=card["cid"].toInt();
+        if(cid>0 && cidCounts.value(cid)!=1) continue;
+        int pos=byCid.value(cid,-1);
+        if(pos<0) {
+            // 「融合」等异画可能共用 CID。缺号或多条记录时还要核对唯一卡密和同语种卡名。
+            pos=byCode.value(it.key().toInt(),-1);
+            if(pos<0) continue;
+            const auto other=rows[pos].toObject();
+            const int otherCid=other["cid"].toInt();
+            if(cid>0 && otherCid>0 && cid!=otherCid) continue;
+            if(!otherCid && byCid.contains(cid)) continue;
+            // 缺号的译名不能借用已归属其他卡或有歧义的卡文。
+            if(!cid && otherCid>0 && (cidCounts.contains(otherCid) || byCid.value(otherCid)<0)) continue;
+            const auto aliases=other["names"].toObject();
+            bool confirmed=false;
+            for(auto key : {"jp_name","en_name","sc_name"}) {
+                const auto name=card[key].toString();
+                if(!name.isEmpty() && name==aliases[key].toString()) { confirmed=true; break; }
+            }
+            if(!confirmed) continue;
+        }
+        result.insert(it.key(),rows[pos]["effects"]);
+    }
+    return result;
+}
+
+void CardDisplay::loadEffects() {
+    const auto source=load(directory_+"/effects.json");
+    const auto rows=source["rows"].toArray();
+    effectSource_=rows.isEmpty() ? QJsonObject{} : source;
+    effects_=matchEffects(names_,rows);
 }
 
 void CardDisplay::initialize(const QString& directory,bool offline) {
@@ -130,21 +190,23 @@ void CardDisplay::initialize(const QString& directory,bool offline) {
     if(images.contains(pictures)) pictures_=pictures;
     language_=languages.contains(language) ? language : QStringLiteral("local");
     names_=load(directory_+"/names.json");
-    if(usesEffects(language_)) effects_=load(directory_+"/effects.json");
+    effectSource_={};
+    effects_={};
+    if(usesEffects(language_)) loadEffects();
     emit changed();
     emit picturesChanged();
-    if(language_!="local" && (names_.isEmpty() || needsEffects(language_,effects_))) refresh();
+    if(needsEffects(language_,names_,effectSource_)) refresh();
 }
 
 void CardDisplay::setLanguage(const QString& value) {
     if(!languages.contains(value) || language_==value || busy_) return;
     language_=value;
     if(!directory_.isEmpty()) QSettings().setValue("cards/language",value);
-    if(usesEffects(value) && effects_.isEmpty() && !directory_.isEmpty()) effects_=load(directory_+"/effects.json");
+    if(usesEffects(value) && effectSource_.isEmpty() && !directory_.isEmpty()) loadEffects();
     status_.clear();
     emit statusChanged();
     emit changed();
-    if(value!="local" && (names_.isEmpty() || needsEffects(value,effects_))) refresh();
+    if(needsEffects(value,names_,effectSource_)) refresh();
 }
 
 void CardDisplay::get(const QString& url,int limit,Callback done,const QByteArray& etag) {
@@ -179,12 +241,13 @@ void CardDisplay::refresh() {
     get(api+".md5",256,[this](QByteArray data,QByteArray) {
         const auto checksum=data.trimmed().replace("\"","");
         if(checksum.size()!=32 || QByteArray::fromHex(checksum).toHex()!=checksum) return finish(false);
-        if(names_.value("md5").toString().toLatin1()==checksum) return updateEffects();
+        if(names_.value("cidIncluded").toBool() && names_.value("md5").toString().toLatin1()==checksum) return updateEffects();
         get(api,10*MiB,[this,checksum](QByteArray zip,QByteArray) {
             prepare(this,directory_+"/names.json",[zip,checksum]{return readNames(zip,checksum);},
                 [this](QJsonObject names) {
                     if(names.isEmpty()) return finish(false);
                     names_=std::move(names);
+                    effects_=matchEffects(names_,effectSource_.value("rows").toArray());
                     updateEffects();
                 });
         });
@@ -200,16 +263,16 @@ void CardDisplay::updateEffects() {
             if(tag=="304") return finish(!effects_.isEmpty());
             if(data.isEmpty()) return finish(false);
             prepare(this,directory_+"/effects.json",[data,tag] {
-                auto result=readEffects(data);
-                result.insert("etag",QString::fromLatin1(tag));
-                result.insert("scIncluded",true);
-                return result;
-            },[this](QJsonObject effects) {
-                if(effects.isEmpty()) return finish(false);
-                effects_=std::move(effects);
+                auto rows=readEffects(data);
+                if(rows.size()<10000) return QJsonObject{};
+                return QJsonObject{{"rows",rows},{"etag",QString::fromLatin1(tag)}};
+            },[this](QJsonObject source) {
+                if(source.isEmpty()) return finish(false);
+                effectSource_=std::move(source);
+                effects_=matchEffects(names_,effectSource_.value("rows").toArray());
                 finish(true);
             });
-        },effects_.contains("scIncluded") ? effects_.value("etag").toString().toLatin1() : QByteArray{});
+        },effectSource_.value("etag").toString().toLatin1());
 }
 
 void CardDisplay::finish(bool success) {

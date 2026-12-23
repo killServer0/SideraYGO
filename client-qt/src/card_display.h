@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QQueue>
@@ -28,7 +29,8 @@ public:
     Q_INVOKABLE void refresh();
     Q_INVOKABLE QString picture(quint32 code);
     static QJsonObject readNames(const QByteArray& zip, const QByteArray& checksum);
-    static QJsonObject readEffects(const QByteArray& json);
+    static QJsonArray readEffects(const QByteArray& json);
+    static QJsonObject matchEffects(const QJsonObject& names, const QJsonArray& rows);
 signals:
     void changed();
     void picturesChanged();
@@ -37,13 +39,14 @@ signals:
 private:
     using Callback = std::function<void(QByteArray,QByteArray)>;
     void get(const QString& url, int limit, Callback done, const QByteArray& etag = {});
+    void loadEffects();
     void updateEffects();
     void finish(bool success);
     void pump();
     QString path(quint32 code) const;
     QString directory_, language_ = "local", pictures_ = "ygopro", status_;
     bool busy_ = false, offline_ = true;
-    QJsonObject names_, effects_;
+    QJsonObject names_, effectSource_, effects_;
     QNetworkAccessManager network_;
     QQueue<quint32> queue_;
     QSet<quint32> requested_;

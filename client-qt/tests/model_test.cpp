@@ -63,9 +63,10 @@ private slots:
         QVERIFY(catalog.load(dir.path(),&error));
         const QJsonObject names{{"89631139",QJsonObject{{"cnocg_n","蓝眼白龙"},{"en_name","Blue-Eyes White Dragon"},
             {"jp_name","青眼の白龍"},{"jp_ruby","ブルーアイズ・ホワイト・ドラゴン"}}}};
-        const auto effects=CardDisplay::readEffects(R"([{"password":89631139,
+        const auto effects=CardDisplay::matchEffects(names,CardDisplay::readEffects(R"([{"password":89631139,
+            "name":{"ja":"青眼の白龍"},
             "text":{"ja":"条件。①：<ruby>白龍<rt>はくりゅう</rt></ruby>の効果。②：次。","en":"Monster.","zh-CN":"说明。①：选择。●甲。●乙。②：抽牌。"},
-            "pendulum_effect":{"ja":"①：先。","en":"Pendulum.","zh-CN":"灵摆。"}}])");
+            "pendulum_effect":{"ja":"①：先。","en":"Pendulum.","zh-CN":"灵摆。"}}])"));
         catalog.setDisplay("jp_name",names,effects);
         const auto info=catalog.cardDetails(89631139);
         QCOMPARE(info["name"].toString(),QStringLiteral("青眼の白龍"));
@@ -102,6 +103,105 @@ private slots:
         QVERIFY(CardDisplay::readNames("invalid","invalid").isEmpty());
     }
 
+    void cardEffectsByCid() {
+        const QJsonObject names{
+            {"74733322",QJsonObject{{"cid",21465},{"sc_name","神艺学都"}}},
+            {"48739627",QJsonObject{{"cid",21466},{"sc_name","无垢预幻视"}}}};
+        // 上游两张卡的卡密互换。上游改正后也应保持同一结果。
+        const auto swapped=CardDisplay::readEffects(R"([
+            {"password":48739627,"konami_id":21465,"text":{"zh-CN":"追加通常召唤","ja":"召喚","en":"Summon"}},
+            {"password":74733322,"konami_id":21466,"text":{"zh-CN":"确认牌组顶","ja":"確認","en":"Look"}}
+        ])");
+        const auto effects=CardDisplay::matchEffects(names,swapped);
+        QCOMPARE(effects["74733322"]["sc_name"].toString(),QStringLiteral("追加通常召唤"));
+        QCOMPARE(effects["48739627"]["sc_name"].toString(),QStringLiteral("确认牌组顶"));
+        QCOMPARE(effects["74733322"]["jp_name"].toString(),QStringLiteral("召喚"));
+        QCOMPARE(effects["48739627"]["jp_name"].toString(),QStringLiteral("確認"));
+        QCOMPARE(effects["74733322"]["en_name"].toString(),QString("Summon"));
+        QCOMPARE(effects["48739627"]["en_name"].toString(),QString("Look"));
+        auto field=swapped.at(0).toObject(), spell=swapped.at(1).toObject();
+        field["code"]=74733322;
+        spell["code"]=48739627;
+        QCOMPARE(CardDisplay::matchEffects(names,{spell,field}),effects);
+        field=CardDisplay::readEffects(R"([{"konami_id":21465,
+            "text":{"zh-CN":"追加通常召唤","ja":"召喚","en":"Summon"}}])").at(0).toObject();
+        QCOMPARE(CardDisplay::matchEffects(names,{field,spell}),effects);
+        QVERIFY(!CardDisplay::matchEffects(names,{field,field,spell}).contains("74733322"));
+        auto duplicate=names;
+        duplicate.insert("12",names["74733322"]);
+        QCOMPARE(CardDisplay::matchEffects(duplicate,swapped).size(),1);
+    }
+
+    void cardEffectPrintsSharingCid() {
+        const QJsonObject names{{"24094653",QJsonObject{{"cid",4837},{"jp_name","融合"}}}};
+        const auto prints=CardDisplay::readEffects(R"([
+            {"password":24094653,"konami_id":4837,"name":{"ja":"融合"},"text":{"ja":"本卡"}},
+            {"password":27847700,"konami_id":4837,"name":{"ja":"融合"},"text":{"ja":"异画"}}
+        ])");
+        const auto result=CardDisplay::matchEffects(names,prints);
+        QCOMPARE(result["24094653"]["jp_name"].toString(),QStringLiteral("本卡"));
+        QCOMPARE(CardDisplay::matchEffects(names,{prints.at(1),prints.at(0)}),result);
+        auto ambiguous=prints;
+        ambiguous.append(prints.at(0));
+        QVERIFY(CardDisplay::matchEffects(names,ambiguous).isEmpty());
+        const QJsonObject wrong{{"24094653",QJsonObject{{"cid",4837},{"jp_name","其他"}}}};
+        QVERIFY(CardDisplay::matchEffects(wrong,prints).isEmpty());
+    }
+
+    void cardEffectFallback() {
+        const QJsonObject names{
+            {"1",QJsonObject{{"jp_name","白龍"}}},
+            {"2",QJsonObject{{"cid",42},{"sc_name","同名"}}},
+            {"3",QJsonObject{{"cid",43},{"en_name","Spell"}}}};
+        const auto rows=CardDisplay::readEffects(R"([
+            {"password":1,"konami_id":41,"name":{"ja":"<ruby>白龍<rt>はくりゅう</rt></ruby>"},"text":{"ja":"A"}},
+            {"password":2,"konami_id":99,"name":{"zh-CN":"同名"},"text":{"ja":"B"}},
+            {"password":3,"name":{"en":"Spell"},"text":{"ja":"C"}}
+        ])");
+        const auto effects=CardDisplay::matchEffects(names,rows);
+        QCOMPARE(effects["1"]["jp_name"].toString(),QString("A"));
+        QVERIFY(!effects.contains("2"));
+        QCOMPARE(effects["3"]["jp_name"].toString(),QString("C"));
+        auto wrong=names;
+        wrong["1"]=QJsonObject{{"jp_name","别名"}};
+        wrong["3"]=QJsonObject{{"cid",43}};
+        QVERIFY(CardDisplay::matchEffects(wrong,rows).isEmpty());
+        QVERIFY(!CardDisplay::matchEffects(names,{rows.at(2),rows.at(2)}).contains("3"));
+        auto taken=names;
+        taken["4"]=QJsonObject{{"cid",41}};
+        QVERIFY(!CardDisplay::matchEffects(taken,rows).contains("1"));
+    }
+
+    void cardEffectCache() {
+        QTemporaryDir dir;
+        QCoreApplication::setOrganizationName("SRDS.Tests");
+        QCoreApplication::setApplicationName("CardEffectCache");
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+        QSettings().setValue("cards/language","sc_name");
+        const auto rows=CardDisplay::readEffects(R"([
+            {"password":48739627,"konami_id":21465,"text":{"zh-CN":"追加通常召唤"}},
+            {"password":74733322,"konami_id":21466,"text":{"zh-CN":"确认牌组顶"}}
+        ])");
+        QFile cache(dir.filePath("effects.json"));
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        cache.write(QJsonDocument(QJsonObject{{"rows",rows},{"etag","same"}}).toJson());
+        cache.close();
+        // 只更新译名缓存，卡文源没变时也按新 CID 重新关联。
+        for(int cid : {21466,21465}) {
+            QFile names(dir.filePath("names.json"));
+            QVERIFY(names.open(QIODevice::WriteOnly));
+            names.write(QJsonDocument(QJsonObject{{"cidIncluded",true},
+                {"74733322",QJsonObject{{"cid",cid},{"sc_name","神艺学都"}}}}).toJson());
+            names.close();
+            CardDisplay display;
+            display.initialize(dir.path(),true);
+            QVERIFY(display.status().isEmpty());
+            QCOMPARE(display.effects()["74733322"]["sc_name"].toString(),
+                     cid==21465 ? QStringLiteral("追加通常召唤") : QStringLiteral("确认牌组顶"));
+        }
+    }
+
     void cardDisplayOffline() {
         QTemporaryDir dir;
         QCoreApplication::setOrganizationName("SRDS.Tests");
@@ -113,6 +213,10 @@ private slots:
         QVERIFY(names.open(QIODevice::WriteOnly));
         names.write(R"({"89631139":{"jp_name":"青眼の白龍","jp_ruby":"ブルーアイズ"}})");
         names.close();
+        QFile legacy(dir.filePath("effects.json"));
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        legacy.write(R"({"scIncluded":true,"etag":"old","89631139":{"jp_name":"未经核对的旧卡文"}})");
+        legacy.close();
         ClientController first;
         first.cardDisplay()->initialize(dir.path(),true);
         QCOMPARE(first.cardDisplay()->pictures(),QString("ygopro"));
@@ -168,10 +272,20 @@ private slots:
         display.setLanguage("sc_name");
         QTRY_VERIFY_WITH_TIMEOUT(!display.busy(),120000);
         QVERIFY2(display.status().isEmpty(),qPrintable(display.status()));
+        QVERIFY(display.effects().contains("24094653"));
+        QVERIFY(display.effects().contains("46986414"));
+        QCOMPARE(display.names()["74733322"]["cid"].toInt(),21465);
+        QCOMPARE(display.names()["48739627"]["cid"].toInt(),21466);
         QVERIFY(display.names()["89631139"]["jp_ruby"].toString().contains("ブルーアイズ"));
         QVERIFY(display.effects()["14558127"]["jp_name"].toString().contains("①"));
         QVERIFY(display.effects()["16178681"]["en_name"].toString().contains("【怪兽效果】"));
         QVERIFY(display.effects()["31425736"]["sc_name"].toString().contains("同步怪兽"));
+        QVERIFY(display.effects()["74733322"]["sc_name"].toString().contains("通常召唤"));
+        QVERIFY(display.effects()["48739627"]["sc_name"].toString().contains("最上面"));
+        QVERIFY(display.effects()["74733322"]["jp_name"].toString().contains("通常召喚"));
+        QVERIFY(display.effects()["48739627"]["jp_name"].toString().contains("一番上"));
+        QVERIFY(display.effects()["74733322"]["en_name"].toString().contains("Normal Summon"));
+        QVERIFY(display.effects()["48739627"]["en_name"].toString().contains("top card"));
         QCOMPARE(display.pictures(),QString("ygopro"));
         QSignalSpy spy(&display,&CardDisplay::pictureReady);
         QVERIFY(display.picture(31425736).isEmpty());
@@ -187,6 +301,8 @@ private slots:
         QCOMPARE(offline.picture(89631139),display.picture(89631139));
         QCOMPARE(offline.language(),QString("sc_name"));
         QCOMPARE(offline.effects()["31425736"]["sc_name"].toString(),display.effects()["31425736"]["sc_name"].toString());
+        QCOMPARE(offline.effects()["74733322"],display.effects()["74733322"]);
+        QCOMPARE(offline.effects()["48739627"],display.effects()["48739627"]);
         offline.setPictures("ygopro");
         QCOMPARE(offline.picture(31425736),hd);
         offline.setPictures("local");
