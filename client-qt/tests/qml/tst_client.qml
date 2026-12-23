@@ -3679,6 +3679,14 @@ Item {
                     fuzzyCompare(panel.y+panel.height,panel.parent.height,1)
                     const before=positions()
                     const row=["clipStart","replayPrevious","replayPlay","replayNext","clipEnd"]
+                    const [gx,gy,gw,gh]=boundsOf(item("replayTransportGlass"),panel)
+                    const [px,py,pw,ph]=boundsOf(item("replayPlay"),panel)
+                    fuzzyCompare(gx+gw/2,px+pw/2,1)
+                    fuzzyCompare(gy+gh/2,py+ph/2,1)
+                    verify(gh<ph && gw>pw,size.tag+" 播放键略高于共用底板")
+                    fuzzyCompare(gx,boundsOf(item("replayPrevious"),panel)[0],1)
+                    const next=boundsOf(item("replayNext"),panel)
+                    fuzzyCompare(gx+gw,next[0]+next[2],1)
                     let edge=0
                     for(const name of row) {
                         const [x,y,w,h]=boundsOf(item(name),panel)

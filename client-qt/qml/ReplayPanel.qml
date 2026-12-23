@@ -110,8 +110,8 @@ Rectangle {
         contentItem: Item {
             ControlIcon {
                 anchors.centerIn: parent
-                width: control.main ? 22 : 44; height: width
-                scale: control.main ? 1 : 0.5
+                width: 44; height: width
+                scale: 0.5
                 rotation: control.main ? 0 : control.backwards ? 90 : -90
                 kind: control.symbol
                 ink: control.labelInk
@@ -259,21 +259,35 @@ Rectangle {
                     if(panel.endStep<panel.firstStep)panel.lastStep=0
                 }
             }
-            Transport {
-                objectName: "replayPrevious"; text: "上一步"; symbol: "chevron"; backwards: true
-                enabled: panel.session.replayPosition > 1
-                onClicked: panel.session.seekReplay(panel.session.replayPosition - 1)
-            }
-            Transport {
-                objectName: "replayPlay"; main: true
-                text: panel.playing ? "暂停" : panel.atEnd ? "重新播放" : "播放"
-                symbol: panel.playing ? "pause" : panel.atEnd ? "reset" : "play"
-                onClicked: panel.session.playReplay(!panel.playing)
-            }
-            Transport {
-                objectName: "replayNext"; text: "下一步"; symbol: "chevron"
-                enabled: panel.session.replayPosition < panel.session.replayLength
-                onClicked: { panel.session.playReplay(false); panel.session.stepReplay() }
+            Rectangle {
+                objectName: "replayTransportGlass"
+                anchors.verticalCenter: parent.verticalCenter
+                width: transport.playSize+2*(transport.stepSize+transport.spacing)
+                height: Math.min(34,transport.playSize-9)
+                radius: height/2
+                color: Qt.alpha(panel.accent,0.075)
+                border.color: Qt.alpha(panel.accent,0.16)
+                Row {
+                    anchors.centerIn: parent
+                    height: transport.playSize
+                    spacing: transport.spacing
+                    Transport {
+                        objectName: "replayPrevious"; text: "上一步"; symbol: "chevron"; backwards: true
+                        enabled: panel.session.replayPosition > 1
+                        onClicked: panel.session.seekReplay(panel.session.replayPosition - 1)
+                    }
+                    Transport {
+                        objectName: "replayPlay"; main: true
+                        text: panel.playing ? "暂停" : panel.atEnd ? "重新播放" : "播放"
+                        symbol: panel.playing ? "pause" : panel.atEnd ? "reset" : "play"
+                        onClicked: panel.session.playReplay(!panel.playing)
+                    }
+                    Transport {
+                        objectName: "replayNext"; text: "下一步"; symbol: "chevron"
+                        enabled: panel.session.replayPosition < panel.session.replayLength
+                        onClicked: { panel.session.playReplay(false); panel.session.stepReplay() }
+                    }
+                }
             }
             ClipBoundary {
                 id: endMark
