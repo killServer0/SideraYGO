@@ -28,11 +28,36 @@ Package 在项目主目录生成原生 `SideraYGO.exe` 启动器。它读取 `bu
 
 Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「设置 → 关于 → 更新日志」查看当前运行目录内的日志。下次更新时，助手在验签后通过 `SIDERA_NOTES` 行传递 UTF-8 正文的 Base64 编码，最后一行仍为 `SIDERA_AVAILABLE`。新版弹窗默认展开日志，正文独立滚动，玩家仍可稍后再说。目标改变时重新展示对应版本的日志，旧清单无日志时保留短确认窗。
 
+#### 核验安装包
+
+在[官网](https://ygo.xyk.one/tools/sidera/)点击构建号旁的「GitHub 发布记录」，按该版本提供的 SHA-256 核对文件。
+
+```powershell
+Get-FileHash .\SideraYGO-Setup.exe -Algorithm SHA256
+```
+
+[Build 13](https://github.com/srds-labs/SideraYGO/releases/tag/build-13) 是原包补发。摘要相同表示文件一致。对应源码依据当时的发行记录标注，未追补 GitHub 构建来源证明。
+
+从下一版起，使用 [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) 和该版 Release 中的完整提交号验证安装包。每版附带可直接复制的命令。验证成功表示该文件与指定仓库、工作流和提交的[构建证明](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations)相符，不能替代代码审核或独立复现。
+
+#### 正式发布
+
+只在已确认发布给玩家时使用。先将已审代码与该版玩家日志提交到 main。在与远端一致的干净检出运行 PowerShell 7.2+，使用 Python 3.12、已登录的 GitHub CLI（支持来源证明和工作流调度）、OpenSSH 的 server 配置及既有本机 RSA 签名对象。私钥不进入 GitHub、命令行或归档。
+
+```powershell
+./tools/windows/publish-release.ps1 -BuildNumber $number -SigningKey $rsa
+```
+
+1. 脚本调度 `.github/workflows/release.yml`。托管 Windows 运行器检出固定提交和子模块，执行 Package、测试、前版对比和 NSIS 打包。上一版标签、源码快照和签名清单来自 GitHub Release，清单还需和线上一致。Actions 只持有更新公钥。手动调度默认是演练，仅上传报告，不发布安装包。普通推送不触发这个工作流。
+2. 本机核验运行结果、托管环境、工作流、提交、候选 ZIP、安装包、清单载荷和构建记录的来源证明。核对更新日志和上一版后签署清单，再验证组件和网站安装包。归档位于 `%LOCALAPPDATA%/SRDS/SideraYGO-Releases/win-N`，包含群公告与隔离测试材料。保留既有发行验收和隔离升级检查。
+3. 自动核对 GitHub 草稿中的安装包、源码快照、签名清单、构建记录和 SHA-256。服务器只接收四个组件、首装包、安装包记录和签名清单。备份旧清单，验证暂存文件和公网组件后公开 GitHub Release，核对公开标签和 EXE，再原子切换官网及客户端共用清单。切换后核对清单、下载页、ETag 和大小。
+4. 两处无法跨站原子切换。官网核验持续失败时，脚本仅在当前清单仍为本次版本时恢复上版，不会撤销已公开的 GitHub Release 或已完成的安装。SSH 中断先查线上清单、备份和标签。若官网仍在上版且附件一致，14 天内可从原提交附加 `-RunId <原工作流编号>` 重试。已经上线的版本或内容有变时不得覆盖标签或附件。需修正已安装版本时使用更大的构建号。
+
 #### 发布前源码检查
 
-从 Build 13 起，给 `prepare-release.ps1` 传 `-PreviousRelease <上一版正式发行归档目录>`。使用干净的 Git 检出和同次构建的 Package，确保本地有上版归档记录的提交。脚本先验上一版清单的签名及构建号，再由 `tools/check_release_source.py` 核对上一版 `inputs.json` 和源码 ZIP 的 SHA-256，对比实际发布内容、上版提交和当前提交。发行目录自动保存本次源码 ZIP 和 `inputs.json`，不要手动覆盖它们。只上传 assets。
+从 Build 13 起，给 `prepare-release.ps1` 传 `-PreviousRelease <上一版正式发行归档目录>`。使用干净的 Git 检出和同次构建的 Package，确保本地有上版归档记录的提交。脚本先验上一版清单的签名及构建号，再由 `tools/check_release_source.py` 核对上一版 `inputs.json` 和源码 ZIP 的 SHA-256，对比实际发布内容、上版提交和当前提交。发行目录自动保存本次源码 ZIP 和 `inputs.json`，不要手动覆盖它们。官网只上传 assets，GitHub Release 另附源码与校验文件。
 
-丢失源码文件、界面标识、测试名，或者修改了上版额外带入的未提交文件，都会停止打包。若为已核实的重命名、替换或移除，把报告对应的完整行及原因（以 # 开头）提交到 `docs/release-notes/<构建号>.removals.txt`。多余的例外也会被拒绝。主程序还要包含关键功能标识。检查不能证明交互行为相同，仍需执行上次发布的功能回归、当前测试和隔离升级。分离签名时传入既有公钥对象及 `-StageOnly`，在本机签署输出的 manifest.bin，验签后才能生成正式清单和安装包。
+丢失源码文件、界面标识、测试名，或者修改了上版额外带入的未提交文件，都会停止打包。若为已核实的重命名、替换或移除，把报告对应的完整行及原因（以 # 开头）提交到 `docs/release-notes/<构建号>.removals.txt`。多余的例外也会被拒绝。主程序还要包含关键功能标识。检查不能证明交互行为相同，仍需执行上次发布的功能回归、当前测试和隔离升级。分离签名时传入既有公钥对象及 `-StageOnly`，生成待签署的 manifest.bin 和候选安装包。在本机验明来源、签署清单并验签后才生成网站发布目录，不再重打安装包。
 
 #### 下次推送内容
 
@@ -52,7 +77,7 @@ Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「�
 
 1. 默认分支中的 `.github/dependabot.yml` 按东京时间每小时第 17 分钟计划检查 `ocgcore` 子模块。发现变更时提交升级 PR，保留 `script` 原有版本。PR 运行 Windows 构建、练习与录像重建回归、签名增量更新测试。升级不兼容时需在 PR 内适配后再合并。
 2. 合入 main 且通过验证后，GitHub Actions 保留对应提交的 `SideraEngine-Windows-x64-<提交号>` 构建产物 14 天。工作流没有发布密钥，不会直接更新玩家程序。
-3. 仅升级引擎时，可以将通过验证的产物解压，给下文的 `prepare-release.ps1` 增加 `-EnginePath <解压目录>/SideraEngine.exe`。使用与引擎兼容的、上次发行所用的原始 Package 目录和递增构建号。发布前用该组合核对练习、录像、接管和联机。协议或运行库一起变化时应使用同次构建的整套 Package。
+3. 单独引擎产物仅用于隔离验证。正式发布仍从同一已审提交构建整套程序和安装包，不在来源证明生成后替换引擎。发布前核对练习、录像、接管和联机。
 4. 签名发布后，已安装发行版按清单下载有变化的组件。仅更新引擎和日志时下载 `engine.zip` 与含日志的 `updater.zip`，无需下载主程序与运行库。带有新版更新器的安装在切换版本前用 `--check-engine` 检查 SQLite、Lua 和核心，再验证首页。失败保留旧版本。初次接入时更新器自身也会更新，新的自检从新版更新器下次执行时生效。
 
 这是上游源码检查频率。玩家启动时和点击「设置 → 关于 → 检查更新」时直接查询已签名的发行清单。引擎启动、还原或执行失败后也会检查，重复失败一分钟内合并，手动检查不受此限制。检查只读取清单，不上传报错信息或自动安装。上游尚未完成验证和签名的提交不会出现在客户端。
@@ -81,7 +106,7 @@ Build 11 及以前的弹窗只能显示构建号。安装 Build 12 后可从「�
 3. 校验压缩包和落盘文件，在独立的 `.package-<GUID>` 目录运行隔离的离屏首页自检。成功后在维护锁内再次确认原版本仍为当前版本，再复用本地发布与清理流程。网络、签名、校验或自检失败均保留当前程序。安装失败时可重试或继续使用当前版本。只有收到已确认构建号的安装成功结果且没有未保存的卡组、录像和进行中的任务，才自动应用。需要重启时先等待资源线程退出并释放会话锁，再调用外层启动器。外层启动器不在线替换。
 4. 回退时先关闭客户端，确认没有更新或打包任务，核对 `.previous-<当前程序版本>` 指向的目录和启动检查日志，再把 `current.txt` 恢复为该版本号。回退后可用 `--offline` 暂停本次检查。资源快照单独由 `resources/active.json` 控制。
 
-用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa -PreviousRelease $previous`。`$rsa` 是发布方提供的 RSA 签名对象，仅公钥随程序分发。从首次私发起保管好同一发布密钥，每次构建使用严格递增的正整数。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
+以下是本地隔离测试与打包步骤，正式发布使用上方统一入口。用 PowerShell 7.2+ 在干净的 Package 产物上调用 `tools/windows/prepare-release.ps1 -PackageDirectory $program -OutputDirectory $newPath -BuildNumber $number -SigningKey $rsa -PreviousRelease $previous`。仅公钥随程序分发。测试的一次性密钥不可用于发行。分发前仍需核实资源许可、提供对应源码并验收系统策略。
 
 - 在打包机上使用 [NSIS 3](https://nsis.sourceforge.io/Download)（已验证 3.13），运行 `./tools/windows/prepare-installer.ps1 -ReleaseDirectory $newPath -MakeNSIS $makeNSIS`，其中 `$makeNSIS` 为 makensis.exe 的路径。脚本核对清单签名与程序文件后生成 `$newPath\SideraYGO-Setup.exe`。更新清单的签名不提供 Windows Authenticode 发行商认证。
 - `portable/` 和 `SideraYGO-win-x64-<构建号>.zip` 供打包与隔离测试使用。脚本只在本地生成文件，私发时不创建 GitHub Release。发行验收应使用独立 Windows 用户或无同名安装的测试环境，检查安装、启动、升级后重装旧包、卸载和原目录重装。卸载仅移除已知程序文件，后续版本新增的文件可能保留。

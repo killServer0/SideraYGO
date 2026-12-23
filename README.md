@@ -2,6 +2,8 @@
 
 **Sidera YGO** 是 [SRDS Labs（神人科技）](https://github.com/srds-labs) 开发的开源游戏王客户端，目前主要面向 Windows，仍在持续开发中。
 
+[下载 Windows 版](https://ygo.xyk.one/tools/sidera/) · [GitHub 发布记录与对应源码](https://github.com/srds-labs/SideraYGO/releases) · [核验安装包](docs/resource-updates.md#核验安装包)
+
 ## 主要功能
 
 - **数据导入**：从 MyCard 的 YGOPro 中选择卡组和录像，保留原文件并跳过重复内容。

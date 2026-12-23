@@ -83,7 +83,8 @@
 - 组卡检索结果按卡组默认顺序排列，完整卡名优先，排序后再截取前 200 张。选「怪兽」后，属性、种族和等级常驻，展开「进阶」才同时显示灵摆刻度和连接箭头。收起时保留筛选并提示有已选条件。切换怪兽子类时控件和结果区不挪位。等级和灵摆刻度用上下对齐的数字条，单击选值，再点取消，拖动选范围。种族在属性右侧用紧凑下拉框，可多选。连接箭头放在 ATK 和 DEF 两行右侧，跨两行居中，与卡片详情共用方形排布，四角用直角三角形，四边用扁三角形。
 ## 项目边界
 - Windows 优先的 Qt Quick 客户端。根 CMakeLists.txt 为构建入口；client-qt/src 为模型/协议，client-qt/qml 为界面，client-qt/engine 为无界面 SideraEngine；gframe 仍复用上游，ocgcore 与 script 是固定子模块。
-- 不顺手升级核心、删除上游或全局改名。保持 MyCard/YGOPRO、YDK/YRP、资源格式和旧用户配置迁移兼容；保留 GPL 和第三方署名。不自动发布 Release 或上传游戏资源/录像；历史修改遵循全局授权。
+- 不顺手升级核心、删除上游或全局改名。保持 MyCard/YGOPRO、YDK/YRP、资源格式和旧用户配置迁移兼容；保留 GPL 和第三方署名。不上传游戏资源或录像；历史修改遵循全局授权。
+- 从 Build 13 起，正式发布同步 GitHub Release 与官网，标签 `build-N` 对应已审源码，两个入口使用相同的安装包。Build 13 是历史补发。后续正式发布按 docs/resource-updates.md 使用 `tools/windows/publish-release.ps1`，由 GitHub Actions 构建并证明来源，本机验明来源后签名。普通推送、演练及本地打包均不发布。
 - 使用独立 build/dev-data；禁止测试改写玩家安装、卡组、账号、原始录像。卡库与脚本匹配，练习需非空卡组；配置/资源/凭据不入 Git。worktree 不共享可写 build、测试数据或 CMake 缓存，可共享只读 SDK。
 ## 开发与验证
 - 统一入口 pwsh -NoProfile -File ./tools/windows/dev.ps1 -Action <Setup|Build|Test|Package|Preview|Run>；Actions 同用此入口，本机路径在忽略的 .codex/local.psd1。
