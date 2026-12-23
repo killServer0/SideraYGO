@@ -376,8 +376,9 @@ Item {
         const cards = playField?.scene?.[key] || []
         return location === 64 && !canBrowseFullExtra(player) ? cards.filter(c => c.faceDown === false && c.known && c.code > 0 && !c.viewLocked) : cards
     }
+    readonly property bool canViewDeckOrder: client.session.replayMode || client.session.takeoverMode
     function canBrowseZone(player, location) {
-        if (location === 1) return client.session.replayMode || (player === 0 && client.canInspectDeck)
+        if (location === 1) return canViewDeckOrder || (player === 0 && client.canInspectDeck)
         return [16,32,64].includes(location) && (classic || pileCards(player, location).length > 0)
     }
     function browseZone(player, location, instance = 0) {

@@ -16,6 +16,12 @@ function registrations(source, code, summon = false) {
             for (let name in variables) delete variables[name]
         }
         if (fn) operations[fn] += "\n" + line
+        // 融合辅助函数返回尚未注册的效果。后续脚本可以改写描述、类型和次数。
+        m = /^(?:local\s+)?(\w+)\s*=\s*FusionSpell\.CreateSummonEffect\s*\(\s*c\s*[,)]/.exec(line)
+        if (m) {
+            variables[m[1]] = {fusionSummon:true, Description:"1169", Type:"EFFECT_TYPE_ACTIVATE", Code:"EVENT_FREE_CHAIN"}
+            continue
+        }
         m = /^(?:local\s+)?(\w+)\s*=\s*(?:Effect\.CreateEffect|(\w+):Clone)\s*\(/.exec(line)
         if (m) {
             variables[m[1]] = Object.assign({}, m[2] ? variables[m[2]] : {})
@@ -136,10 +142,15 @@ function score(e, part, hint) {
         }
     }
     const categories = (e.Category || "").split(/\W+/)
+    // 只用融合召唤作定位依据，避免把同卡的普通特召也算进来。
+    const fusion = (e.fusionSummon && !e.Operation)
+        || /\bDuel\.SpecialSummon\(\s*\w+\s*,\s*SUMMON_TYPE_FUSION\s*,/.test(e.body)
+    if (fusion) categories.push("CATEGORY_FUSION_SUMMON")
     // 升阶时转移素材是超量召唤的一部分。吸收其他超量怪兽时，其原素材按规则送墓。
     const attaches = /\bDuel\.Overlay\(/.test(e.body) && !/\bSUMMON_TYPE_XYZ\b/.test(e.body)
     const operation = attaches ? e.body.replace(/Duel\.SendtoGrave\(\s*\w+\s*,\s*REASON_RULE\s*\)/g,"") : e.body
     for (let rule of actions) {
+        if (fusion && rule[0] === "SPECIAL_SUMMON") continue
         if (!rule[2].test(after)) continue
         if (rule[1] && operation.indexOf("Duel." + rule[1] + "(") >= 0) points += 4
         else if (categories.indexOf("CATEGORY_" + rule[0]) >= 0) points += 3
@@ -307,13 +318,16 @@ function resolveChoice(part, effects, matches, code, selected, onlyPart) {
     const branches = part.text.split(/\n(?=[ \t]*●)/)
     const count = branches.length - 1
     if (count < 2) return null
-    if (!selected) {
+    const tables = matches.filter(e => /SelectFromOptions|SelectOption/.test(e.cost))
+    // 每项独立注册时，脚本也可能把已选的发动描述再提示一次，并没有第二组选项。
+    const repeated = !tables.length && selected === matches[0].id && matches.every(e =>
+        /\bDuel\.Hint\(\s*HINT_OPSELECTED\s*,[^,\n]+,\s*e:GetDescription\(\)\s*\)/.test(e.target))
+    if (!selected || repeated) {
         const index = registeredIndex(effects,matches,code,branches,onlyPart)
         return index < 0 ? null : {branch:branchAt(part,branches,index),matches}
     }
     if (Math.floor(selected / 16) !== code) return null
     const both = count === 2 && /两方/.test(branches[0])
-    const tables = matches.filter(e => /SelectFromOptions|SelectOption/.test(e.cost))
     if (!tables.length) return null
     // 代价和效果都要选时，以后面的效果表为准，避免支付代价时提前标错。
     const indices = tables.map(e => choiceIndex(/SelectFromOptions|SelectOption/.test(e.target)
@@ -434,6 +448,8 @@ function selfSummonTrigger(e) {
 }
 
 function activationZone(e) {
+    // 魔陷从手卡发动时，核心先放入魔陷区，再记录这次卡片发动的位置。
+    if (e.Range === undefined && e.Type === "EFFECT_TYPE_ACTIVATE") return activationZones.LOCATION_SZONE
     if (e.Range === undefined && selfSummonTrigger(e)) return activationZones.LOCATION_MZONE
     return Object.prototype.hasOwnProperty.call(activationZones,e.Range) ? activationZones[e.Range] : 0
 }

@@ -44,7 +44,7 @@
 
 录像库按先攻和后攻分别保存 YRP 开局的主卡组和额外卡组，沿用起手预览的卡号映射。点击玩家的卡组名后，组卡器按常规顺序排列一份独立副本，无需重建对局。录像不含副卡组，该区留空。查看时不创建 YDK，不切换首页卡组。返回录像库时保留筛选和列表位置。回归见 `tst_replay_deck.qml`。
 
-回放中点击双方主卡组，沿用对局的卡组窗口。重建时先用 `QUERY_CODE` 读取起手前的双方主卡组，区域刷新并入开局步。之后沿用当前播放步的场面快照，按当前视角从数组末尾到开头展示，保留同名卡和未知牌的位置。联机、练习和接管不开放录像牌序。回归见 `standardPracticeReplayOpening` 和 `test_zzzReplayDeckOrder`。
+回放和接管中点击双方主卡组，沿用对局的卡组窗口。回放重建时先用 `QUERY_CODE` 读取起手前的双方主卡组，区域刷新并入开局步。之后回放使用当前播放步的场面快照，接管使用当前分支的引擎快照。两者都按当前视角从数组末尾到开头展示，保留同名卡和未知牌的位置。联机和普通练习仍只显示我方剩余卡片，不展示牌序。回归见 `standardPracticeReplayOpening`、`test_zzzReplayDeckOrder` 和 `ReplayTakeover::test_switchViewAndReturnToReplay`。
 
 ### 录像接管
 

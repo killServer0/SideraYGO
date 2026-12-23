@@ -190,6 +190,56 @@ Item {
                 hover(findChild(tray,"card-"+card.instance),card.code,"①","art-"+card.code)
             tray.close()
         }
+        function test_creation_data() {
+            return [{tag:"search",grave:false},{tag:"recover",grave:true}]
+        }
+        function test_creation(data) {
+            room()
+            const code=57916305, card=le(code), zone=data.grave?"001000":"000800"
+            send("32"+card+"00000000"+zone+"0100000000",
+                 "46"+card+zone+"00"+zone+le(data.grave?code*16:0)+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            hover(data.grave?item("pile-0-16"):item("card-"+ui.scene.ownSpells[0].instance),
+                  code,data.grave?"②":"①",data.grave?"creation-grave":"creation")
+        }
+        function test_viceMaster() {
+            room()
+            const code=9603252, card=le(code)
+            send("32"+card+"000000000004020100000000")
+            const order=[1,0,2]
+            for(const [step,i] of order.entries()) {
+                const desc=le(code*16+i)
+                send("46"+card+"00040200000402"+desc+"01","020400"+desc,"4701","4801","4901","4a")
+                tryVerify(()=>client.session.historyGroups.filter(r=>r.source===code && r.done).length===step+1)
+                ready()
+                hover(item("card-"+ui.scene.ownMonsters[2].instance),code,"●".repeat(step+1),"vice-"+i)
+                const panel=item("cardInformationPanel")
+                const options=panel.plainText.split("\n").filter(line=>line.startsWith("●"))
+                compare(panel.visibleUsedSpans.map(s=>s.text).sort(),order.slice(0,step+1).map(n=>options[n]).sort())
+            }
+            send("2800")
+            checkMarks("")
+        }
+        function test_terracotta_data() {
+            return [{tag:"second",first:false},{tag:"both",first:true}]
+        }
+        function test_terracotta(data) {
+            const code=70686400, card=le(code)
+            if(!client.effectContext(code,0).source){skip("需要包含魔女术赤陶偶脚本的卡库");return}
+            room()
+            if(data.first){
+                send("5a0001"+card,"46"+card+"00020000000200"+le(code*16)+"01","4701","4801",
+                     "32"+card+"000200010004020101000000","4901","4a")
+            } else send("32"+card+"000000000004020100000000")
+            tryVerify(()=>ui.scene.ownMonsters[2]?.code===code)
+            ready()
+            if(data.first)hover(item("card-"+ui.scene.ownMonsters[2].instance),code,"①")
+            send("46"+card+"00040200000402"+le(code*16+1)+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.filter(r=>r.source===code && r.done).length===(data.first?2:1))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),code,data.first?"①②":"②",data.first?"terra-both":"terra-second")
+        }
         function test_marshmaoSummonTrigger() {
             room()
             const cat=10966439

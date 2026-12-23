@@ -588,6 +588,11 @@ TestCase {
         compare(hit(source,2,body,{sameInstance:false})?.text,body)
         const perChoice=body.replace("发动。","发动（这个卡名的以下效果1回合各能选择1次）。")
         compare(hit(source,2,perChoice,{sameInstance:false})?.text,"●炎·炎：特殊召唤。")
+        const echoed=source+"function s.tg2(e,tp)\nDuel.Hint(HINT_OPSELECTED,1-tp,e:GetDescription())\nend"
+        const hint=(script,id)=>Effects.locate(perChoice,{code,source:script},activation+2,activation+id,{sameInstance:false})
+        compare(hint(echoed,2)?.text,"●炎·炎：特殊召唤。")
+        compare(hint(echoed,1),null)
+        compare(hint(source,2),null)
         compare(hit(effect(1),1),null)
         compare(hit(effect(2)+effect(1),1),null)
         compare(hit(effect(1)+effect(3),1),null)
@@ -719,6 +724,33 @@ TestCase {
         compare(hit(overlay+"\n"+summon,"Duel.Overlay(sc,mg)\nDuel.SpecialSummon(sc,SUMMON_TYPE_XYZ,tp,tp,false,false,POS_FACEUP)")?.text,summon)
     }
 
+    function test_fusionSummonHelper() {
+        const code=70686400
+        const first="①：这张卡在手卡存在的场合才能发动。这张卡特殊召唤。"
+        const second="②：自己主要阶段才能发动。把1只融合怪兽融合召唤。"
+        const source="local e1=Effect.CreateEffect(c)\ne1:SetDescription(aux.Stringid(id,0))\n"
+            +"e1:SetType(EFFECT_TYPE_IGNITION)\ne1:SetRange(LOCATION_HAND)\ne1:SetCountLimit(1,id)\n"
+            +"e1:SetCategory(CATEGORY_SPECIAL_SUMMON)\nc:RegisterEffect(e1)\n"
+            +"local e2=FusionSpell.CreateSummonEffect(c,{\nfusfilter=s.fusfilter\n})\n"
+            +"e2:SetDescription(aux.Stringid(id,1))\ne2:SetType(EFFECT_TYPE_IGNITION)\n"
+            +"e2:SetRange(LOCATION_MZONE)\ne2:SetCountLimit(1,id+o)\nc:RegisterEffect(e2)"
+        const hit=(script,body=first+"\n"+second,use={sameInstance:false},offset=1)=>
+            Effects.locate(body,{code,source:script,hint:"融合召唤"},code*16+offset,0,use)
+        compare(hit(source)?.text,second)
+        compare(hit(source,second+"\n"+first,null)?.text,second)
+        compare(hit(source,first+"\n"+second,{sameInstance:false},0)?.text,first)
+        compare(hit(source.replace("e2:SetCountLimit(1,id+o)","")),null)
+        compare(hit(source.replace("c:RegisterEffect(e2)","")),null)
+        compare(hit(source.replace("e2:SetRange","e2:SetOperation(s.other)\ne2:SetRange")),null)
+        compare(hit(source,first+"\n"+second+"\n"+second.replace("②","③")),null)
+        compare(hit(source,first),null)
+        const direct=source.replace("FusionSpell.CreateSummonEffect(c,{\nfusfilter=s.fusfilter\n})",
+            "Effect.CreateEffect(c)\ne2:SetCategory(CATEGORY_SPECIAL_SUMMON+CATEGORY_FUSION_SUMMON)\ne2:SetOperation(s.fuse)")
+            +"\nfunction s.fuse(e,tp)\nDuel.SpecialSummon(tc,SUMMON_TYPE_FUSION,tp,tp,false,false,POS_FACEUP)\nend"
+        compare(hit(direct)?.text,second)
+        compare(hit(direct,first),null)
+    }
+
     function test_handSelfSummonAndOtherSummon() {
         const code=10966439, desc=code*16
         const first="①：自己场上没有怪兽的场合才能发动。这张卡从手卡特殊召唤。"
@@ -758,6 +790,19 @@ TestCase {
         compare(hit(4,source.replace("TYPE_SINGLE","TYPE_FIELD")),null)
         compare(hit(4,source.replace("e3:SetCode","e3:SetCountLimit(1,id+2*o)\ne3:SetCode"),used),null)
         compare(hit(4,source,used,body.replace("召唤·特殊召唤","召唤")+"\n③：这张卡特殊召唤的场合才能发动。盖放。"),null)
+    }
+
+    function test_spellActivationWithoutDescription() {
+        const first="①：从卡组把1只怪兽加入手卡。"
+        const second="②：自己结束阶段，这张卡在墓地存在的场合才能发动。这张卡加入手卡。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_ACTIVATE)\ne:SetCode(EVENT_FREE_CHAIN)\n"
+            +"e:SetCategory(CATEGORY_TOHAND)\ne:SetOperation(s.search)\ne:SetCountLimit(1,id)\nc:RegisterEffect(e)"
+        const hit=(location,script=source)=>Effects.locate(first+"\n"+second,
+            {code:57916305,source:script,location},0,0,{sameInstance:false})
+        compare(hit(8)?.text,first)
+        compare(hit(16),null)
+        compare(hit(0),null)
+        compare(hit(8,source+"\n"+source),null)
     }
 
     function test_noDescriptionUsesActivationLocation() {

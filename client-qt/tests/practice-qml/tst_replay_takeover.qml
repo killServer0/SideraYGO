@@ -7,6 +7,28 @@ Item {
     TestCase {
         name: "ReplayTakeover"; when: windowShown
         function item(name) { const value=findChild(ui.contentItem,name) || findChild(ui,name); verify(value!==null,name); return value }
+        function checkDeck(player,seat,drawn=0) {
+            const tray=item("pileTray"), serial=client.session.request.serial
+            const pattern=seat ? [46986414,46986414,14558127,83764718,10045474]
+                               : [89631139,89631139,83764718,53129443,14558127]
+            const expected=Array.from({length:35-drawn},(_,i)=>pattern[(i+drawn)%5])
+            waitForRendering(ui.contentItem)
+            mouseClick(item("pile-"+player+"-1"))
+            if(captureDirectory && player!==seat && !drawn) {
+                wait(300)
+                grabImage(ui.contentItem).save(captureDirectory+"/takeover-deck-"+player+".png")
+            }
+            tryVerify(()=>tray.visible && tray.mainDeck,1000,"接管时打开主卡组 "+player)
+            compare(tray.title,player?"对方主卡组":"我方主卡组")
+            compare(tray.entries.map(c=>c.code),expected)
+            const top=item("replayDeckCard-0")
+            compare(top.cardData.code,expected[0])
+            mouseClick(top)
+            verify(tray.mainDeck)
+            mouseClick(top,4,4,Qt.RightButton)
+            tryCompare(tray,"opened",false)
+            compare(client.session.request.serial,serial)
+        }
         function test_switchViewAndReturnToReplay() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -48,6 +70,8 @@ Item {
             compare(tray.cards.length,1);verify(tray.extra)
             tray.close()
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/takeover-fixed-view.png")
+            checkDeck(0,1)
+            checkDeck(1,0)
             // 实际点击上方手牌，验证固定视角没有挡住对方的操作菜单。
             compare(client.session.request.message,11)
             const upper=item("opponentHandRow")
@@ -79,6 +103,8 @@ Item {
             tryVerify(()=>!client.engine.busy,15000)
             compare(client.session.info.ownName,"先攻玩家")
             verify(!client.engine.canUndo)
+            checkDeck(0,0)
+            checkDeck(1,1)
             mouseClick(item("homeRestart"))
             tryVerify(()=>client.session.replayMode && !client.session.takeoverMode)
             verify(client.session.active)
@@ -92,6 +118,12 @@ Item {
             mouseClick(start)
             tryVerify(()=>client.session.takeoverMode && !client.engine.busy,15000)
             compare(client.session.info.ownName,"后攻玩家")
+            const end=client.session.request.options.find(o=>o.phase===512)
+            verify(end!==undefined)
+            verify(client.session.answer(client.session.request.serial,[end.index]))
+            tryVerify(()=>!client.engine.busy && client.session.request.message===11
+                      && client.session.request.actingPlayer===0,15000)
+            checkDeck(0,1,1)
         }
         function cleanup(){client.engine.stopPractice();client.session.leave()}
     }

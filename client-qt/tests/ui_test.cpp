@@ -34,8 +34,13 @@ public slots:
         using namespace sidera;
         QByteArray body=wire::utf16(QStringLiteral("先攻玩家"),20)+wire::utf16(QStringLiteral("后攻玩家"),20);
         for(int v:{8000,5,1,5<<16})wire::u32(body,v);
+        // 保留可召唤的五张起手，双方剩余牌序不同，牌顶有连续两张同名卡。
+        constexpr quint32 rest[][5]={{14558127,53129443,83764718,89631139,89631139},
+                                     {10045474,83764718,14558127,46986414,46986414}};
         for(int p=0;p<2;++p) {
-            wire::u32(body,40);for(int i=0;i<40;++i)wire::u32(body,54652250);
+            wire::u32(body,40);
+            for(int i=0;i<35;++i)wire::u32(body,rest[p][i%5]);
+            for(int i=0;i<5;++i)wire::u32(body,54652250);
             wire::u32(body,1);wire::u32(body,23995346);
         }
         QByteArray bytes;for(quint32 v:{0x31707279u,0x1362u,16u,12345u,quint32(body.size()),0u})wire::u32(bytes,v);

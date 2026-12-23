@@ -103,6 +103,19 @@ AnimatedDialog {
                 spacing: 4
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: SideraScrollBar {}
+                WheelHandler {
+                    target: null
+                    enabled: results.contentHeight > results.height
+                    onWheel: event => {
+                        // 每格滚动一条普通结果，直接累加，避免连滚时覆盖尚未走完的位移。
+                        const delta = event.pixelDelta.y || event.angleDelta.y / 120 * (CardSearchResult.RowHeight + results.spacing)
+                        if (!delta) return
+                        results.cancelFlick()
+                        const bottom = results.originY + results.contentHeight - results.height
+                        results.contentY = Math.max(results.originY, Math.min(bottom, results.contentY - delta))
+                        event.accepted = true
+                    }
+                }
                 delegate: CardSearchResult {
                     required property int index
                     groupTitle: {

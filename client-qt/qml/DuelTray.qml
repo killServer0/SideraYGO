@@ -19,7 +19,7 @@ Control {
     readonly property bool selecting: !browsing && controller.cardRequest
     readonly property bool extra: browsing && location === 64 && controller.canBrowseFullExtra(player)
     readonly property bool mainDeck: browsing && opened && location === 1
-    readonly property bool replayDeck: mainDeck && client.session.replayMode
+    readonly property bool replayDeck: mainDeck && controller.canViewDeckOrder
     readonly property var remaining: {
         if (!mainDeck) return {}
         if (!replayDeck) return player === 0 ? client.remainingDeck : {}

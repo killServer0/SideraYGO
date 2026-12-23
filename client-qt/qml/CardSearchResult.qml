@@ -16,7 +16,8 @@ AbstractButton {
     width: ListView.view ? ListView.view.width - 12 : implicitWidth
     property string groupTitle: ""
     readonly property bool groupStart: groupTitle.length > 0
-    implicitHeight: groupStart ? 104 : 76
+    enum Metrics { RowHeight = 76 }
+    implicitHeight: CardSearchResult.RowHeight + (groupStart ? 28 : 0)
     topPadding: groupStart ? 34 : 6
     Label {
         visible:result.groupStart

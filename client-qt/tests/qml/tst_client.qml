@@ -9994,6 +9994,37 @@ Item {
             compare(item("deckSearchResults").count,client.cardCount)
             editor.close()
         }
+        function test_searchWheel() {
+            mouseClick(item("searchButton"))
+            const dialog = item("homeCardSearch")
+            try {
+                tryCompare(dialog,"opened",true)
+                item("homeSearchInput").text = "89631139"
+                const card = dialog.matches[0]
+                dialog.matches = Array.from({length:40},(_,i)=>Object.assign({},card,{name:"测试卡 "+i}))
+                const list = item("homeSearchResults")
+                tryVerify(()=>list.count===40 && !!list.itemAtIndex(1))
+                waitForRendering(ui.contentItem)
+                const row = list.itemAtIndex(1).y - list.itemAtIndex(0).y
+                const start = list.contentY
+                const wheel = delta => mouseWheel(list,80,100,0,delta)
+                for(let i=0;i<6;++i) wheel(-120)
+                tryCompare(list,"contentY",start+6*row)
+                wheel(720)
+                tryCompare(list,"contentY",start)
+                wheel(-60)
+                tryCompare(list,"contentY",start+row/2)
+                wheel(-6000)
+                tryVerify(()=>list.atYEnd)
+                compare(list.currentIndex,0)
+                compare(item("homeSearchPreview").card.name,"测试卡 0")
+                wheel(6000)
+                tryVerify(()=>list.atYBeginning)
+            } finally {
+                dialog.close()
+                tryCompare(dialog,"visible",false)
+            }
+        }
         function test_searchAndInspect() {
             const original = client.detail.code
             mouseClick(item("searchButton"))
