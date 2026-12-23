@@ -8735,7 +8735,8 @@ Item {
                     const image=rect(art), title=rect(name).slice(0,2), base=rect(text)
                     for(const card of [spell,{kind:"hidden",name:"未公开卡片"},
                         {type:4,name:"较长的卡片名称".repeat(5),text:"效果正文".repeat(60)},
-                        {type:1,name:"多系列",level:4,series:Array.from({length:18},(_,n)=>"测试系列"+n)},
+                        // 宽窗口中短名能排四列，18 个系列也可能放得下。用长名称稳定覆盖滚动分支。
+                        {type:1,name:"多系列",level:4,series:Array.from({length:18},(_,n)=>"测试系列"+n+"（较长的系列名称换行示例）")},
                         monster]) {
                         fixture.value=card
                         waitForRendering(ui.contentItem)

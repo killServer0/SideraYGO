@@ -306,12 +306,31 @@ public slots:
             db.setDatabaseName(directory_.filePath("cards.cdb"));
             if(!db.open()) qFatal("Cannot create UI test fixture");
             QSqlQuery q(db);
-            if(!q.exec("CREATE TABLE datas(id INTEGER,type INTEGER,atk INTEGER,def INTEGER,level INTEGER,race INTEGER,attribute INTEGER,alias INTEGER DEFAULT 0,setcode INTEGER DEFAULT 0)")
+            if(!q.exec("CREATE TABLE datas(id INTEGER,type INTEGER,atk INTEGER,def INTEGER,level INTEGER,race INTEGER,attribute INTEGER,alias INTEGER DEFAULT 0,setcode INTEGER DEFAULT 0,ot INTEGER DEFAULT 3,category INTEGER DEFAULT 0)")
                || !q.exec("CREATE TABLE texts(id INTEGER,name TEXT,desc TEXT)")) qFatal("Cannot create test schema");
-            for(quint32 id : {89631139u, 10045474u, 14558127u, 46986414u, 23434538u, 83764718u, 53129443u, 44508094u, 23995346u}) {
-                q.prepare("INSERT INTO datas VALUES(?,?,3000,2500,8,8192,16,0,?)");
+            // 无外部卡库时，换备按卡种、等级和攻守排序，效果抽卡还需识别从额外特召的怪兽。
+            constexpr struct {
+                quint32 id;
+                int type, atk, def, level, race, attribute;
+            } cards[] = {
+                {89631139, 0x11,      3000, 2500,  8, 8192, 16},
+                {10045474, 0x4,          0,    0,  0,    0,  0},
+                {14558127, 0x1021,       0, 1800,  3,   16,  4},
+                {46986414, 0x11,      2500, 2100,  7,    2, 32},
+                {23434538, 0x21,       500,  200,  2, 2048,  1},
+                {83764718, 0x2,          0,    0,  0,    0,  0},
+                {53129443, 0x2,          0,    0,  0,    0,  0},
+                {44508094, 0x2021,    2500, 2000,  8, 8192,  8},
+                {23995346, 0x41,      4500, 3800, 12, 8192, 16},
+                {42141493, 0x21,       100,  600,  4,  512,  8},
+                {29301450, 0x4000021, 1600,   40,  2,    1, 32}
+            };
+            for(const auto& card : cards) {
+                const auto id=card.id;
+                q.prepare("INSERT INTO datas(id,type,atk,def,level,race,attribute,setcode) VALUES(?,?,?,?,?,?,?,?)");
                 q.addBindValue(id);
-                q.addBindValue(id==44508094u ? 0x2021 : id==23995346u ? 0x41 : 17);
+                for(int value : {card.type,card.atk,card.def,card.level,card.race,card.attribute})
+                    q.addBindValue(value);
                 q.addBindValue(id == 53129443u ? 0x20001 : id == 23434538u ? 0x30002 : 0);
                 if(!q.exec()) qFatal("Cannot insert test card");
                 q.prepare("INSERT INTO texts VALUES(?,?,?)");
@@ -336,6 +355,12 @@ public slots:
                                      "!system 223 稍后将询问其他可以发动的效果。\n").toUtf8());
         strings.close();
         QDir(directory_.path()).mkpath("script");
+        // 联机抽卡来源由后台引擎重放。使用仓库固定的核心脚本和本场景的卡片脚本。
+        const QDir scripts(QStringLiteral(QUICK_TEST_SOURCE_DIR "/../../../script"));
+        for(const auto* name : {"constant.lua","utility.lua","procedure.lua","c23434538.lua","c42141493.lua","c29301450.lua"}) {
+            if(!QFile::copy(scripts.filePath(name),directory_.filePath(QStringLiteral("script/")+name)))
+                qFatal("Cannot prepare UI test script %s",name);
+        }
         QFile script(directory_.filePath("script/c46986414.lua"));
         if(!script.open(QIODevice::WriteOnly)) qFatal("Cannot create effect text fixture");
         script.write("local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(46986414,0))\n"
