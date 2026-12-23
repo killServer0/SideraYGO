@@ -301,6 +301,10 @@ public slots:
     void applicationAvailable() {
         new sidera::TabFocusFilter(qApp);
         QQuickStyle::setStyle("Basic");
+        // 两套 Qt Quick 用例共用可执行文件。按 -input 所在目录选择卡库，单文件复跑也使用同一份数据。
+        const auto args=QCoreApplication::arguments();
+        const int input=args.indexOf("-input");
+        const bool practice=input>=0 && QFileInfo(args.value(input+1)).absoluteFilePath().split('/').contains("practice-qml");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", "ui-fixture");
             db.setDatabaseName(directory_.filePath("cards.cdb"));
@@ -308,11 +312,17 @@ public slots:
             QSqlQuery q(db);
             if(!q.exec("CREATE TABLE datas(id INTEGER,type INTEGER,atk INTEGER,def INTEGER,level INTEGER,race INTEGER,attribute INTEGER,alias INTEGER DEFAULT 0,setcode INTEGER DEFAULT 0,ot INTEGER DEFAULT 3,category INTEGER DEFAULT 0)")
                || !q.exec("CREATE TABLE texts(id INTEGER,name TEXT,desc TEXT)")) qFatal("Cannot create test schema");
-            // 无外部卡库时，换备按卡种、等级和攻守排序，效果抽卡还需识别从额外特召的怪兽。
-            constexpr struct {
+            struct TestCard {
                 quint32 id;
-                int type, atk, def, level, race, attribute;
-            } cards[] = {
+                int type=0x11, atk=3000, def=2500, level=8, race=8192, attribute=16;
+            };
+            // 主界面检索保留同级同攻守的样卡，验证同条件下的卡号顺序。
+            const QList<TestCard> searchCards{
+                {89631139}, {10045474}, {14558127}, {46986414}, {23434538}, {83764718},
+                {53129443}, {44508094,0x2021}, {23995346,0x41}, {42141493,0x21,100,600,4,512,8}
+            };
+            // 无外部卡库时，换备按卡种、等级和攻守排序，效果抽卡还需识别从额外特召的怪兽。
+            const QList<TestCard> practiceCards{
                 {89631139, 0x11,      3000, 2500,  8, 8192, 16},
                 {10045474, 0x4,          0,    0,  0,    0,  0},
                 {14558127, 0x1021,       0, 1800,  3,   16,  4},
@@ -325,7 +335,7 @@ public slots:
                 {42141493, 0x21,       100,  600,  4,  512,  8},
                 {29301450, 0x4000021, 1600,   40,  2,    1, 32}
             };
-            for(const auto& card : cards) {
+            for(const auto& card : practice ? practiceCards : searchCards) {
                 const auto id=card.id;
                 q.prepare("INSERT INTO datas(id,type,atk,def,level,race,attribute,setcode) VALUES(?,?,?,?,?,?,?,?)");
                 q.addBindValue(id);
@@ -350,16 +360,16 @@ public slots:
         QFile strings(directory_.filePath("strings.conf"));
         if(!strings.open(QIODevice::WriteOnly))qFatal("Cannot write timing strings");
         strings.write(QStringLiteral("!system 1606 怪兽特殊召唤成功\n!system 1002 怪兽区\n"
-                                     "!system 1010 地\n!system 1011 水\n!system 1012 炎\n!system 1013 风\n"
-                                     "!system 1014 光\n!system 1015 暗\n!system 1016 神\n"
                                      "!setname 0x1 无垢大艺术\n!setname 0x2 神艺\n!setname 0x3 无垢者\n"
                                      "!system 221 是否在[%ls]发动[%ls]的诱发效果？\n"
                                      "!system 223 稍后将询问其他可以发动的效果。\n").toUtf8());
+        if(practice)strings.write(QStringLiteral("!system 1010 地\n!system 1011 水\n!system 1012 炎\n!system 1013 风\n"
+                                                "!system 1014 光\n!system 1015 暗\n!system 1016 神\n").toUtf8());
         strings.close();
         QDir(directory_.path()).mkpath("script");
         // 联机抽卡来源由后台引擎重放。使用仓库固定的核心脚本和本场景的卡片脚本。
         const QDir scripts(QStringLiteral(QUICK_TEST_SOURCE_DIR "/../../../script"));
-        for(const auto* name : {"constant.lua","utility.lua","procedure.lua","c23434538.lua","c42141493.lua","c29301450.lua"}) {
+        if(practice)for(const auto* name : {"constant.lua","utility.lua","procedure.lua","c23434538.lua","c42141493.lua","c29301450.lua"}) {
             if(!QFile::copy(scripts.filePath(name),directory_.filePath(QStringLiteral("script/")+name)))
                 qFatal("Cannot prepare UI test script %s",name);
         }
