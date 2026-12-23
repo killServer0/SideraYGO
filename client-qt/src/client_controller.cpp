@@ -47,7 +47,8 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
         }
         emit detailChanged();
         emit catalogChanged();
-        emit deckEditor_.changed();
+        deckEditor_.notifyChanged();
+        replayDeck_.notifyChanged();
         emit sceneChanged();
     });
     connect(&legacyImport_,&LegacyImport::completed,this,[this](const QUrl& firstDeck){

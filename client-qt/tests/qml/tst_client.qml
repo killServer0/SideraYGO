@@ -4957,11 +4957,18 @@ Item {
             compare(animation.activeCount,20)
             compare(changes,1)
             compare(pile.count,0)
+            verify(animation.flights[0].presentedCard)
+            compare(animation.flights.filter(f=>f.presentedCard).length,1)
+            const delayed=animation.flights[19]
+            verify(delayed.waitingInPile && !delayed.visible)
+            let appeared=false
+            delayed.departedChanged.connect(()=>{appeared=!!delayed.presentedCard && delayed.visible})
             if(captureDirectory) {
                 wait(120)
                 grabImage(view).save(captureDirectory+"/batch-mill.png")
             }
             tryCompare(animation,"activeCount",0)
+            verify(appeared,"最后一张牌应在离堆时显示卡面")
             compare(deck.count,20)
             compare(pile.count,20)
             compare(animation.movingInstances.length,0)

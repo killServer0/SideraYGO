@@ -37,6 +37,8 @@ class DeckDocument : public QObject {
     Q_PROPERTY(QStringList problems READ problems NOTIFY changed)
 public:
     explicit DeckDocument(QObject* parent=nullptr):QObject(parent){}
+    // QML 可能在信号送达 C++ 槽之前读取卡组，须先使快照失效。
+    void notifyChanged() { sectionsCache_.clear(); emit changed(); }
     std::function<QVariantMap(quint32)> cardInfo;
     void setLibraryDirectory(const QString& directory, bool importExternal=true) {
         libraryDirectory_ = directory;
@@ -99,6 +101,7 @@ private:
     QString checkLibraryFile(const QUrl& expected) const;
     std::function<bool(const QString&)> recycler_;
     void edited(const DeckList& previous);
+    mutable QVariantList sectionsCache_;
     DeckList deck_,baseline_,draft_;
     QVector<DeckList> history_;
     std::optional<DeckList> saved_=DeckList{};

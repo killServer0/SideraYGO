@@ -2,6 +2,7 @@
 #include "duel_state.h"
 #include <QJsonArray>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace sidera {
@@ -35,6 +36,9 @@ private:
     QVariantMap* find(int serial);
     void setDrawSource(QVariantMap& row,quint32 code);
     QVariantList rows_;
+    // QML 遍历属性时会多次调用 getter。只在记录被追加或原位修改后重新分组。
+    mutable std::optional<QVariantList> grouped_;
+    void markChanged() { changed_=true; grouped_.reset(); }
     int next_=1, declaring_=0, resolving_=0, attack_=0;
     QMap<int,int> links_;
     QMap<int,int> summons_;

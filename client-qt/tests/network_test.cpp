@@ -1102,7 +1102,16 @@ private slots:
         QCOMPARE(session.duelHistory().first().toMap()["side"].toInt(),1);
         session.seekReplay(3);QVERIFY(session.duelHistory().isEmpty());
         session.swapReplayView();
-        for(int i=3;i<frames.size();++i)session.stepReplay();
+        // 播放时界面在每一步读取记录，同一环的费用、对象和处理结果会原位更新。
+        DuelSession reference;
+        QVERIFY(reference.loadReplay(replayCache(frames)));
+        for(int i=3;i<frames.size();++i) {
+            session.stepReplay();
+            reference.seekReplay(i+1);
+            const auto snapshot=session.historyGroups();
+            QCOMPARE(snapshot,reference.historyGroups());
+            if(!snapshot.isEmpty())QVERIFY(snapshot.isSharedWith(session.historyGroups()));
+        }
         QCOMPARE(session.duelHistory(),rows);
         QCOMPARE(session.historyGroups(),groups);
     }

@@ -13,6 +13,7 @@
 #include <QUuid>
 #include <QUrl>
 #include <algorithm>
+#include <limits>
 #include "../../ocgcore/card_data.h"
 
 namespace sidera {
@@ -434,12 +435,20 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
     const auto matchesScale=[&](int value) {
         return (scaleMin<0 || value>=scaleMin) && (scaleMax<0 || value<=scaleMax);
     };
-    const auto inRange=[&](int value,const QString& key) {
-        if(filters.value(key+"Unknown").toBool())return value<0;
-        if(!filters.contains(key+"Min") && !filters.contains(key+"Max"))return true;
-        return value>=0 && (!filters.contains(key+"Min") || value>=filters.value(key+"Min").toInt())
-            && (!filters.contains(key+"Max") || value<=filters.value(key+"Max").toInt());
+    // 一次查询只解析一次攻守条件，避免对整张卡表逐条拼接键名、查询 QVariantMap。
+    struct StatRange {
+        bool active,unknown;
+        int low,high;
+        bool matches(int value) const {
+            return unknown ? value<0 : value>=0 && value>=low && value<=high;
+        }
     };
+    const auto range=[&](const QString& key) {
+        const bool unknown=filters.value(key+"Unknown").toBool();
+        return StatRange{unknown || filters.contains(key+"Min") || filters.contains(key+"Max"),unknown,
+            filters.value(key+"Min",0).toInt(),filters.value(key+"Max",std::numeric_limits<int>::max()).toInt()};
+    };
+    const auto attack=range("attack"),defense=range("defense");
     // 卡名链接先列出所点卡和同名异画，再按组卡顺序列出明确记述它的卡。
     const auto reference = filters.value("referenceCode").toUInt();
     QVector<quint32> related;
@@ -477,9 +486,8 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         }
         if((scaleMin>=0 || scaleMax>=0) && (!(c.type&TYPE_PENDULUM)
             || (!matchesScale(c.leftScale) && !matchesScale(c.rightScale))))continue;
-        if((filters.contains("attackMin") || filters.contains("attackMax") || filters.value("attackUnknown").toBool()) && !(c.type&1))continue;
-        if((filters.contains("defenseMin") || filters.contains("defenseMax") || filters.value("defenseUnknown").toBool()) && (!(c.type&1) || (c.type&0x4000000)))continue;
-        if(!inRange(c.attack,"attack") || !inRange(c.defense,"defense"))continue;
+        if(attack.active && (!(c.type&TYPE_MONSTER) || !attack.matches(c.attack)))continue;
+        if(defense.active && (!(c.type&TYPE_MONSTER) || (c.type&TYPE_LINK) || !defense.matches(c.defense)))continue;
         // 先判断全部条件，再截取候选。完整卡名不能被前 200 条卡文命中挤掉。
         // 带空格、加号或连字符的完整卡名也可直接粘贴搜索。
         const bool literal=terms.size()>1 && nameMatch(id,query)==2;

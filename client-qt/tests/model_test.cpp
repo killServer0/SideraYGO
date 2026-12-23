@@ -1085,6 +1085,22 @@ private slots:
         quint32 hash=0x7dfcee6a;for(const auto pair: {qMakePair(89631139u,1),qMakePair(100u,0),qMakePair(101u,2)})hash^=((pair.first<<18)|(pair.first>>14))^((pair.first<<(27+pair.second))|(pair.first>>(5-pair.second)));
         QCOMPARE(lists[0].toMap()["hash"].toUInt(),hash);QCOMPARE(lists[1].toMap()["limits"].toMap().size(),1);
     }
+    void deckSectionsRefreshOnChange() {
+        DeckDocument doc;
+        int reads=0;
+        doc.cardInfo=[&](quint32 code){++reads;return QVariantMap{{"name",QString::number(code)},{"type",17}};};
+        QVERIFY(doc.add(123));
+        const auto first=doc.sections();
+        const int initial=reads;
+        QCOMPARE(doc.sections(),first);
+        QCOMPARE(reads,initial);
+        doc.setBanlists({QVariantMap{{"limits",QVariantMap{{"123",1}}}}});
+        const auto main=[&] {return doc.sections().first().toMap()["cards"].toList();};
+        QCOMPARE(main().first().toMap()["limit"].toInt(),1);
+        QVERIFY(doc.add(456));QCOMPARE(main().size(),2);
+        QVERIFY(doc.undo());QCOMPARE(main().size(),1);
+        doc.clear();QVERIFY(main().isEmpty());
+    }
     void deckEditHistoryAndSingleCopies() {
         QTemporaryDir dir;DeckDocument doc;
         doc.cardInfo=[](quint32 id){return QVariantMap{{"name",QString::number(id)},{"type",id==3?0x2021:0x21},{"alias",id==2?1:0}};};

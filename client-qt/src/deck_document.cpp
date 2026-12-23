@@ -20,11 +20,11 @@ namespace { const QStringList keys={"main","extra","side"}; }
 void DeckDocument::setBanlists(const QVariantList& lists) {
     banlists_=lists;banlistIndex_=0;
     limits_=lists.isEmpty()?QVariantMap{}:lists.first().toMap().value("limits").toMap();
-    emit changed();
+    notifyChanged();
 }
 void DeckDocument::setBanlistIndex(int index) {
     if(index<0 || index>=banlists_.size() || index==banlistIndex_)return;
-    banlistIndex_=index;limits_=banlists_[index].toMap().value("limits").toMap();emit changed();
+    banlistIndex_=index;limits_=banlists_[index].toMap().value("limits").toMap();notifyChanged();
 }
 int DeckDocument::cardLimit(quint32 code) const {
     const auto card=cardInfo?cardInfo(code):QVariantMap{};
@@ -130,6 +130,7 @@ QString DeckList::boxKind(const std::function<quint32(quint32)>& typeOf) const {
     return best>=0?names[best]:effect?QString("effect"):spell?QString("spell"):trap?QString("trap"):QString("normal");
 }
 QVariantList DeckDocument::sections() const {
+    if(!sectionsCache_.isEmpty())return sectionsCache_;
     QVariantList result;
     for(int z=0;z<3;++z) {
         QVariantList cards;for(auto id:deck_.zones[z]) {
@@ -143,6 +144,7 @@ QVariantList DeckDocument::sections() const {
         if(siding_)section["targetCount"]=int(baseline_.zones[z].size());
         result.append(section);
     }
+    sectionsCache_=result;
     return result;
 }
 QString DeckDocument::deckLink() const {
@@ -255,19 +257,19 @@ void DeckDocument::edited(const DeckList& previous) {
         history_.append(previous);
     }
     dirty_=siding_ || !saved_ || !sameDeck(*saved_,deck_);
-    error_.clear();emit changed();
+    error_.clear();notifyChanged();
 }
 bool DeckDocument::undo() {
     if(!canUndo())return false;
     deck_=history_.takeLast();
     dirty_=!saved_ || !sameDeck(*saved_,deck_);
-    error_.clear();emit changed();return true;
+    error_.clear();notifyChanged();return true;
 }
 bool DeckDocument::open(const QUrl& file) {
     if(siding_) return false;
-    DeckList next;if(!DeckList::read(file,next,error_)) {emit changed();return false;}
+    DeckList next;if(!DeckList::read(file,next,error_)) {notifyChanged();return false;}
     const auto local=importExternal_?keepPlayerFile(libraryDirectory_,file,"ydk",error_):file;
-    if(local.isEmpty()) {emit changed();return false;}
+    if(local.isEmpty()) {notifyChanged();return false;}
     deck_=next;file_=local;dirty_=false;saved_=deck_;history_.clear();
     const auto modified=QFileInfo(file.toLocalFile()).lastModified().date();QDate best;int selected=-1;
     for(int i=0;i<banlists_.size();++i) {
@@ -275,7 +277,7 @@ bool DeckDocument::open(const QUrl& file) {
         if(list["ocg"].toBool() && date.isValid() && date<=modified && (!best.isValid() || date>best)){best=date;selected=i;}
     }
     if(selected>=0)setBanlistIndex(selected);
-    emit changed();return true;
+    notifyChanged();return true;
 }
 bool DeckDocument::writeLocal(const DeckList& deck,const QUrl& target,QUrl& current) {
     if(!deck.write(target,error_)) return false;
@@ -289,17 +291,17 @@ bool DeckDocument::writeLocal(const DeckList& deck,const QUrl& target,QUrl& curr
 }
 bool DeckDocument::save(const QUrl& file) {
     if(siding_) return false;
-    if(!writeLocal(deck_,file,file_)) {emit changed();return false;}
-    saved_=deck_;dirty_=false;emit changed();return true;
+    if(!writeLocal(deck_,file,file_)) {notifyChanged();return false;}
+    saved_=deck_;dirty_=false;notifyChanged();return true;
 }
 bool DeckDocument::exportFile(const QUrl& file) {
     if(siding_)return false;
     if(!file_.isEmpty() && QFileInfo(file.toLocalFile())==QFileInfo(file_.toLocalFile())) {
         error_=QStringLiteral("请选择其他文件，或直接保存当前卡组。");
-        emit changed();return false;
+        notifyChanged();return false;
     }
     const bool ok=deck_.write(file,error_);
-    emit changed();return ok;
+    notifyChanged();return ok;
 }
 QString DeckDocument::saveDirectory() const {
     // 库内的卡组沿用原文件夹，外部文件和未命名的牌表存到库根目录。
@@ -334,7 +336,7 @@ QString DeckDocument::createLibraryDeck(const DeckList& cards,const QString& dir
     if(!folder.mkpath(".") || !writeNewPlayerFile(target,cards.toYdk()))
         return QStringLiteral("无法新建卡组，请检查名称和目录权限。");
     deck_=cards;file_=target;saved_=deck_;dirty_=false;history_.clear();error_.clear();
-    emit changed();return {};
+    notifyChanged();return {};
 }
 QString DeckDocument::checkLibraryFile(const QUrl& expected) const {
     const QFileInfo info(file_.toLocalFile());
@@ -363,7 +365,7 @@ QString DeckDocument::renameDeck(const QUrl& expected,const QString& name) {
         return QStringLiteral("无法重命名，请检查文件名或卡组是否被占用。");
     // 只更新文件位置，保留尚未保存的编辑、撤销记录和原来的保存点。
     file_=QUrl::fromLocalFile(target.absoluteFilePath());
-    error_.clear();emit changed();return {};
+    error_.clear();notifyChanged();return {};
 }
 QString DeckDocument::recycleDeck(const QUrl& expected) {
     if(const auto problem=checkLibraryFile(expected);!problem.isEmpty())return problem;
@@ -375,12 +377,12 @@ QString DeckDocument::recycleDeck(const QUrl& expected) {
 }
 bool DeckDocument::saveDraft(const QUrl& file) {
     if(!siding_)return save(file);
-    if(!writeLocal(draft_,file,draftFile_)) {emit changed();return false;}
-    saved_=draft_;draftDirty_=false;emit changed();return true;
+    if(!writeLocal(draft_,file,draftFile_)) {notifyChanged();return false;}
+    saved_=draft_;draftDirty_=false;notifyChanged();return true;
 }
 void DeckDocument::clear() {
     if(siding_)return;
-    history_.clear();saved_.reset();deck_={};file_={};dirty_=true;error_.clear();emit changed();
+    history_.clear();saved_.reset();deck_={};file_={};dirty_=true;error_.clear();notifyChanged();
 }
 bool DeckDocument::accepts(quint32 code,int zone) const {
     const auto card=cardInfo?cardInfo(code):QVariantMap{};
@@ -432,7 +434,7 @@ void DeckDocument::openSnapshot(const DeckList& deck) {
     deck_=deck;
     sortCards();
     file_={};saved_=deck_;dirty_=false;
-    history_.clear();error_.clear();emit changed();
+    history_.clear();error_.clear();notifyChanged();
 }
 void DeckDocument::sort() {
     const auto previous=deck_;
@@ -461,10 +463,10 @@ void DeckDocument::beginSide(const DeckList& currentDeck,const DeckList& matchDe
     if(!siding_) {draft_=deck_;draftFile_=file_;draftDirty_=dirty_;}
     // 从上一局牌表继续换备，重置和校验始终以本场首局为准。
     deck_=currentDeck;baseline_=matchDeck;
-    siding_=true;dirty_=false;error_.clear();emit changed();
+    siding_=true;dirty_=false;error_.clear();notifyChanged();
 }
 void DeckDocument::endSide() {
-    if(siding_) {siding_=false;deck_=draft_;file_=draftFile_;dirty_=draftDirty_;error_.clear();emit changed();}
+    if(siding_) {siding_=false;deck_=draft_;file_=draftFile_;dirty_=draftDirty_;error_.clear();notifyChanged();}
 }
-void DeckDocument::resetSide() {if(siding_){deck_=baseline_;dirty_=false;error_.clear();emit changed();}}
+void DeckDocument::resetSide() {if(siding_){deck_=baseline_;dirty_=false;error_.clear();notifyChanged();}}
 }

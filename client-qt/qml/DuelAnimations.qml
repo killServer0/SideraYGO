@@ -545,7 +545,9 @@ Item {
             // 同一批翻开的牌共用堆顶，轮到之前留在原堆，避免后续卡背盖住当前正面。
             readonly property bool waitingInPile: !departed && [1,64].includes(sourceLocation?.location)
             property int instance: 0
-            readonly property alias presentedCard: flyingCard
+            // 批量堆墓时，排队的牌只参与计数与定位。在实际出发的同一帧创建卡面。
+            readonly property bool queued: delay>0 && waitingInPile && motion==="move"
+            readonly property alias presentedCard: flightFace.item
             property var initialCard
             property var finalCard
             property bool flip: false
@@ -659,7 +661,7 @@ Item {
             visible: !waitingInPile || (motion!=="move" && motion!=="reveal")
             z: activationReveal ? 2 : finalCard.location===128 ? -1 : 0
             opacity: motion==="appear" ? progress : motion==="disappear" ? 1-progress : 1
-            transform: Matrix4x4 { matrix: Geometry.matrix(flight.pose.corners) }
+            transform: Matrix4x4 { matrix: flight.queued ? Qt.matrix4x4() : Geometry.matrix(flight.pose.corners) }
             Rectangle {
                 visible:flight.handTransfer
                 anchors.fill:parent;radius:6
@@ -674,7 +676,7 @@ Item {
                 opacity:Math.sin(Math.PI*flight.progress)
             }
             Loader {
-                active: flight.tableFlip || flight.tableMove
+                active: !flight.queued && (flight.tableFlip || flight.tableMove)
                 anchors.fill: parent
                 sourceComponent: Item {
                     Rectangle {
@@ -702,74 +704,79 @@ Item {
                     }
                 }
             }
-            CardTile {
-                id: flyingCard
-                readonly property var backZone: (flight.flip ? flight.showingFinal : flight.travelProgress >= 0.5)
-                    ? flight.destinationLocation : flight.sourceLocation
-                backIndex: Theme.backIndex(backZone?.player, backZone?.location, cardData)
-                anchors.fill: parent; compact: true
-                knownBackAmount: flight.shownBack
-                cardData: flight.knownSet ? flight.finalCard
-                    : flight.motion==="move" && !flight.flip && flight.initialCard.kind==="hidden"
-                        && flight.targetBack && flight.progress<1 ? flight.initialCard
-                    : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
-                    : flight.showingFinal || flight.closingReveal ? flight.finalCard : flight.initialCard
-                effectActive: flight.motion==="highlight"
-                Loader {
-                    objectName: "flightGlints"
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    active: flyingCard.stardustBack && flyingCard.Window.window?.appearance?.light === true
-                        && (flight.flip || flight.motion === "move" || flight.motion === "reveal")
-                    sourceComponent: StardustGlints {
-                        lift: Math.sin(Math.PI * flight.progress)
-                        angle: flight.opening ? flight.tableTurn * Math.PI
-                            : flight.faceAngle ? flight.faceAngle * Math.PI / 180
-                            : (flight.travelProgress - 0.5) * 0.9
-                    }
-                }
-                Rectangle {
-                    visible:flight.handReveal
-                    anchors.fill:parent;anchors.margins:-4;radius:6
-                    color:"transparent";border.color:"#ffdfa5";border.width:flight.activationReveal ? 1.5 : 3
-                    opacity:flight.displayLift
+            Loader {
+                id: flightFace
+                anchors.fill: parent
+                active: !flight.queued
+                sourceComponent: CardTile {
+                    id: flyingCard
+                    readonly property var backZone: (flight.flip ? flight.showingFinal : flight.travelProgress >= 0.5)
+                        ? flight.destinationLocation : flight.sourceLocation
+                    backIndex: Theme.backIndex(backZone?.player, backZone?.location, cardData)
+                    anchors.fill: parent; compact: true
+                    knownBackAmount: flight.shownBack
+                    cardData: flight.knownSet ? flight.finalCard
+                        : flight.motion==="move" && !flight.flip && flight.initialCard.kind==="hidden"
+                            && flight.targetBack && flight.progress<1 ? flight.initialCard
+                        : (flight.motion==="shuffleHand" || flight.motion==="shuffleSet") && flight.progress<0.8 ? flight.initialCard
+                        : flight.showingFinal || flight.closingReveal ? flight.finalCard : flight.initialCard
+                    effectActive: flight.motion==="highlight"
                     Loader {
-                        anchors.fill:parent
-                        active:flight.activationReveal
-                        sourceComponent:Item {
-                            Rectangle {
-                                anchors.fill:parent;anchors.margins:-3;radius:7
-                                color:"transparent";border.color:"#33ffcb77";border.width:5
-                            }
-                            Repeater {
-                                model:2
-                                Canvas {
-                                    required property int index
-                                    width:24;height:width
-                                    x:(index ? 1.5 : parent.width-1.5)-width/2
-                                    y:(index ? parent.height-1.5 : 1.5)-height/2
-                                    opacity:0.4+(index ? -0.15 : 0.15)*Math.cos(flight.progress*9)
-                                    onPaint:{
-                                        const c=getContext("2d")
-                                        const r=width/2
-                                        c.reset();c.translate(r,r)
-                                        const halo=c.createRadialGradient(0,0,0,0,0,r)
-                                        halo.addColorStop(0,"#fff9df");halo.addColorStop(0.28,"#66ffcb77")
-                                        halo.addColorStop(1,"transparent")
-                                        c.fillStyle=halo;c.fillRect(-r,-r,width,height)
-                                        c.beginPath();c.moveTo(0,-5)
-                                        for(let i=0;i<4;i++){c.quadraticCurveTo(0.5,-0.5,5,0);c.rotate(Math.PI/2)}
-                                        c.fillStyle="#fffcec";c.fill()
+                        objectName: "flightGlints"
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        active: flyingCard.stardustBack && flyingCard.Window.window?.appearance?.light === true
+                            && (flight.flip || flight.motion === "move" || flight.motion === "reveal")
+                        sourceComponent: StardustGlints {
+                            lift: Math.sin(Math.PI * flight.progress)
+                            angle: flight.opening ? flight.tableTurn * Math.PI
+                                : flight.faceAngle ? flight.faceAngle * Math.PI / 180
+                                : (flight.travelProgress - 0.5) * 0.9
+                        }
+                    }
+                    Rectangle {
+                        visible:flight.handReveal
+                        anchors.fill:parent;anchors.margins:-4;radius:6
+                        color:"transparent";border.color:"#ffdfa5";border.width:flight.activationReveal ? 1.5 : 3
+                        opacity:flight.displayLift
+                        Loader {
+                            anchors.fill:parent
+                            active:flight.activationReveal
+                            sourceComponent:Item {
+                                Rectangle {
+                                    anchors.fill:parent;anchors.margins:-3;radius:7
+                                    color:"transparent";border.color:"#33ffcb77";border.width:5
+                                }
+                                Repeater {
+                                    model:2
+                                    Canvas {
+                                        required property int index
+                                        width:24;height:width
+                                        x:(index ? 1.5 : parent.width-1.5)-width/2
+                                        y:(index ? parent.height-1.5 : 1.5)-height/2
+                                        opacity:0.4+(index ? -0.15 : 0.15)*Math.cos(flight.progress*9)
+                                        onPaint:{
+                                            const c=getContext("2d")
+                                            const r=width/2
+                                            c.reset();c.translate(r,r)
+                                            const halo=c.createRadialGradient(0,0,0,0,0,r)
+                                            halo.addColorStop(0,"#fff9df");halo.addColorStop(0.28,"#66ffcb77")
+                                            halo.addColorStop(1,"transparent")
+                                            c.fillStyle=halo;c.fillRect(-r,-r,width,height)
+                                            c.beginPath();c.moveTo(0,-5)
+                                            for(let i=0;i<4;i++){c.quadraticCurveTo(0.5,-0.5,5,0);c.rotate(Math.PI/2)}
+                                            c.fillStyle="#fffcec";c.fill()
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                    transform: [
+                        Rotation { origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle },
+                        Matrix4x4 { matrix: flight.opening ? Geometry.matrix(flight.opening.corners) : Qt.matrix4x4() }
+                    ]
                 }
-                transform: [
-                    Rotation { origin.x: flyingCard.width / 2; origin.y: flyingCard.height / 2; axis.y: 1; axis.x: 0; axis.z: 0; angle: flight.faceAngle },
-                    Matrix4x4 { matrix: flight.opening ? Geometry.matrix(flight.opening.corners) : Qt.matrix4x4() }
-                ]
             }
             SequentialAnimation {
                 id: travel

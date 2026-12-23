@@ -114,7 +114,7 @@ bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result,const QVa
 }
 }
 int DuelJournal::append(QVariantMap row) {
-    changed_=true;
+    markChanged();
     // 不同连锁会复用环数。用发动事件的序号记录归属，回放时也不必按相邻行猜测。
     if(row.value("kind")!="chain") {
         const int link=links_.value(declaring_?declaring_:resolving_);
@@ -128,10 +128,11 @@ int DuelJournal::append(QVariantMap row) {
 QVariantMap* DuelJournal::find(int serial) {
     const int index=serial-next_+int(rows_.size());
     if(index<0 || index>=rows_.size())return nullptr;
-    changed_=true;
+    markChanged();
     return get_if<QVariantMap>(&rows_[index]);
 }
 QVariantList DuelJournal::groups() const {
+    if(grouped_)return *grouped_;
     QVariantList result;
     QHash<int,int> links;
     QVariantMap turn;
@@ -232,6 +233,7 @@ QVariantList DuelJournal::groups() const {
         branches.insert(at,QVariantMap{{"label",QStringLiteral("对象")},{"cards",row.value("cards")},{"cardRefs",row.value("cardRefs")}});
         row["branches"]=branches;
     }
+    grouped_=result;
     return result;
 }
 void DuelJournal::setDrawSource(QVariantMap& row,quint32 code) {
