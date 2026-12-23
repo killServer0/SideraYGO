@@ -695,6 +695,19 @@ TestCase {
         compare(hit("①：以场上1只怪兽为对象才能发动。自己抽1张。"),null)
     }
 
+    function test_drawVariableCount() {
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
+            +"e:SetCountLimit(1,id)\ne:SetCategory(CATEGORY_DRAW)\nc:RegisterEffect(e)"
+        const context={code:97631303,source,location:4}
+        const other="①：自己主要阶段才能发动。自己回复抽出数量×1000基本分。"
+        const draw="②：从自己的手卡·场上把最多2张魔法·陷阱卡送去墓地才能发动。自己抽出送去墓地的数量。"
+        const text=other+"\n"+draw
+        compare(Effects.locate(text,context,0,0)?.text,draw)
+        compare(Effects.locate(text,context,0,0,{sameInstance:false})?.text,draw)
+        compare(Effects.locate(other,context,0,0),null)
+        compare(Effects.locate(text+"\n③：自己主要阶段才能发动。自己抽出那个数量。",context,0,0),null)
+    }
+
     function test_overlayOperationAndSummonProcedure() {
         const script="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_IGNITION)\ne:SetRange(LOCATION_MZONE)\n"
             +"e:SetCountLimit(1,id)\ne:SetOperation(s.op)\nc:RegisterEffect(e)\nfunction s.op(e,tp)\n"

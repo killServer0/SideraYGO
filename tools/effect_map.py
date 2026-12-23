@@ -53,7 +53,7 @@ def description(expr: str, code: int) -> int | None:
 ACTIONS = {
     "SPECIAL_SUMMON": "特殊召唤", "DESTROY": "破坏", "TOGRAVE": "送去墓地|送去双方墓地",
     "REMOVE": "除外", "TOHAND": "加入手卡|回到.*手卡", "TODECK": "回到.*卡组|返回.*卡组",
-    "DRAW": "抽(?:卡|[0-9一二三四五六七八九十]+张|滤)", "NEGATE": "无效",
+    "DRAW": r"抽(?:卡|[0-9一二三四五六七八九十]+张|滤|出(?!的|数量)[^。，；\n]+(?:数量|数目))", "NEGATE": "无效",
     "DISABLE": "无效", "DAMAGE": "伤害", "RECOVER": "回复", "EQUIP": "装备",
     "ATKCHANGE": "攻击力|攻守", "DEFCHANGE": "守备力|攻守", "TOKEN": "衍生物",
     "POSITION": "表示形式|变成.*表示", "HANDES": "丢弃", "CONTROL": "控制权",

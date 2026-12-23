@@ -86,7 +86,8 @@ const actions = [
     ["NEGATE", "NegateActivation", /发动无效/], ["DISABLE", "NegateEffect", /无效/],
     ["TOGRAVE", "SendtoGrave", /送去墓地/], ["TOHAND", "SendtoHand", /加入手卡|回到.*手卡/],
     ["TODECK", "SendtoDeck", /回到.*卡组|返回.*卡组/], ["REMOVE", "Remove", /除外/],
-    ["DRAW", "Draw", /抽(?:卡|\d+张|滤)/], ["EQUIP", "Equip", /装备/],
+    // 「抽出送去墓地的数量」是抽卡，「抽出数量×1000」和「抽出的数量」只是引用张数。
+    ["DRAW", "Draw", /抽(?:卡|\d+张|滤|出(?!的|数量)[^。，；\n]+(?:数量|数目))/], ["EQUIP", "Equip", /装备/],
     ["DAMAGE", "Damage", /伤害/], ["RECOVER", "Recover", /回复/],
     ["CONTROL", "GetControl", /控制权/], ["ATKCHANGE", "", /攻击力|攻守/],
     ["TOKEN", "CreateToken", /衍生物/], ["COUNTER", "", /指示物/],

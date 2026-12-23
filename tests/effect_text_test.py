@@ -59,6 +59,11 @@ class EffectTextTest(unittest.TestCase):
         text = "①：包含以下内容时才能发动。破坏。\n●加入手卡\n●特殊召唤"
         self.assertEqual(analyze(split_text(text), lua, 101, {})["lookup"], {1617: 1})
 
+    def test_draw_variable_count(self):
+        text = ("①：自己主要阶段才能发动。自己回复抽出数量×1000基本分。\n"
+                "②：把最多2张魔法·陷阱卡送去墓地才能发动。自己抽出送去墓地的数量。")
+        self.assertEqual(analyze(split_text(text), registration(0, "DRAW"), 101, {})["lookup"], {1616: 2})
+
     def test_identical_actions_need_trigger_or_zone_evidence(self):
         text = ("←1 【灵摆】 1→\n①：自己主要阶段才能发动。破坏。\n【怪兽效果】\n"
                 "①：自己主要阶段才能发动。破坏。\n②：对方的效果发动时才能发动。那个发动无效并破坏。")

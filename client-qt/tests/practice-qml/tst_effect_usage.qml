@@ -217,6 +217,30 @@ Item {
             verify(!!monster)
             hover(item("card-"+monster.instance),cat,"①","marshmao")
         }
+        function test_magiciansSouls() {
+            const souls=97631303, spell=53129443, engine=client.engine, session=client.session
+            const main=[souls,spell,46986414].concat(Array(37).fill(89631139))
+            verify(engine.startCustomPractice({main,extra:[],side:[]},[souls,spell,89631139,89631139,89631139]))
+            function activate(steps) {
+                for (const message of steps) {
+                    tryVerify(()=>!engine.busy && session.request.message===message,10000)
+                    const r=session.request
+                    const choice=message===11 ? r.options.find(o=>o.code===souls && o.action==="发动效果") : r.options[0]
+                    verify(!!choice)
+                    verify(session.answer(r.serial,[choice.index]))
+                    tryVerify(()=>session.request.serial!==r.serial)
+                }
+                tryVerify(()=>!engine.busy && session.request.message===11,10000)
+                ready()
+            }
+            // 两个发动都没有描述号。先送墓黑魔术师并特召自身，再送墓手卡的黑洞抽卡。
+            activate([11,15,14,18,19])
+            const monster=ui.scene.ownMonsters.find(o=>o?.code===souls)
+            verify(!!monster)
+            hover(item("card-"+monster.instance),souls,"①","souls-first")
+            activate([11,15])
+            hover(item("card-"+monster.instance),souls,"①②","souls-both")
+        }
         function test_opening() {
             const engine=client.engine, session=client.session
             verify(engine.startCustomPractice({main:[chief,24094653].concat(Array(38).fill(89631139)),extra:[],side:[]},[chief]))
