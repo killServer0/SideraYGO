@@ -10314,6 +10314,44 @@ Item {
             tryVerify(()=>hand().length===4 && hand().every(c=>!c.code))
             tryVerify(()=>!client.detail.code)
         }
+        function checkConfirmedOpponentHand() {
+            const gallery=item("cardChoiceGallery"), session=client.session
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            // 三战之才、强引的番兵先确认手牌，选牌包只带位置。候选顺序与手牌相反，保留同名卡。
+            const pick="0f0000010104"+[3,2,1,0].map(i=>"0000000001020"+i+"00").join("")
+            const oldArt=ui.appearance.showKnownArt
+            try {
+                ui.appearance.showKnownArt=false
+                send("1f000004a3a9570501020022489900010201af23de00010202a3a95705010203")
+                send("020300fb010000")
+                send(pick)
+                tryCompare(gallery,"visible",true)
+                compare(gallery.title,"对方手牌")
+                compare(gallery.entries.length,4)
+                for(let i=0;i<4;++i) {
+                    const card=findChild(gallery,"galleryCard-"+i)
+                    verify(card && !card.concealed && !card.knownBackAmount)
+                    compare(gallery.entries[i].instance,client.scene.opponentHand[3-i].instance)
+                    compare(card.cardData.code,[89631139,14558127,10045474,89631139][i])
+                }
+                const choice=findChild(gallery,"galleryCard-1")
+                mouseMove(choice,choice.width/2,choice.height/2)
+                tryVerify(()=>client.detail.code===14558127)
+                mouseClick(choice)
+                tryVerify(()=>!session.request.message && !gallery.opened)
+
+                // 洗手后只剩推测，匿名询问仍在手牌行盲选。
+                send("210104"+"00000000".repeat(4))
+                send(pick)
+                tryVerify(()=>session.request.message===15 && client.scene.opponentHand[0].inferred)
+                verify(session.request.options.every(o=>!o.code))
+                verify(item("duelInteraction").directSelection && !gallery.opened)
+                const hidden=item("card-"+client.scene.opponentHand[0].instance)
+                verify(hidden.concealed)
+                mouseClick(hidden)
+                tryVerify(()=>!session.request.message)
+            } finally { ui.appearance.showKnownArt=oldArt }
+        }
         function checkChainMarkers() {
             const strip=item("chainMarkers"),animation=item("duelAnimations")
             const spell=client.scene.ownSpells[1]
@@ -11038,7 +11076,10 @@ Item {
             checkGraveTargetHover()
             checkChainMarkers()
             client.session.handMemory=true
-            try { checkOpponentHandMemory() } finally { client.session.handMemory=false }
+            try {
+                checkOpponentHandMemory()
+                checkConfirmedOpponentHand()
+            } finally { client.session.handMemory=false }
             checkOwnHandShuffle()
             testDriver.disconnectFixture()
             tryCompare(client.session,"joined",false)

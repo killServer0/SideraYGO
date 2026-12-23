@@ -164,6 +164,11 @@ Item {
         // SELECT_CARD / UNSELECT 的 0xf1 包括卡组、墓地、除外、额外和叠放素材。
         if(request.message === 15 || request.message === 26) {
             if(options.some(o => (o.location & 0xf1) !== 0 || !onBoard(o))) return true
+            // 看手后选牌用中央正面大图。只看询问里确认的卡号，手牌记忆中的推测位置不能用于盲选。
+            if(request.actingPlayer === 0) {
+                const otherHand = options.filter(o => o.location === 2 && o.relativePlayer === 1)
+                if(otherHand.length && otherHand.every(o => o.code > 0)) return true
+            }
             for(const player of [0,1]) {
                 const hand = client.scene[player === 0 ? "ownHand" : "opponentHand"] || []
                 if(hand.length >= 10 && options.filter(o => o.location === 2 && o.relativePlayer === player).length > 1) return true
