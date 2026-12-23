@@ -12,6 +12,8 @@ ColumnLayout {
 
     property var currentType: types[0]
     property string series: ""
+    property int referenceCode: 0
+    readonly property bool scoped: !!series || !!referenceCode
     readonly property int category: currentType.value
     property var subtypes: []
     property int requiredTraits: 0
@@ -52,7 +54,7 @@ ColumnLayout {
     }
     function search() {
         delay.stop()
-        const options = {type: category, subtypes, requiredTraits, attribute, race, series,
+        const options = {type: category, subtypes, requiredTraits, attribute, race, series, referenceCode,
                          levelMin: minLevel, levelMax: maxLevel,
                          scaleMin: minScale, scaleMax: maxScale, effects: true, linkMarkers, limitMask}
         for (const [key, field] of [["attackMin", attackMin], ["attackMax", attackMax],
@@ -75,9 +77,10 @@ ColumnLayout {
         if (category !== 1) clearMonster()
         search()
     }
-    function reset(name = "") {
+    function reset(name = "", code = 0) {
         limitMask = 0
         series = name
+        referenceCode = code
         query.clear()
         currentType = types[0]
         subtypes = []
@@ -196,7 +199,7 @@ ColumnLayout {
         Label {
             Layout.fillWidth: true
             Layout.leftMargin: 5
-            text: !filters.series && filters.resultCount === 200 ? "前 200 张" : filters.resultCount + " 张"
+            text: !filters.scoped && filters.resultCount === 200 ? "前 200 张" : filters.resultCount + " 张"
             color: Theme.muted
             font.pixelSize: 12
         }
@@ -221,20 +224,22 @@ ColumnLayout {
         }
     }
     IconAction {
-        id: clearSeries
-        objectName: "deckSeriesFilter"
-        visible: !!filters.series
+        id: clearScope
+        objectName: filters.referenceCode ? "deckReferenceFilter" : "deckSeriesFilter"
+        visible: filters.scoped
+        readonly property string targetName: filters.referenceCode ? client.cardInfo(filters.referenceCode).name : filters.series
         Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.minimumWidth: 0; Layout.preferredHeight: 28
         TextMetrics {
-            id: seriesName
-            text: "「" + filters.series + "」"; font: clearSeries.font
-            elide: Text.ElideMiddle; elideWidth: Math.max(1,clearSeries.width - 42)
+            id: scopeName
+            text: "「" + clearScope.targetName + "」" + (filters.referenceCode ? "及记述此卡名的卡" : "")
+            font: clearScope.font
+            elide: Text.ElideMiddle; elideWidth: Math.max(1,clearScope.width - 42)
         }
-        text: seriesName.elidedText
+        text: scopeName.elidedText
         symbol: "close"; caption: true; iconAfter: true; iconSize: 15
-        hint: "移除系列筛选 " + filters.series
+        hint: (filters.referenceCode ? "移除卡名筛选 " : "移除系列筛选 ") + targetName
         Accessible.name: hint
-        onClicked: { filters.series = ""; filters.search() }
+        onClicked: { filters.series = ""; filters.referenceCode = 0; filters.search() }
     }
     SearchInput {
         id: query

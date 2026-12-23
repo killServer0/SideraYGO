@@ -8,6 +8,7 @@ Rectangle {
     id: panel
     required property var card
     signal seriesRequested(string name)
+    property var referenceSearch: null
     property bool inSidebar: false
     property real sidebarOpacity: Theme.glassReadOpacity
     property bool stacked: false
@@ -178,8 +179,12 @@ Rectangle {
                     width: parent.width
                     objectName: panel.inSidebar ? "cardEffectText" : "editorEffectText"
                     readonly property var series: facts.card.textSeries || []
+                    // 组卡时也可以从本卡的自引查找记述它的卡。
+                    readonly property var cardLinks: panel.referenceSearch && facts.card.code
+                        ? Object.assign({}, facts.card.textCards, { [facts.card.name]: facts.card.code })
+                        : facts.card.textCards || {}
                     readonly property var documentLayout: EffectText.layout(panel.plainText, panel.highlight,
-                        panel.visibleUsedSpans, font.pixelSize, series, facts.card.textCards || {}, facts.pendulum, panel.stacked)
+                        panel.visibleUsedSpans, font.pixelSize, series, cardLinks, facts.pendulum, panel.stacked)
                     // 同一份富文本写回 TextArea 也会重置滚动位置。先按字符串值过滤场面刷新。
                     readonly property string effectHtml: documentLayout.html
                     text: effectHtml
@@ -187,8 +192,10 @@ Rectangle {
                         const match = /^(card|series):(\d+)$/.exec(link)
                         if (!match) return
                         const id = Number(match[2])
-                        if (match[1] === "card") panel.Window.window?.showCardReference?.(panel,id)
-                        else if (series[id]) panel.seriesRequested(series[id])
+                        if (match[1] === "series") {
+                            if (series[id]) panel.seriesRequested(series[id])
+                        } else if (panel.referenceSearch) panel.referenceSearch(id)
+                        else panel.Window.window?.showCardReference?.(panel,id)
                     }
                     HoverHandler { cursorShape: body.hoveredLink ? Qt.PointingHandCursor : Qt.IBeamCursor }
                     placeholderText: panel.inSidebar ? "悬停卡片查看详情" : ""

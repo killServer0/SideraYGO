@@ -16,7 +16,7 @@ AnimatedDialog {
     rightClickEnabled: true
     onRightClicked: back()
 
-    // 所有引用共用一扇预览窗，不改变原卡、场上效果状态或组卡检索结果。
+    // 查卡和对局共用一扇预览窗，不改变原卡和场上效果状态。
     property Item origin: null
     property var trail: []
     readonly property var page: trail[trail.length-1]

@@ -440,8 +440,20 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         return value>=0 && (!filters.contains(key+"Min") || value>=filters.value(key+"Min").toInt())
             && (!filters.contains(key+"Max") || value<=filters.value(key+"Max").toInt());
     };
-    // 系列查询展示全部成员。普通组卡筛选保留原有的前 200 张候选范围。
-    const auto& candidates = sets.isEmpty() ? order_ : searchOrder_;
+    // 卡名链接先列出所点卡和同名异画，再按组卡顺序列出明确记述它的卡。
+    const auto reference = filters.value("referenceCode").toUInt();
+    QVector<quint32> related;
+    if(reference) {
+        const auto name = originalName(reference);
+        if(name.isEmpty()) return {};
+        related.append(reference);
+        for(auto id : searchOrder_)
+            if(id != reference && cards_.constFind(id)->name == name) related.append(id);
+        related.append(mentionsByName_.value(name));
+    }
+    // 系列和卡名链接都展示全部候选，仍可叠加普通筛选。
+    const bool limited = !reference && sets.isEmpty();
+    const auto& candidates = reference ? related : searchOrder_;
     for(auto id:candidates) {
         const auto& c=cards_[id];
         if(c.type&TYPE_TOKEN || (type && !(c.type&type)) || (attribute && !(c.attribute&attribute)) || (race && !(c.race&race)))continue;
@@ -481,14 +493,14 @@ QVariantList CardCatalog::deckSearch(const QString& text,const QVariantMap& filt
         }
         if(!accepted)continue;
         if(fullName)exact.append(id);
-        else if(!sets.isEmpty() || other.size()<200)other.append(id);
-        if(sets.isEmpty() && (exact.size()==200 || (terms.isEmpty() && other.size()==200)))break;
+        else if(!limited || other.size()<200)other.append(id);
+        if(limited && (exact.size()==200 || (terms.isEmpty() && other.size()==200)))break;
     }
     exact.append(other);
     QVariantList result;
     for(auto id:exact) {
-        result.append(sets.isEmpty()?card(id):cardDetails(id));
-        if(sets.isEmpty() && result.size()==200)break;
+        result.append(limited?card(id):cardDetails(id));
+        if(limited && result.size()==200)break;
     }
     return result;
 }

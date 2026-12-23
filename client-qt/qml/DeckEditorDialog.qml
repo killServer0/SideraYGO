@@ -448,6 +448,7 @@ FocusScope {
                 visible: !dialog.editor.siding
                 card: client.detail
                 onSeriesRequested: name => filters.reset(name)
+                referenceSearch: code => filters.reset("", code)
                 height: parent.height
                 width: Math.round(Math.min(parent.width * 0.19, height * 0.41))
             }
@@ -488,7 +489,7 @@ FocusScope {
                         onSearchRequested: (text, options) => {
                             dialog.matches = filters.rangeError ? [] : client.deckSearch(text, options, dialog.editor)
                             results.positionViewAtBeginning()
-                            if (dialog.matches.length && !options.series) dialog.preview = dialog.matches[0]
+                            if (dialog.matches.length && !filters.scoped) dialog.preview = dialog.matches[0]
                         }
                     }
                     GridView {

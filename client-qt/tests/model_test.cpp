@@ -1067,6 +1067,11 @@ private slots:
         QSqlDatabase::removeDatabase("search-combined");
         CardCatalog c;QString error;QVERIFY(c.load(dir.path(),&error));
         const QVariantMap effects{{"effects",true}},limits{{"1",0},{"3",1},{"89631139",2}};
+        // 卡号最大的通常怪兽必须排在前面，不能先按卡号截断再排序。
+        const auto firstPage = c.deckSearch("",{});
+        QCOMPARE(firstPage.size(),200);
+        QCOMPARE(firstPage.first().toMap()["code"].toUInt(),89631139u);
+        QCOMPARE(firstPage.last().toMap()["code"].toUInt(),295u);
         QCOMPARE(c.deckSearch("星-龙 抽卡 -陷阱",effects).size(),1);
         QCOMPARE(c.deckSearch("星+抽卡+-陷阱",effects).size(),2);
         QCOMPARE(c.deckSearch("\"抽卡 魔法\"",effects).size(),2);
@@ -1122,7 +1127,7 @@ private slots:
         filters["levelMin"]=4;filters["levelMax"]=8;
         const auto matches=catalog.deckSearch("",filters);
         QCOMPARE(matches.size(),3);
-        for(int i=0;i<3;++i)QCOMPARE(matches[i].toMap()["code"].toInt(),i+2);
+        for(int i=0;i<3;++i)QCOMPARE(matches[i].toMap()["code"].toInt(),4-i);
         filters["levelMax"]=4;
         QCOMPARE(catalog.deckSearch("",filters).size(),1);
         filters["levelMax"]=3;
@@ -1243,6 +1248,11 @@ private slots:
         QCOMPARE(codes(c.search("原卡")),QList<quint32>({89631139,2}));
         QCOMPARE(codes(c.cardsMentioning(1)),QList<quint32>({89631139,3}));
         QCOMPARE(codes(c.cardsMentioning(2)),codes(c.cardsMentioning(1)));
+        QCOMPARE(codes(c.deckSearch("",{{"referenceCode",2}})),QList<quint32>({2,1,89631139,3}));
+        QCOMPARE(codes(c.deckSearch("",{{"referenceCode",1},{"type",2}})),QList<quint32>({1,2,3}));
+        QCOMPARE(codes(c.deckSearch("龙",{{"referenceCode",2}})),QList<quint32>({3}));
+        QCOMPARE(codes(c.deckSearch("",{{"referenceCode",5}})),QList<quint32>({5}));
+        QVERIFY(c.deckSearch("",{{"referenceCode",999}}).isEmpty());
         CardCatalog catalog;
         QString error;
         QVERIFY(catalog.load(dir.path(),&error));

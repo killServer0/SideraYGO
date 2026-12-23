@@ -42,6 +42,48 @@ Item {
             compare(item(field + "Summary").text, Math.min(first,last) + " – " + Math.max(first,last))
             mouseRelease(to)
         }
+        function searchText(text) {
+            const input = item("deckSearchInput")
+            input.text = text
+            input.accepted()
+        }
+        function test_deckSearchOrder() {
+            const dialog = item("deckEditorDialog")
+            for (const word of ["", "光与暗"]) {
+                searchText(word)
+                const codes = dialog.matches.map(card => card.code)
+                compare(codes,Array.from(dialog.editor.sortedCodes(codes)))
+            }
+        }
+        function test_referenceFromOwnEffect() {
+            const code = 33599853
+            if (!testDriver.practiceDataRoot() || client.cardInfo(code).kind === "unknown")
+                skip("需要收录光与暗的仪式的测试卡库")
+            const editor = item("deckEditorDialog")
+            const body = findChild(editor, "editorEffectText")
+            searchText("光与暗")
+            client.inspectCode(code)
+            waitForRendering(ui.contentItem)
+            const index = body.getText(0,body.length).indexOf("光与暗的仪式")
+            verify(index >= 0)
+            const pos = body.positionToRectangle(index)
+            mouseClick(body,pos.x+4,pos.y+pos.height/2)
+            verify(!item("cardReferenceDialog").visible)
+            compare(item("deckSearchInput").text,"")
+            const ids = editor.matches.map(card => card.code)
+            compare(ids,[code].concat(client.cardsMentioning(code).map(card => card.code)))
+            verify(ids.includes(2372506))
+            verify(!ids.includes(47297616))
+            if (captureDirectory) {
+                waitForRendering(ui.contentItem)
+                grabImage(ui.contentItem).save(captureDirectory+"/deck-self-reference.png")
+            }
+            choose("deckType-1")
+            verify(editor.matches.length > 0 && editor.matches.every(card => ids.includes(card.code) && (card.type & 1)))
+            mouseClick(item("resetDeckFilters"))
+            compare(item("deckSeriesFilter").visible,false)
+            compare(editor.matches.length,200)
+        }
         function test_statRangeRecovery() {
             choose("deckType-1")
             waitForRendering(ui.contentItem)
@@ -70,6 +112,8 @@ Item {
             choose("deckSubtype-1-32")
             const excluded = 0x80 | 0x1000000 | 0x40 | 0x2000 | 0x800000 | 0x4000000
             verify(dialog.matches.length > 0 && dialog.matches.every(c => (c.type & 0x20) && !(c.type & excluded)))
+            // 按等级降序后，收窄范围让两端的等级都能进入前 200 张。
+            searchText("魔术师")
             for (const [first,last] of [[4,8],[8,4]]) {
                 dragRange(first, last)
                 verify(!item("deckLevel-3").selected && !item("deckLevel-9").selected)
@@ -202,6 +246,9 @@ Item {
             choose("deckSubtype-1-64")
             choose("deckSubtype-1-16777216")
             verify(dialog.matches.every(c => c.type & (0x40 | 0x1000000)))
+            // 大类按卡框分组，取同时包含两种卡框的样本核对并集。
+            searchText("魔术师")
+            verify(dialog.matches.every(c => c.type & (0x40 | 0x1000000)))
             verify(dialog.matches.some(c => (c.type & 0x1000040) === 0x40))
             verify(dialog.matches.some(c => (c.type & 0x1000040) === 0x1000000))
             choose("deckAttribute-16")
@@ -222,6 +269,8 @@ Item {
             waitForRendering(ui.contentItem)
             choose("deckSubtype-2-0")
             choose("deckSubtype-2-65536")
+            verify(dialog.matches.every(c => c.type === 2 || c.type === 0x10002))
+            searchText("魔术师")
             verify(dialog.matches.some(c => c.type === 2) && dialog.matches.some(c => c.type === 0x10002))
             verify(dialog.matches.every(c => c.type === 2 || c.type === 0x10002))
         }

@@ -231,9 +231,11 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 系列名取自卡库的 `setcode` 和已加载的 `!setname`。成员按 `check_setcode` 匹配，包含下属系列。`detailUsesNamedSeriesFromCardAndExpansion` 检查扩展覆盖、去重和系列筛选。用 `test_seriesLookup` 点击系列按钮和卡文链接，对照 `series-lookup.png` 和 `series-editor.png`，检查独立预览、原卡保留和组卡筛选移除。
 
-卡文链接匹配「」内完整的其他卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。`CardCatalog` 在扩展覆盖后按卡名反查记述该名称的卡，同一张卡多次记述只列一次。调整类别词时同步核对 `EffectText.layout`。用 `detailResolvesOtherCardNames` 覆盖同名异画、自身引用、系列排除与截取顺序，用 `test_cardAndSeriesLinksShareName` 检查混合链接。
+卡文链接匹配「」内完整的卡名和系列名。两者重名时按引号后的类别词区分，例如「融合」与「融合」魔法卡。`CardCatalog` 在扩展覆盖后按卡名反查记述该名称的卡，同一张卡多次记述只列一次。调整类别词时同步核对 `EffectText.layout`。用 `detailResolvesOtherCardNames` 覆盖同名异画、自身引用、系列排除与截取顺序，用 `test_cardAndSeriesLinksShareName` 检查混合链接。
 
-首页和对局的卡片查询按完整卡名、直接记述、部分卡名、部分卡名对应的记述、其余效果文本命中依次显示，完整卡号直接定位。卡文匹配本地中文和当前显示语言的正文，包括灵摆效果。可用「终刻」检查结果中是否包含「狱神影机-宙斯黑化机」。查卡在各组内按组卡器的默认顺序排列，再截取结果。系列查询按同一顺序展示全部成员。用 `test_searchAndInspect` 对照查卡与组卡顺序，用 `detailResolvesOtherCardNames` 检查记述顺序和截取边界，用 `test_cardReferenceNavigation` 检查记述列表、连续查看、返回、关闭后保留原卡与组卡结果。离屏截图为 `card-reference.png`。可用「宿神像 凯尔多」卡文中的「现世与冥界的逆转」和搜索词「现世与」对照两个入口。
+首页和对局的卡片查询按完整卡名、直接记述、部分卡名、部分卡名对应的记述、其余效果文本命中依次显示，完整卡号直接定位。卡文匹配本地中文和当前显示语言的正文，包括灵摆效果。可用「终刻」检查结果中是否包含「狱神影机-宙斯黑化机」。查卡在各组内按组卡器的默认顺序排列，再截取结果。系列查询按同一顺序展示全部成员。用 `test_searchAndInspect` 对照查卡与组卡顺序，用 `detailResolvesOtherCardNames` 检查记述顺序和截取边界，用 `test_cardReferenceNavigation` 检查查卡窗连续查看、返回和关闭后保留原卡，以及组卡右栏直接加卡。离屏截图为 `card-reference.png`。可用「宿神像 凯尔多」卡文中的「现世与冥界的逆转」和搜索词「现世与」对照两个入口。
+
+普通组卡检索按卡组默认顺序遍历，完整卡名优先，最后截取前 200 张。用 `test_deckSearchOrder` 核对空查询和「光与暗」的排序。组卡器内点击卡文中的卡名会替换右栏筛选，保留左栏原卡。结果依次为所点卡、同名异画和直接记述该卡名的卡，可继续筛选或直接加卡。组卡器也允许点卡文中引用的本卡名。用 `test_referenceFromOwnEffect` 检查「光与暗的仪式」②，截图为 `deck-self-reference.png`。
 
 对局和录像中，查卡窗口每方列出本局最近公开的 16 种卡，同名异画保留最新一张。返回首页或进入房间后，从顶部打开查卡或清空搜索时只显示搜索栏。换备右栏合并本场比赛各局的对方公开记录，不限 16 种。主卡和额外按原始卡种分组，衍生物和类型未知的卡归入「其他」。各组按组卡器规则排序，固定四列，可独立滚动。悬停只显示蓝色内框，卡图尺寸不变。公开记录优先使用卡片原持有者，归属未知时沿用消息中的玩家。用 `sideCardsUseOriginalOwner`、`publicCardsFollowRevealsAndPerspective`、`publicCardsIgnorePrivateAndRepeatedRefreshes` 和 `sideCardsSpanGamesUntilNextMatch` 检查跨场特召、隐藏信息、录像跳转、先后攻互换和新比赛清空。用 `PublicCards::test_emptySideKeepsRail`、`PublicCards::test_searchAndSide` 和 `PublicCards::test_scrollAllOpponentCards` 检查空面板、排序、悬停和滚动，对照 `lookup-empty.png`、`lookup-recent.png`、`lookup-home.png` 和 `side-public-1100.png`。
 
