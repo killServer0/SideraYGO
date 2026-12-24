@@ -1330,13 +1330,13 @@ QString DuelSession::selectionLabel(int type,quint32 value) const {
     default: return {};
     }
 }
-void DuelSession::logSelection(int player,const QString& label) {
+void DuelSession::logSelection(int player,const QString& label,bool announcedNumber) {
     if(!showSelection(label))return;
     state_.recordChainChoice(player,label);
     const auto text=selectionMessage(label);
     log(text);
-    journal_.recordSelection(player^state_.perspectivePlayer,text);
-    if(replayMode_ || takeoverMode_)otherReplayJournal_.recordSelection(player^state_.perspectivePlayer^1,text);
+    journal_.recordSelection(player^state_.perspectivePlayer,text,announcedNumber);
+    if(replayMode_ || takeoverMode_)otherReplayJournal_.recordSelection(player^state_.perspectivePlayer^1,text,announcedNumber);
 }
 void DuelSession::stopShadow() {
     shadowSync_.stop();
@@ -1437,7 +1437,7 @@ void DuelSession::updateEvent(const QByteArray& message,const DuelState* before)
         if(type==1) eventText_=desc(id);
         else if(type==3) selectionHint_=id;
         else if(type==2) log(desc(id));
-        else if(const auto label=selectionLabel(type,id);!label.isEmpty())logSelection(player,label);
+        else if(const auto label=selectionLabel(type,id);!label.isEmpty())logSelection(player,label,type==9);
     } else if(msg==53 || msg==54 || msg==55) eventText_=desc(1600+msg-53);
     else if(msg==60 || msg==62 || msg==64) {
         eventText_=formatQuestion(desc(1603+msg-60),{name(r.u32())});summoning_=true;
@@ -2088,7 +2088,7 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         const auto options=request_.value("options").toList();
         QStringList labels;
         for(const auto& choice:choices)labels.append(options.at(choice.toInt()).toMap()["label"].toString());
-        logSelection(state_.perspectivePlayer,labels.join(QStringLiteral("、")));
+        logSelection(state_.perspectivePlayer,labels.join(QStringLiteral("、")),requestMessage_==143);
         optionChanged=true;
     }
     timePlayer_=-1;clearRequest();

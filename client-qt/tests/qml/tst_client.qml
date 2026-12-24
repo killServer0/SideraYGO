@@ -4251,7 +4251,11 @@ Item {
                 session.seekReplay(session.replayLength)
                 const list=item("historyEntries")
                 check(list,1)
-                mouseMove(findChild(list.itemAtIndex(3),"historyCard-53129443"),8,8)
+                // 窗口刚从 1100 调到 1920，等右栏按新宽度排好再悬停。
+                waitForRendering(ui.contentItem)
+                const target=findChild(list.itemAtIndex(3),"historyCard-53129443")
+                mouseMove(target,8,8)
+                tryCompare(target,"hovered",true)
                 tryVerify(()=>client.detail.code===53129443)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/replay-journal.png")
                 dialog.open()

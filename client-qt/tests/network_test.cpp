@@ -1486,6 +1486,88 @@ private slots:
             QList<QByteArray>{QByteArray::fromHex("4901"),QByteArray::fromHex("5a00020000000000000000"),end});
         QCOMPARE(source(),purulia);
     }
+    void journalRollsStayWithTheirLink() {
+        const auto hex=[](const char* s){return QByteArray::fromHex(s);};
+        const auto dice=hex("46")+wire::integer(76630812)+hex("001000000010000000000001");
+        const auto coin=hex("46")+wire::integer(40235813)+hex("010400000104000000000002");
+        DuelSession s;
+        const QList<QByteArray> frames{start(),hex("2800"),dice,hex("4701"),coin,hex("4702"),
+            hex("4802"),hex("82010100"),hex("4902"),hex("4801"),hex("8300020105"),
+            hex("4901"),hex("4a"),hex("8200020100")};
+        QVERIFY(s.loadReplay(replayCache(frames)));s.playReplay(false);
+        for(int view:{0,1}) {
+            s.seekReplay(frames.size());
+            const auto rows=s.historyGroups();
+            QCOMPARE(rows.size(),4);
+            const auto first=rows[1].toMap()["branches"].toList();
+            const auto second=rows[2].toMap()["branches"].toList();
+            QCOMPARE(first.size(),1);QCOMPARE(second.size(),1);
+            QCOMPARE(first[0].toMap()["label"],QStringLiteral("骰子 1 · 5"));
+            QCOMPARE(second[0].toMap()["label"],QStringLiteral("硬币 反"));
+            QCOMPARE(first[0].toMap()["side"].toInt(),view);
+            QCOMPARE(second[0].toMap()["side"].toInt(),1-view);
+            QCOMPARE(rows[3].toMap()["label"],QStringLiteral("硬币 正 · 反"));
+            QCOMPARE(s.duelHistory().size(),6);
+            QCOMPARE(s.duelHistory()[3].toMap()["label"],QStringLiteral("硬币 反"));
+            QCOMPARE(s.duelHistory()[4].toMap()["label"],QStringLiteral("骰子 1 · 5"));
+            s.seekReplay(9);
+            QVERIFY(s.historyGroups()[1].toMap()["branches"].toList().isEmpty());
+            if(!view)s.swapReplayView();
+        }
+    }
+    void journalTokenCountNeedsConfirmedBatch() {
+        const auto check=[](int chosen,int player,bool number,bool tokens,bool complete,bool hide) {
+            DuelSession s;
+            s.cardType=[](quint32 code){return code>=3129528 && code<=3129531?0x4011u:0x11u;};
+            s.description=[](quint32){return QStringLiteral("3");};
+            const auto hex=[](const char* str){return QByteArray::fromHex(str);};
+            QList<QByteArray> frames{start(),hex("2800"),
+                hex("46")+wire::integer(3129527)+hex("000800000008000000000001"),hex("4701"),hex("4801"),
+                hex("02")+char(number?9:4)+char(player)+wire::integer(chosen)};
+            for(int i=0;i<3;++i) {
+                const int code=tokens || i!=2?3129528+i:77482666;
+                frames<<move(0,0,0,0,4,i,4,code)<<hex("3e")+wire::integer(code)+hex("0004")+char(i)+char(4);
+            }
+            if(complete)frames<<hex("3f");
+            QVERIFY(s.loadReplay(replayCache(frames)));s.playReplay(false);s.seekReplay(frames.size());
+            const auto branches=s.historyGroups().last().toMap()["branches"].toList();
+            QCOMPARE(branches.size(),hide?1:2);
+            QCOMPARE(branches.last().toMap()["cards"].toList().size(),3);
+            if(!hide)QCOMPARE(branches.first().toMap()["kind"],"selection");
+            QCOMPARE(s.duelHistory()[2].toMap()["label"],QStringLiteral("已选择：%1").arg(chosen));
+        };
+        check(3,0,true,true,true,true);
+        check(2,0,true,true,true,false);
+        check(3,1,true,true,true,false);
+        check(3,0,false,true,true,false);
+        check(3,0,true,false,true,false);
+        check(3,0,true,true,false,false);
+    }
+    void journalOwnTokenCountUsesAnnouncedValue() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession s;
+        s.cardType=[](quint32 code){return code>=3129528 && code<=3129531?0x4011u:0x11u;};
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());
+        auto peer=server.nextPendingConnection();
+        const auto hex=[](const char* str){return QByteArray::fromHex(str);};
+        const auto packet=[](const QByteArray& frame){return wire::packet(1,frame);};
+        peer->write(room(0)+packet(start())+packet(hex("2800"))
+            +packet(hex("46")+wire::integer(3129527)+hex("000800000008000000000001"))
+            +packet(hex("4701"))+packet(hex("4801"))+packet(hex("8f000401000000040000000300000002000000")));
+        QTRY_COMPARE(s.request()["message"].toInt(),143);
+        QVERIFY(s.answer(s.request()["serial"].toInt(),{2}));
+        QCOMPARE(s.duelHistory().last().toMap()["label"],QStringLiteral("已选择：3"));
+        QByteArray batch;
+        for(int i=0;i<3;++i) {
+            const int code=3129528+i;
+            batch+=packet(move(0,0,0,0,4,i,4,code))+packet(hex("3e")+wire::integer(code)+hex("0004")+char(i)+char(4));
+        }
+        peer->write(batch+packet(hex("3f"))+packet(hex("4901"))+packet(hex("4a")));
+        QTRY_VERIFY(s.historyGroups().last().toMap()["done"].toBool());
+        const auto branches=s.historyGroups().last().toMap()["branches"].toList();
+        QCOMPARE(branches.size(),1);
+        QCOMPARE(branches[0].toMap()["cards"].toList(),QVariantList({3129528u,3129529u,3129530u}));
+    }
     void journalGroupsChoiceWithResult() {
         DuelJournal journal;
         DuelState state;

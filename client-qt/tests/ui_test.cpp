@@ -145,6 +145,29 @@ public slots:
         set+=QByteArray::fromHex("0102000a0108020800000000");
         return loadReplayFixture({own,other,shuffle,set});
     }
+    bool startEffectResultFixture() {
+        using namespace sidera;
+        auto chain=[](int code,int side,int zone,int index) {
+            QByteArray frame(1,char(70));wire::u32(frame,code);
+            for(int value:{side,zone,0,0,side,zone,0})wire::u8(frame,value);
+            wire::u32(frame,0);wire::u8(frame,index);return frame;
+        };
+        auto hex=[](const char* s){return QByteArray::fromHex(s);};
+        QList<QByteArray> frames{hex("2800"),hex("290400"),
+            chain(76630812,0,16,1),hex("4701"),chain(40235813,1,4,2),hex("4702"),
+            hex("4802"),hex("0204013c000000"),hex("82010100"),hex("4902"),
+            hex("4801"),hex("8300020105"),hex("4901"),hex("4a"),
+            chain(3129527,0,8,1),hex("4701"),hex("4801"),hex("02090003000000")};
+        for(int i=0;i<4;++i) {
+            const auto code=wire::integer(i==3?77482666:3129528+i);
+            const auto place=hex("0004")+char(i)+char(i==3?1:4);
+            frames.append(hex("32")+code+(i==3?hex("00012700"):hex("00000000"))+place+wire::integer(0x40));
+            frames.append(hex("3e")+code+place);
+            if(i>=2)frames.append(hex("3f"));
+        }
+        frames<<hex("4901")<<hex("4a");
+        return loadReplayFixture(frames);
+    }
     bool startReplayJournalFixture() {
         using namespace sidera;
         const auto spell=wire::integer(53129443);

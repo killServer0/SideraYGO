@@ -278,7 +278,7 @@ private:
     QList<quint32> lastGameCards_[2], earlierOpponentCards_;
     QString desc(quint32 code) const;
     QString selectionLabel(int type,quint32 value) const;
-    void logSelection(int player,const QString& label);
+    void logSelection(int player,const QString& label,bool announcedNumber=false);
     void updateEvent(const QByteArray& message,const DuelState* before=nullptr);
     void playMessageSound(const QByteArray& message);
     QVariantList visualEvents(const QByteArray& message, const DuelState& before, const QList<int>& moved={});

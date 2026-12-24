@@ -11,8 +11,10 @@ class DuelJournal {
 public:
     using CardInfo=std::function<QVariantMap(quint32)>;
     void record(const QByteArray& message,const DuelState& state,int game,const CardInfo* scripts=nullptr,quint32 localSource=0);
-    void recordSelection(int side,const QString& text) {
-        append({{"kind","selection"},{"side",side},{"label",text}});
+    void recordSelection(int side,const QString& text,bool announcedNumber=false) {
+        QVariantMap row{{"kind","selection"},{"side",side},{"label",text}};
+        if(announcedNumber && resolving_)row["announcedNumber"]=true;
+        append(row);
     }
     struct DrawTrial {
         QJsonObject input;

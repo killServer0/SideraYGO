@@ -78,6 +78,8 @@ bool repeatsChoice(const QVariantMap& choice,const QVariantMap& result,const QVa
     const int from=result.value("from").toInt();
     const bool both=text==QStringLiteral("双方的卡回到手卡") && (from==4 || from==8);
     if(choice.value("side")!=(both?parent:result).value("side"))return false;
+    if(choice.value("announcedNumber").toBool())
+        return result.contains("tokenCount") && text==QString::number(result.value("tokenCount").toInt());
     if(kind=="draw") {
         text.remove(' ');
         if(text.startsWith(QStringLiteral("自己")))text.remove(0,2);
@@ -155,7 +157,7 @@ QVariantList DuelJournal::groups() const {
             links.insert(row.value("serial").toInt(),result.size());
         }
         if(links.contains(link) && (kind=="move" || kind=="summon" || kind=="set"
-                                    || kind=="selection" || kind=="reveal" || kind=="draw")) {
+                                    || kind=="selection" || kind=="reveal" || kind=="draw" || kind=="roll")) {
             auto& parent=get<QVariantMap>(result[links.value(link)]);
             const auto cards=row.value("cards").toList();
             if(cost && row.value("paidBySource").toBool() && cards.size()==1)continue;
@@ -637,7 +639,15 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
         struct Origins {bool summoned=false;int zones=0,monsters=0;} origins[2];
         QJsonArray cards;
         int destinations=0;
+        // 只在整批特召成功后核对数量。仅凭一张卡的来源为空，不能断定它是衍生物。
+        const int firstSummon=next_-int(summons_.size());
+        bool tokens=msg==63 && resolving_ && !summons_.isEmpty() && state.cardType;
         for(auto it=summons_.cbegin();it!=summons_.cend();++it)if(auto* row=find(it.value())) {
+            if(tokens) {
+                const auto code=row->value("cards").toList().value(0).toUInt();
+                tokens=it.value()>=firstSummon && row->value("linkSerial").toInt()==links_.value(resolving_)
+                    && !row->value("from").toInt() && code && (state.cardType(code)&0x4000);
+            }
             (*row)["pending"]=false;
             const int p=side(row->value("side").toInt());
             if(p<0 || p>1)continue;
@@ -651,6 +661,9 @@ void DuelJournal::record(const QByteArray& message,const DuelState& state,int ga
             origins[p].zones|=from;
             const auto code=row->value("cards").toList().value(0).toUInt();
             if(code && (!state.cardType || (state.cardType(code)&1)))origins[p].monsters|=from;
+        }
+        if(tokens && (destinations==1 || destinations==2)) {
+            if(auto* row=find(firstSummon))(*row)["tokenCount"]=int(summons_.size());
         }
         // 同批从双方卡组各自特召与同一环分两次特召分别计数。
         if(destinations==3)for(int i=0;i<cards.size();++i) {
