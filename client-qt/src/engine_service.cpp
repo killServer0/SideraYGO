@@ -97,7 +97,7 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     });
     connect(&session_,&DuelSession::practiceResponse,this,[this](const QByteArray& response,bool userAction){
         if(!session_.practiceMode() || busy_)return;
-        if(userAction)practiceCheckpoints_.append(int(practiceResponses_.size()));
+        if(userAction)practiceCheckpoints_.append(Checkpoint{int(practiceResponses_.size()),int(handAdditions_.size())});
         practiceResponses_.append(response);runPractice(false);
     },Qt::QueuedConnection);
 #ifdef Q_OS_WIN
@@ -204,7 +204,7 @@ void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArr
         // 录像与撤销点只来自正式练习，不包含试选。
         QFile replay(work_.filePath("practice.bin.yrp"));
         practiceReplay_.clear();
-        if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+80 || (replay.peek(4)!="yrp1" && replay.peek(4)!="yrp2"))
+        if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+80+8*maxPracticeAdditions || (replay.peek(4)!="yrp1" && replay.peek(4)!="yrp2" && replay.peek(6)!="SYPR1\n"))
             error_=QStringLiteral("无法读取练习录像");
         else {practiceReplay_=replay.readAll();status_=takeoverInfo_.isEmpty()?QStringLiteral("自由练习"):QStringLiteral("录像接管");}
     }
@@ -253,7 +253,10 @@ bool EngineService::saveCleanReplay(const QUrl& directory) {
 }
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
-    if(practiceReplay_.size()>0x80000+80 || !writeNewReplay(file,practiceReplay_)) {
+    // 接管标准录像保留可互通的对称起手，另存时标明是练习分支，不沿用原比赛的胜负与分组。
+    const auto bytes=specialPracticeReplay() ? practiceReplay_
+        : attachReplayChat(practiceReplay_,{},{},takeoverInfo_.value("room").toJsonObject());
+    if(bytes.size()>0x80000+80+8*maxPracticeAdditions || !writeNewReplay(file,bytes)) {
         error_=QStringLiteral("未能保存练习录像，请检查文件名和录像目录。");emit changed();return false;
     }
     error_.clear();status_=QStringLiteral("练习录像已保存");emit replayAvailable(file);emit changed();return true;
@@ -286,7 +289,7 @@ bool EngineService::beginPractice(const QVariantMap& data,const QVariantList* op
     practiceDeck_=deck.data();if(opening)practiceDeck_["opening"]=*opening;
     openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();
     practiceReplay_.clear();
-    practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();
+    practiceSeed_=QRandomGenerator::global()->generate();practiceResponses_.clear();practiceCheckpoints_.clear();handAdditions_.clear();
     return runPractice(true,true);
 }
 bool EngineService::restartCurrentPractice() {
@@ -299,12 +302,32 @@ bool EngineService::retrySameDeal() {
     if(!takeoverInfo_.isEmpty())return retryTakeover();
     if(busy_ || !session_.practiceMode() || practiceDeck_.isEmpty())return false;
     // 保留练习牌表和原始随机种子，按本局的顺序重新发牌。
-    practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
+    practiceResponses_.clear();practiceCheckpoints_.clear();handAdditions_.clear();practiceReplay_.clear();
     return runPractice(true,true);
+}
+bool EngineService::addOpponentHand(quint32 code) {
+    const auto& request=session_.request_;
+    if(busy_ || !session_.practiceMode() || session_.takeoverMode() || practiceDeck_.isEmpty()
+       || session_.state().winner>=0 || request.isEmpty() || request.value("localOnly").toBool()
+       || !session_.handPlacement_.command.isEmpty() || !session_.summonDraft_.command.isEmpty()
+       || !session_.pendingPresentation_.isEmpty() || session_.state().handSize(1)>=100
+       || handAdditions_.size()>=maxPracticeAdditions || !session_.cardType)return false;
+    const auto type=session_.cardType(code);
+    // 衍生物和额外卡组怪兽不能作为手牌。
+    if(!type || (type & (0x4000|0x40|0x2000|0x800000|0x4000000)))return false;
+    const int step=int(practiceResponses_.size());
+    practiceCheckpoints_.append(Checkpoint{step,int(handAdditions_.size())});
+    handAdditions_.append({step,code});
+    if(runPractice(false))return true;
+    handAdditions_.removeLast();practiceCheckpoints_.removeLast();
+    return false;
 }
 bool EngineService::undoPractice() {
     if(!canUndo())return false;
-    practiceResponses_.resize(practiceCheckpoints_.takeLast());return runPractice(true);
+    const auto checkpoint=practiceCheckpoints_.takeLast();
+    practiceResponses_.resize(checkpoint.responses);
+    handAdditions_.resize(checkpoint.additions);
+    return runPractice(true);
 }
 bool EngineService::runPractice(bool reset,bool animateOpening) {
     if(root_.isEmpty() || !work_.isValid())return false;
@@ -312,9 +335,13 @@ bool EngineService::runPractice(bool reset,bool animateOpening) {
     QJsonObject data=QJsonObject::fromVariantMap(practiceDeck_);data["seed"]=double(practiceSeed_);
     data["reset"]=reset;
     if(!takeoverInfo_.isEmpty()) {
+        data["takeoverPrefix"]=int(takeoverPrefix_.size());
         data["replaySource"]=work_.filePath("source.yrp");
         data["playerRoot"]=playerRoot_.isEmpty()?root_:playerRoot_;
     }
+    QJsonArray edits;
+    for(const auto& add:handAdditions_)edits.append(QJsonArray{add.first,qint64(add.second)});
+    data["handAdditions"]=edits;
     QJsonArray responses;for(const auto& response:practiceResponses_)responses.append(QString::fromLatin1(response.toBase64()));data["responses"]=responses;
     QFile file(work_.filePath("practice.json"));
     if(!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(data).toJson())<0){error_=QStringLiteral("无法写入练习记录");emit changed();return false;}
@@ -331,7 +358,7 @@ void EngineService::stopPractice() {
     delete probe_;probe_=nullptr;
     cancelled_=true;deadline_.stop();process_.kill();process_.waitForFinished(1000);
     if(session_.practiceMode())session_.leave();
-    practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();error_.clear();emit changed();
+    practiceJob_=false;busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();handAdditions_.clear();practiceReplay_.clear();error_.clear();emit changed();
     openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();takeoverInfo_.clear();takeoverPrefix_.clear();
 }
 int EngineService::takeoverResponse() const {
@@ -353,7 +380,9 @@ bool EngineService::takeOverReplay() {
         takeoverReturnPosition_=session_.replayPosition();takeoverReturnView_=session_.replayPerspective();
         takeoverReturnSpeed_=session_.replaySpeed();
         takeoverInfo_={{"perspective",session_.replayPerspective()},{"first",origin.first},{"second",origin.second}};
-        takeoverPrefix_=prefix;practiceResponses_=prefix;practiceCheckpoints_.clear();practiceReplay_.clear();practiceDeck_.clear();
+        takeoverInfo_["room"]=QJsonObject{{"source","takeover"},{"startLP",origin.lp},{"startHand",origin.hand},
+            {"drawCount",origin.draw},{"options",qint64(origin.options)}};
+        takeoverPrefix_=prefix;practiceResponses_=prefix;practiceCheckpoints_.clear();handAdditions_.clear();practiceReplay_.clear();practiceDeck_.clear();
         openingCodes_.clear();openingInstances_.clear();emit openingCodesChanged();session_.playReplay(false);
         return runPractice(true);
     } catch(const std::exception&) {error_=QStringLiteral("无法从此处接管，请重新载入录像后重试。");emit changed();return false;}
@@ -378,12 +407,12 @@ bool EngineService::returnToReplay() {
     cancelled_=true;deadline_.stop();delete probe_;probe_=nullptr;
     process_.kill();process_.waitForFinished(1000);
     session_.setReplaySpeed(takeoverReturnSpeed_);
-    practiceJob_=busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();practiceReplay_.clear();
+    practiceJob_=busy_=false;practiceDeck_.clear();practiceResponses_.clear();practiceCheckpoints_.clear();handAdditions_.clear();practiceReplay_.clear();
     takeoverInfo_.clear();takeoverPrefix_.clear();openingCodes_.clear();openingInstances_.clear();
     error_.clear();status_=QStringLiteral("录像回放");emit openingCodesChanged();emit changed();return true;
 }
 bool EngineService::retryTakeover() {
     if(busy_ || !session_.takeoverMode())return false;
-    practiceResponses_=takeoverPrefix_;practiceCheckpoints_.clear();practiceReplay_.clear();return runPractice(true);
+    practiceResponses_=takeoverPrefix_;practiceCheckpoints_.clear();handAdditions_.clear();practiceReplay_.clear();return runPractice(true);
 }
 }

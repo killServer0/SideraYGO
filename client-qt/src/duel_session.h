@@ -120,6 +120,7 @@ public:
     const DeckList& deck() const {return deck_;}
     const DeckList& matchDeck() const {return matchDeck_;}
     Q_INVOKABLE bool sendChat(const QString& message);
+    void markArenaDuel() {arenaDuel_=true;}
     void enableServerTips() {serverTips_=true;}
     Q_INVOKABLE bool answer(int serial, const QVariantList& choices);
     Q_INVOKABLE bool answerSynchro(int serial, const QVariantList& instances);
@@ -358,8 +359,10 @@ private:
     ChatAnchor chatAnchor_;
     QElapsedTimer chatClock_;
     // 以网络开局顺序保存，独立于场面动画进度和已保存列表。
-    struct ReplayRound { qint64 started; QJsonArray chat; };
+    struct ReplayRound { qint64 started=0; QJsonArray chat; QJsonObject room; };
+    QJsonObject replayRoom() const;
     QList<ReplayRound> replayRounds_;
+    bool arenaDuel_=false;
     QUuid replayMatch_;
     int receivedReplays_=0;
     int chatBytes_=0;

@@ -1049,7 +1049,8 @@ private slots:
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
         QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
-        QByteArray settings(20,0);settings[5]=1;
+        QByteArray settings(20,0);settings[5]=1;settings[6]=5;settings[18]=120;
+        if(batch)s.markArenaDuel();
         QByteArray packets=wire::packet(0x12,settings)+wire::packet(0x13,QByteArray(1,0)),later;
         for(int n=1;n<=3;++n) {
             packets+=wire::packet(0x15,{})+wire::packet(1,start(n%2));
@@ -1072,6 +1073,9 @@ private slots:
             const auto name=QDateTime::fromSecsSinceEpoch(1700000000+n).toString("yyyy-MM-dd HH-mm-ss")+QString(" G%1").arg(n);
             if(!batch)QCOMPARE(client.saveLocalReplay(game["id"].toULongLong(),{})["name"].toString(),name);
             const auto setup=readReplaySetup(dir.filePath("replay/"+name+".yrp"));
+            QCOMPARE(setup.origin,batch?ReplayOrigin::Arena:ReplayOrigin::Ordinary);
+            QCOMPARE(setup.room["timeLimit"].toInt(),120);QCOMPARE(setup.room["duelRule"].toInt(),5);
+            QCOMPARE(setup.room["game"].toInt(),n);QCOMPARE(setup.room["winner"].toInt(-1),0);
             if(match.isNull())match=setup.game.match;
             QVERIFY(!match.isNull());QCOMPARE(setup.game.match,match);QCOMPARE(setup.game.number,n);
             QCOMPARE(setup.chat.size(),n==2?0:1);
@@ -1080,6 +1084,9 @@ private slots:
         client.refreshReplays();
         auto& index=*static_cast<ReplayIndex*>(client.replayIndex());QTRY_VERIFY(!index.busy());
         QCOMPARE(index.rowCount(),1);QCOMPARE(index.matched(),3);
+        index.filter("",batch?QStringLiteral("普通"):QStringLiteral("竞技"));QCOMPARE(index.matched(),0);
+        index.filter("",batch?QStringLiteral("竞技"):QStringLiteral("普通"));QCOMPARE(index.matched(),3);
+        index.filter("");
         QCOMPARE(index.get(0)["games"].toList(),QVariantList({1,2,3}));
         QCOMPARE(index.get(0)["game"].toInt(),1);
         index.selectGame(0,2);QCOMPARE(index.deck(0,0).zones[0].first(),102u);

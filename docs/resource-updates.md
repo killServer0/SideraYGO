@@ -94,6 +94,9 @@ CI 在编译缓存中单独保存第三方库的 CMake 能力检查和类型大�
 
 #### 下次推送内容
 
+- 随机和自定义练习中，对手空手开局。右下角可从常用手坑或查卡结果逐张加牌，并手动决定是否连锁。「恢复起手」恢复我方牌序并清空对手手牌。新练习录像为实验格式 .syrp，仅支持在 Sidera YGO 回放。
+- 录像库新增练习、普通对局、MyCard 竞技和其他对局分类。新联机录像会随文件保存房间规则、对局来源和各局结果，仍可在 YGOPro 读取。无法判断来源的旧对局归入其他对局。
+
 #### 已发布版本
 
 - 2026-12-24 · Build 17 · [玩家更新日志](release-notes/17.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/f55f5edada3e54315c7200eaa8ae669492c1491b) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/51532402538) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-17) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-17)

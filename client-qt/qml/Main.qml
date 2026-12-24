@@ -1310,7 +1310,8 @@ ApplicationWindow {
                         visible: window.practiceLayout
                         blocked: window.closingPractice || duelAnimations.presentationBusy
                         onSaveRequested: replayDialog.show(true)
-                        onEditRequested: practiceOpening.open()
+                        interaction: duelInteraction
+                        hand: window.scene.opponentHand || []
                         onExitRequested: window.exitPractice()
                     }
                     ChatPanel {

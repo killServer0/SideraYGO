@@ -32,7 +32,12 @@ AnimatedDialog {
 
     readonly property var catalog: client.replayIndex
     readonly property color accent: Theme.accent(Window.window)
-    readonly property int timeWidth: 148
+    property string sourceFilter: ""
+    function filterRows() {
+        catalog.filter(search.text,sourceFilter)
+        list.positionViewAtBeginning()
+    }
+    readonly property int timeWidth: 158
     readonly property int playerWidth: Math.floor((list.width - timeWidth - 204) / 2)
     readonly property int handWidth: Math.floor(playerWidth * 0.54)
     property string deleteError: ""
@@ -67,12 +72,13 @@ AnimatedDialog {
             restorePlayback=false
             restoring=true
             client.refreshReplays()
-            catalog.filter(search.text)
+            catalog.filter(search.text,sourceFilter)
             Qt.callLater(restorePosition)
             return
         }
         search.clear()
         client.refreshReplays()
+        filterRows()
         list.positionViewAtBeginning()
     }
     onAboutToHide: {
@@ -235,7 +241,7 @@ AnimatedDialog {
     FileDialog {
         id: external
         title: "打开录像并保存本地副本"
-        nameFilters: ["YGOPro 录像 (*.yrp)"]
+        nameFilters: ["对局与练习录像 (*.yrp *.syrp)"]
         onAccepted: library.play(selectedFile,true)
     }
 
@@ -469,8 +475,7 @@ AnimatedDialog {
                 placeholderText: "搜索玩家、系列、卡名、日期或录像备注"
                 onTextChanged: {
                     library.deleteError = ""
-                    library.catalog.filter(text)
-                    list.positionViewAtBeginning()
+                    library.filterRows()
                 }
                 onAccepted: if (!library.catalog.busy && list.count === 1) library.play(list.model.get(0).file)
             }
@@ -485,6 +490,23 @@ AnimatedDialog {
             IconAction { symbol: "close"; text: "关闭"; enabled: !library.loading; onClicked: library.close() }
         }
 
+        Row {
+            spacing: 8
+            Repeater {
+                model: ["全部","练习","普通对局","MyCard 竞技","其他对局"]
+                UiButton {
+                    required property int index
+                    required property string modelData
+                    readonly property string origin: ["","练习","普通","竞技","对局"][index]
+                    objectName: "replayOrigin-"+index
+                    text: modelData
+                    font.pixelSize: 16
+                    checked: library.sourceFilter===origin
+                    enabled: !library.loading
+                    onClicked: {library.sourceFilter=origin; library.filterRows()}
+                }
+            }
+        }
         Row {
             Layout.fillWidth: true
             Layout.leftMargin: 16
@@ -544,13 +566,13 @@ AnimatedDialog {
                         readonly property bool automaticName: /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( G\d+)?$/.test(row.record.name)
                         HoverHandler { id: timeHover }
                         ToolTip.visible: automaticName && timeHover.hovered
-                        ToolTip.text: library.tip(row.record.name + ".yrp")
+                        ToolTip.text: library.tip(row.record.name + (String(row.record.file).toLowerCase().endsWith(".syrp") ? ".syrp" : ".yrp"))
                         Line {
                             visible: !row.grouped
-                            text: row.time.slice(0,10) + (row.record.started ? "" : "  修改"); color: Theme.muted
+                            text: (row.record.origin ? row.record.origin+"   " : "") + row.time.slice(0,10) + (row.record.started ? "" : "  修改"); color: Theme.muted
                         }
                         Line {
-                            text: (row.grouped ? row.time.slice(5,10) + "   " : "") + row.time.slice(11)
+                            text: (row.grouped ? (row.record.origin || "")+"  "+row.time.slice(5,10) + "  " : "") + row.time.slice(11)
                             font.pixelSize: row.grouped ? 15 : 18; font.bold: true; color: Theme.text
                         }
                         Flickable {
@@ -661,15 +683,15 @@ AnimatedDialog {
                 Label {
                     anchors.horizontalCenter: parent.horizontalCenter
                     color: Theme.secondary; font.pixelSize: 16
-                    text: library.catalog.busy ? "正在读取录像…" : search.text.trim() ? "没有匹配的录像"
+                    text: library.catalog.busy ? "正在读取录像…" : search.text.trim() || library.sourceFilter ? "没有匹配的录像"
                         : "暂无录像"
                 }
                 IconAction {
                     objectName: "replayShowAll"
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: !library.catalog.busy && !!search.text.trim() && library.catalog.scanned > 0
+                    visible: !library.catalog.busy && (!!search.text.trim() || !!library.sourceFilter) && library.catalog.scanned > 0
                     text: "显示全部录像"; symbol: "reset"; caption: true
-                    onClicked: { search.clear(); search.forceActiveFocus() }
+                    onClicked: { library.sourceFilter=""; search.clear(); library.filterRows(); search.forceActiveFocus() }
                 }
             }
         }
@@ -677,7 +699,7 @@ AnimatedDialog {
             Layout.fillWidth: true
             spacing: 12
             Label {
-                text: search.text.trim() ? library.catalog.matched + " / " + library.catalog.scanned + " 份录像" : library.catalog.scanned + " 份录像"
+                text: search.text.trim() || library.sourceFilter ? library.catalog.matched + " / " + library.catalog.scanned + " 份录像" : library.catalog.scanned + " 份录像"
                 color: library.accent; font.bold: true; font.pixelSize: 14
             }
             Label {

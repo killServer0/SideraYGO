@@ -31,7 +31,7 @@ public:
     Q_INVOKABLE QString deleteReplay(const QUrl& file);
     void setRecycler(std::function<bool(const QString&)> recycler) {recycler_=std::move(recycler);}
     Q_INVOKABLE void clear();
-    Q_INVOKABLE void filter(const QString& text);
+    Q_INVOKABLE void filter(const QString& text,const QString& origin={});
     Q_INVOKABLE QVariantMap get(int row) const;
     Q_INVOKABLE void selectGame(int row,int number);
     int matched() const {return matched_;}
@@ -82,6 +82,7 @@ private:
     void rebuildRows();
     void addRows(int first,bool notify);
     QStringList terms_;
+    QString origin_;
     QFutureWatcher<Batch>* watcher_=nullptr;
 };
 }

@@ -126,7 +126,7 @@ F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 �
 
 ## 对局就近操作
 
-- 练习右栏的「原局重练」复用本局随机种子和临时牌表。圆箭头仍按当前起手模式重新洗牌。「调整」打开临时副本，确认后才替换本局，取消时保留场面和撤销记录。用 `standardPracticeReplayOpening` 对比重练前后的开局录像，用 `test_customOpeningUsesExchangedExtra` 检查连续换备、恢复随机五张和 20 张起手的悬停范围。对照 `practice-panel.png`、`practice-20.png`。对局按钮组在右栏玩家信息下居中排列，用 `test_handControlsAndHudKeepClearOfCards` 检查与手牌的间隔。
+- 随机和自定义练习中，对手起手均为零。右栏「恢复起手」复用我方随机种子和临时牌表，移除本局加牌。圆箭头仍按原起手模式重新开始。用 `test_opponentHandPicker` 核对预设、查卡、逐张添加、撤销和恢复，用 `test_opponentHandChain` 从右下角发动灰流丽响应增援。对照 `practice-presets.png`、`practice-add.png`、`practice-search.png`、`practice-chain.png`。用 `standardPracticeReplayOpening` 对比恢复前后的开局录像，用 `test_customOpeningUsesExchangedExtra` 检查开局前的临时换备和 20 张起手悬停。
 
 - 单卡诱发在中央直接选「发动效果」或「不发动」，也可点高亮的来源卡打开操作菜单。用 `test_fieldTriggerAtSource` 检查同名卡、横放卡、场地魔法和按住时更换请求，用 `test_zLiveLayoutAndGraveRefresh` 检查点卡、查看牌堆和右键跳过。对照 `trigger-effect.png`。
 - 连锁确认和攻守选择优先放在两排怪兽之间。连锁询问只用卡名颜色区分发动方，可点「是」选卡，也可直接点击高亮卡片。用 	est_chainShortcutUsesTheSameMenuAndBackSteps、	est_zRespondToOpponentFromHand 和 	est_undoRestoresChainAfterTimingChange 核对直点和先点「是」的菜单、逐层撤回与响应序号。用 	est_pileLinksAndActions 检查单独浏览牌堆不会确认。多效果选择用 `test_multipleEffectsKeepOriginalIndicesAndCanGoBack` 检查框内外右键逐层返回和原始响应序号。用 `test_effectQuestionKeepsLayoutWhileClosing` 检查长问题的按钮位置和浏览牌堆后的滚动位置，用 `test_counterSelectionSubmitsTotalWithoutConfirmation` 检查指示物的末行、撤回和自动提交。
