@@ -27,6 +27,7 @@ struct DuelCard {
     int reasonCard = 0, summonedBy = -1, summonKind = 0, summonTurn = 0;
     bool fromFaceUpExtra = false;
     bool flippedFromSet = false;
+    bool unchangedSinceSummon = false;
 };
 
 // 仅保存服务器授予当前连接的状态；不从卡组顺序推测未公开卡片。
@@ -39,7 +40,11 @@ public:
     bool selectChainOption(int player, quint32 option);
     void recordChainChoice(int player, const QString& label);
     void selectHandSummon(int instance) { selectedHandSummon_=instance; }
-    void selectActivation(int instance, bool idle) { activationInstance_=instance; idleActivation_=idle; }
+    void selectActivation(int instance, bool idle, const QString& triggerType = {}) {
+        activationInstance_=instance;
+        idleActivation_=idle;
+        triggerType_=triggerType;
+    }
     void clearAttackDeclaration() { attack_={}; }
     QVariantList effectUses(quint32 code, int instance, int player,
                             const std::function<quint32(quint32)>& scriptCode = {}) const;
@@ -120,6 +125,7 @@ private:
     int openingSpell_ = 0;
     int activationInstance_ = 0;
     bool idleActivation_ = false;
+    QString triggerType_;
     struct SummonAttempt {
         int instance = 0, origin = 0;
         bool announced = false;

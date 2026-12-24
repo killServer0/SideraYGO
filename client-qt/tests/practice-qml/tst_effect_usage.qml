@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../qml" as App
+import "../../qml/EffectText.js" as Effects
 
 Item {
     App.Main { id: ui; width: 1680; height: 1010; avatarLookupEnabled: false }
@@ -275,6 +276,99 @@ Item {
             hover(tile,code,"①","soprano-chain")
             confirm("0b00000000000001"+card+"00040200000000000000",2)
             hover(tile,code,"①②","soprano-both")
+        }
+        function test_triggerChoices_data() {
+            return [{tag:"yes",prompt:"0c00",mark:"①"},
+                    {tag:"order",prompt:"1000017f",mark:"①"},
+                    {tag:"quick",prompt:"10000101",mark:"②"}]
+        }
+        function test_triggerChoices(data) {
+            room()
+            const code=39354437,card=le(code),session=client.session
+            send("2800","290400","32"+card+"000000000004020100000000")
+            tryVerify(()=>ui.scene.ownMonsters[2]?.code===code)
+            if (data.tag==="yes") send(data.prompt+card+"00040200dd000000")
+            else send(data.prompt+"00000000000000000000"+card+"0004020000000000")
+            tryVerify(()=>session.request.options?.length>0)
+            verify(session.answer(session.request.serial,[0]))
+            send("46"+card+"000402000004020000000001","4701","4801","4901","4a")
+            tryVerify(()=>session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),code,data.mark)
+        }
+        function test_reviewedGuards() {
+            function locate(code,location,desc,evidence={},edit="") {
+                client.inspectCode(code)
+                const text=(client.detail.ruleText || client.detail.text).replace(/\r\n?/g,"\n")
+                const context=Object.assign({location},client.effectContext(code,desc))
+                if (edit==="script") context.source+="\n-- changed"
+                return Effects.locate(text+(edit==="text"?"。":""),context,desc,0,
+                                      Object.assign({sameInstance:true},evidence))?.text || ""
+            }
+            const witch=58139997, second=witch*16+1
+            verify(locate(witch,4,second).startsWith("②"))
+            compare(locate(witch,4,second,{},"script"),"")
+            compare(locate(witch,4,second,{},"text"),"")
+            compare(locate(witch,4,second,{phase:512}),"")
+            compare(locate(39354437,4,0),"")
+            compare(locate(77565204,8,0,{phase:2,cardActivation:false}),"")
+            for (const n of [1,2]) {
+                const mark=n===1?"①":"②"
+                verify(locate(77565204,8,0,{phase:2,cardActivation:false,turnCounter:n}).startsWith(mark))
+                verify(locate(1855886,16,0,{banishCost:n===2}).startsWith(mark))
+            }
+            compare(locate(1855886,16,0),"")
+            compare(locate(15173384,16,0),"")
+            verify(locate(15173384,16,0,{targeted:true,previousZone:4}).startsWith("②"))
+            compare(locate(55312487,8,0,{cardActivation:true}),"")
+            verify(locate(55312487,8,0,{cardActivation:true,releaseCost:true}).startsWith("①"))
+            compare(locate(55312487,8,0,{cardActivation:true,releaseCost:true,activationNegated:true}),"")
+            compare(locate(79663524,4,0),"")
+            verify(locate(79663524,4,0,{unchangedSinceSummon:true}).startsWith("①"))
+            verify(locate(79663524,4,0,{earlierSummon:true}).startsWith("②"))
+            const dragon=7541475
+            compare(locate(dragon,4,dragon*16),"")
+            compare(locate(dragon,4,dragon*16,{ownTurn:true,sameInstance:false}),"")
+            verify(locate(dragon,4,dragon*16,{ownTurn:true}).startsWith("①"))
+            verify(locate(dragon,4,dragon*16,{ownTurn:false}).startsWith("②"))
+            const ice=65892310
+            compare(locate(ice,4,ice*16),"")
+            verify(locate(ice,4,ice*16,{previousZone:64}).startsWith("①"))
+            verify(locate(ice,4,ice*16,{previousZone:16}).startsWith("②"))
+            const shell=76722334
+            compare(locate(shell,16,shell*16,{moveReason:0x8000a}),"")
+            verify(locate(shell,16,shell*16,{moveReason:2}).startsWith("①"))
+            verify(locate(shell,16,shell*16,{moveReason:0x80008}).startsWith("②"))
+            verify(locate(shell,16,shell*16,{moveReason:128,previousZone:132}).startsWith("③"))
+            const karate=23289281
+            verify(locate(karate,4,karate*16,{phase:4}).endsWith("2倍的数值。"))
+            verify(locate(karate,4,karate*16+1,{phase:512}).startsWith("这个效果使用的场合"))
+        }
+        function test_reviewedEffects_data() {
+            return [
+                {tag:"witch",id:58139997,slot:1,mark:"②"},
+                {tag:"wing",id:82044279,slot:0,mark:"①"},
+                {tag:"ghost",id:27491571,slot:1,mark:"此"}
+            ]
+        }
+        function test_reviewedEffects(data) {
+            room()
+            const card=le(data.id)
+            send("2800","290400","32"+card+"000000000004020100000000")
+            const activation="46"+card+"00040200000402"+le(data.id*16+data.slot)
+            if (data.tag==="wing") {
+                // 幻透翼只能连锁发动。第一环为对方的怪兽效果。
+                send("46"+le(chief)+"010403000104030000000001","4701",
+                     activation+"02","4702","4802","4902","4801","4901","4a")
+            } else send(activation+"01","4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===data.id && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownMonsters[2].instance),data.id,data.mark,"review-"+data.tag)
+            const panel=item("cardInformationPanel")
+            if (data.tag==="ghost") {
+                verify(panel.visibleUsedSpans[0].text.startsWith("此外，1回合1次，选择对方"))
+                verify(panel.visibleUsedSpans[0].text.endsWith("变成里侧守备表示。"))
+            }
         }
         function test_oldInlineLimit() {
             room()

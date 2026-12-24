@@ -1985,9 +1985,24 @@ bool DuelSession::previewHandPlacement(const QVariantMap& action,const QByteArra
 }
 void DuelSession::rememberActivation(const QVariantMap& choice) {
     // 对手和旧录像没有本地响应，不能把缺失的操作当作连锁选择。
-    if(requestMessage_==11 || requestMessage_==16)
+    // 核心以 221 单独询问一张可选诱发，多个诱发排序则用 0x7f。
+    if(requestMessage_==12 && request_.value("effectDescription").toUInt()==221) {
+        state_.selectActivation(choice.value("index").toInt()==0 ? request_.value("highlightInstance").toInt() : 0,
+                                false,QStringLiteral("EFFECT_TYPE_TRIGGER_O"));
+    } else if(requestMessage_==12 && !request_.value("effectDescription").toUInt() && !state_.chainCount
+              && (state_.phase==2 || state_.phase==0x200)) {
+        state_.selectActivation(choice.value("index").toInt()==0 ? request_.value("highlightInstance").toInt() : 0,
+                                false,QStringLiteral("response"));
+    } else if(requestMessage_==11 || requestMessage_==16) {
+        QString trigger;
+        if(requestMessage_==16 && !request_.value("triggerChoice").toBool())
+            trigger=QStringLiteral("response");
+        else if(requestMessage_==16)
+            trigger=choice.value("mandatoryEffect").toBool() ? QStringLiteral("EFFECT_TYPE_TRIGGER_F")
+                                                            : QStringLiteral("EFFECT_TYPE_TRIGGER_O");
         state_.selectActivation(choice.value("activationCommand").toBool()?choice.value("instance").toInt():0,
-                                requestMessage_==11);
+                                requestMessage_==11,trigger);
+    }
 }
 DuelSession::SynchroStep DuelSession::summonStep(const QVariantMap& choice) {
     SynchroStep next;
@@ -2051,6 +2066,8 @@ bool DuelSession::answer(int serial,const QVariantList& choices) {
         emit changed();return true;
     }
     SynchroStep next;
+    if(requestMessage_==12 && choices.size()==1)
+        rememberActivation(request_.value("options").toList().at(choices.first().toInt()).toMap());
     if((requestMessage_==10 || requestMessage_==11 || requestMessage_==16 || requestMessage_==26) && choices.size()==1) {
         const auto action=request_.value("options").toList().at(choices.first().toInt()).toMap();
         if(requestMessage_==11 && previewSummon(action,response))return true;

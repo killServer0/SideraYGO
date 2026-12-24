@@ -631,6 +631,7 @@ private slots:
             const auto uses=state.effectUses(29369059,0,0);
             QVERIFY(!uses.isEmpty());
             QCOMPARE(uses.last().toMap()["cardActivation"],QVariant(activation));
+            QCOMPARE(uses.last().toMap()["ownTurn"],QVariant(true));
         };
         send("32e322c001000200010008020100000000");
         send("060008");
@@ -641,23 +642,39 @@ private slots:
         QVERIFY(!state.effectUses(29369059,0,0).last().toMap()["idleActivation"].isValid());
         send("35e322c0010008020108");
         send("35e322c0010008020801");
-        state.selectActivation(state.instanceAt(0,8,2),false);
+        state.selectActivation(state.instanceAt(0,8,2),false,QStringLiteral("EFFECT_TYPE_TRIGGER_O"));
         check(true);
         QCOMPARE(state.effectUses(29369059,0,0).last().toMap()["idleActivation"],QVariant(false));
+        QCOMPARE(state.effectUses(29369059,0,0).last().toMap()["triggerType"].toString(),QStringLiteral("EFFECT_TYPE_TRIGGER_O"));
         state.selectActivation(999,true);
         check(false);
+        QVERIFY(!state.effectUses(29369059,0,0).last().toMap()["triggerType"].isValid());
         QVERIFY(!state.effectUses(29369059,0,0).last().toMap()["idleActivation"].isValid());
     }
     void effectTimingSurvivesPhaseChange() {
         DuelState state;
         for(const auto* hex:{"040005401f0000401f000028000f0028000f00","2800","290400",
-                "32e322c001000000000008020500040002","46e322c00100080205000802302e021c01",
+                "32e322c001000000000008020500040002","a0000802050102000000","46e322c00100080205000802302e021c01",
                 "4701","4901","4a","290002"})state.apply(QByteArray::fromHex(hex));
         const auto uses=state.effectUses(29369059,0,0);
         QCOMPARE(uses.size(),1);
         QCOMPARE(state.phase,0x200);
         QCOMPARE(uses.first().toMap()["phase"].toInt(),4);
         QCOMPARE(uses.first().toMap()["chain"].toInt(),1);
+        QCOMPARE(uses.first().toMap()["turnCounter"].toInt(),2);
+        // 墓地触发后又移到除外区，历史仍保存发动当时的移动来源与原因。
+        for(const auto* hex:{"32e322c001000802050010000102000000","46e322c00100100000001000302e021c01",
+                "4701","4901","4a","32e322c001001000010020000140000000"})state.apply(QByteArray::fromHex(hex));
+        const auto moved=state.effectUses(29369059,0,0).last().toMap();
+        QCOMPARE(moved["previousZone"].toInt(),8);
+        QCOMPARE(moved["moveReason"].toUInt(),2u);
+        QCOMPARE(moved["banishCost"],QVariant(false));
+        for(const auto* hex:{"32e322c001002000010010000140000000","46e322c00100100000001000302e021c01",
+                "530100100000","32e322c001001000010020000180000000","4701","4901","4a"})
+            state.apply(QByteArray::fromHex(hex));
+        const auto cost=state.effectUses(29369059,0,0).last().toMap();
+        QCOMPARE(cost["banishCost"],QVariant(true));
+        QCOMPARE(cost["targeted"],QVariant(true));
     }
     void turnEffectHistoryFollowsReplay() {
         const QByteArray meta=R"({"players":["first","second"]})";

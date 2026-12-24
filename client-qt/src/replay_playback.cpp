@@ -52,7 +52,7 @@ void DuelSession::restorePractice(const QList<QByteArray>& frames,const QList<QB
         if(answered>=history.size())throw wire::Error("练习响应记录缺失");
         const auto& response=history[answered++];
         zone.clear();
-        if(kind!=11 && kind!=14 && kind!=16 && kind!=18 && kind!=26)continue;
+        if(kind!=11 && kind!=12 && kind!=14 && kind!=16 && kind!=18 && kind!=26)continue;
         // 逐张选择也按 cards 编码，单个选项前还有一字节张数。
         if(kind==26 && (response.size()!=2 || response[0]!=1))continue;
         const auto index=responses_.indexOf(kind==26?response.mid(1):response);

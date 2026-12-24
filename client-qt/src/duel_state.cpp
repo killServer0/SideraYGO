@@ -570,7 +570,9 @@ void DuelState::resumeTurn(const DuelState& previous) {
         auto link=chainLinks_.find(it.key());
         if(link!=chainLinks_.end() && link->value("code")==old.value("code")
            && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
-            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase","cardActivation","idleActivation"})
+            for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase","cardActivation",
+                                 "idleActivation","triggerType","previousZone","moveReason","directAttack","earlierSummon",
+                                 "unchangedSinceSummon","turnCounter","targeted","banishCost","releaseCost"})
                 if(old.contains(key))link->insert(key,old.value(key));
         } else if(old.value("confirmed").toBool())turnEffects_.append(old);
     }
@@ -607,8 +609,19 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player,
            || !matches(link.value("code").toUInt())) return;
         result.append(QVariantMap{{"description",link.value("description")},
             {"phase",link.value("phase")},{"chain",link.value("number")},
+            {"ownTurn",turnPlayer==player},
             {"cardActivation",link.value("cardActivation")},
             {"idleActivation",link.value("idleActivation")},
+            {"triggerType",link.value("triggerType")},
+            {"previousZone",link.value("previousZone")},
+            {"moveReason",link.value("moveReason")},
+            {"directAttack",link.value("directAttack")},
+            {"earlierSummon",link.value("earlierSummon")},
+            {"unchangedSinceSummon",link.value("unchangedSinceSummon")},
+            {"turnCounter",link.value("turnCounter")},
+            {"targeted",link.value("targeted")},
+            {"banishCost",link.value("banishCost")},
+            {"releaseCost",link.value("releaseCost")},
             {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
             {"sameInstance",instance && link.value("instance").toInt()==instance},
@@ -687,6 +700,14 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32() & 0x7fffffff;
         int p = r.u8(), l = r.u8(), s = r.u8(), pos = r.u8();
         int np = r.u8(), nl = r.u8(), ns = r.u8(), npos = r.u8(); const auto reason=r.u32();
+        // 只在 MSG_CHAINING 到 MSG_CHAINED 之间采集本环费用，结算中的除外和解放不计。
+        if((reason&0x80) && chainLinks_.contains(chainCount)) {
+            auto& link=chainLinks_[chainCount];
+            if(!link.value("confirmed").toBool() && p==link.value("player").toInt()) {
+                if(l==16 && nl==32 && (npos&5))link["banishCost"]=true;
+                if(l==4 && (reason&2))link["releaseCost"]=true;
+            }
+        }
         auto c = l ? remove(p,l,s,pos) : create();
         if((l!=nl || p!=np) && attack_.involves(c.id))clearAttackDeclaration();
         // 先按离开前的视角记账。录像移动帧可能带私有卡号，随后区域刷新也可能清空身份。
@@ -715,7 +736,7 @@ void DuelState::parse(Reader& r) {
         if(c.owner<0)c.owner=l?p:np;
         c.previousZone=l;c.previousPlayer=p;c.previousSlot=s;c.previousPosition=l&128?0:pos;
         c.reason=reason;c.reasonCard=0;
-        if(l!=nl)c.summonKind=0;
+        if(l!=nl) {c.summonKind=0;c.unchangedSinceSummon=false;}
         c.fromFaceUpExtra=l==64 && (pos&5);
         if(l!=8 || nl!=8 || set)c.flippedFromSet=false;
         c.position = npos;
@@ -735,6 +756,7 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); int oldPos=r.u8(),pos=r.u8();
         auto& c=at(p,l,s);
         c.flippedFromSet=l==8 && (oldPos&0xa) && (pos&5);
+        c.unchangedSinceSummon=false;
         if(c.flippedFromSet && !resolvingEffect_) openingSpell_=c.id;
         for(int view:{0,1})c.historyCodes[view]=historyCode(c,p,l,view);
         reveal(p,c,code);
@@ -755,6 +777,7 @@ void DuelState::parse(Reader& r) {
         }
         auto& c=at(p,l,s); reveal(p,c,code); c.position=pos;
         if(msg==60 || msg==62 || msg==64) {c.summonedBy=p;c.summonKind=msg;c.summonTurn=turn;}
+        c.unchangedSinceSummon=msg==60 || msg==62;
         if(pos&5) recordPublic(p,code,&c);
         if(msg==62) {
             // 特召消息没有召唤方式。仅使用本次公开的卡号和移动来源，避免把苏生播成额外召唤。
@@ -932,8 +955,24 @@ void DuelState::parse(Reader& r) {
             {"player",cp},{"location",cl},{"sequence",cs},{"position",1},{"confirmed",false},{"solved",false}};
         if(cl==8 && l==8 && source && (source->position&5))
             chainLinks_[link]["cardActivation"]=openingSpell_==activeEffect_;
-        if(activationInstance_ && activationInstance_==activeEffect_)
+        if(attack_.attacker) chainLinks_[link]["directAttack"]=!attack_.defender;
+        if(cl==8 && l==8 && source && source->values.value("hintType").toInt()==1)
+            chainLinks_[link]["turnCounter"]=source->values.value("hintValue");
+        if(cl==16 && l==16 && source) chainLinks_[link]["banishCost"]=false;
+        if(cl==4 && l==4 && source && source->unchangedSinceSummon && source->summonTurn==turn)
+            chainLinks_[link]["unchangedSinceSummon"]=true;
+        if(cl==4 && l==4 && source && source->summonKind && source->summonTurn>0 && source->summonTurn<turn)
+            chainLinks_[link]["earlierSummon"]=true;
+        // 只保存发动时仍在原区的同一实例。支付费用移走后不能反推发动前的移动。
+        if(source && cl==l && cp==p && source->previousZone
+           && (cl==16 || cl==32 || (cl==4 && source->summonKind==62 && source->summonTurn==turn))) {
+            chainLinks_[link]["previousZone"]=source->previousZone;
+            chainLinks_[link]["moveReason"]=source->reason;
+        }
+        if(activationInstance_ && activationInstance_==activeEffect_) {
             chainLinks_[link]["idleActivation"]=idleActivation_;
+            if(!triggerType_.isEmpty()) chainLinks_[link]["triggerType"]=triggerType_;
+        }
         activationInstance_=0;
         openingSpell_=0;
         if(cl==16) chainLinks_[link]["graveTop"]=int(zone(cp,16).size())-1;
@@ -973,7 +1012,10 @@ void DuelState::parse(Reader& r) {
         if(msg==96) cardTargets_[source].insert(target);else cardTargets_[source].remove(target);break;
     }
     case 83: {
-        const int n=r.u8();for(int i=0;i<n;++i) {const int id=packedInstance(r.u32());if(id && chainCount) chainTargets_[chainCount].insert(id);}break;
+        const int n=r.u8();
+        if(n && chainLinks_.contains(chainCount) && !chainLinks_[chainCount].value("confirmed").toBool())
+            chainLinks_[chainCount]["targeted"]=true;
+        for(int i=0;i<n;++i) {const int id=packedInstance(r.u32());if(id && chainCount) chainTargets_[chainCount].insert(id);}break;
     }
     case 162: {
         resetTurnUses();

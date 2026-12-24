@@ -45,7 +45,7 @@ Rectangle {
         if (!usageKey) return spans
         const [code, uses] = JSON.parse(usageKey)
         for (const use of uses) {
-            const context = effectContext(code, use.description, use.location)
+            const context = effectContext(code, EffectText.usageDescription(code,use.description), use.location)
             const part = EffectText.translatedSpan(EffectText.locate(ruleText, context,
                 use.description, use.selectedOption, use),ruleText,plainText)
             if (part && !spans.some(s => s.start === part.start)) spans.push(part)

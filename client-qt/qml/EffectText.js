@@ -1,3 +1,5 @@
+.import "ReviewedEffects.js" as Reviewed
+
 // 只分析可静态确认的注册和处理函数。脚本来自资源包，始终作为文本读取。
 function scriptCode(source) {
     return source.replace(/(?:--)?\[(=*)\[[\s\S]*?\]\1\]|--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ")
@@ -456,6 +458,7 @@ function legacyLimit(text, effects, matches, hint) {
         }
         let end = start+sentences.slice(0,consumed).join("").length
         for (const line of sentences.slice(consumed)) {
+            if (/结束阶段时/.test(line) && effects.some(x => /PHASE_END$/.test(x.Code))) break
             if (!/^(?:那之后，|然后，|这个效果(?:特殊召唤|除外|发动|适用|使用)|这个回合，|用这个效果|这个效果在对方回合)/.test(line)) break
             end += line.length
         }
@@ -717,7 +720,77 @@ function linkHighlight(client, text, link) {
     return locate(text, context, link.description, link.selectedOption || 0)
 }
 
+// 部分脚本明确注册了公共提示号或复用其他卡的提示号。只给已核对的
+// 已用记录读取本卡脚本，不能用外部提示号去读取另一张卡的脚本。
+function usageDescription(code, description) {
+    return Reviewed.cards[code] && Math.floor(description / 16) !== code ? 0 : description
+}
+
+// 只用于核过脚本版本的补充定位。事件限制可以排除不可能的候选，
+// 例如主要阶段绝不可能发动伤害步骤限定的效果，反过来则不能推断。
+function reviewedCandidate(e, location, use) {
+    if (use.earlierSummon && selfSummonTrigger(e)) return false
+    if (use.unchangedSinceSummon && e.Code === "EVENT_CHANGE_POS") return false
+    if (use.targeted && !/EFFECT_FLAG_CARD_TARGET/.test(e.Property)) return false
+    if (use.turnCounter && /GetTurnCounter\(\)==[12]\b/.test(e.condition)
+        && !e.condition.includes("GetTurnCounter()=="+use.turnCounter)) return false
+    if (e.Code === "EVENT_TO_GRAVE" && use.previousZone && !(use.previousZone & 12)
+        && e.condition.includes("IsPreviousLocation(LOCATION_ONFIELD)")) return false
+    if (use.triggerType === "response") {
+        // 手牌和卡组的非公开诱发、阶段处理也会出现在普通连锁询问中。
+        if ((location === 4 || location === 8 || location === 16) && !/^EVENT_PHASE/.test(e.Code)
+            && /\bEFFECT_TYPE_TRIGGER_[OF]\b/.test(e.Type)) return false
+    } else if (use.triggerType && !e.Type.split(/\s*[+|]\s*/).includes(use.triggerType)) return false
+    if (e.Code === "EVENT_ATTACK_ANNOUNCE" && typeof use.directAttack === "boolean") {
+        if (e.condition.includes("Duel.GetAttackTarget()==nil") && !use.directAttack) return false
+        if (use.directAttack && e.target.includes("local d=Duel.GetAttackTarget()")
+            && e.target.includes("return d and a:GetControler()~=d:GetControler()")) return false
+    }
+    if (location && location !== 4 && /\bEFFECT_TYPE_SINGLE\b/.test(e.Type)
+        && /^EVENT_(?:(?:SP|FLIP_)?SUMMON_SUCCESS|FLIP|PRE_DAMAGE_CALCULATE)$/.test(e.Code)) return false
+    if (location && e.Code === "EVENT_BE_MATERIAL" && /:IsLocation\(LOCATION_GRAVE\)/.test(e.condition)
+        && location !== 16) return false
+    const phase = use.phase
+    if (!phase) return true
+    if (e.Code === "EVENT_PREDRAW" && phase !== 1) return false
+    if (/^EVENT_(BATTLE_DESTROYED|BATTLE_DESTROYING|BATTLE_START|BE_BATTLE_TARGET|ATTACK_ANNOUNCE|BATTLE_DAMAGE|PRE_DAMAGE_CALCULATE)$/.test(e.Code)
+        && !(phase & 0xf8)) return false
+    if (/ph~=PHASE_DAMAGE or Duel.IsDamageCalculated\(\)/.test(e.condition) && phase !== 32) return false
+    if (/return Duel.GetCurrentPhase\(\)==PHASE_MAIN1 or Duel.GetCurrentPhase\(\)==PHASE_MAIN2/.test(e.condition)
+        && !(phase & 0x104)) return false
+    if (/return ph>=PHASE_MAIN1 and ph<=PHASE_MAIN2/.test(e.condition) && (phase<4 || phase>256)) return false
+    return true
+}
+
 function locate(text, context, description, selectedOption, use) {
+    const part = locateByRules(text,context,description,selectedOption,use)
+    if (part || !use || !text || !context.source || !Reviewed.cards[context.code]
+        || use.faceUpHint || use.summonOrigins || !(description >= 0)) return part
+    const effects = registrations(context.source,context.code)
+    if (!description && effects.some(e => e.id < 0)) return null
+    // 部分脚本把 Stringid 的两个参数写反，实际传入的仍是第一个参数 × 16 加第二个参数。
+    for (const e of effects) {
+        const reversed = /^aux\.Stringid\((\d+),id\)$/.exec(e.Description)
+        if (reversed) e.id = Number(reversed[1])*16 + context.code
+    }
+    const matches = effects.filter(e => {
+        if (e.id !== description || !possibleTiming(e,use) || !reviewedCandidate(e,context.location,use)) return false
+        const zone = activationZone(e)
+        if (zone && context.location && !(zone & context.location)) return false
+        if (typeof use.cardActivation === "boolean" && context.location === 8
+            && (e.Type === "EFFECT_TYPE_ACTIVATE") !== use.cardActivation) return false
+        if (use.idleActivation === true && /\bEFFECT_TYPE_(TRIGGER_[OF]|FLIP)\b/.test(e.Type)) return false
+        if (use.idleActivation === false && e.Type === "EFFECT_TYPE_IGNITION") return false
+        return true
+    })
+    if (!matches.length || !matches.every(e => limitScope(e) === "named"
+        || (use.sameInstance && limitScope(e) === "instance"))) return null
+    if (use.activationNegated && (matches.some(e => /OATH/.test(e.CountLimit))
+        || !/1回合[^。\n]*使用1次/.test(text))) return null
+    return Reviewed.resolve(text,segments(text),context,matches,use)
+}
+
+function locateByRules(text, context, description, selectedOption, use) {
     if (!context.source || !text || (description && Math.floor(description / 16) !== context.code)) return null
     const parts = segments(text)
     const effects = registrations(context.source, context.code, !!use?.summonOrigins)
