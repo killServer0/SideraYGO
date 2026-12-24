@@ -1205,7 +1205,9 @@ Item {
                 mouseClick(edit);tryCompare(dialog,"opened",true)
                 compare(dialog.selected.length,2)
                 mouseClick(findChild(dialog.contentItem,"practiceOpeningRandom"))
-                tryVerify(()=>!dialog.visible && !client.engine.busy && client.scene.ownHand.length===5)
+                // 起手动画中手牌已到五张时，额外卡组可能还没收到卡号。
+                tryVerify(()=>!dialog.visible && !client.engine.busy && client.scene.ownHand.length===5
+                          && client.session.info.phase===4,15000)
                 verify(!client.engine.fixedOpening)
                 compare(client.scene.ownExtra.map(card=>card.code),[23995346])
                 tryCompare(edit,"enabled",true)
