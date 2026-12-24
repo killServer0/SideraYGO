@@ -8,7 +8,14 @@ Popup {
     id: picker
     objectName: "practiceHandPicker"
     required property bool available
-    readonly property var presets: [14558127,23434538,10045474,97268402,94145021,27204311,59438930,73642296,91800273]
+    readonly property var presets: [
+        [14558127,84192580,42141493,23434538],
+        [10045474,97268402,27204311,59438930],
+        [73642296,34267821,40366667]
+    ]
+    readonly property var shortNames: ({
+        84192580:"水母", 42141493:"山雀", 27204311:"尼比鲁", 34267821:"圣枪", 40366667:"灵王"
+    })
     readonly property string term: query.text.trim()
     readonly property var rows: visible && term ? CardTypes.groupPrints(client.search(term).filter(
         c => c.type && !(c.type & (0x4000|0x40|0x2000|0x800000|0x4000000)))) : []
@@ -44,36 +51,44 @@ Popup {
             text: picker.problem || (picker.term ? (picker.rows.length ? "搜索结果  ·  "+picker.rows.length : "没有可加入手牌的卡片") : "常用手坑")
             font.pixelSize: 16; font.bold: true; color: picker.problem ? Theme.danger : Theme.own
         }
-        Grid {
+        Column {
             id: presetsGrid
             visible: !picker.term
-            columns: 3; rowSpacing: 10
+            spacing: 10
             Layout.alignment: Qt.AlignHCenter
             Repeater {
                 model: picker.visible ? picker.presets : []
-                delegate: Item {
-                    required property int modelData
-                    width: Math.floor(picker.availableWidth/3); height: 116
-                    CardTile {
-                        id: tile
-                        objectName: "handPreset-"+modelData
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 62; height: width*254/177
-                        cardData: client.cardInfo(modelData)
-                        compact: true; showName: false; previewByCode: true
-                        enabled: picker.available
-                        onClicked: picker.add(modelData)
-                        Rectangle {
-                            visible: tile.hovered
-                            anchors.fill: parent; anchors.margins: -2; radius: 3
-                            color: "transparent"; border.color: Theme.own
+                delegate: Row {
+                    id: presetRow
+                    required property var modelData
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    Repeater {
+                        model: presetRow.modelData
+                        delegate: Item {
+                            required property int modelData
+                            width: Math.floor(picker.availableWidth/4); height: 116
+                            CardTile {
+                                id: tile
+                                objectName: "handPreset-"+modelData
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 62; height: width*254/177
+                                cardData: client.cardInfo(modelData)
+                                compact: true; showName: false; previewByCode: true
+                                enabled: picker.available
+                                onClicked: picker.add(modelData)
+                                Rectangle {
+                                    visible: tile.hovered
+                                    anchors.fill: parent; anchors.margins: -2; radius: 3
+                                    color: "transparent"; border.color: Theme.own
+                                }
+                            }
+                            Label {
+                                y: tile.height+4; width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: picker.shortNames[modelData] || tile.cardData.name; color: tile.hovered ? Theme.own : Theme.text
+                                font.pixelSize: 14; minimumPixelSize: 11; fontSizeMode: Text.HorizontalFit
+                            }
                         }
-                    }
-                    Label {
-                        y: tile.height+4; width: parent.width
-                        horizontalAlignment: Text.AlignHCenter
-                        text: tile.cardData.name; color: tile.hovered ? Theme.own : Theme.text
-                        font.pixelSize: 14; minimumPixelSize: 11; fontSizeMode: Text.HorizontalFit
                     }
                 }
             }
