@@ -72,6 +72,7 @@ MyCardService::MyCardService(DuelSession& session,QObject* parent,const QUrl& en
             joining_=false;
             arenaPlayer_=username_;
             arenaDuel_=true;
+            session_.markArenaDuel();
             session_.enableServerTips();
             arenaElapsed_.start();
             if(session_.submitDeckData(deck_)){session_.setReady(true);status_=QStringLiteral("已进入竞技房间");error_.clear();}

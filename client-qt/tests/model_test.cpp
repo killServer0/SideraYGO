@@ -1173,13 +1173,13 @@ private slots:
         const auto root=dir.filePath("replay");QVERIFY(QDir().mkpath(root));
         const auto saved=QDateTime(QDate(2026,12,23),QTime(19,0,31));
         const auto stamp=[](QDateTime t){return t.toString("yyyy-MM-dd HH-mm-ss");};
-        const auto write=[&](QString name,int seconds,QString other="B",bool reverse=false,ReplayGame game={}){
+        const auto write=[&](QString name,int seconds,QString other="B",bool reverse=false,ReplayGame game={},QJsonObject room={}){
             QByteArray data="yrp1";
             for(int x:{0x1362,16,1,0,int(saved.toSecsSinceEpoch())+seconds,0,0})wire::u32(data,x);
             data+=wire::utf16(reverse?other:QString("A"),20)+wire::utf16(reverse?QString("A"):other,20);
             for(int x:{8000,5,1,0,1,89631139,0,0,0})wire::u32(data,x);
             QFile f(root+"/"+name+".yrp");QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::NewOnly));
-            const auto bytes=attachReplayChat(data,{},game);
+            const auto bytes=attachReplayChat(data,{},game,room);
             QCOMPARE(f.write(bytes),bytes.size());
         };
         const auto base=stamp(saved),next=stamp(saved.addSecs(1)),again=stamp(saved.addSecs(1800));
@@ -1217,8 +1217,11 @@ private slots:
         QFile bad(root+"/"+group(90)+" (3).yrp");QVERIFY(bad.open(QIODevice::WriteOnly));bad.write("yrp");bad.close();
         write(group(100),6100);write(group(100)+" (2)",6200);
         write(group(110),-15000);write(group(110)+" (2)",6500);
+        // 同秒保存的两份独立对局已经标明来源，不能推断为同一场比赛。
+        write(group(120),6600,"B",false,{},{{"source","ordinary"}});
+        write(group(120)+" (2)",6900,"B",false,{},{{"source","mycard-arena"}});
         reopened.scan(root,CardCatalog{});QTRY_VERIFY(!reopened.busy());
-        QCOMPARE(reopened.scanned(),22);QCOMPARE(reopened.rowCount(),19);
+        QCOMPARE(reopened.scanned(),24);QCOMPARE(reopened.rowCount(),21);
         reopened.filter("G3");QCOMPARE(reopened.rowCount(),2);
         reopened.filter("G1");QCOMPARE(reopened.rowCount(),2);
         reopened.filter("");

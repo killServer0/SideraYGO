@@ -15,6 +15,7 @@ class EngineService : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
+    Q_PROPERTY(bool specialPracticeReplay READ specialPracticeReplay NOTIFY changed)
     Q_PROPERTY(bool canSavePractice READ canSavePractice NOTIFY changed)
     Q_PROPERTY(bool hasPracticeUndo READ hasPracticeUndo NOTIFY changed)
     Q_PROPERTY(bool hasPracticeReplay READ hasPracticeReplay NOTIFY changed)
@@ -52,6 +53,8 @@ public:
     QVariantList openingCodes() const {return openingCodes_;}
     QVariantList openingInstances() const {return openingInstances_;}
     bool fixedOpening() const {return practiceDeck_.contains("opening");}
+    Q_INVOKABLE bool addOpponentHand(quint32 code);
+    bool specialPracticeReplay() const {return practiceReplay_.startsWith("SYPR1\n");}
     Q_INVOKABLE bool undoPractice();
     Q_INVOKABLE void stopPractice();
     bool canTakeOverReplay() const;
@@ -89,7 +92,9 @@ private:
     double takeoverReturnSpeed_=1;
     QVariantList openingCodes_, openingInstances_;
     QList<QByteArray> practiceResponses_;
-    QList<int> practiceCheckpoints_;
+    struct Checkpoint {int responses,additions;};
+    QList<Checkpoint> practiceCheckpoints_;
+    QList<QPair<int,quint32>> handAdditions_;
     quint32 practiceSeed_=0;
     bool practiceJob_=false,practiceReset_=false,practiceOpening_=false;
     void launch(const QStringList& arguments);

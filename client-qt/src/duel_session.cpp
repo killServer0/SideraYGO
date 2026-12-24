@@ -196,6 +196,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     stopShadow();
     journal_={};
     chatClock_.invalidate();replayRounds_.clear();receivedReplays_=0;
+    arenaDuel_=false;
     replayMatch_=QUuid::createUuid();
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); chatNotice_.clear(); lastPrompt_.clear();
     presentationTimer_.stop();pendingPresentation_.clear();
@@ -350,6 +351,17 @@ void DuelSession::fail(const QString& message) {
     password_.clear(); timeout_.stop(); clearRequest(); socket_->abort(); emit changed();
 }
 void DuelSession::log(const QString& message) { messages_.append(message); while(messages_.size()>500) {messages_.removeFirst();++messageOffset_;} }
+QJsonObject DuelSession::replayRoom() const {
+    if(roomInfo_.size()!=20)return {};
+    // HostInfo 只取明确的规则字段，排除填充字节、连接参数与房间口令。
+    Reader r(roomInfo_);
+    QJsonObject info{{"source",arenaDuel_?"mycard-arena":"ordinary"},{"protocol",version_}};
+    info["banlist"]=qint64(r.u32());info["rule"]=r.u8();info["mode"]=r.u8();
+    info["duelRule"]=r.u8();info["noCheckDeck"]=bool(r.u8());info["noShuffleDeck"]=bool(r.u8());
+    r.skip(3);
+    info["startLP"]=r.i32();info["startHand"]=r.u8();info["drawCount"]=r.u8();info["timeLimit"]=r.u16();
+    return info;
+}
 void DuelSession::receive() {
     incoming_+=socket_->readAll();
     try {
@@ -373,8 +385,12 @@ void DuelSession::receive() {
                 if(quint8(data[1])==4) {
                     // 部分房间等整场打完才按顺序补发所有录像，空聊天的小局也要占位。
                     if(replayRounds_.size()>=100)throw Error("待接收录像过多");
-                    replayRounds_.append(ReplayRound{QDateTime::currentSecsSinceEpoch(),{}});
+                    replayRounds_.append(ReplayRound{QDateTime::currentSecsSinceEpoch(),{},replayRoom()});
                     chatBytes_=0;chatClock_.start();
+                }
+                if(data.size()==4 && data[1]==5 && !replayRounds_.isEmpty()) {
+                    replayRounds_.last().room["winner"]=quint8(data[2]);
+                    replayRounds_.last().room["winReason"]=quint8(data[3]);
                 }
                 if(chatClock_.isValid())chatAnchor_.advance(quint8(data[1]));
             } else if(op==7 || op==8 || op==0x16)chatClock_.invalidate();
@@ -824,7 +840,12 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
         const bool match=roomMode_==1;
         auto round=replayRounds_.isEmpty()?ReplayRound{}:replayRounds_.takeFirst();
         if(replayRounds_.isEmpty())chatClock_.invalidate();
-        const auto replay=attachReplayChat(body,round.chat,match?ReplayGame{replayMatch_,number}:ReplayGame{});
+        if(round.room.isEmpty())round.room=replayRoom();
+        if(!round.room.isEmpty()) {
+            round.room["game"]=number;
+            if(round.started)round.room["started"]=round.started;
+        }
+        const auto replay=attachReplayChat(body,round.chat,match?ReplayGame{replayMatch_,number}:ReplayGame{},round.room);
         r.skip(16);
         const auto timestamp=r.u32();
         const auto started=timestamp?QDateTime::fromSecsSinceEpoch(timestamp)
@@ -940,6 +961,8 @@ QVariantList DuelSession::visualEvents(const QByteArray& message,const DuelState
     } else if(msg==50) {
         r.u32();int p=r.u8(),l=r.u8(),s=r.u8(),pos=r.u8();
         int np=r.u8(),nl=r.u8(),ns=r.u8(),npos=r.u8();const auto reason=r.u32();
+        // 手动加牌没有来源区域。立即刷新手牌和空闲指令，避免出现动画期间仍可提交上一次的指令。
+        if(practiceMode_ && !takeoverMode_ && !l && np==1 && nl==2 && !reason)return events;
         if(l || nl) {
             auto source=l?location(p,l,s,pos):location(np,nl,ns,npos);
             if(l==1 || l==2 || l==16 || l==32 || l==64)source["count"]=before.zoneSize(p,l);
@@ -1517,6 +1540,7 @@ void DuelSession::publishRequest(QString title,QVariantList options,int min,int 
         selectionHint_=0;
     }
     request_={{"actingPlayer",selectingPlayer_^state_.perspectivePlayer},{"serial",serial_},{"message",requestMessage_},{"title",title},{"options",options},{"min",min},{"max",max},{"cancelable",cancel},{"mode",mode}};
+    if(!handPlacement_.command.isEmpty())request_.insert("placementPending",true);
     if(material) request_.insert("materialHint",materialHint);
     request_.insert(details);
     // 预选自动匹配前不向界面暴露短暂的第二步，避免弹窗抢焦点。
@@ -1680,7 +1704,7 @@ bool DuelSession::prompt(const QByteArray& body,PromptMode mode) {
             ? summoning_ && n==0 && !pauseOnEmptySummon_
             : chainMode_==1 || n==0 || (chainMode_==0 && specount==0));
         // 预选中改变时点设置，也不能在取消时替玩家放弃原来的连锁机会。
-        if(skip && (!takeoverMode_ || n==0) && mode==PromptMode::Normal) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
+        if(skip && (n==0 || (!takeoverMode_ && !(practiceMode_ && selectingPlayer==1))) && mode==PromptMode::Normal) {r.end();send(1,wire::integer(-1));clearRequest();return true;}
         QString title=forced?QStringLiteral("请选择必须发动的效果"):n==0?QStringLiteral("没有可以发动的效果")
             :specount==0x7f?desc(222)+"\n"+desc(223):QStringLiteral("是否要进行连锁？");
         if(n && !eventText_.isEmpty()) title=eventText_+"\n"+title;

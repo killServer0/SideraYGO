@@ -509,8 +509,12 @@ Item {
             }
             tryVerify(()=>!engine.busy && session.request.message===11,10000)
             ready()
-            hover(item("openingPreview-0"),chief,"①②","opening")
+            hover(item("card-"+ui.scene.ownMonsters.find(o=>o?.code===chief).instance),chief,"①②","opening")
+            compare(client.detail.instance,ui.scene.ownMonsters.find(o=>o?.code===chief).instance)
+            compare(client.detail.instance,engine.openingInstances[0])
+            client.inspectEffect({code:chief,player:0,instance:engine.openingInstances[0]})
             compare(client.detail.effectInstance,ui.scene.ownMonsters.find(o=>o?.code===chief).instance)
+            checkMarks("①②")
         }
     }
 }

@@ -95,6 +95,11 @@ AnimatedDialog {
             textFormat: Text.PlainText
             elide: dialog.practice ? Text.ElideMiddle : Text.ElideRight; color: Theme.secondary; font.pixelSize: 14
         }
+        Label {
+            visible: dialog.practice && client.engine.specialPracticeReplay
+            text: "实验格式 .syrp · 仅限 Sidera YGO 回放"
+            color: Theme.own; font.pixelSize: 14
+        }
         ListView {
             id: choices
             objectName: "replaySaveChoices"
