@@ -189,6 +189,7 @@ QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& na
 
 void ClientController::setManagedUserRoot(const QString& root) {
     userRoot_=root;
+    probability_.setRecordsFile(QDir(root).filePath("probability-records.json"));
     const auto roaming=QDir::fromNativeSeparators(qEnvironmentVariable("APPDATA"));
     legacyImport_.configure(root,roaming.isEmpty()?QString():roaming+"/MyCardLibrary");
     engine_.setPlayerRoot(root);
@@ -478,6 +479,8 @@ bool ClientController::applyResourceUpdate() {
     // 不重新打开首页卡组，保留编辑中的草稿、撤销记录和玩家选择的禁限表。
     auto next=std::move(pendingResources_);
     root_=next->root;
+    if(probability_.recordsFile().isEmpty())
+        probability_.setRecordsFile(QDir(userRoot_.isEmpty()?root_:userRoot_).filePath("probability-records.json"));
     if(userRoot_.isEmpty())deckEditor_.setLibraryDirectory(deckDirectory().toLocalFile(),false);
     superPreRoot_=next->superPre;
     catalog_=std::move(next->catalog);

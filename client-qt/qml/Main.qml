@@ -67,6 +67,10 @@ ApplicationWindow {
         id: homeTransition
         objectName: "homeTransition"
     }
+    ProbabilityTools {
+        id: probabilityTools
+        anchors.fill: parent
+    }
     readonly property var scene: intermission.idle ? intermission.openingScene : homeTransition.displayedScene
     Connections {
         id: intermission
@@ -162,6 +166,7 @@ ApplicationWindow {
     readonly property bool spectating: session.observer && session.joined && !session.practiceMode && !session.replayMode
         && (session.inDuel || (session.info.gameNumber > 0 && !session.finalResultPending))
     onNetworkDuelChanged: if (networkDuel) {
+        if (probabilityTools.visible) probabilityTools.close()
         practiceDeckPicker.close()
         homeCardSearch.close()
         seriesDialog.close()
@@ -677,6 +682,7 @@ ApplicationWindow {
                         onSearchRequested: homeCardSearch.open()
                         onReplayRequested: replayLibrary.open()
                         onSettingsRequested: sky.configure()
+                        onToolsRequested: probabilityTools.open()
                     }
                     RowLayout {
                         anchors.horizontalCenter: parent.horizontalCenter

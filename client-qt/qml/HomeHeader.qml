@@ -11,6 +11,7 @@ Item {
     signal searchRequested()
     signal replayRequested()
     signal settingsRequested()
+    signal toolsRequested()
 
     Image {
         id: wordmark
@@ -25,7 +26,7 @@ Item {
     component ShortcutButton: UiButton {
         id: button
         required property int glyph
-        width: glyph === 6 ? 78 : glyph === 5 ? 92 : 106; height: 40
+        width: glyph === 3 ? 112 : glyph === 6 ? 78 : glyph === 5 ? 92 : 106; height: 40
         leftPadding: 0; rightPadding: 0
         background: Rectangle {
             radius: Theme.actionRadius
@@ -64,6 +65,7 @@ Item {
             ShortcutButton { objectName: "homeEdit"; glyph: 4; text: "卡组编辑"; enabled: header.editEnabled; onClicked: header.editRequested() }
             ShortcutButton { objectName: "homeSearch"; glyph: 7; text: "卡片查询"; enabled: header.searchEnabled; onClicked: header.searchRequested() }
             ShortcutButton { objectName: "homeReplay"; glyph: 5; text: "录像库"; enabled: header.replayEnabled; onClicked: header.replayRequested() }
+            ShortcutButton { objectName: "homeTools"; glyph: 3; text: "概率工具"; onClicked: header.toolsRequested() }
             ShortcutButton { objectName: "homeSettings"; glyph: 6; text: "设置"; onClicked: header.settingsRequested() }
         }
     }
