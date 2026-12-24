@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QUuid>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <functional>
 #include <QString>
 #include <QVector>
@@ -18,14 +19,26 @@ struct ChatAnchor {
     bool advance(int event);
     quint64 key() const;
 };
+enum class ReplayOrigin { Unknown, Ordinary, Arena, Practice };
 struct ReplayGame {
     QUuid match;
     int number=0;
 };
-QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game={});
+QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game={},const QJsonObject& room={});
 QByteArray withoutReplayChat(const QByteArray& replay);
+// 专用练习录像在原始响应流之前记录加牌。下标包含机器人自动回答。
+struct HandAddition {
+    int response;
+    quint32 code;
+};
+constexpr int maxPracticeAdditions=4096;
 struct ReplaySetup {
+    ReplayOrigin origin=ReplayOrigin::Unknown;
+    bool practice=false;
+    QVector<HandAddition> additions;
+    int openingCount(int seat) const {return practice && seat==1 ? 0 : hand;}
     QJsonArray chat;
+    QJsonObject room;
     ReplayGame game;
     quint32 magic, seed, startTime, options;
     quint32 seeds[8]{};

@@ -24,7 +24,7 @@
 namespace sidera {
 QVariantList listReplayFiles(const QString& path) {
     const QDir folder(path);
-    QDirIterator files(folder.path(),{"*.yrp"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
+    QDirIterator files(folder.path(),{"*.yrp","*.syrp"},QDir::Files|QDir::NoSymLinks,QDirIterator::Subdirectories);
     QList<QFileInfo> entries;
     while(files.hasNext())entries.append(files.nextFileInfo());
     std::sort(entries.begin(),entries.end(),[](const QFileInfo& a,const QFileInfo& b){
@@ -34,7 +34,7 @@ QVariantList listReplayFiles(const QString& path) {
     QVariantList result;
     result.reserve(entries.size());
     for(const auto& info:entries) {
-        result.append(QVariantMap{{"name",folder.relativeFilePath(info.filePath()).chopped(4)},
+        result.append(QVariantMap{{"name",folder.relativeFilePath(info.filePath()).chopped(info.suffix().size()+1)},
             {"size",info.size()},{"mtime",info.lastModified().toMSecsSinceEpoch()},
             {"file",QUrl::fromLocalFile(info.filePath())},{"modified",info.lastModified().toString("yyyy-MM-dd HH:mm")}});
     }
@@ -187,7 +187,8 @@ class LegacyMatches {
             QStringList pair{setup.first.trimmed(),setup.second.trimmed()};
             pair.sort();
             // 最后一局也必须在整批开始落盘前开局。新格式、已整理或有歧义时整批不推断。
-            if(!setup.game.match.isNull() || pair.first().isEmpty() || pair.first()==pair.last()
+            if(setup.origin!=ReplayOrigin::Unknown || !setup.room.isEmpty() || !setup.game.match.isNull()
+               || pair.first().isEmpty() || pair.first()==pair.last()
                || (!players.isEmpty() && pair!=players) || setup.startTime<=previous
                || setup.startTime>batch.saved || batch.saved-setup.startTime>4*3600)return;
             players=pair;
@@ -241,7 +242,7 @@ QVariantMap summarizePlayer(const ReplaySetup& setup,int seat,const CardCatalog&
     }
     const auto title=naming.rules.isEmpty()?QString():naming.title(deck[0]);
     QVariantList opening;
-    for(int i=0;i<setup.hand && i<deck[0].size();++i)
+    for(int i=0;i<setup.openingCount(seat) && i<deck[0].size();++i)
         opening.append(deck[0].at(deck[0].size()-1-i));
     return {{"name",name},{"series",title},{"mainCount",deck[0].size()},
         {"extraCount",deck[1].size()},{"opening",opening}};
@@ -311,6 +312,16 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
             QStringList keywords{record["modified"].toString()};
             try {
                 auto setup=legacy.read(i);
+                QString label;
+                switch(setup.origin) {
+                case ReplayOrigin::Practice: label=QStringLiteral("练习");break;
+                case ReplayOrigin::Ordinary: label=QStringLiteral("普通");keywords<<QStringLiteral("普通对局");break;
+                case ReplayOrigin::Arena: label=QStringLiteral("竞技");keywords<<"mca"<<"mycard"<<QStringLiteral("竞技匹配");break;
+                default: label=QStringLiteral("对局");keywords<<QStringLiteral("其他对局");break;
+                }
+                record["origin"]=label;
+                keywords<<label;
+                for(const auto& edit:setup.additions)keywords<<catalog.cardName(edit.code)<<QString::number(edit.code);
                 // 网站负责旧卡密与异画归一。只提取原始主卡，打散起手顺序，保留投入张数。
                 if(website)for(int seat=0;seat<2;++seat) {
                     auto& main=entry.mains[seat];
@@ -353,6 +364,7 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
 }
 
 bool ReplayIndex::matches(const Entry& entry) const {
+    if(!origin_.isEmpty() && entry.record.value("origin").toString()!=origin_)return false;
     for(const auto& term:terms_)
         if(!entry.keywords.contains(term) && !entry.record.value("name").toString().contains(term,Qt::CaseInsensitive)
            && !entry.record.value("first").toMap().value("series").toString().contains(term,Qt::CaseInsensitive)
@@ -381,7 +393,7 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
     const int row=int(it-visible_.cbegin()),id=it->current();
     const auto& record=entries_.at(id).record;
     const QFileInfo src(file.toLocalFile());
-    if(!src.isFile() || src.suffix().compare("yrp",Qt::CaseInsensitive) || !inPlayerDirectory(directory_,file)
+    if(!src.isFile() || (src.suffix().compare("yrp",Qt::CaseInsensitive) && src.suffix().compare("syrp",Qt::CaseInsensitive)) || !inPlayerDirectory(directory_,file)
         || src.size()!=record.value("size").toLongLong()
         || src.lastModified().toMSecsSinceEpoch()!=record.value("mtime").toLongLong())return stale;
 
@@ -404,7 +416,7 @@ QString ReplayIndex::changeFile(const QUrl& file,Action action,QString name) {
             return QStringLiteral("同一目录已有这个名字的录像，请换一个名字。");
         if(!QFile::rename(path,target))return QStringLiteral("重命名失败，请检查文件名或录像是否被占用。");
         auto& entry=entries_[id];
-        entry.record["name"]=root.relativeFilePath(target).chopped(4);
+        entry.record["name"]=root.relativeFilePath(target).chopped(src.suffix().size()+1);
         entry.record["file"]=QUrl::fromLocalFile(target);
         if(matches(entry)) {
             emit dataChanged(index(row),index(row),{Qt::UserRole});
@@ -576,11 +588,11 @@ void ReplayIndex::requestTitles() {
     });
 }
 
-void ReplayIndex::filter(const QString& text) {
+void ReplayIndex::filter(const QString& text,const QString& origin) {
     const auto terms=text.simplified().toLower().split(' ',Qt::SkipEmptyParts);
-    if(terms==terms_)return;
+    if(terms==terms_ && origin==origin_)return;
     beginResetModel();
-    terms_=terms;
+    terms_=terms;origin_=origin;
     rebuildRows();
     endResetModel();
     emit progressChanged();

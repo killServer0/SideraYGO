@@ -21,6 +21,7 @@ Item {
             + (controller.declineOption ? " · 右键"+declineHint.text : "")
         : controller.commandRequest ? "轮到我方行动" : (controller.request.title || "轮到我方选择")
     readonly property var request: controller.request
+    readonly property bool opponentChoice: client.session.practiceMode && !client.session.takeoverMode && request.actingPlayer===1
     readonly property bool direct: controller.directSelection
     readonly property bool chain: responding && request.respondingToChain === true
     readonly property bool trigger: responding && request.triggerChoice === true
@@ -63,11 +64,11 @@ Item {
         if(responding) {
             if(emptyResponse)return "没有可以发动的效果"
             if(mandatory)return "发动必发效果"
-            if(trigger)return "是否发动诱发效果？"
+            if(trigger)return opponentChoice ? "对手是否发动诱发效果？" : "是否发动诱发效果？"
             // 连锁时由发动事实本身充当标题，下面只保留操作。自由时点才需要提问。
             if(sourceLink)return ""
             if(chain)return request.eventContext && request.eventContext!=="描述未收录" ? request.eventContext : "有卡片效果发动"
-            return timing+"，是否发动效果？"
+            return timing+(opponentChoice ? "，对手是否发动效果？" : "，是否发动效果？")
         }
         if(direct) {
             if(controller.previewing)return "选择同调素材"
@@ -260,7 +261,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 readonly property bool contextual: signalBar.responding && !signalBar.emptyResponse && !signalBar.chain && !signalBar.trigger
                 readonly property string plain: signalBar.chain && !signalBar.trigger && !signalBar.emptyResponse
-                    ? "是否连锁？" : signalBar.question
+                    ? (signalBar.opponentChoice ? "对手是否连锁？" : "是否连锁？") : signalBar.question
                 textFormat: contextual ? Text.StyledText : Text.PlainText
                 text: contextual ? '<font color="#ffdb9f">' + signalBar.timing.replace(/&/g,"&amp;").replace(/</g,"&lt;")
                     + '</font>' + plain.slice(signalBar.timing.length) : plain

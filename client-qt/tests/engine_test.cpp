@@ -188,6 +188,9 @@ private slots:
         QVERIFY(service->undoPractice());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().perspectivePlayer,perspective^1);
         const auto branch=QUrl::fromLocalFile(temp.filePath("branch.yrp"));QVERIFY(service->savePracticeReplay(branch));
+        const auto saved=readReplaySetup(branch.toLocalFile());
+        QCOMPARE(saved.origin,ReplayOrigin::Practice);QVERIFY(!saved.practice);
+        QCOMPARE(saved.room["source"].toString(),QString("takeover"));
         QVERIFY(service->retrySameDeal());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
         QCOMPARE(session.state().perspectivePlayer,perspective^1);QVERIFY(!service->canUndo());
@@ -758,9 +761,9 @@ end
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty() && session.state().phase==4,15000);
         QCOMPARE(phases,QList<int>({1,2,4}));
         QCOMPARE(durations,QList<int>({480,480,480}));
-        QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),5);
-        QVERIFY2(firstDrawTimes[1][0]-firstDrawTimes[0][0]>=300,"双方开局起手先后播放，各自五张牌错峰起飞");
-        QCOMPARE(openingDrawDelays[0],openingDrawDelays[1]);
+        QCOMPARE(firstDrawTimes[0].size(),5);QCOMPARE(firstDrawTimes[1].size(),0);
+        QVERIFY(openingDrawDelays[1].isEmpty());QCOMPARE(session.state().handSize(1),0);
+        QVERIFY2(times[0]>firstDrawTimes[0].last(),"我方起手先于抽卡阶段播报");
         QCOMPARE(openingDrawDelays[0],QList<int>({0,41,83,124,166}));
         QVERIFY2(times[1]-times[0]>=470 && times[2]-times[1]>=470,"抽卡和准备阶段应分别留出阅读时间");
         // 执行一个动作再撤销：恢复进度时不能重新播放整场开局。
@@ -792,11 +795,14 @@ end
             QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
             QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
             const auto initial=session.state().scene();
-            QCOMPARE(client.scene()["opponentHand"].toList().size(),1);QCOMPARE(client.scene()["opponentDeck"].toList().size(),39);
+            QCOMPARE(client.scene()["opponentHand"].toList().size(),0);QCOMPARE(client.scene()["opponentDeck"].toList().size(),40);
+            QVERIFY(service->addOpponentHand(89631155));
+            QTRY_VERIFY(!service->busy() && session.state().handSize(1)==1);
+            QCOMPARE(client.scene()["opponentDeck"].toList().size(),40);
             QCOMPARE(initial["opponentExtra"].toList().size(),15);
             for(const auto& card:initial["opponentExtra"].toList())QCOMPARE(card.toMap()["code"].toUInt(),23995346u);
             QCOMPARE(session.info()["opponentName"].toString(),QStringLiteral("机器人"));QCOMPARE(session.state().lp[1],8000);
-            for(const auto& card:initial["opponentHand"].toList())QCOMPARE(card.toMap()["code"].toUInt(),89631155u);
+            for(const auto& card:client.scene()["opponentHand"].toList())QCOMPARE(card.toMap()["code"].toUInt(),89631155u);
             for(int step=0;step<16 && session.state().scene()["ownGrave"].toList().isEmpty();++step) {
                 QTRY_VERIFY(!service->busy() && !session.request().isEmpty());
                 const auto request=session.request();const auto options=request["options"].toList();int selected=0;
@@ -806,13 +812,76 @@ end
                 QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
             }
             QCOMPARE(session.state().scene()["ownGrave"].toList().size(),1);
-            if(code==42829885u){QCOMPARE(client.scene()["opponentHand"].toList().size(),0);QCOMPARE(client.scene()["opponentDeck"].toList().size(),40);}
+            if(code==42829885u){QCOMPARE(client.scene()["opponentHand"].toList().size(),0);QCOMPARE(client.scene()["opponentDeck"].toList().size(),41);}
             else QCOMPARE(session.state().lp[1],7500);
             int steps=0;
             while(service->canUndo() && steps++<20){QVERIFY(service->undoPractice());QTest::qWait(20);QTRY_VERIFY(!service->busy() && !session.request().isEmpty());}
             QVERIFY(steps<20);QCOMPARE(session.state().scene(),initial);QCOMPARE(session.state().lp[1],8000);
             service->stopPractice();
         }
+    }
+    void practiceHandTrapRoundTrip() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        ClientController client;client.setManagedUserRoot(dir.path());QVERIFY(client.loadData(QUrl::fromLocalFile(root)));
+        auto* service=qobject_cast<EngineService*>(client.engine());auto& s=client.duelSession();
+        s.setChainMode(1);
+        DeckList deck;deck.zones[0]={32807846,91152256};
+        while(deck.zones[0].size()<40)deck.zones[0].append(89631139);
+        QVERIFY(service->startCustomPractice(deck.data(),{32807846}));
+        auto ready=[&](int msg){return !service->busy() && s.request()["message"].toInt()==msg;};
+        QTRY_VERIFY_WITH_TIMEOUT(ready(11),15000);
+        const auto initial=s.state().scene();
+        QVERIFY(!service->addOpponentHand(23995346));QVERIFY(!service->addOpponentHand(0));
+        for(int n=1;n<=2;++n) {
+            QVERIFY(service->addOpponentHand(14558127));
+            QTRY_VERIFY(ready(11) && s.state().handSize(1)==n);
+        }
+        QVERIFY(service->undoPractice());QTRY_VERIFY(ready(11) && s.state().handSize(1)==1);
+        const auto answer=[&](int i){return s.answer(s.request()["serial"].toInt(),{i});};
+        const auto activate=[&](quint32 code){
+            const auto options=s.request()["options"].toList();
+            for(int i=0;i<options.size();++i)if(options[i].toMap()["code"].toUInt()==code
+                && options[i].toMap()["action"]==QStringLiteral("发动效果"))return answer(i);
+            return false;
+        };
+        QVERIFY(activate(32807846));QTRY_VERIFY(ready(18));QVERIFY(answer(2));
+        QTRY_VERIFY(ready(16) && s.request()["actingPlayer"].toInt()==1);
+        const auto prompt=s.state().scene(),question=s.request();
+        QVERIFY(service->addOpponentHand(10045474));
+        QTRY_VERIFY(ready(16) && s.state().handSize(1)==2);
+        QCOMPARE(s.request()["options"],question["options"]);
+        QVERIFY(service->undoPractice());QTRY_VERIFY(ready(16));QCOMPARE(s.state().scene(),prompt);
+        QVERIFY(activate(14558127));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(11) && s.state().handSize(1)==0,15000);
+        const auto resolved=s.state().scene();
+        QCOMPARE(resolved["opponentGrave"].toList().first().toMap()["code"].toUInt(),14558127u);
+        QCOMPARE(s.state().handSize(0),0);
+        QVERIFY(!client.saveLocalReplay(0,"trap").contains("error"));
+        const auto path=dir.filePath("replay/trap.syrp");
+        const auto record=readReplaySetup(path);
+        QVERIFY(record.practice);QCOMPARE(record.additions.size(),1);
+        QCOMPARE(record.additions.first().code,14558127u);
+        QVERIFY(service->undoPractice());QTRY_VERIFY(ready(16));QCOMPARE(s.state().scene(),prompt);
+        const auto choices=s.request()["options"].toList();
+        QVERIFY(choices.last().toMap()["decline"].toBool());QVERIFY(answer(choices.size()-1));
+        QTRY_VERIFY(ready(15));QCOMPARE(s.state().handSize(1),1);
+        QVERIFY(service->retrySameDeal());QTRY_VERIFY(ready(11));QCOMPARE(s.state().scene(),initial);
+        service->stopPractice();
+        ReplayIndex index(nullptr);index.scan(dir.filePath("replay"),CardCatalog{});QTRY_VERIFY(!index.busy());
+        index.filter("14558127",QStringLiteral("练习"));QCOMPARE(index.rowCount(),1);
+        QCOMPARE(index.get(0)["second"].toMap()["opening"].toList().size(),0);
+        QVERIFY(index.renameReplay(QUrl::fromLocalFile(path),"again").isEmpty());
+        QCOMPARE(index.get(0)["name"].toString(),QString("again"));
+        QVERIFY(service->openReplay(index.get(0)["file"].toUrl()));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(s.replayMode(),qPrintable(service->error()));s.seekReplay(s.replayLength());
+        QCOMPARE(s.state().scene(),resolved);
+        QVERIFY(service->takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY2(s.takeoverMode(),qPrintable(service->error()));QCOMPARE(s.state().scene(),resolved);
+        QVERIFY(!service->addOpponentHand(14558127));
+        QVERIFY(!client.saveLocalReplay(0,"branch").contains("error"));
+        QCOMPARE(readReplaySetup(dir.filePath("replay/branch.syrp")).additions.size(),1);
+        service->stopPractice();
     }
     void practiceReplayKeepsOnlyCurrentBranch() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
@@ -855,7 +924,7 @@ end
         QTemporaryDir named;QVERIFY(named.isValid());client.setManagedUserRoot(named.path());
         QVERIFY(client.saveLocalReplay(0,"../bad").contains("error"));
         QCOMPARE(client.saveLocalReplay(0,QStringLiteral("练习复盘"))["name"].toString(),QStringLiteral("练习复盘"));
-        QFile local(named.filePath(QStringLiteral("replay/练习复盘.yrp"))),original(branch.toLocalFile());
+        QFile local(named.filePath(QStringLiteral("replay/练习复盘.syrp"))),original(branch.toLocalFile());
         QVERIFY(local.open(QIODevice::ReadOnly));QVERIFY(original.open(QIODevice::ReadOnly));
         QCOMPARE(local.readAll(),original.readAll());client.setManagedUserRoot(library.path());
         service->stopPractice();QVERIFY(!service->canSavePractice());
@@ -892,16 +961,20 @@ end
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && !session.request().isEmpty(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
         const auto initial=session.state().scene();const int expectedHand=handCount?handCount:5;
-        QCOMPARE(initial["ownHand"].toList().size(),expectedHand);QCOMPARE(initial["opponentHand"].toList().size(),expectedHand);
-        QCOMPARE(initial["ownDeck"].toList().size(),mainCount-expectedHand);QCOMPARE(initial["opponentDeck"].toList().size(),40-expectedHand);
+        QCOMPARE(initial["ownHand"].toList().size(),expectedHand);QCOMPARE(initial["opponentHand"].toList().size(),0);
+        QCOMPARE(initial["ownDeck"].toList().size(),mainCount-expectedHand);QCOMPARE(initial["opponentDeck"].toList().size(),40);
         if(handCount)for(int i=0;i<handCount;++i)QCOMPARE(initial["ownHand"].toList()[i].toMap()["code"].toUInt(),opening[i].toUInt());
         QTemporaryDir temp;const auto start=QUrl::fromLocalFile(temp.filePath("start.yrp")),advanced=QUrl::fromLocalFile(temp.filePath("advanced.yrp"));
         QVERIFY(service->savePracticeReplay(start));
         QFile file(start.toLocalFile());QVERIFY(file.open(QIODevice::ReadOnly));wire::Reader r(file.readAll());
+        QCOMPARE(r.take(6),QByteArray("SYPR1\n"));QCOMPARE(r.u32(),0u);
         QCOMPARE(r.u32(),0x31707279u);r.skip(4);QCOMPARE(r.u32(),16u);r.skip(20+80);QCOMPARE(r.u32(),8000u);QCOMPARE(r.u32(),quint32(expectedHand));
         file.close();
-        // 使用原版播放器的读取器独立核验，不只依赖新客户端自己读写自己。
-        ygo::Replay legacy;QVERIFY(legacy.OpenReplay(start.toLocalFile().toStdWString().c_str()));
+        // 专用文件的内层牌表仍由原版读取器独立核验。原版不理解外层的空手规则。
+        QFile payload(temp.filePath("payload.yrp"));
+        QVERIFY(file.open(QIODevice::ReadOnly));QVERIFY(payload.open(QIODevice::WriteOnly));
+        const auto yrp=file.readAll().mid(10);QCOMPARE(payload.write(yrp),yrp.size());payload.close();file.close();
+        ygo::Replay legacy;QVERIFY(legacy.OpenReplay(payload.fileName().toStdWString().c_str()));
         QCOMPARE(legacy.params.start_hand,expectedHand);QCOMPARE(legacy.decks[0].main.size(),size_t(mainCount));
         QCOMPARE(legacy.decks[1].main.size(),size_t(40));
         // 越过机器人回合，标准录像必须包含机器人自动结束回合与拒绝连锁的响应。
@@ -1250,6 +1323,24 @@ end
         QTRY_COMPARE(a.replays().size(),3);QCOMPARE(a.info()["ownWins"].toInt(),1);QCOMPARE(a.info()["opponentWins"].toInt(),2);
         QTemporaryDir temp;const auto file=QUrl::fromLocalFile(temp.filePath("match.yrp"));QVERIFY(a.saveReplay(0,file));
         b.leave();a.leave();QTRY_VERIFY(!service->hosting());QTest::qWait(300);
+        const auto withRoom=readReplaySetup(file.toLocalFile());
+        QCOMPARE(withRoom.origin,ReplayOrigin::Ordinary);
+        QFile full(file.toLocalFile());QVERIFY(full.open(QIODevice::ReadOnly));
+        const auto clean=withoutReplayChat(full.readAll());full.close();
+        QVERIFY(clean.endsWith("SIDGAME1"));
+        QFile stripped(temp.filePath("stripped.bin"));QVERIFY(stripped.open(QIODevice::WriteOnly));
+        QCOMPARE(stripped.write(clean),clean.size());stripped.close();
+        const auto noChat=readReplaySetup(stripped.fileName());
+        QCOMPARE(noChat.room,withRoom.room);QVERIFY(noChat.chat.isEmpty());
+        QCOMPARE(noChat.actions,withRoom.actions);QCOMPARE(noChat.game.match,withRoom.game.match);
+        QCOMPARE(withRoom.room["mode"].toInt(),1);QCOMPARE(withRoom.room["startLP"].toInt(),8000);
+        QCOMPARE(withRoom.room["game"].toInt(),1);QVERIFY(withRoom.room.contains("started"));
+        QVERIFY(!withRoom.room.contains("password"));QVERIFY(!withRoom.room.contains("address"));
+        ygo::Replay reader;QVERIFY(reader.OpenReplay(file.toLocalFile().toStdWString().c_str()));
+        reader.SkipInfo();
+        QByteArray decoded(withRoom.actions.size(),0);
+        QVERIFY(reader.ReadData(decoded.data(),decoded.size()));QCOMPARE(decoded,withRoom.actions);
+        char extra=0;QVERIFY(!reader.ReadData(&extra,1));
         // 用本机房间写出的压缩 YRP2 核对列表，无需播放或猜测对战顺序。
         ReplayIndex index(nullptr);CardCatalog catalog;
         index.scan(temp.path(),catalog);

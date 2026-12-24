@@ -62,7 +62,7 @@ ClientController::ClientController(QObject* parent):QObject(parent),session_(thi
     const auto keepReplay=[this](const QUrl& file){
         if(userRoot_.isEmpty())return;
         QString error;
-        if(keepPlayerFile(replayDirectory().toLocalFile(),file,"yrp",error).isEmpty())emit libraryWarning(error);
+        if(keepPlayerFile(replayDirectory().toLocalFile(),file,file.fileName().endsWith(".syrp",Qt::CaseInsensitive)?"syrp":"yrp",error).isEmpty())emit libraryWarning(error);
     };
     connect(&engine_,&EngineService::replayAvailable,this,keepReplay);
     connect(&session_,&DuelSession::replaySaved,this,keepReplay);
@@ -165,7 +165,8 @@ QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& na
     const QString base=!name.trimmed().isEmpty()?replayBaseName(name)
         :suggested.isEmpty()?QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss"):suggested;
     if(base.isEmpty())return fail(QStringLiteral("请换一个文件名，不能包含路径或保留字符。"));
-    if(base.size()>251)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
+    const QString extension=!replayId && engine_.specialPracticeReplay()?".syrp":".yrp";
+    if(base.size()+extension.size()>255)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
     const QDir folder(replayDirectory().toLocalFile());
     if(playerDirectory().toLocalFile().isEmpty())return fail(QStringLiteral("未找到录像目录。"));
     try {validateResourceLocation(folder.absolutePath());}
@@ -173,7 +174,7 @@ QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& na
     if(!folder.mkpath("."))return fail(QStringLiteral("无法创建录像目录，请检查写入权限。"));
     QString title=base;
     for(int n=2;;++n) {
-        const QFileInfo target(folder.filePath(title+".yrp"));
+        const QFileInfo target(folder.filePath(title+extension));
         if(!target.exists() && !target.isSymLink() && !target.isJunction()) {
             const auto url=QUrl::fromLocalFile(target.filePath());
             if(replayId) {
@@ -182,7 +183,7 @@ QVariantMap ClientController::saveLocalReplay(quint64 replayId,const QString& na
             return {{"name",title}};
         }
         title=base+QString(" (%1)").arg(n);
-        if(title.size()>251)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
+        if(title.size()+extension.size()>255)return fail(QStringLiteral("文件名过长，请缩短后再保存。"));
     }
 }
 
