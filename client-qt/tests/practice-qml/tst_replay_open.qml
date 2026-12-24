@@ -11,7 +11,7 @@ Item {
         when: windowShown
         function item(name) { return findChild(ui.contentItem,name) || findChild(ui,name) }
         function initTestCase() {
-            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            if(!testDriver.practiceDataRoot())return
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
             client.enableHome()
             verify(testDriver.usePlayableReplayLibrary(true))
@@ -21,6 +21,8 @@ Item {
             return [{tag:"loading",duringExit:false},{tag:"closing",duringExit:true}]
         }
         function test_secondClick(data) {
+            // Qt Test 的数据行分别执行，缺少引擎资源时每行都需单独跳过。
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             available.clear()
             failed.clear()
             const library=item("replayLibrary"), failure=item("replayFailure")
