@@ -235,6 +235,13 @@ public slots:
         }
         controller_.setManagedUserRoot(enabled?root:QString());
     }
+    bool usePlayableReplayLibrary(bool enabled) {
+        const auto root=directory_.filePath("playable");
+        if(enabled && (!QDir().mkpath(root+"/replay") ||
+                       !QFile::copy(takeoverReplayFixture().toLocalFile(),root+"/replay/takeover.yrp")))return false;
+        controller_.setManagedUserRoot(enabled?root:QString());
+        return true;
+    }
     void useTemporaryReplayLibrary(bool enabled) {
         controller_.setManagedUserRoot(enabled?directory_.filePath("saved-games"):QString());
     }

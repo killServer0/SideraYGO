@@ -37,6 +37,7 @@ AnimatedDialog {
     readonly property int handWidth: Math.floor(playerWidth * 0.54)
     property string deleteError: ""
     property bool loading: false
+    property bool acceptingInput: false
     signal resourcesRequested()
     property bool restorePlayback: false
     property bool fromLibrary: false
@@ -56,6 +57,7 @@ AnimatedDialog {
     property var exporter: null
     onOpened: search.forceActiveFocus()
     onAboutToShow: {
+        acceptingInput = true
         if (deckDocument) {
             deckDocument = null
             return
@@ -74,6 +76,8 @@ AnimatedDialog {
         list.positionViewAtBeginning()
     }
     onAboutToHide: {
+        // 回放已开始时，录像库还会短暂淡出，期间不能再次打开录像。
+        acceptingInput = false
         if(exporter)exporter.clearError()
         restoring=false
         if (loading) {
@@ -97,7 +101,7 @@ AnimatedDialog {
         return "<span>" + value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>") + "</span>"
     }
     function play(file,externalFile=false) {
-        if (loading) return
+        if (!acceptingInput || loading) return
         if (client.session.practiceMode) client.engine.stopPractice()
         fromLibrary=!externalFile
         savedScroll=list.contentY-list.originY
@@ -448,6 +452,7 @@ AnimatedDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
+        enabled: library.acceptingInput
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
