@@ -680,6 +680,61 @@ TestCase {
         compare(hint(source,2),null)
         compare(hint(source.replace("NO_TURN_RESET","DELAY")),null)
         compare(hint(source.replace("EFFECT_FLAG_CLIENT_HINT","0")),null)
+        for (const zone of ["SZONE","FZONE","PZONE"]) {
+            const spell=source.replace("LOCATION_MZONE","LOCATION_"+zone)
+            compare(hint(spell)?.start,turn.start)
+        }
+        compare(hint(source.replace("LOCATION_MZONE","LOCATION_GRAVE")),null)
+    }
+
+    function test_multipleUseLimits() {
+        const body="①：1回合最多2次，自己主要阶段才能发动。自己抽1张。\n②：1回合1次，自己回复500基本分。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetDescription(aux.Stringid(id,0))\ne:SetType(EFFECT_TYPE_IGNITION)\n"
+            +"e:SetRange(LOCATION_MZONE)\ne:SetCountLimit(2)\ne:SetOperation(s.draw)\nc:RegisterEffect(e)\n"
+        const use={description:160,location:4,phase:4,chain:1,sameInstance:true}
+        const read=(uses,s=source,t=body)=>Effects.effectCounters(t,{code:10,source:s},uses)
+        for (let n=0;n<=3;n++) {
+            const counters=read(Array(n).fill(use))
+            compare(counters.length,1)
+            compare(counters[0].limit,2)
+            compare(counters[0].count,Math.min(n,2))
+            const layout=Effects.layout(body,null,[],20,[],{},false,true,counters)
+            compare(layout.html.includes("#95a9c6"),n>=2)
+            compare(layout.positions[body.indexOf("②")],body.indexOf("②"))
+            verify(layout.html.includes("#94dcff"))
+        }
+        const other=Object.assign({},use,{sameInstance:false})
+        const reset=Object.assign({},use,{fieldReset:true})
+        const negated=Object.assign({},use,{activationNegated:true})
+        compare(read([other,reset,negated])[0].count,1)
+        compare(read([other,reset],source.replace("(2)","(2,id)"))[0].count,2)
+        compare(read([other],source.replace("(2)","(2,EFFECT_COUNT_CODE_SINGLE)"))[0].count,0)
+        compare(read([negated],source.replace("(2)","(2,id+EFFECT_COUNT_CODE_OATH)"))[0].count,0)
+        compare(read([],source.replace("(2)","(2,id+EFFECT_COUNT_CODE_DUEL)")).length,0)
+        compare(read([],source,body.replace("最多2次","最多3次")).length,0)
+        compare(read([],source,body.replace("最多2次，","最多2次不会被破坏，")).length,0)
+        compare(read([Object.assign({},use,{description:161}),Object.assign({},use,{location:16})])[0].count,0)
+        const old="这张卡不能作为同调素材。自己的主要阶段时，从以下效果选择1个发动。这个效果1回合可以使用最多2次。\n●上升1星。\n●下降1星。"
+        const [options]=read([use,use],source,old)
+        compare(options.start,old.indexOf("自己的主要阶段时"))
+        compare(options.end,old.length)
+        compare(options.count,2)
+    }
+
+    function test_sharedCounterWithoutDescription() {
+        const body="这个卡名的②的效果1回合可以使用最多4次。\n①：这张卡不能被破坏。\n②：自己主要阶段才能发动。自己抽1张。"
+        const source="local e=Effect.CreateEffect(c)\ne:SetType(EFFECT_TYPE_ACTIVATE)\nc:RegisterEffect(e)\n"
+            +"local f=Effect.CreateEffect(c)\nf:SetType(EFFECT_TYPE_IGNITION)\nf:SetRange(LOCATION_SZONE)\nf:SetCountLimit(4,id)\nc:RegisterEffect(f)"
+        const apply=(uses)=>Effects.effectCounters(body,{source,code:1},uses)
+        const activate={description:0,location:8,cardActivation:true}
+        const use={description:0,location:8,cardActivation:false,sameInstance:false}
+        compare(apply([activate])[0].count,0)
+        const count=apply([activate,use,use,use])[0]
+        compare(count.count,3)
+        compare(count.limit,4)
+        compare(count.text[0],"②")
+        compare(apply([{description:0,location:8}]).length,0)
+        compare(apply([use,use,use,use])[0].count,4)
     }
 
     function test_operationEvidence_data() {

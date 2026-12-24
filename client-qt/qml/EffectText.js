@@ -541,8 +541,81 @@ function paragraphs(text, pendulum, spans = []) {
     return rows
 }
 
+function hasCountLimit(text) {
+    return /回合(?:可以使用|可以发动)?最多\d+[次张]/.test(text)
+}
+
+// 多次效果只接受固定的每回合上限。卡文负责定位，脚本负责确认次数和作用域。
+// 不把「不会被破坏」「可以攻击」等非发动次数或随场面改变的上限当作发动记录。
+function countPart(text, parts, e, limit) {
+    // 无编号的旧卡可能带有 ● 选项，先分出同调素材等前置条件，保留其原色。
+    if (!parts.some(p=>effectNumber.test(p.text))) {
+        if (!text.includes("1回合可以使用最多"+limit+"次")) return null
+        const start = Math.max(0,text.indexOf("自己的主要阶段时"))
+        return {start,end:text.length,text:text.slice(start)}
+    }
+    const declared = new RegExp("([①-⑳])的(怪兽|灵摆)?效果1回合可以使用最多"+limit+"次").exec(text)
+    const single = new RegExp("这个卡名的效果1回合可以使用最多"+limit+"次").test(text)
+    const opening = e.Type === "EFFECT_TYPE_ACTIVATE" && new RegExp("这个卡名的卡在1回合可以发动最多"+limit+"张").test(text)
+    const inline = new RegExp("(?:1|自己·对方)回合最多"+limit+"次[，、]|这个效果1回合可以使用最多"+limit+"次")
+    const candidates = parts.filter(p => {
+        if (p.zone==="pendulum" && e.Range!=="LOCATION_PZONE"
+            || p.zone==="monster" && e.Range==="LOCATION_PZONE") return false
+        if (declared) return p.text[0] === declared[1]
+        if (opening || single) return parts.length===1 && p.text[0]==="①"
+        return inline.test(p.text)
+    })
+    return candidates.length===1 ? candidates[0] : null
+}
+
+function countMatches(e,use) {
+    const zone = singleTrigger(e) && e.Code==="EVENT_DAMAGE_STEP_END" ? 4 : activationZone(e)
+    if (zone && use.location && !(zone & use.location)) return false
+    if (use.location===8 && typeof use.cardActivation==="boolean"
+        && (e.Type==="EFFECT_TYPE_ACTIVATE")!==use.cardActivation) return false
+    if (use.idleActivation===true && /TRIGGER_[OF]/.test(e.Type)) return false
+    if (use.idleActivation===false && e.Type==="EFFECT_TYPE_IGNITION") return false
+    return possibleTiming(e,use)
+}
+
+function effectCounters(text, context, uses) {
+    if (!context.source || !hasCountLimit(text)) return []
+    const effects = registrations(context.source,context.code), parts = segments(text), counters = []
+    for (const e of effects) {
+        const m = /^(\d+)(?:\s*,\s*(.*))?$/.exec(e.CountLimit || "")
+        if (!m || e.id<0 || /NO_TURN_RESET/.test(e.Property) || /DUEL|CHAIN/.test(m[2])) continue
+        let shared = !!m[2] && !/EFFECT_COUNT_CODE_SINGLE/.test(m[2])
+        if (shared && !/^(?:id\b|\d+\b)/.test(m[2])) continue
+        let limit = Number(m[1])
+        // 有些卡另在取对象时登记本卡名整回合的总次数，单卡仍只可用一次。
+        if (limit===1 && !shared) {
+            const flag = /Duel\.GetFlagEffect\(tp,id\)<(\d+)\b/.exec(e.target)
+            if (flag && e.target.includes("Duel.RegisterFlagEffect(tp,id,RESET_PHASE+PHASE_END,0,1)")) {
+                limit = Number(flag[1])
+                shared = true
+            }
+        }
+        if (limit<2) continue
+        const part = countPart(text,parts,e,limit)
+        if (!part || counters.some(s=>s.start===part.start)) continue
+        // 同一效果能响应多个事件，多个注册也只能给同一环记一次。
+        const peers = effects.filter(x => x.id===e.id && x!==e && !sameTrigger(x,e))
+        let count = 0, unknown = false
+        for (const use of uses) {
+            if (use.description!==e.id || use.faceUpHint || use.summonOrigins
+                || (!shared && (!use.sameInstance || use.fieldReset))
+                || (use.activationNegated && /OATH/.test(e.CountLimit))) continue
+            if (!countMatches(e,use)) continue
+            if (peers.some(x=>countMatches(x,use))) { unknown=true; break }
+            ++count
+        }
+        if (!unknown) counters.push(Object.assign({},part,{count:Math.min(limit,count),limit}))
+    }
+    return counters
+}
+
 // positions 把原文行首映射到可见文档，分隔线、发动标记和自动滚动共用。
-function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pendulum = false, reading = false) {
+function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pendulum = false, reading = false, counters = []) {
     const escape = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
     // 链接只包含数字，保留原文字符和效果颜色。
     const links = series.map(escape)
@@ -551,15 +624,20 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
     for (const name of names) targets[escape(name)] = cards[name]
     const positions = {}, dividers = []
     let position = 0
-    const html = paragraphs(text, pendulum, active ? used.concat([active]) : used).map((row, index, rows) => {
+    const spans = used.concat(counters)
+    if (active) spans.push(active)
+    const html = paragraphs(text, pendulum, spans).map((row, index, rows) => {
         const {line, start, numbered, split, intro} = row
         positions[start] = position
         position += line.length + 1
         const current = active && active.start <= start && start < active.end
-        const span = current ? active : used.find(s => s.start <= start && start < s.end)
+        const counter = counters.find(s => s.start<=start && start<s.end)
+        const span = current ? active : counter ? (counter.count===counter.limit ? counter : null)
+            : used.find(s => s.start <= start && start < s.end)
         const first = span && span.start === start
         const bullet = line.startsWith("●")
-        const replace = first && (bullet || (!current && /^[①-⑳]/.test(line)))
+        const badge = counter && counter.start===start
+        const replace = badge ? numbered : first && (bullet || (!current && /^[①-⑳]/.test(line)))
         if (!line) {
             return '<p style="margin:0;-qt-paragraph-type:empty"><br/></p>'
         }
@@ -571,7 +649,8 @@ function layout(text, active, used, pixelSize = 16, series = [], cards = {}, pen
             : Math.round(pixelSize * (bullet ? (reading ? 0.48 : 0.35) : numbered || line.startsWith("【") ? (reading ? 0.85 : 0.5) : 0.2))
         if (rule) dividers.push({start, split, gap})
         const hanging = bullet ? pixelSize : 0
-        const indent = first && !replace ? pixelSize : -hanging
+        const indent = badge ? Math.round(pixelSize * (numbered ? 2.25 : 2.45)) + (current ? pixelSize : 0)
+            : first && !replace ? pixelSize : -hanging
         let content = replace ? '<span style="color:transparent">' + line[0] + '</span>' : ""
         const size = reading && intro ? "font-size:" + Math.round(pixelSize*0.85) + "px;" : ""
         const style = current ? (reading ? "color:#ffda78" : "color:#ffda78;font-weight:bold") : span ? "color:#95a9c6"
@@ -668,7 +747,7 @@ function summonPart(text, parts, effects, origins) {
 
 // 客户端提示的编号与发动编号不同，只认该效果自身在发动时注册的表侧期间提示。
 function hasFaceUpHint(e, code, hint) {
-    if (!/\bEFFECT_FLAG_NO_TURN_RESET\b/.test(e.Property) || e.Range !== "LOCATION_MZONE") return false
+    if (!/\bEFFECT_FLAG_NO_TURN_RESET\b/.test(e.Property) || !/^LOCATION_(?:MZONE|SZONE|FZONE|PZONE)$/.test(e.Range)) return false
     const flag = /:RegisterFlagEffect\([^\n]*\bRESETS_STANDARD\b[^\n]*\bEFFECT_FLAG_CLIENT_HINT\b[^\n]*\b(?:aux|Auxiliary)\.Stringid\(\s*(id|\d+)\s*,\s*(\d+)\s*\)/.exec(e.target)
     return !!flag && (flag[1] === "id" || Number(flag[1]) === code) && code * 16 + Number(flag[2]) === hint
 }

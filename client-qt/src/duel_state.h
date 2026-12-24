@@ -132,6 +132,7 @@ private:
     } summonAttempt_;
     bool mayPendulumSummon(int player) const;
     void resetTurnUses();
+    void resetFieldCounts(int instance);
     QMap<int,QSet<int>> chainTargets_, cardTargets_;
     QMap<int,int> equipTargets_;
     int activeEffect_ = 0;

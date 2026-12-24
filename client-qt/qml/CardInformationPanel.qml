@@ -38,8 +38,21 @@ Rectangle {
     readonly property var highlight: effectCode ? EffectText.translatedSpan(
         EffectText.linkHighlight(client,ruleText,effectLink),ruleText,plainText) : null
     // 只有当前卡的记录变化才重新读脚本，场面和倒计时刷新不重排正文。
-    readonly property string usageKey: inSidebar && card.effectUses?.length
+    readonly property string usageKey: inSidebar && card.effectUses
+        && (card.effectUses.length || EffectText.hasCountLimit(ruleText))
         ? JSON.stringify([card.code,card.effectUses]) : ""
+    // 计数从 0 开始，只有卡文写明多次上限的对局卡片才需要提前读取注册。
+    readonly property var counters: {
+        if (!usageKey || !EffectText.hasCountLimit(ruleText)) return []
+        const [code, uses] = JSON.parse(usageKey)
+        const counts = EffectText.effectCounters(ruleText, effectContext(code,0,0), uses)
+        const result = []
+        for (const counter of counts) {
+            const part = EffectText.translatedSpan(counter,ruleText,plainText)
+            if (part) result.push(Object.assign({},part,{count:counter.count,limit:counter.limit}))
+        }
+        return result
+    }
     readonly property var usedSpans: {
         const spans = []
         if (!usageKey) return spans
@@ -48,7 +61,7 @@ Rectangle {
             const context = effectContext(code, EffectText.usageDescription(code,use.description), use.location)
             const part = EffectText.translatedSpan(EffectText.locate(ruleText, context,
                 use.description, use.selectedOption, use),ruleText,plainText)
-            if (part && !spans.some(s => s.start === part.start)) spans.push(part)
+            if (part && !counters.some(s => s.start === part.start) && !spans.some(s => s.start === part.start)) spans.push(part)
         }
         return spans
     }
@@ -189,7 +202,7 @@ Rectangle {
                         ? Object.assign({}, facts.card.textCards, { [facts.card.name]: facts.card.code })
                         : facts.card.textCards || {}
                     readonly property var documentLayout: EffectText.layout(panel.plainText, panel.highlight,
-                        panel.visibleUsedSpans, font.pixelSize, series, cardLinks, facts.pendulum, panel.stacked)
+                        panel.visibleUsedSpans, font.pixelSize, series, cardLinks, facts.pendulum, panel.stacked, panel.counters)
                     // 同一份富文本写回 TextArea 也会重置滚动位置。先按字符串值过滤场面刷新。
                     readonly property string effectHtml: documentLayout.html
                     text: effectHtml
@@ -272,6 +285,59 @@ Rectangle {
                         }
                     }
                     EffectMark { objectName: "effectHighlight"; active: true; span: panel.highlight }
+                    Repeater {
+                        model: panel.counters
+                        delegate: Item {
+                            id: counter
+                            required property var modelData
+                            objectName: "effectCounter-"+modelData.start
+                            readonly property rect line: body.sourceLine(modelData.start)
+                            readonly property bool active: panel.highlight?.start===modelData.start
+                            readonly property bool full: modelData.count===modelData.limit
+                            readonly property bool numbered: /^[①-⑳]/.test(modelData.text)
+                            readonly property int unit: body.font.pixelSize
+                            readonly property color ink: active ? "#ffda78" : full ? "#a2b5cc"
+                                : modelData.count ? "#78e7ff" : "#a9d8f7"
+                            x: active ? unit : 0
+                            y: line.y
+                            height: line.height
+                            Text {
+                                visible: counter.numbered
+                                text: counter.modelData.text[0]
+                                color: counter.ink
+                                font.family: body.font.family
+                                font.pixelSize: counter.unit
+                                font.bold: true
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            Rectangle {
+                                x: counter.numbered ? Math.round(counter.unit*1.25) : 0
+                                width: Math.round(counter.unit*1.95)
+                                height: counter.unit
+                                radius: Math.round(height/4)
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: counter.active ? "#493b25" : counter.full ? "#202e42" : "#1d405f"
+                                border.color: counter.active ? "#997943" : counter.full ? "#43556b" : "#416c8e"
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: Math.max(1,Math.round(counter.unit*0.09))
+                                    Repeater {
+                                        model: [counter.modelData.count,"/",counter.modelData.limit]
+                                        delegate: Text {
+                                            required property int index
+                                            required property var modelData
+                                            text: modelData
+                                            font.family: "Segoe UI"
+                                            font.pixelSize: Math.round(counter.unit*(counter.modelData.limit>9 ? 0.58 : 0.74))
+                                            font.weight: index ? Font.DemiBold : Font.Bold
+                                            color: counter.ink
+                                            opacity: index===1 ? 0.6 : index===2 ? 0.86 : 1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Repeater {
                         model: panel.visibleUsedSpans
                         delegate: EffectMark {

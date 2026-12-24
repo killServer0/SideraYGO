@@ -572,10 +572,19 @@ void DuelState::resumeTurn(const DuelState& previous) {
            && link->value("description")==old.value("description") && link->value("player")==old.value("player")) {
             for(const auto* key:{"selectedOption","choiceText","solved","negated","activationNegated","phase","cardActivation",
                                  "idleActivation","triggerType","previousZone","moveReason","directAttack","earlierSummon",
-                                 "unchangedSinceSummon","turnCounter","targeted","banishCost","releaseCost"})
+                                 "unchangedSinceSummon","turnCounter","targeted","banishCost","releaseCost","fieldReset"})
                 if(old.contains(key))link->insert(key,old.value(key));
         } else if(old.value("confirmed").toBool())turnEffects_.append(old);
     }
+}
+void DuelState::resetFieldCounts(int instance) {
+    // 同一张实体卡离场再登场或盖下再翻开时，保留历史和卡名次数，重置场上单卡次数。
+    const auto reset=[instance](QVariantMap& link) {
+        if(link.value("instance").toInt()==instance && (link.value("location").toInt()&12))
+            link["fieldReset"]=true;
+    };
+    for(auto& link:turnEffects_)reset(link);
+    for(auto& link:chainLinks_)reset(link);
 }
 void DuelState::resetTurnUses() {
     impermanenceColumns_=0;
@@ -625,6 +634,7 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player,
             {"location",link.value("location")},
             {"selectedOption",link.value("selectedOption").toUInt()},
             {"sameInstance",instance && link.value("instance").toInt()==instance},
+            {"fieldReset",link.value("fieldReset")},
             {"activationNegated",link.value("activationNegated").toBool()}});
     };
     for(const auto& link:turnEffects_) collect(link);
@@ -634,7 +644,7 @@ QVariantList DuelState::effectUses(quint32 code, int instance, int player,
         if(matches(it.key())) origins|=it.value();
     if(origins) result.append(QVariantMap{{"description",0},{"summonOrigins",origins}});
     // 表侧期间的提示跟随具体实例，包括跨回合及控制权转移。仅采用核心仍保留的提示。
-    if(instance) for(const auto& c:zone(player,4)) {
+    if(instance) for(const int location:{4,8}) for(const auto& c:zone(player,location)) {
         if(c.id!=instance || !matches(c.code) || !(c.position&5)) continue;
         const auto hints=c.values.value("descriptionHints").toMap();
         for(auto it=hints.cbegin();it!=hints.cend();++it) {
@@ -709,6 +719,7 @@ void DuelState::parse(Reader& r) {
             }
         }
         auto c = l ? remove(p,l,s,pos) : create();
+        if((l==4 || l==8) && (l!=nl || ((pos&5) && (npos&10))))resetFieldCounts(c.id);
         if((l!=nl || p!=np) && attack_.involves(c.id))clearAttackDeclaration();
         // 先按离开前的视角记账。录像移动帧可能带私有卡号，随后区域刷新也可能清空身份。
         for(int view:{0,1})lastMoveCodes_[view]=historyCode(c,p,l,view);
@@ -756,6 +767,7 @@ void DuelState::parse(Reader& r) {
         auto code = r.u32(); int p=r.u8(),l=r.u8(),s=r.u8(); int oldPos=r.u8(),pos=r.u8();
         auto& c=at(p,l,s);
         c.flippedFromSet=l==8 && (oldPos&0xa) && (pos&5);
+        if((l==4 || l==8) && (oldPos&5) && (pos&10))resetFieldCounts(c.id);
         c.unchangedSinceSummon=false;
         if(c.flippedFromSet && !resolvingEffect_) openingSpell_=c.id;
         for(int view:{0,1})c.historyCodes[view]=historyCode(c,p,l,view);

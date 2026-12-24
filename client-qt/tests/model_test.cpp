@@ -622,6 +622,29 @@ private slots:
         state.apply(QByteArray::fromHex("a0000400010763d5e250"));
         QVERIFY(used(0).isEmpty());
     }
+    void fieldCountsAndHints() {
+        DuelState state;
+        auto send=[&](const char* frame){state.apply(QByteArray::fromHex(frame));};
+        for(auto hex:{"040005401f0000401f000028000f0028000f00","2800","290400",
+                     "32562d0e05000000000008050100000000","46562d0e050008050100080561d5e25001",
+                     "a0000805010663d5e250","4701","4901","4a"})send(hex);
+        const int id=state.instanceAt(0,8,5);
+        const auto uses=[&]{return state.effectUses(84815190,id,0);};
+        QCOMPARE(uses().size(),2);
+        QVERIFY(!uses().first().toMap()["fieldReset"].toBool());
+        send("2801");
+        QCOMPARE(uses().size(),1);
+        QVERIFY(uses().first().toMap()["faceUpHint"].toBool());
+        send("a0000805010763d5e250");
+        QVERIFY(uses().isEmpty());
+        send("46562d0e050008050100080561d5e25001");send("4701");send("4901");send("4a");
+        send("35562d0e050008050108");send("35562d0e050008050801");
+        QVERIFY(uses().first().toMap()["fieldReset"].toBool());
+        send("46562d0e050008050100080561d5e25001");send("4701");send("4901");send("4a");
+        QVERIFY(!uses().last().toMap()["fieldReset"].toBool());
+        send("32562d0e05000805010010000101000000");
+        QVERIFY(uses().last().toMap()["fieldReset"].toBool());
+    }
     void spellActivationAndFieldEffect() {
         DuelState state;
         const auto send=[&](const char* frame){state.apply(QByteArray::fromHex(frame));};

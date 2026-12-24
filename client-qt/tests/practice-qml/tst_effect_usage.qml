@@ -256,6 +256,61 @@ Item {
             ready()
             hover(item("card-"+spell.instance),code,"①②","galaxy-both")
         }
+        function test_multipleUsesOnBoard() {
+            room()
+            const code=67441879,card=le(code),panel=item("cardInformationPanel")
+            send("2800","290400","5a0001"+card,"32"+card+"000200010008020100000000",
+                 "46"+card+"000802000008020000000001","4701","4801","4901","4a")
+            tryVerify(()=>ui.scene.ownSpells[2]?.code===code)
+            ready()
+            const tile=item("card-"+ui.scene.ownSpells[2].instance)
+            let lineY=-1
+            for (let count=0;count<=2;count++) {
+                if (count) {
+                    send("46"+card+"00080200000802"+le(code*16)+"01","4701","4801","4901","4a")
+                    tryVerify(()=>client.session.historyGroups.filter(r=>r.source===code && r.done).length===count+1)
+                    ready()
+                }
+                hover(tile,code,"","multi-"+count)
+                tryVerify(()=>panel.counters[0]?.count===count)
+                const start=panel.ruleText.indexOf("①：")
+                const badge=item("effectCounter-"+start)
+                compare(badge.modelData.limit,2)
+                compare(badge.full,count===2)
+                const body=item("cardEffectText")
+                compare(body.effectHtml.includes("#95a9c6"),count===2)
+                const y=body.sourceLine(panel.ruleText.indexOf("②：")).y
+                if (count===0) lineY=y
+                else compare(y,lineY)
+            }
+            send("32"+card+"000000000008030100000000")
+            tryVerify(()=>ui.scene.ownSpells[3]?.code===code)
+            ready()
+            hover(item("card-"+ui.scene.ownSpells[3].instance),code,"")
+            tryVerify(()=>panel.counters[0]?.count===0)
+            hover(tile,code,"")
+            tryVerify(()=>panel.counters[0]?.count===2)
+            mouseClick(item("detailLock"))
+            send("2801")
+            tryVerify(()=>panel.counters[0]?.count===0)
+            mouseClick(item("detailLock"))
+        }
+        function test_fieldHintAcrossTurns() {
+            room()
+            const code=91488070,card=le(code),hint=le(code*16+4)
+            send("2800","290400","32"+card+"000000000008050100000000",
+                 "46"+card+"00080500000805"+le(code*16)+"01","a00008050106"+hint,"4701","4801","4901","4a")
+            tryVerify(()=>client.session.historyGroups.some(r=>r.source===code && r.done))
+            ready()
+            hover(item("card-"+ui.scene.ownSpecialSpells[0].instance),code,"①")
+            mouseClick(item("detailLock"))
+            send("2801","290400")
+            tryVerify(()=>client.detail.effectUses?.length===1 && client.detail.effectUses[0].faceUpHint)
+            checkMarks("①")
+            send("a00008050107"+hint)
+            checkMarks("")
+            mouseClick(item("detailLock"))
+        }
         function test_sameZoneCommand() {
             room()
             const code=62895219,card=le(code),session=client.session

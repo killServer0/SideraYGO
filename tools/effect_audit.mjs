@@ -17,8 +17,8 @@ const reviewed = compileFunction(read(new URL('../client-qt/qml/ReviewedEffects.
     '\nreturn {cards,resolve,matchesVersion}')()
 const rules = read(new URL('../client-qt/qml/EffectText.js',import.meta.url))
     .replace(/^\.import "ReviewedEffects\.js" as Reviewed\s*/, '')
-const {locate, registrations, segments, isChoice, score} = compileFunction(rules +
-    '\nreturn {locate, registrations, segments, isChoice, score}', ['Reviewed'])(reviewed)
+const {locate, registrations, segments, isChoice, score, effectCounters} = compileFunction(rules +
+    '\nreturn {locate, registrations, segments, isChoice, score, effectCounters}', ['Reviewed'])(reviewed)
 
 const root = args.resources
 const active = json(join(root,'active.json'))
@@ -168,7 +168,26 @@ function inspect(card, source, text, effects, parts, e) {
         operation:e.Operation,limit:e.CountLimit,hit,reason,tests}
 }
 
-const rows = [], review = [], outdated = []
+// 多次上限单列，避免改变原先每回合一次的统计口径。逐个注册模拟从零到用完，
+// 同一张卡的多个触发时点都要能正确累加，也要核对另一张同名卡能否共享次数。
+function inspectCounter(card,source,text,e,limit,shared) {
+    const context = {code:card.id,source}
+    const tests = samples(e).map(sample=>{
+        const use = {...sample,sameInstance:true,description:e.id}
+        if (e.Code==='EVENT_DAMAGE_STEP_END' && !use.location) use.location=4
+        if (/\bEFFECT_TYPE_TRIGGER_[OF]\b/.test(e.Type)) use.idleActivation=false
+        const read = uses=>effectCounters(text,context,uses).filter(c=>c.limit===limit)
+        const start = read([use]).find(c=>c.count===1)?.start
+        const value = uses=>read(uses).find(c=>c.start===start)?.count
+        const counts = Array.from({length:limit+1},(_,i)=>value(Array(i).fill(use)))
+        const other = value([{...use,sameInstance:false}])
+        return {use,start,counts,other,ok:counts.every((n,i)=>n===i) && other===(shared?1:0)}
+    })
+    return {code:card.id,name:card.name,description:e.id,event:e.Code,operation:e.Operation,
+        limit,shared,tests,ok:tests.every(t=>t.ok)}
+}
+
+const rows = [], review = [], outdated = [], counters = []
 let alternate = 0, missing = 0, registrationsTotal = 0
 for (const [code,card] of cards) {
     if (code!==5405695 && card.alias && Math.abs(code-card.alias)<20) {alternate++;continue}
@@ -186,6 +205,14 @@ for (const [code,card] of cards) {
     if (text.includes('1回合') && !effects.some(e=>e.CountLimit))
         review.push({code,name:card.name,reason:'卡文提及回合但未解析出限次发动注册'})
     for (const e of effects) {
+        const fixed = parseInt(e.CountLimit,10)
+        const flag = e.target.match(/Duel\.GetFlagEffect\(tp,id\)<(\d+)\b/)
+        const limit = fixed===1 && flag && e.target.includes('Duel.RegisterFlagEffect(tp,id,RESET_PHASE+PHASE_END,0,1)')
+            ? Number(flag[1]) : fixed
+        if (limit>=2 && limit<=99 && !/DUEL|CHAIN/.test(e.CountLimit) && !/NO_TURN_RESET/.test(e.Property)) {
+            const shared = fixed===1 || e.CountLimit.includes(',') && !e.CountLimit.includes('EFFECT_COUNT_CODE_SINGLE')
+            counters.push(inspectCounter(card,source,text,e,limit,shared))
+        }
         if (!/^1(?:\s*,|$)/.test(e.CountLimit) || /DUEL|CHAIN/.test(e.CountLimit) || /NO_TURN_RESET/.test(e.Property)) continue
         rows.push(inspect(card,source,text,effects,parts,e))
     }
@@ -194,6 +221,7 @@ if (!rows.length) throw Error('没有可审计的注册，请检查快照')
 const unresolved = rows.filter(r=>!r.hit)
 const distinct = list => new Set(list.map(r=>r.code)).size
 const summary = {cards:cards.size,alternate,missing,registrationsTotal,limited:rows.length,
+    counterCards:distinct(counters),counterRegistrations:counters.length,counterFailures:counters.filter(c=>!c.ok).length,
     needsCommand:rows.filter(r=>r.hit && r.tests.some(t=>t.idleActivation!==undefined || t.triggerType)).length,
     originals:distinct(rows),mapped:rows.length-unresolved.length,unresolved:unresolved.length,
     affected:distinct(unresolved),review:review.length}
@@ -229,12 +257,12 @@ if (args.compare) {
     for (const row of review) if (!oldReview.has(row.code)) changes.push({...row,kind:'新增待复核'})
 }
 const report = {snapshot:active.snapshot,superPre:active.superPreSnapshot,replay:!!args.replay,
-    replaySnapshot:args.replay ? active.replaySnapshot : undefined,summary,reasons,changes,review,outdated,rows}
+    replaySnapshot:args.replay ? active.replaySnapshot : undefined,summary,reasons,changes,review,outdated,counters,rows}
 writeFileSync(args.output,JSON.stringify(report,null,1)+'\n')
 console.log(args.output,summary,reasons)
 if (args.compare) {
     const counts = {}
     for (const change of changes) counts[change.kind]=(counts[change.kind]||0)+1
     console.log('对比结果',counts)
-    if (args.check && changes.some(change=>change.kind!=='新增定位')) process.exitCode=1
+    if (args.check && (summary.counterFailures || changes.some(change=>change.kind!=='新增定位'))) process.exitCode=1
 }
