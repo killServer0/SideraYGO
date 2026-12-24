@@ -47,6 +47,35 @@ Item {
                 tryCompare(library,"visible",false)
             }
         }
+        function test_legacyMatchTabs() {
+            const library=findChild(ui,"replayLibrary")
+            const list=findChild(library.contentItem,"localReplayList")
+            testDriver.useMatchReplayLibrary(true,true)
+            try {
+                library.open()
+                tryCompare(library,"opened",true)
+                tryCompare(library.catalog,"busy",false)
+                tryVerify(()=>!!list.itemAtIndex(0))
+                if(captureDirectory) {
+                    wait(250)
+                    grabImage(ui.contentItem).save(captureDirectory+"/legacy-library.png")
+                }
+                compare(library.catalog.scanned,3)
+                compare(list.count,1)
+                const row=list.itemAtIndex(0)
+                compare(row.record.game,1)
+                mouseClick(findChild(row,"replayGame-2"))
+                tryCompare(row.record,"game",2)
+                compare(row.record.first.name,"Vega")
+                mouseClick(findChild(row,"replayGame-3"))
+                compare(row.record.game,3)
+                verify(library.opened && !library.loading)
+            } finally {
+                library.close()
+                tryCompare(library,"visible",false)
+                testDriver.useMatchReplayLibrary(false)
+            }
+        }
         function test_matchTabs() {
             const library=findChild(ui,"replayLibrary")
             const list=findChild(library.contentItem,"localReplayList")

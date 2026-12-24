@@ -35,5 +35,5 @@ struct ReplaySetup {
     QByteArray actions;
     QList<quint32> resolveCardIds(const ReplayCardIds& ids,const std::function<bool(quint32)>& exists);
 };
-ReplaySetup readReplaySetup(const QString& file);
+ReplaySetup readReplaySetup(const QString& file,QByteArray* source=nullptr);
 }

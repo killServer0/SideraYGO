@@ -1168,6 +1168,93 @@ private slots:
         QCOMPARE(restored.data(),index.deck(0,0).data());
         QVERIFY(file.open(QIODevice::ReadOnly));QCOMPARE(file.readAll(),bytes);
     }
+    void automaticLegacyMatchGrouping() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto root=dir.filePath("replay");QVERIFY(QDir().mkpath(root));
+        const auto saved=QDateTime(QDate(2026,12,23),QTime(19,0,31));
+        const auto stamp=[](QDateTime t){return t.toString("yyyy-MM-dd HH-mm-ss");};
+        const auto write=[&](QString name,int seconds,QString other="B",bool reverse=false,ReplayGame game={}){
+            QByteArray data="yrp1";
+            for(int x:{0x1362,16,1,0,int(saved.toSecsSinceEpoch())+seconds,0,0})wire::u32(data,x);
+            data+=wire::utf16(reverse?other:QString("A"),20)+wire::utf16(reverse?QString("A"):other,20);
+            for(int x:{8000,5,1,0,1,89631139,0,0,0})wire::u32(data,x);
+            QFile f(root+"/"+name+".yrp");QVERIFY(f.open(QIODevice::WriteOnly|QIODevice::NewOnly));
+            const auto bytes=attachReplayChat(data,{},game);
+            QCOMPARE(f.write(bytes),bytes.size());
+        };
+        const auto base=stamp(saved),next=stamp(saved.addSecs(1)),again=stamp(saved.addSecs(1800));
+        write(base,-900);write(base+" (2)",-600,"B",true);write(next,-300);
+        write(again,300);write(again+" (2)",900);
+        QMap<QString,QByteArray> originals;
+        for(const auto& name:QDir(root).entryList({"*.yrp"},QDir::Files)) {
+            QFile f(root+"/"+name);QVERIFY(f.open(QIODevice::ReadOnly));originals[name]=f.readAll();
+        }
+        ReplayIndex index(nullptr);
+        index.scan(root,CardCatalog{});QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.scanned(),5);QCOMPARE(index.rowCount(),2);
+        const int row=index.get(0)["name"]==base?0:1;
+        QCOMPARE(index.get(row)["games"].toList(),QVariantList({1,2,3}));
+        QCOMPARE(index.get(1-row)["games"].toList(),QVariantList({1,2}));
+        index.filter("G3");QCOMPARE(index.rowCount(),1);QCOMPARE(index.get(0)["name"].toString(),next);
+        for(auto it=originals.cbegin();it!=originals.cend();++it) {
+            QFile f(root+"/"+it.key());QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll(),it.value());
+        }
+        QVERIFY(index.renameReplay(index.get(0)["file"].toUrl(),"third").isEmpty());
+        index.clear();
+        ReplayIndex reopened(nullptr);
+        reopened.scan(root,CardCatalog{});QTRY_VERIFY(!reopened.busy());
+        QCOMPARE(reopened.rowCount(),2);
+        reopened.filter("third");QCOMPARE(reopened.get(0)["game"].toInt(),3);
+        reopened.filter("");
+        // 新对手、漏号、重复开局、跨多秒、已有内嵌局号或损坏时，不猜测其余文件的局次。
+        const auto group=[&](int minute){return stamp(saved.addSecs(minute*60));};
+        write(group(40),2000);write(group(40)+" (2)",2100,"C");
+        write(group(50),2600);write(group(50)+" (3)",2700);
+        write(group(60),3300);write(group(60)+" (2)",3300);
+        write(group(70),3700);write(stamp(saved.addSecs(4202)),3800);
+        write(group(80),4500);write(group(80)+" (2)",4600,"B",false,{QUuid::createUuid(),3});
+        write(group(90),4800);write(group(90)+" (2)",5000);
+        QFile bad(root+"/"+group(90)+" (3).yrp");QVERIFY(bad.open(QIODevice::WriteOnly));bad.write("yrp");bad.close();
+        write(group(100),6100);write(group(100)+" (2)",6200);
+        write(group(110),-15000);write(group(110)+" (2)",6500);
+        reopened.scan(root,CardCatalog{});QTRY_VERIFY(!reopened.busy());
+        QCOMPARE(reopened.scanned(),22);QCOMPARE(reopened.rowCount(),19);
+        reopened.filter("G3");QCOMPARE(reopened.rowCount(),2);
+        reopened.filter("G1");QCOMPARE(reopened.rowCount(),2);
+        reopened.filter("");
+        QVERIFY(QFile::rename(root+"/"+base+" (2).yrp",dir.filePath("away.yrp")));
+        reopened.scan(root,CardCatalog{});QTRY_VERIFY(!reopened.busy());
+        bool found=false;
+        for(int i=0;i<reopened.rowCount();++i)
+            if(reopened.get(i)["name"]==base) {
+                QCOMPARE(reopened.get(i)["games"].toList(),QVariantList({1,3}));
+                found=true;
+            }
+        QVERIFY(found);
+    }
+    void legacyMatchAcrossScanBatches() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto root=dir.filePath("replay");QVERIFY(QDir().mkpath(root));
+        QFile cache(root+"/replay-auto-matches.json");QVERIFY(cache.open(QIODevice::WriteOnly));
+        cache.write("invalid");cache.close();
+        const auto saved=QDateTime(QDate(2026,12,23),QTime(19,0,31));
+        for(int i=0;i<67;++i) {
+            const auto name=i==0 || i==66?saved.toString("yyyy-MM-dd HH-mm-ss")+(i?"":" (2)"):QString("note-%1").arg(i);
+            QFile file(root+"/"+name+".yrp");QVERIFY(file.open(QIODevice::WriteOnly));
+            QByteArray data="yrp1";
+            for(int x:{0x1362,16,i,0,int(saved.toSecsSinceEpoch())-100-i,0,0})wire::u32(data,x);
+            data+=wire::utf16("A",20)+wire::utf16("B",20);
+            for(int x:{8000,5,1,0,1,89631139,0,0,0})wire::u32(data,x);
+            QCOMPARE(file.write(data),data.size());QVERIFY(file.flush());
+            QVERIFY(file.setFileTime(saved.addSecs(-i),QFileDevice::FileModificationTime));
+        }
+        ReplayIndex index(nullptr);
+        index.scan(root,CardCatalog{});QTRY_VERIFY(!index.busy());
+        QCOMPARE(index.scanned(),67);QCOMPARE(index.rowCount(),66);
+        QCOMPARE(index.get(0)["games"].toList(),QVariantList({1,2}));
+        QCOMPARE(index.get(0)["game"].toInt(),1);
+        QVERIFY(cache.open(QIODevice::ReadOnly));QCOMPARE(cache.readAll(),QByteArray("invalid"));
+    }
     void legacyReplayGroupsRequireMatchingContent() {
         QTemporaryDir dir;QVERIFY(dir.isValid());
         const auto root=dir.filePath("replay");QVERIFY(QDir().mkpath(root));

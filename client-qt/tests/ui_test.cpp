@@ -213,20 +213,24 @@ public slots:
         controller_.legacyImport()->configure(user,library);
         controller_.legacyImport()->discover();
     }
-    void useMatchReplayLibrary(bool enabled) {
+    void useMatchReplayLibrary(bool enabled,bool legacy=false) {
         using namespace sidera;
-        const auto root=directory_.filePath("matches");
+        const auto root=directory_.filePath(legacy?"legacy-matches":"matches");
         if(enabled) {
             QDir().mkpath(root+"/replay");
             const auto match=QUuid::createUuid();
             for(int n:{3,2,1}) {
                 QByteArray replay="yrp1";
-                for(int x:{0x1362,16,n,0,1700000000+n,0,0})wire::u32(replay,x);
+                const auto saved=QDateTime(QDate(2026,12,23),QTime(19,0,31));
+                const int started=legacy?int(saved.toSecsSinceEpoch())-1200+300*n:1700000000+n;
+                for(int x:{0x1362,16,n,0,started,0,0})wire::u32(replay,x);
                 replay+=wire::utf16(n==2?"Vega":"Sirius",20)+wire::utf16(n==2?"Sirius":"Vega",20);
                 for(int x:{8000,5,1,0,1,n==2?89631139:53129443,0,0,0})wire::u32(replay,x);
-                QFile file(root+QString("/replay/note-%1.yrp").arg(n));
+                const QString name=legacy?saved.addSecs(n==3).toString("yyyy-MM-dd HH-mm-ss")+(n==2?" (2)":"")
+                    :QString("note-%1").arg(n);
+                QFile file(root+"/replay/"+name+".yrp");
                 if(!file.open(QIODevice::WriteOnly))qFatal("Cannot create match fixture");
-                file.write(attachReplayChat(replay,{},{match,n}));
+                file.write(legacy?replay:attachReplayChat(replay,{},{match,n}));
             }
         }
         controller_.setManagedUserRoot(enabled?root:QString());

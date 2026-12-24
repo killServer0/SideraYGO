@@ -102,7 +102,7 @@ QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame 
     return replay+payload+wire::integer(payload.size())+chatMagic;
 }
 
-ReplaySetup readReplaySetup(const QString& file) {
+ReplaySetup readReplaySetup(const QString& file,QByteArray* source) {
     constexpr int fileLimit=2*1024*1024;
     constexpr int bodyLimit=0x80000;
     QFile f(file);
@@ -162,6 +162,7 @@ ReplaySetup readReplaySetup(const QString& file) {
         for(quint32 i=0;i<count;++i)deck.append(r.u32());
     }
     setup.actions=r.take(r.left());
+    if(source)*source=bytes; // 索引校验与解析使用同一份内容。
     return setup;
 }
 }

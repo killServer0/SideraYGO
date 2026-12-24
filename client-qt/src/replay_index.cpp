@@ -14,6 +14,8 @@
 #include <QNetworkReply>
 #include <QSaveFile>
 #include <QPromise>
+#include <QRegularExpression>
+#include <utility>
 #include <QThreadPool>
 #include <QTimeZone>
 #include <QUrl>
@@ -91,11 +93,17 @@ struct DeckNaming {
 
 // 已改名的旧录像保持原始字节。只给有对应开局时间且内容完全一致的文件补上局次。
 using LegacyGames=QHash<quint32,QHash<QByteArray,ReplayGame>>;
-LegacyGames loadLegacyGames(const QString& directory) {
-    QFile file(QDir(directory).filePath("replay-matches.json"));
-    if(!file.open(QIODevice::ReadOnly) || file.size()>8*1024*1024)return {};
-    LegacyGames games;
-    for(const auto& value:QJsonDocument::fromJson(file.readAll()).array()) {
+constexpr int matchIndexLimit=8*1024*1024;
+bool loadLegacyGames(const QString& path,LegacyGames& games,QJsonArray& records) {
+    QFile file(path);
+    if(!file.exists())return true;
+    if(!file.open(QIODevice::ReadOnly) || file.size()>matchIndexLimit)return false;
+    const auto bytes=file.read(matchIndexLimit+1);
+    if(bytes.size()!=file.size() || bytes.size()>matchIndexLimit)return false;
+    const auto doc=QJsonDocument::fromJson(bytes);
+    if(!doc.isArray())return false;
+    records=doc.array();
+    for(const auto& value:std::as_const(records)) {
         const auto item=value.toObject();
         const auto match=QUuid(item.value("match").toString());
         const int number=item.value("game").toInt();
@@ -104,8 +112,121 @@ LegacyGames loadLegacyGames(const QString& directory) {
         if(!match.isNull() && number>0 && number<=3 && hash.size()==32 && start>0 && start<=0xffffffffLL)
             games[quint32(start)].insert(hash,{match,number});
     }
-    return games;
+    return true;
 }
+
+// 旧版按收包时刻命名，重名从 (2) 开始。候选按文件名排列，列表仍按修改时间分批返回。
+struct SaveBatch {
+    qint64 saved;
+    QList<int> files;
+};
+QHash<int,SaveBatch> oldSaveBatches(const QVariantList& files) {
+    static const QRegularExpression pattern(
+        R"(^([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2})(?: \(([0-9]+)\))?$)");
+    QMap<qint64,QMap<int,int>> times;
+    for(int i=0;i<files.size();++i) {
+        const auto match=pattern.match(files[i].toMap().value("name").toString());
+        if(!match.hasMatch())continue;
+        const auto stamp=QDateTime::fromString(match.captured(1),"yyyy-MM-dd HH-mm-ss");
+        if(!stamp.isValid())continue;
+        const auto suffix=match.captured(2);
+        int n=suffix.isEmpty()?1:suffix.toInt();
+        if(!suffix.isEmpty() && (n<2 || suffix!=QString::number(n)))n=0; // 异常后缀使整批失效。
+        auto& names=times[stamp.toSecsSinceEpoch()];
+        names.insert(names.contains(n)?0:n,i);
+    }
+    QHash<int,SaveBatch> batches;
+    for(auto it=times.cbegin();it!=times.cend();) {
+        SaveBatch batch{it.key(),{}};
+        bool valid=true;
+        qint64 last;
+        do {
+            last=it.key();
+            const auto& names=it.value();
+            if(names.firstKey()!=1 || names.lastKey()!=names.size())valid=false;
+            batch.files.append(names.values());
+            ++it;
+        } while(it!=times.cend() && it.key()==last+1);
+        if(valid && last-batch.saved<=1 && batch.files.size()>=2 && batch.files.size()<=3) {
+            const int first=*std::min_element(batch.files.cbegin(),batch.files.cend());
+            batches.insert(first,batch);
+        }
+    }
+    return batches;
+}
+
+class LegacyMatches {
+    LegacyGames games;
+    QJsonArray records;
+    QString cache;
+    bool writable=false,changed=false;
+    QHash<int,ReplaySetup> pending;
+    const QVariantList& files;
+    const QHash<int,SaveBatch> batches;
+
+    ReplaySetup load(int i,QByteArray* digest=nullptr) const {
+        QByteArray source;
+        auto setup=readReplaySetup(files[i].toMap().value("file").toUrl().toLocalFile(),&source);
+        if(setup.game.match.isNull() && (digest || games.contains(setup.startTime))) {
+            const auto hash=QCryptographicHash::hash(source,QCryptographicHash::Sha256);
+            setup.game=games.value(setup.startTime).value(hash);
+            if(digest)*digest=hash;
+        }
+        return setup;
+    }
+    void recognize(const SaveBatch& batch) {
+        QStringList players;
+        quint32 previous=0;
+        QList<QByteArray> hashes;
+        for(int i:batch.files) {
+            QByteArray hash;
+            auto setup=load(i,&hash);
+            setup.actions.clear();
+            setup.chat={};
+            pending.insert(i,setup);
+            QStringList pair{setup.first.trimmed(),setup.second.trimmed()};
+            pair.sort();
+            // 最后一局也必须在整批开始落盘前开局。新格式、已整理或有歧义时整批不推断。
+            if(!setup.game.match.isNull() || pair.first().isEmpty() || pair.first()==pair.last()
+               || (!players.isEmpty() && pair!=players) || setup.startTime<=previous
+               || setup.startTime>batch.saved || batch.saved-setup.startTime>4*3600)return;
+            players=pair;
+            previous=setup.startTime;
+            hashes.append(hash);
+        }
+        const auto match=QUuid::createUuid();
+        for(int n=0;n<batch.files.size();++n) {
+            auto& setup=pending[batch.files[n]];
+            setup.game={match,n+1};
+            games[setup.startTime].insert(hashes[n],setup.game);
+            records.append(QJsonObject{{"started",qint64(setup.startTime)},{"match",match.toString(QUuid::WithoutBraces)},
+                {"game",n+1},{"sha256",QString::fromLatin1(hashes[n].toHex())}});
+        }
+        changed=true;
+    }
+public:
+    LegacyMatches(const QString& directory,const QVariantList& list)
+        :cache(QDir(directory).filePath("replay-auto-matches.json")),files(list),batches(oldSaveBatches(list)) {
+        writable=loadLegacyGames(cache,games,records);
+        QJsonArray manual;
+        loadLegacyGames(QDir(directory).filePath("replay-matches.json"),games,manual);
+    }
+    ReplaySetup read(int i) {
+        const auto batch=batches.constFind(i);
+        if(batch!=batches.cend()) {
+            // 同场的文件可能分属不同扫描批次。损坏的文件留给自己的列表行报告错误。
+            try {recognize(batch.value());} catch(const wire::Error&) {}
+        }
+        return pending.contains(i)?pending.take(i):load(i);
+    }
+    void save() const {
+        if(!changed || !writable)return;
+        try {validateResourceLocation(cache);} catch(const std::exception&) {return;}
+        const auto data=QJsonDocument(records).toJson(QJsonDocument::Compact);
+        QSaveFile file(cache);
+        if(data.size()<=matchIndexLimit && file.open(QIODevice::WriteOnly) && file.write(data)==data.size())file.commit();
+    }
+};
 
 QVariantMap summarizePlayer(const ReplaySetup& setup,int seat,const CardCatalog& catalog,
                             const DeckNaming& naming,QStringList& keywords) {
@@ -177,18 +298,19 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
     watcher_->setFuture(promise.future());
     emit progressChanged();
     QThreadPool::globalInstance()->start([directory,catalog,website=websiteTitles_,work=std::move(promise)]() mutable {
-        const auto legacy=loadLegacyGames(directory);
+        const auto files=listReplayFiles(directory);
+        LegacyMatches legacy(directory,files);
         const auto naming=website?DeckNaming{}:DeckNaming::load(directory);
         const auto ids=loadReplayCardIds(QDir(directory).absoluteFilePath(".."));
         Batch batch;
-        for(const auto& file:listReplayFiles(directory)) {
+        for(int i=0;i<files.size();++i) {
             if(work.isCanceled())break;
             Entry entry;
             auto& record=entry.record;
-            record=file.toMap();
+            record=files[i].toMap();
             QStringList keywords{record["modified"].toString()};
             try {
-                auto setup=readReplaySetup(record["file"].toUrl().toLocalFile());
+                auto setup=legacy.read(i);
                 // 网站负责旧卡密与异画归一。只提取原始主卡，打散起手顺序，保留投入张数。
                 if(website)for(int seat=0;seat<2;++seat) {
                     auto& main=entry.mains[seat];
@@ -201,13 +323,6 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
                 }
                 const auto oldCodes=setup.resolveCardIds(ids,[&](quint32 code){return !catalog.cardName(code).isEmpty();});
                 for(auto code:oldCodes)keywords<<QString::number(code);
-                if(setup.game.match.isNull() && legacy.contains(setup.startTime)) {
-                    QFile source(record["file"].toUrl().toLocalFile());
-                    if(source.open(QIODevice::ReadOnly) && source.size()==record["size"].toLongLong()) {
-                        const auto hash=QCryptographicHash::hash(source.read(2*1024*1024),QCryptographicHash::Sha256);
-                        setup.game=legacy.value(setup.startTime).value(hash);
-                    }
-                }
                 entry.match=setup.game.match;
                 entry.number=setup.game.number;
                 if(entry.number)keywords<<QStringLiteral("G%1").arg(entry.number);
@@ -231,6 +346,7 @@ void ReplayIndex::scan(const QString& directory,const CardCatalog& catalog) {
                 batch.clear();
             }
         }
+        if(!work.isCanceled())legacy.save();
         if(!batch.isEmpty() && !work.isCanceled())work.addResult(std::move(batch));
         work.finish();
     });
