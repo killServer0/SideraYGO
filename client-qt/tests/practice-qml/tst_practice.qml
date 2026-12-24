@@ -1325,6 +1325,25 @@ Item {
                 tryVerify(()=>!engine.busy && session.request.message===11 && !client.scene.opponentHand.length,15000)
                 compare(client.scene.ownHand.map(c=>c.code),initial)
                 verify(!engine.canUndo)
+                ui.width=1100;ui.height=760
+                tryCompare(plus,"enabled",true)
+                mouseClick(plus)
+                tryCompare(picker,"opened",true)
+                const expected=[14558127,84192580,42141493,23434538,10045474,97268402,27204311,59438930,73642296,34267821,40366667,47605577]
+                compare(picker.presets,[expected.slice(0,4),expected.slice(4,8),expected.slice(8)])
+                waitForRendering(ui.contentItem)
+                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/practice-presets-small.png")
+                const hasSquiz=!!client.cardInfo(47605577).type
+                compare(!!findChild(picker.contentItem,"handPreset-47605577"),hasSquiz)
+                if(!hasSquiz)expected.pop()
+                for(let i=0;i<expected.length;++i){
+                    const tile=findChild(picker.contentItem,"handPreset-"+expected[i])
+                    tryCompare(tile,"enabled",true)
+                    mouseClick(tile)
+                    tryVerify(()=>!engine.busy && client.scene.opponentHand.length===i+1)
+                    compare(client.scene.opponentHand[i].code,expected[i])
+                }
+                compare(client.scene.ownHand.map(c=>c.code),initial)
             } finally {picker.close();engine.stopPractice()}
         }
         function test_preparationAndCustomOpening(){

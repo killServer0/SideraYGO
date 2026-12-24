@@ -8,9 +8,56 @@ AnimatedDialog {
     id: library
     property var clientUpdater: null
     objectName: "replayLibrary"
-    width: Math.min(1100, parent.width - 40)
-    height: Math.min(816, parent.height - 44)
+    width: Math.min(1280, parent.width - 40)
+    height: Math.min(824, parent.height - 44)
     title: "录像库"
+    readonly property int rail: library.width < 1140 ? 168 : 186
+    readonly property color lead: "#7cdcf9"
+    readonly property color reply: "#ffd29b"
+    readonly property color brand: "#b8a6ff"
+    readonly property var categories: [
+        {origin: "",     title: "全部",        tone: brand,     glyph: 4},
+        {origin: "练习", title: "练习",        tone: "#81d1ff", glyph: 1},
+        {origin: "普通", title: "普通对局",    tone: "#5ee0bc", glyph: 2},
+        {origin: "竞技", title: "MyCard 竞技", tone: "#ffc479", glyph: 3},
+        {origin: "对局", title: "其他对局",    tone: "#b3bbd3", glyph: 0}
+    ]
+    background: Rectangle {
+        radius: 13
+        color: "#0e1221"
+        border.color: "#465f729d"
+        Rectangle {
+            anchors.fill: parent; anchors.margins: 1; radius: 12
+            gradient: Gradient {
+                GradientStop {position: 0; color: "#252748"}
+                GradientStop {position: 0.18; color: "#0e1325"}
+                GradientStop {position: 1; color: "#0f1324"}
+            }
+        }
+        Rectangle {
+            x:1; y:1; width: library.rail + 1; height:parent.height-2; radius:12
+            gradient: Gradient {
+                GradientStop {position: 0; color:"#363164"}
+                GradientStop {position: 0.43; color:"#1b2141"}
+                GradientStop {position: 1; color:"#131c35"}
+            }
+            Rectangle {anchors.right: parent.right; height:parent.height; width:1; color:"#257787bc"}
+            Image {
+                anchors.left:parent.left; anchors.right:parent.right; anchors.bottom:parent.bottom; anchors.margins:1
+                height:parent.height*0.55
+                source:"art/astral.jpg";fillMode: Image.PreserveAspectCrop
+                horizontalAlignment: Image.AlignRight; opacity: 0.78
+                Rectangle {
+                    anchors.fill:parent
+                    gradient: Gradient {
+                        GradientStop {position:0;color:"#1b2141"}
+                        GradientStop {position:0.58;color:"#451a1b36"}
+                        GradientStop {position:1;color:"#001a1b36"}
+                    }
+                }
+            }
+        }
+    }
     inlineHeading: true
     modal: true
     rightClickEnabled: true
@@ -37,9 +84,9 @@ AnimatedDialog {
         catalog.filter(search.text,sourceFilter)
         list.positionViewAtBeginning()
     }
-    readonly property int timeWidth: 158
-    readonly property int playerWidth: Math.floor((list.width - timeWidth - 204) / 2)
-    readonly property int handWidth: Math.floor(playerWidth * 0.54)
+    readonly property int timeWidth: 218
+    readonly property int playerWidth: Math.floor((list.width - timeWidth - 176) / 2)
+    readonly property int handWidth: Math.floor(Math.min(playerWidth * 0.565,playerWidth-111))
     property string deleteError: ""
     property bool loading: false
     property bool acceptingInput: false
@@ -360,8 +407,8 @@ AnimatedDialog {
             Line {
                 width: parent.width
                 text: player.info.name || "未命名玩家"
-                font.pixelSize: 17; font.bold: true
-                color: Theme.text
+                font.pixelSize: 17; font.weight: Font.DemiBold
+                color: "#f3f4ff"
             }
             AbstractButton {
                 id: deckButton
@@ -393,8 +440,8 @@ AnimatedDialog {
             }
             Line {
                 width: parent.width
-                text: "主卡 " + player.info.mainCount + "    额外 " + player.info.extraCount
-                color: Theme.muted
+                text: "主卡 " + player.info.mainCount + "   额外 " + player.info.extraCount
+                font.pixelSize: 12; color: "#969fb9"
             }
         }
         Item {
@@ -442,7 +489,7 @@ AnimatedDialog {
                     ToolTip.text: library.tip(thumb.card.name)
                 }
             }
-            Line { visible: !parent.shown; anchors.centerIn: parent; text: "无起手"; color: Theme.muted }
+            Line { visible: !parent.shown; anchors.centerIn: parent; text: "无起手"; color: "#8a92ae" }
             Rectangle {
                 visible: player.info.opening.length > 5
                 anchors.right: parent.right; anchors.bottom: parent.bottom
@@ -455,24 +502,35 @@ AnimatedDialog {
         }
     }
 
-    ColumnLayout {
+    GridLayout {
         anchors.fill: parent
-        spacing: 10
+        columns: 2
+        columnSpacing: 28
+        rowSpacing: 9
         enabled: library.acceptingInput
         RowLayout {
+            Layout.columnSpan: 2
             Layout.fillWidth: true
             spacing: 10
             enabled: !library.loading
-            ControlIcon { kind: "film"; width: 29; height: 29; ink: library.accent }
-            Label { text: library.title; color: Theme.text; font.pixelSize: 22; font.bold: true }
+            Row {
+                Layout.preferredWidth: library.rail - 10; spacing: 10
+                leftPadding: 10
+                ControlIcon { kind: "film"; width: 29; height: width; ink: library.brand; anchors.verticalCenter: parent.verticalCenter }
+                Label { text: library.title; color: Theme.text; font.pixelSize: 23; font.bold: true }
+            }
             SearchInput {
                 id: search
                 objectName: "replayFilter"
                 clearName: "clearReplayFilter"
-                Layout.leftMargin: 18
                 Layout.fillWidth: true
-                Layout.preferredHeight: 39
-                placeholderText: "搜索玩家、系列、卡名、日期或录像备注"
+                Layout.preferredHeight: 42
+                background: Rectangle {
+                    radius: 8
+                    color: "#75060918"
+                    border.color: search.activeFocus ? Qt.alpha(library.brand,0.36) : "#335799a3"
+                }
+                placeholderText: "搜索玩家、系列、卡名、日期或备注"
                 onTextChanged: {
                     library.deleteError = ""
                     library.filterRows()
@@ -485,34 +543,82 @@ AnimatedDialog {
                 text: "待保存录像（" + client.session.unsavedReplayCount + "）"
                 onClicked: library.saveRequested()
             }
-            IconAction { symbol: "import"; text: "打开录像"; caption: true; hint: "打开外部录像"; onClicked: external.open() }
-            IconAction { symbol: "folder"; text: "录像目录"; caption: true; hint: "打开录像目录"; onClicked: Qt.openUrlExternally(client.replayDirectory) }
-            IconAction { symbol: "close"; text: "关闭"; enabled: !library.loading; onClicked: library.close() }
+            IconAction {
+                id: openFile
+                symbol: "import"; idleInk: "#dddaff"
+                text: "打开录像"; caption: true; hint: "打开外部录像"
+                background: Rectangle {
+                    color: openFile.hovered ? "#674eaa" : "#533d8a"
+                    radius: 7; border.color: "#4dcbbeff"
+                }
+                onClicked: external.open()
+            }
+            IconAction {
+                symbol: "folder"; idleInk: "#cbd3e9"
+                text: "录像目录"; caption: true; hint: "打开录像目录"
+                onClicked: Qt.openUrlExternally(client.replayDirectory)
+            }
+            IconAction { symbol: "close"; text: "关闭"; onClicked: library.close() }
         }
 
-        Row {
-            spacing: 8
+        Rectangle {
+            Layout.columnSpan: 2
+            Layout.fillWidth: true; Layout.leftMargin: library.rail
+            implicitHeight: 1; color: "#2b7581b1"
+        }
+        Column {
+            Layout.rowSpan: 2
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 14
+            spacing: 7
             Repeater {
-                model: ["全部","练习","普通对局","MyCard 竞技","其他对局"]
-                UiButton {
+                model: library.categories
+                AbstractButton {
+                    id: tab
                     required property int index
-                    required property string modelData
-                    readonly property string origin: ["","练习","普通","竞技","对局"][index]
-                    objectName: "replayOrigin-"+index
-                    text: modelData
-                    font.pixelSize: 16
-                    checked: library.sourceFilter===origin
+                    required property var modelData
+                    readonly property color tone: modelData.tone
+                    objectName: "replayOrigin-" + index
+                    text: modelData.title
+                    width: library.rail - 28; height: 46
+                    hoverEnabled: true
+                    checked: library.sourceFilter === modelData.origin
                     enabled: !library.loading
-                    onClicked: {library.sourceFilter=origin; library.filterRows()}
+                    onClicked: { library.sourceFilter = modelData.origin; library.filterRows() }
+                    contentItem: Item {
+                        Row {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 12; spacing: library.rail < 180 ? 8 : 11
+                            HomeIcon { glyph: tab.modelData.glyph; width: 24; ink: tab.tone; anchors.verticalCenter: parent.verticalCenter }
+                            Line {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: tab.text; font.pixelSize: 15; font.weight: tab.checked ? Font.DemiBold : Font.Normal
+                                color: tab.checked || tab.hovered ? "#ffffff" : "#cad2e8"
+                            }
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 7
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop {position:0; color:Qt.alpha(tab.tone,tab.checked?0.29:tab.hovered?0.13:0)}
+                            GradientStop {position:1; color:Qt.alpha(tab.tone,tab.checked?0.08:tab.hovered?0.045:0)}
+                        }
+                        Rectangle {
+                            visible:tab.checked; x:0; width:3; height:22; radius:1.5
+                            anchors.verticalCenter:parent.verticalCenter; color:tab.tone
+                        }
+                    }
                 }
             }
         }
         Row {
             Layout.fillWidth: true
             Layout.leftMargin: 16
-            Layout.topMargin: 5
+            Layout.topMargin: 4
             spacing: 0
-            Line { width: library.timeWidth + 14; text: "开局时间 / 局次"; color: Theme.muted }
+            Line { width: 62; text: "类型"; color: "#a8b0cc" }
+            Line { width: library.timeWidth - 58; text: "时间 / 局次"; color: "#a8b0cc" }
             Repeater {
                 model: ["先攻", "后攻"]
                 Row {
@@ -522,21 +628,22 @@ AnimatedDialog {
                         width: library.playerWidth - library.handWidth
                         text: modelData + "  /  卡组"
                         font.bold: true
-                        color: index ? Theme.gold : Theme.own
+                        color: index ? library.reply : library.lead
                     }
-                    Line { width: library.handWidth + (index ? 0 : 48); text: "起手"; color: Theme.muted }
+                    Line { width: library.handWidth + (index ? 0 : 44); text: "起手"; color: Theme.muted }
                 }
             }
         }
 
         ListView {
             id: list
+            Layout.topMargin: 1
             objectName: "localReplayList"
             enabled: !library.loading
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 6
+            spacing: 7
             snapMode: ListView.NoSnap
             reuseItems: true
             boundsBehavior: Flickable.StopAtBounds
@@ -549,41 +656,75 @@ AnimatedDialog {
                 readonly property string time: record.started || record.modified
                 readonly property bool grouped: !!record.game
                 width: list.width - 12
-                height: 86
+                height: 91
                 padding: 0
                 hoverEnabled: true
                 Accessible.name: "播放 " + (grouped ? "G" + record.game + " " : "") + record.name
                 background: Rectangle {
-                    color: row.down ? Theme.buttonDown : row.hovered ? Theme.buttonHover : "transparent"
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderSoft }
-                    Rectangle { visible: row.hovered || row.visualFocus; width: 2; height: parent.height; color: library.accent }
+                    radius: 9
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position:0; color: Qt.tint("#191f35",Qt.alpha(stamp.tone,0.12)) }
+                        GradientStop { position:0.24; color: "#1b233a" }
+                        GradientStop { position:0.76; color: "#1c2138" }
+                        GradientStop { position:1; color: "#22243b" }
+                    }
+                    border.color: Qt.alpha(stamp.tone,row.hovered ? 0.48 : 0.08)
+                    Rectangle { anchors.fill:parent; radius:parent.radius; color:row.down ? "#32438baf" : row.hovered ? "#10d8ebff" : "transparent" }
                 }
                 contentItem: Item {
+                    Rectangle {
+                        x: 13; width: 49; height: 26; radius: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Qt.alpha(stamp.tone,0.125); visible: !!stamp.source
+                        Line {
+                            objectName: "replayType"
+                            anchors.centerIn: parent
+                            text: stamp.source; color: stamp.tone
+                            font.pixelSize: 14; font.weight: Font.DemiBold
+                        }
+                    }
                     Column {
-                        x: 16; width: library.timeWidth - 10
+                        id: stamp
+                        objectName: "replayStamp"
+                        x: 78; width: library.timeWidth - x - 10
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
                         readonly property bool automaticName: /^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( G\d+)?$/.test(row.record.name)
-                        HoverHandler { id: timeHover }
-                        ToolTip.visible: automaticName && timeHover.hovered
-                        ToolTip.text: library.tip(row.record.name + (String(row.record.file).toLowerCase().endsWith(".syrp") ? ".syrp" : ".yrp"))
-                        Line {
-                            visible: !row.grouped
-                            text: (row.record.origin ? row.record.origin+"   " : "") + row.time.slice(0,10) + (row.record.started ? "" : "  修改"); color: Theme.muted
-                        }
-                        Line {
-                            text: (row.grouped ? (row.record.origin || "")+"  "+row.time.slice(5,10) + "  " : "") + row.time.slice(11)
-                            font.pixelSize: row.grouped ? 15 : 18; font.bold: true; color: Theme.text
+                        readonly property string source: row.record.origin === "对局" ? "其他" : (row.record.origin || "")
+                        readonly property color tone: library.categories.find(c => c.origin === row.record.origin)?.tone || library.brand
+                        Row {
+                            objectName: "replayDateTime"
+                            width: parent.width; spacing: 9
+                            HoverHandler { id: timeHover }
+                            ToolTip.visible: timeHover.hovered
+                            ToolTip.text: library.tip((row.record.started ? "开局时间  " : "修改时间  ")+row.time
+                                +(stamp.automaticName ? "\n"+row.record.name+(String(row.record.file).toLowerCase().endsWith(".syrp") ? ".syrp" : ".yrp") : ""))
+                            Line {
+                                anchors.verticalCenter: parent.verticalCenter
+                                id: monthDay
+                                text: row.time.slice(5,10); color: "#a5adc8"
+                                font.pixelSize: 14
+                            }
+                            Line {
+                                anchors.verticalCenter: parent.verticalCenter
+                                objectName: "replayClock"
+                                width: parent.width - monthDay.width - parent.spacing
+                                minimumPixelSize: 13; fontSizeMode: Text.HorizontalFit
+                                text: row.time.slice(11); color: Theme.text
+                                font.pixelSize: 16; font.bold: true
+                            }
                         }
                         Flickable {
                             visible: row.grouped
-                            width: parent.width - 6; height: 29
+                            width: parent.width; height: 27
                             contentWidth: gameTabs.width; contentHeight: height
                             boundsBehavior: Flickable.StopAtBounds
                             clip: true
                             onContentWidthChanged: contentX = 0
                             Row {
                                 id: gameTabs
+                                height: parent.height
                                 spacing: 5
                                 Repeater {
                                     model: row.record.games || []
@@ -592,7 +733,7 @@ AnimatedDialog {
                                         required property int modelData
                                         readonly property bool chosen: row.record.game === modelData
                                         objectName: "replayGame-" + modelData
-                                        width: modelData < 10 ? 32 : 49; height: 29
+                                        width: modelData < 10 ? 30 : 46; height: gameTabs.height
                                         hoverEnabled: true
                                         Accessible.name: "切换到第 " + modelData + " 局"
                                         Accessible.checked: chosen
@@ -602,13 +743,14 @@ AnimatedDialog {
                                             text: "G" + game.modelData
                                             horizontalAlignment: Text.AlignHCenter
                                             verticalAlignment: Text.AlignVCenter
-                                            font.pixelSize: 16; font.bold: game.chosen
-                                            color: game.chosen ? library.accent : game.hovered ? Theme.text : Theme.secondary
+                                            font.pixelSize: 15; font.bold: game.chosen
+                                            color: game.chosen || game.hovered ? Theme.text : "#a5adc6"
                                         }
                                         background: Item {
                                             Rectangle {
-                                                anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
-                                                width: 22; height: 2; color: library.accent; visible: game.chosen
+                                                anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin:2
+                                                color: Qt.alpha(stamp.tone,game.chosen ? 0.21 : game.hovered ? 0.12 : 0)
+                                                radius: 5
                                             }
                                         }
                                     }
@@ -617,8 +759,8 @@ AnimatedDialog {
                         }
                         Line {
                             visible: !parent.automaticName && !row.record.problem
-                            text: row.record.name; width: parent.width - 14
-                            font.pixelSize: 14; font.weight: Font.DemiBold; color: library.accent
+                            text: row.record.name; width: parent.width; objectName:"replayNote"
+                            font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.secondary
                             elide: Text.ElideMiddle
                         }
                     }
@@ -627,29 +769,36 @@ AnimatedDialog {
                         height: parent.height - 28; width: 1; color: Theme.borderSoft
                     }
                     Row {
-                        x: library.timeWidth + 30
+                        x: library.timeWidth + 20
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !row.record.problem
-                        Player { info: row.record.first || ({"opening":[]}); ink: Theme.own; rowIndex: row.index; seat: 0 }
+                        Player { info: row.record.first || ({"opening":[]}); ink: library.lead; rowIndex: row.index; seat: 0 }
                         Line {
-                            width: 48; height: 82; text: "VS"; color: Theme.muted
+                            width: 44; height: 82; text: "VS"; color: "#8f94b5"
                             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                            font.pixelSize: 14; font.italic: true; font.bold: true
+                            font.pixelSize: 13; font.italic: true; font.bold: true
                         }
-                        Player { info: row.record.second || ({"opening":[]}); ink: Theme.gold; rowIndex: row.index; seat: 1 }
+                        Player { info: row.record.second || ({"opening":[]}); ink: library.reply; rowIndex: row.index; seat: 1 }
                     }
                     Column {
-                        x: library.timeWidth + 30
+                        x: library.timeWidth + 20
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !!row.record.problem
                         spacing: 4
                         Line { text: row.record.name; width: row.width - library.timeWidth - 160; font.pixelSize: 16; color: Theme.text }
                         Line { text: "无法预览  ·  " + (row.record.problem || ""); color: Theme.muted }
                     }
-                    HomeIcon {
-                        anchors.right: actions.left; anchors.rightMargin: 10
+                    Rectangle {
+                        anchors.right: actions.left; anchors.rightMargin: 6
                         anchors.verticalCenter: parent.verticalCenter
-                        glyph: 5; width: 31; ink: row.hovered ? Theme.text : library.accent
+                        width: 32; height: 32; radius: width/2
+                        color: row.hovered ? stamp.tone : Qt.alpha(stamp.tone,0.1)
+                        border.color: Qt.alpha(stamp.tone, row.hovered ? 0.9 : 0.45)
+                        ControlIcon {
+                            anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
+                            kind:"play"; width:15; height:15
+                            ink: row.hovered ? "#15102d" : stamp.tone
+                        }
                     }
                     HoverHandler { id: rowHover }
                     Column {
@@ -696,11 +845,12 @@ AnimatedDialog {
             }
         }
         RowLayout {
+            Layout.columnSpan: 2
             Layout.fillWidth: true
             spacing: 12
             Label {
                 text: search.text.trim() || library.sourceFilter ? library.catalog.matched + " / " + library.catalog.scanned + " 份录像" : library.catalog.scanned + " 份录像"
-                color: library.accent; font.bold: true; font.pixelSize: 14
+                leftPadding: 12; color: "#abb5d2"; font.pixelSize: 14
             }
             Label {
                 text: library.loading ? "正在还原录像…" : library.deleteError || library.exporter?.error || ""
