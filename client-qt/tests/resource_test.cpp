@@ -57,14 +57,15 @@ class RangeReply final : public QNetworkReply {
     QByteArray data_;
 public:
     RangeReply(const QNetworkRequest& request, QObject* parent, int status, QByteArray range,
-               QByteArray data, int delay) : QNetworkReply(parent) {
+               QByteArray data, int delay, bool interrupted=false) : QNetworkReply(parent) {
         setRequest(request);setUrl(request.url());
         setAttribute(QNetworkRequest::HttpStatusCodeAttribute,status);
         if(!range.isEmpty())setRawHeader("Content-Range",range);
         open(QIODevice::ReadOnly);
-        QTimer::singleShot(delay,this,[this,data] {
+        QTimer::singleShot(delay,this,[this,data,interrupted] {
             if(isFinished())return;
             data_=data;emit readyRead();
+            if(interrupted)abort();
             if(!isFinished()){setFinished(true);emit finished();}
         });
     }
@@ -87,13 +88,14 @@ public:
     QByteArray responseRange="bytes 3-5/6",payload="def";
     QList<QByteArray> requested;
     QString fastHost;
+    bool interrupted=false;
 protected:
     QNetworkReply* createRequest(Operation,const QNetworkRequest& request,QIODevice*) override {
         requested.append(request.rawHeader("Range"));
         if(status==416 && requested.last().isEmpty())
             return new RangeReply(request,this,200,{},payload,1);
         const int delay=fastHost.isEmpty() || request.url().host()==fastHost?1:100;
-        return new RangeReply(request,this,status,responseRange,payload,delay);
+        return new RangeReply(request,this,status,responseRange,payload,delay,interrupted);
     }
 };
 
@@ -106,6 +108,8 @@ public:
     bool primaryApiDown=false,primaryPackageDown=false;
     QByteArray primaryLinks;
     bool disconnect=false;
+    QList<int> chunks;
+    bool ignoreRange=false,shortSuccess=false;
     QList<qint64> offsets;
     QList<int> basePorts,linkPorts;
     QStringList packageHosts;
@@ -147,6 +151,15 @@ protected:
         if(output && diskFull)throw std::runtime_error("fixture disk full");
         if(output){
             offsets.append(output->pos());
+            if(!chunks.isEmpty()){
+                RangeNetwork net;
+                const auto offset=ignoreRange?0:output->pos();
+                net.status=offset?206:200;
+                net.responseRange=offset?"bytes "+QByteArray::number(offset)+"-"+QByteArray::number(limit-1)+"/"+QByteArray::number(limit):QByteArray();
+                net.payload=bytes.mid(offset,chunks.takeFirst());
+                net.interrupted=!shortSuccess;
+                return ResourceUpdate::fetch(net,url,limit,output);
+            }
             bytes.remove(0,output->pos());
             const bool drop=disconnect && offsets.size()==1;
             if(drop)bytes.truncate(bytes.size()/2);
@@ -295,6 +308,54 @@ private slots:
         execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
         QCOMPARE(update.packageHosts,QStringList({"cdncf.moecube.com","cdntx.moecube.com"}));
         QCOMPARE(update.offsets,QList<qint64>({0,update.archive.size()/2}));
+    }
+    void resumesPastBothInterruptedNodes() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        const auto name=QCryptographicHash::hash(update.archive,QCryptographicHash::Sha256).toHex()+".tar.zst";
+        update.metalink.replace("fixture.tar.zst","apprelease/packages/"+name);
+        update.chunks={32,64,48,16};
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.offsets,QList<qint64>({0,32,96,144,160}));
+        const QString a="cdncf.moecube.com",b="cdntx.moecube.com";
+        QCOMPARE(update.packageHosts,QStringList({a,b,a,b,a}));
+        QCOMPARE(update.requestTrace.size(),4);
+        const auto line=update.requestTrace.last();
+        QVERIFY2(line.contains("HTTP=206 Qt=5 bytes=16"),qPrintable(line));
+        QVERIFY(line.contains("offset=144") && line.contains("saved=160") && line.contains("attempt=4"));
+        QVERIFY(line.contains("elapsedMs=") && line.contains("idleMs=") && line.contains("reason=aborted"));
+        QVERIFY(!sidera::activeResourceRoot(update.home()).isEmpty());
+    }
+    void shortBodyWithoutNetworkErrorStillResumes() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.shortSuccess=true;update.chunks={16,32,64};
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.offsets,QList<qint64>({0,16,48,112}));
+        QVERIFY(update.requestTrace.last().contains("reason=short"));
+    }
+    void onlyConsecutiveStallsStopDownload() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.metalink.replace("fixture.tar.zst","fixture.tar.zst?private=test");
+        update.chunks={32,0,0,16,0,0,0};
+        execute(update);QVERIFY(!update.succeeded);
+        QCOMPARE(update.offsets,QList<qint64>({0,32,32,32,48,48,48}));
+        QVERIFY(sidera::activeResourceRoot(update.home()).isEmpty());
+        QCOMPARE(update.requestTrace.size(),4);
+        QVERIFY(update.requestTrace.first().contains("stalled=0"));
+        QVERIFY(update.requestTrace.last().contains("stalled=3"));
+        QVERIFY(!update.requestTrace.join(" ").contains("private"));
+        QVERIFY(!update.requestTrace.join(" ").contains("fixture"));
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.offsets.last(),48);
+    }
+    void repeatedFullResponsesCannotFakeProgress() {
+        QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
+        update.ignoreRange=true;update.chunks={96,32,64,96};
+        execute(update);QVERIFY(!update.succeeded);
+        QCOMPARE(update.offsets,QList<qint64>({0,96,96,96}));
+        QVERIFY(sidera::activeResourceRoot(update.home()).isEmpty());
+        update.ignoreRange=false;
+        execute(update);QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(update.offsets.last(),96);
     }
     void unavailablePackageUsesVerifiedOfficialMirror() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());
