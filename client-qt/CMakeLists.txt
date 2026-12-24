@@ -27,6 +27,7 @@ qt_add_library(sidera_client_model STATIC
     src/summon_preview.cpp
     src/synchro_preview.cpp
     src/duel_journal.cpp src/duel_journal.h
+    src/probability_bigint.h src/probability_engine.cpp src/probability_engine.h src/probability_tool.cpp src/probability_tool.h
     src/duel_session.cpp src/duel_session.h src/duel_reconnect.cpp src/duel_state.cpp src/duel_state.h)
 target_link_libraries(sidera_client_model PUBLIC Qt6::Core Qt6::Sql Qt6::Network PRIVATE Qt6::CorePrivate Qt6::Concurrent Qt6::Gui archive_static sidera_engine_lzma)
 target_compile_definitions(sidera_client_model PRIVATE LIBARCHIVE_STATIC)
@@ -72,6 +73,7 @@ qt_add_qml_module(SideraYGO
     qml/GlassAction.qml qml/GlassInput.qml qml/OptionSwitch.qml qml/ConfirmationActions.qml
     qml/DeckTransferMenu.qml
     qml/PhaseAction.qml qml/PhaseAnnouncement.qml
+    qml/ProbabilityTools.qml qml/ProbChart.qml qml/ProbCalculatorPage.qml qml/ProbFlipPage.qml qml/ProbRatePage.qml qml/ProbSidePage.qml qml/ProbRecordsPage.qml qml/ProbCutlinePage.qml qml/ProbDesiresPage.qml
     qml/ChainMarkers.qml qml/ChainBadge.qml qml/ChainAurora.qml qml/ChatEmotes.js qml/DuelClock.qml qml/FieldCountdown.qml
     RESOURCES
     qml/art/forbidden.svg qml/art/limited.svg qml/art/semi-limited.svg
@@ -120,6 +122,10 @@ if(BUILD_TESTING)
     qt_add_executable(sidera_client_mycard_tests tests/mycard_test.cpp)
     target_link_libraries(sidera_client_mycard_tests PRIVATE sidera_client_model Qt6::Test)
     sidera_test(sidera_client_mycard sidera_client_mycard_tests -o "${CMAKE_CURRENT_BINARY_DIR}/mycard-test-results.txt,txt")
+    qt_add_executable(sidera_client_probability_tests tests/probability_test.cpp)
+    target_link_libraries(sidera_client_probability_tests PRIVATE sidera_client_model Qt6::Test)
+    sidera_test(sidera_client_probability sidera_client_probability_tests -o "${CMAKE_CURRENT_BINARY_DIR}/probability-test-results.txt,txt")
+    set_tests_properties(sidera_client_probability PROPERTIES TIMEOUT 180)
     qt_add_executable(sidera_client_tests tests/model_test.cpp)
     target_link_libraries(sidera_client_tests PRIVATE sidera_client_model Qt6::Test)
     sidera_test(sidera_client_model sidera_client_tests -o "${CMAKE_CURRENT_BINARY_DIR}/model-test-results.txt,txt")
@@ -145,6 +151,11 @@ if(BUILD_TESTING)
     set_tests_properties(sidera_match_session_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     # 翻牌用例打开真实引擎的动画计时，单独运行以免改变其他练习用例的默认时序。
     sidera_test(sidera_deck_reveal_ui sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/deck-reveal-qml")
+    sidera_test(sidera_probability_ui sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/probability-qml" -o "${CMAKE_CURRENT_BINARY_DIR}/probability-ui-test-results.txt,txt")
+    set_tests_properties(sidera_probability_ui PROPERTIES TIMEOUT 180 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1;YGO_ENGINE_TEST_DATA=${CMAKE_SOURCE_DIR}/build/dev-data")
+    if(WIN32)
+        set_property(TEST sidera_probability_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    endif()
     set_tests_properties(sidera_deck_reveal_ui PROPERTIES TIMEOUT 90 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     if(WIN32)
         set_property(TEST sidera_client_ui sidera_client_practice_ui sidera_match_session_ui sidera_deck_reveal_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
