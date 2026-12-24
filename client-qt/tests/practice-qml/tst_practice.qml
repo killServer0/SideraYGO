@@ -1329,10 +1329,13 @@ Item {
                 tryCompare(plus,"enabled",true)
                 mouseClick(plus)
                 tryCompare(picker,"opened",true)
-                const expected=[14558127,84192580,42141493,23434538,10045474,97268402,27204311,59438930,73642296,34267821,40366667]
+                const expected=[14558127,84192580,42141493,23434538,10045474,97268402,27204311,59438930,73642296,34267821,40366667,47605577]
                 compare(picker.presets,[expected.slice(0,4),expected.slice(4,8),expected.slice(8)])
                 waitForRendering(ui.contentItem)
                 if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/practice-presets-small.png")
+                const hasSquiz=!!client.cardInfo(47605577).type
+                compare(!!findChild(picker.contentItem,"handPreset-47605577"),hasSquiz)
+                if(!hasSquiz)expected.pop()
                 for(let i=0;i<expected.length;++i){
                     const tile=findChild(picker.contentItem,"handPreset-"+expected[i])
                     tryCompare(tile,"enabled",true)

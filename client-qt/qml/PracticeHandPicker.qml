@@ -11,10 +11,10 @@ Popup {
     readonly property var presets: [
         [14558127,84192580,42141493,23434538],
         [10045474,97268402,27204311,59438930],
-        [73642296,34267821,40366667]
+        [73642296,34267821,40366667,47605577]
     ]
     readonly property var shortNames: ({
-        84192580:"水母", 42141493:"山雀", 27204311:"尼比鲁", 34267821:"圣枪", 40366667:"灵王"
+        84192580:"水母", 42141493:"山雀", 27204311:"尼比鲁", 34267821:"圣枪", 40366667:"灵王", 47605577:"斯奎兹"
     })
     readonly property string term: query.text.trim()
     readonly property var rows: visible && term ? CardTypes.groupPrints(client.search(term).filter(
@@ -63,7 +63,8 @@ Popup {
                     required property var modelData
                     anchors.horizontalCenter: parent.horizontalCenter
                     Repeater {
-                        model: presetRow.modelData
+                        // 卡库尚未更新时，不显示无法添加的先行卡。
+                        model: presetRow.modelData.filter(code=>!!client.cardInfo(code).type)
                         delegate: Item {
                             required property int modelData
                             width: Math.floor(picker.availableWidth/4); height: 116
