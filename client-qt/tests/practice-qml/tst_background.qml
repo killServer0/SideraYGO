@@ -18,7 +18,9 @@ Item {
             const image = grabImage(capture)
             if (captureDirectory) image.save(captureDirectory + "/" + name + ".png")
             function sample(x) {
-                const p = item.mapToItem(ui.contentItem, item.width * x, item.height * 0.035)
+                // 首页在居中字标下方取样，避开字标和顶栏渐变。
+                const y = item === ui.appearance ? 0.14 : 0.035
+                const p = item.mapToItem(ui.contentItem, item.width * x, item.height * y)
                 const scale = ui.screen.devicePixelRatio
                 return image.pixel(Math.round(p.x * scale), Math.round(p.y * scale))
             }

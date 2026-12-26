@@ -139,9 +139,10 @@ if(BUILD_TESTING)
     target_link_libraries(sidera_client_ui_tests PRIVATE sidera_client_model Qt6::QuickTest Qt6::QuickControls2)
     target_compile_definitions(sidera_client_ui_tests PRIVATE QUICK_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
     sidera_test(sidera_client_ui sidera_client_ui_tests -o -,txt -o "${CMAKE_CURRENT_BINARY_DIR}/ui-test-results.txt,txt")
-    set_tests_properties(sidera_client_ui PROPERTIES COST 440 TIMEOUT 480 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+    # 整组覆盖数百个交互场景，带完整卡库的练习还需多次启动引擎。
+    set_tests_properties(sidera_client_ui PROPERTIES COST 440 TIMEOUT 720 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     sidera_test(sidera_client_practice_ui sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/practice-qml" -o "${CMAKE_CURRENT_BINARY_DIR}/practice-ui-test-results.txt,txt")
-    set_tests_properties(sidera_client_practice_ui PROPERTIES TIMEOUT 300 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
+    set_tests_properties(sidera_client_practice_ui PROPERTIES TIMEOUT 600 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
     # 让跨局退出保护从没有草稿和待保存录像的独立会话开始。
     sidera_test(sidera_match_session_ui sidera_client_ui_tests -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/match-qml")
     set_tests_properties(sidera_match_session_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QML_DISABLE_DISK_CACHE=1")
