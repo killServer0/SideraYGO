@@ -19,6 +19,14 @@ bool checkSideLab(QQuickWindow *window,SideRoom& room,ClientController& client,c
         auto *action=window->findChild<QObject *>(name);
         return action && action->property("enabled").toBool() && QMetaObject::invokeMethod(action,"click");
     };
+    const auto restoreFirstDeck=[&]{
+        const auto before=editor->data();
+        auto *prompt=window->findChild<QObject *>("restoreSideDialog");
+        return prompt && click("resetSideButton")
+            && QTest::qWaitFor([&]{return prompt->property("opened").toBool();})
+            && editor->data()==before && click("confirmSideRestore")
+            && QTest::qWaitFor([&]{return !prompt->property("visible").toBool();});
+    };
     const auto ready=[&](int round=2){
         return QTest::qWaitFor([&]{
             return !room.busy() && session.info().value("gameNumber").toInt()==round-1
@@ -49,9 +57,9 @@ bool checkSideLab(QQuickWindow *window,SideRoom& room,ClientController& client,c
     CHECK_STEP(waiting->property("visible").toBool())
     CHECK_STEP(click("rejectSide") && ready() && exchanged==editor->data())
     CHECK_STEP(click("submitSideButton") && click("acceptSide") && ready(3))
-    CHECK_STEP(exchanged==editor->data() && click("resetSideButton") && initial==editor->data())
+    CHECK_STEP(exchanged==editor->data() && restoreFirstDeck() && initial==editor->data())
     CHECK_STEP(click("presetThird") && ready(3) && initial!=editor->data())
-    CHECK_STEP(click("resetSideButton") && initial==editor->data())
+    CHECK_STEP(restoreFirstDeck() && initial==editor->data())
     window->resize(1100,760);
     CHECK_STEP(click("preset60") && ready() && size("main")==60)
     CHECK_STEP(click("many") && ready() && session.matchOpponentCards().size()==75)
