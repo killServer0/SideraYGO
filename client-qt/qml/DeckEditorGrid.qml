@@ -17,22 +17,38 @@ Item {
     property int warmSlots: 0
     readonly property bool hasSlots: retainSlots || visible || warmSlots > 0
     readonly property var sections: !hasSlots ? [] : opening ? opening.sections : editor.sections
-    readonly property int gap: height >= 760 ? 5 : 4
-    readonly property int inset: exchanging ? 7 : 10
-    readonly property int rail: exchanging ? (width < 620 ? 72 : 88) : 0
-    readonly property int heading: exchanging ? 6 : height >= 700 ? 36 : 32
+    readonly property int gap: opening && height >= 760 ? 5 : 4
+    readonly property int inset: 7
+    readonly property int rail: {
+        if (opening) return width < 620 ? 72 : 88
+        if (editor.siding) return Math.round(Math.max(72, Math.min(88, 72 + (width - 600) * 0.1)))
+        return Math.round(Math.max(64, Math.min(88, 64 + (width - 688) * 0.075)))
+    }
+    readonly property int heading: 6
     readonly property int bottomInset: 6
     readonly property int zoneGap: 6
-    // 预留主卡四排、额外与副卡各一排。增减卡片只调整横向步长，换备时各区不会跳动。
+
+    // 组卡与换备按同一窗口比例排布。自定义起手固定按十列卡宽、四行主卡预留位置。
+    readonly property int spanCount: {
+        if (opening || !Window.window) return 10
+        const aspect = Window.window.width / Math.max(1, Window.window.height)
+        return aspect < 0.69 ? 5 : aspect < 0.93 ? 6 : aspect < 1.17 ? 7 : aspect < 1.46 ? 8 : 10
+    }
+    readonly property int mainRows: Math.ceil(40 / spanCount)
+    readonly property int otherRows: spanCount === 10 ? 1 : spanCount >= 7 ? 2 : 3
+    readonly property int totalRows: mainRows + 2 * otherRows
+    // 各区行数不随张数变化，超量时只压缩横向步长。
+    readonly property int rowGaps: totalRows - 3
     readonly property int available: height - 3 * (heading + bottomInset) - 2 * zoneGap
-    readonly property int maximumCard: Math.floor(Math.floor((available - 3 * gap) / 6) * 177 / 254)
-    // 仅普通组卡用此值决定宽度。换备的数量栏反过来依赖宽度，退出换备时不能参与计算。
-    readonly property int maximumSpan: 2 * inset + maximumCard * 10 + 9 * gap
-    readonly property int tileWidth: Math.max(10, Math.min(maximumCard, Math.floor((width - rail - 2 * inset - 9 * gap) / 10)))
+    readonly property int maximumCard: Math.floor(Math.floor((available - rowGaps * gap) / totalRows) * 177 / 254)
+    readonly property int tileWidth: Math.max(10, Math.min(maximumCard,
+        Math.floor((width - rail - 2 * inset - (spanCount - 1) * gap) / spanCount)))
     readonly property int tileHeight: Math.round(tileWidth * 254 / 177)
-    readonly property int rowGap: Math.max(gap, Math.min(9, Math.floor((available - 6 * tileHeight) / 3)))
-    readonly property int spare: Math.max(0, available - 6 * tileHeight - 3 * rowGap)
-    readonly property int shortSection: heading + tileHeight + bottomInset + Math.floor(spare / 4)
+    readonly property int rowGap: Math.max(gap, Math.min(opening ? 9 : 14,
+        Math.floor((available - totalRows * tileHeight) / rowGaps)))
+    readonly property int spare: Math.max(0, available - totalRows * tileHeight - rowGaps * rowGap)
+    readonly property int shortSection: heading + otherRows * tileHeight + (otherRows - 1) * rowGap
+        + bottomInset + Math.floor(spare / 4)
 
     function cardAt(zone, index) { return groups.itemAt(zone)?.tiles.itemAt(index) }
 
@@ -103,82 +119,62 @@ Item {
             width: grid.width
             height: index === 0 ? grid.height - 2 * (grid.shortSection + grid.zoneGap) : grid.shortSection
             y: index === 0 ? 0 : grid.height - height - (2 - index) * (height + grid.zoneGap)
-            color: drop.containsDrag ? Theme.chatOwn : "#26061325"
+            color: drop.containsDrag ? Theme.chatOwn : grid.opening ? "#26061325" : "transparent"
             radius: 3
             border.color: drop.containsDrag ? accent : "transparent"
 
-            Rectangle {
-                visible: grid.exchanging
-                x: 1; y: 1; height: parent.height - 2; width: grid.rail
-                radius: 2
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: Qt.alpha(section.accent, 0.15) }
-                    GradientStop { position: 1; color: "transparent" }
-                }
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 3
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: section.modelData.name
-                        color: section.accent; font.pixelSize: 13; font.bold: true
-                    }
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 3
-                        Label {
-                            objectName: "exchangeCount-" + section.index
-                            text: section.modelData.cards.length
-                            color: section.modelData.targetCount !== undefined && section.modelData.targetCount !== section.modelData.cards.length
-                                   ? Theme.error : Theme.text
-                            font.pixelSize: 20; font.bold: true
-                        }
-                        Label {
-                            visible: section.modelData.targetCount !== undefined
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "/ " + (section.modelData.targetCount ?? "")
-                            color: Theme.muted; font.pixelSize: 13
-                        }
-                    }
+            Loader {
+                anchors.fill: parent
+                sourceComponent: grid.opening ? practiceBand : editorBand
+            }
+            Component {
+                id: editorBand
+                DeckZoneBand {
+                    zone: section.modelData
+                    zoneIndex: section.index
+                    zoneColor: section.accent
+                    railWidth: grid.rail
+                    railEnd: cards.x
                 }
             }
-
-            Row {
-                visible: !grid.exchanging
-                x: grid.inset + 2
-                height: grid.heading - 6
-                spacing: 9
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 3; height: 14; radius: 1; color: section.accent }
-                Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.name; color: Theme.text; font.pixelSize: 14; font.bold: true }
-                Label { anchors.verticalCenter: parent.verticalCenter; text: section.modelData.cards.length; color: section.accent; font.pixelSize: 16; font.bold: true }
-            }
-            Row {
-                visible: !grid.exchanging && section.index === 0
-                anchors.right: parent.right
-                anchors.rightMargin: grid.inset + 2
-                height: grid.heading - 6
-                spacing: 16
-                Repeater {
-                    model: ["怪兽", "魔法", "陷阱"]
-                    delegate: Label {
-                        required property int index
-                        required property string modelData
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: modelData + "  " + section.modelData.cards.filter(c => c.type & (1 << index)).length
-                        color: ["#e1bd92", Theme.own, "#e5aeca"][index]
-                        font.pixelSize: 12
+            Component {
+                id: practiceBand
+                Item {
+                    Rectangle {
+                        x: 1; y: 1; height: parent.height - 2; width: grid.rail
+                        radius: 2
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: Qt.alpha(section.accent, 0.15) }
+                            GradientStop { position: 1; color: "transparent" }
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: section.modelData.name
+                                color: section.accent; font.pixelSize: 13; font.bold: true
+                            }
+                            Label {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                objectName: "exchangeCount-" + section.index
+                                text: section.modelData.cards.length
+                                color: Theme.text; font.pixelSize: 20; font.bold: true
+                            }
+                        }
                     }
                 }
             }
             Flickable {
                 id: cards
                 objectName: grid.opening ? ["practiceOpeningMainGrid","practiceOpeningExtraGrid","practiceOpeningSideGrid"][section.index] : "editorZone-" + section.index
-                readonly property int columns: Geometry.deckColumns(section.modelData.cards.length, section.index === 0, grid.exchanging)
+                readonly property int rows: section.index === 0 ? grid.mainRows : grid.otherRows
+                readonly property int columns: Math.max(grid.spanCount, Math.ceil(section.modelData.cards.length / rows))
                 readonly property real step: Geometry.deckStep(width, grid.tileWidth, columns)
                 readonly property int cellHeight: grid.tileHeight + grid.rowGap
-                width: grid.tileWidth * 10 + grid.gap * 9
-                height: cellHeight * (section.index === 0 ? 4 : 1) - grid.rowGap
+                width: grid.tileWidth * grid.spanCount + grid.gap * (grid.spanCount - 1)
+                height: cellHeight * rows - grid.rowGap
                 x: Math.round((parent.width + grid.rail - width) / 2)
                 y: grid.heading + Math.max(0, Math.floor((parent.height - grid.heading - grid.bottomInset - height) / 2))
                 // 自定义起手的主卡始终排在四行内，选中框可伸入四周留白。
@@ -322,84 +318,6 @@ Item {
                 color: section.accent
                 z: 2000
             }
-        }
-    }
-
-    ToolButton {
-        id: helpButton
-        objectName: "deckShortcutButton"
-        x: 102
-        y: (grid.heading - 6 - height) / 2
-        width: 30; height: Math.min(30, grid.heading - 6)
-        visible: !grid.exchanging
-        onVisibleChanged: if (!visible) shortcuts.close()
-        Accessible.name: "组卡快捷键"
-        ToolTip.visible: hovered && !shortcuts.visible
-        ToolTip.text: "组卡快捷键"
-        background: Rectangle {
-            anchors.centerIn: parent
-            width: 21; height: 21; radius: 2
-            color: helpButton.hovered || shortcuts.visible ? Theme.buttonHover : Theme.button
-            border.color: helpButton.hovered || helpButton.visualFocus || shortcuts.visible ? Theme.own : Theme.border
-        }
-        contentItem: Text {
-            text: "?"
-            font.pixelSize: 15; font.bold: true
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            color: Theme.own
-        }
-        onClicked: shortcuts.open()
-    }
-    Popup {
-        id: shortcuts
-        closePolicy: parent?.Window.window?.popupPolicy ?? (Popup.CloseOnEscape | Popup.CloseOnPressOutside)
-        objectName: "deckShortcutPopup"
-        x: helpButton.x
-        y: grid.heading
-        width: 390
-        padding: 16
-        focus: true
-        modal: true
-        dim: false
-        background: AstralGlass { floating: true; tintOpacity: 0.90 }
-        component Hint: Row {
-            id: hint
-            required property string keyText
-            required property string action
-            spacing: 14
-            Rectangle {
-                width: 104; height: 26; radius: 6
-                color: Theme.button
-                border.color: Theme.borderSoft
-                Text { anchors.centerIn: parent; text: hint.keyText; color: Theme.own; font.pixelSize: 13; font.bold: true }
-            }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: hint.action; color: Theme.text; font.pixelSize: 14 }
-        }
-        contentItem: Column {
-            spacing: 8
-            Item {
-                width: parent.width; height: 26
-                Label { anchors.verticalCenter: parent.verticalCenter; text: "组卡快捷键"; color: Theme.text; font.pixelSize: 17; font.bold: true }
-                IconAction {
-                    objectName: "closeDeckShortcuts"
-                    anchors.right: parent.right
-                    width: 26; height: 26; iconSize: 16
-                    text: "关闭快捷键说明"; symbol: "close"
-                    onClicked: shortcuts.close()
-                }
-            }
-            Label { text: "卡组内"; color: Theme.gold; font.pixelSize: 13; font.bold: true }
-            Hint { keyText: "中键"; action: "在原卡旁复制一张（最多三张）" }
-            Hint { keyText: "右键"; action: "移除一张" }
-            Hint { keyText: "Shift + 左键"; action: "主卡组或额外卡组 ↔ 副卡组" }
-            Hint { keyText: "拖动"; action: "调整顺序或移动到目标区域" }
-            Hint { keyText: "Ctrl + Z"; action: "撤销上一步" }
-            Rectangle { width: parent.width; height: 1; color: Theme.borderSoft }
-            Label { text: "检索结果"; color: Theme.gold; font.pixelSize: 13; font.bold: true }
-            Hint { keyText: "左键"; action: "加入主卡组或额外卡组" }
-            Hint { keyText: "右键"; action: "加入副卡组" }
-            Hint { keyText: "拖动"; action: "加入目标区域" }
         }
     }
 }

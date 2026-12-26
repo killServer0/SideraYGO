@@ -326,11 +326,54 @@ Item {
             testDriver.pressEscape(menu.contentItem)
             tryCompare(menu,"visible",false)
         }
+        function test_hintLayout_data() {
+            return [
+                {tag:"small", width:960, height:540, columns:4},
+                {tag:"compact", width:1024, height:768, columns:4},
+                {tag:"portrait", width:1080, height:1920, columns:4},
+                {tag:"full", width:1920, height:1080, columns:4},
+                {tag:"oneMore", width:1921, height:1080, columns:4},
+                {tag:"maximized", width:2560, height:1370, columns:4},
+                {tag:"wide", width:2250, height:1080, columns:5},
+                {tag:"ultrawide", width:3440, height:1440, columns:6}
+            ]
+        }
+        function test_hintLayout(data) {
+            const w=ui.width, h=ui.height
+            try {
+                ui.width=data.width; ui.height=data.height
+                waitForRendering(ui.contentItem)
+                const grid=item("deckCardGrid"), pane=item("deckSearchPane"), results=item("deckSearchResults")
+                const guide=item("deckCardHints"), search=item("deckSearchHints")
+                const hints=item("deckHintItems"), buttons=item("searchHintItems")
+                const copy=item("deckCopyHint"), help=item("deckShortcutButton")
+                verify(guide.visible && search.visible && copy.visible && help.visible)
+                compare(copy.keyName,"中键")
+                compare(copy.label,"复制一张")
+                compare(copy.x,0)
+                compare(guide.x,grid.x)
+                compare(guide.width,grid.width)
+                compare(search.x,pane.x)
+                compare(search.width,pane.width)
+                compare(results.columns,data.columns)
+                verify(hints.x+hints.width<=help.x && help.x+help.width<=guide.width)
+                verify(buttons.x>=0 && buttons.x+buttons.width<=search.width)
+                compare(guide.mapToItem(grid,0,0).y,grid.height)
+                verify(results.mapToItem(search,0,results.height).y<=0)
+                verify(guide.mapToItem(ui.contentItem,0,guide.height).y<=ui.height)
+                if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/deck-hints-"+data.tag+".png")
+            } finally {
+                ui.width=w; ui.height=h
+                waitForRendering(ui.contentItem)
+            }
+        }
         function test_shortcutHelp() {
             const button = item("deckShortcutButton"), popup = item("deckShortcutPopup")
             mouseClick(button)
             tryCompare(popup, "opened", true)
             waitForRendering(ui.contentItem)
+            verify(popup.contentItem.mapToItem(button,0,popup.contentItem.height).y<=0)
+            verify(popup.contentItem.mapToItem(ui.contentItem,0,0).y>=0)
             if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory+"/deck-shortcuts.png")
             mouseClick(findChild(popup.contentItem, "closeDeckShortcuts"))
             tryCompare(popup, "opened", false)

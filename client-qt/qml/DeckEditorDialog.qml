@@ -168,33 +168,6 @@ FocusScope {
         target: dialog.session
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
-    component SideButton: UiButton {
-        id: action
-        required property string symbol
-        Layout.preferredHeight: 36
-        Layout.preferredWidth: primary ? 122 : Math.max(86, implicitWidth)
-        contentItem: Item {
-            implicitWidth: caption.implicitWidth
-            implicitHeight: caption.implicitHeight
-            Row {
-                id: caption
-                anchors.centerIn: parent
-                spacing: 7
-                ControlIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 19; height: 19
-                    kind: action.symbol
-                    ink: !action.enabled ? Theme.disabledText : action.primary ? action.labelInk : Theme.accent(action.Window.window)
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: action.text
-                    font: action.font
-                    color: action.labelInk
-                }
-            }
-        }
-    }
     component Choice: ComboBox {
         popup.closePolicy: Window.window?.windowDisplay?.dismissOnPress === false ? Popup.CloseOnEscape
             : Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
@@ -233,6 +206,8 @@ FocusScope {
         anchors.fill: editorContent
         anchors.margins: -12
         floating: true
+        DeckDivider { x: 12; y: 43; width: parent.width-24; mid: 0.09; strength: 0.53 }
+        Rectangle { x: 12; y: parent.height-53; width: parent.width-24; height: 1; color: Theme.glassLine }
     }
     // 拖动中的卡片独立悬浮，不能成为 ColumnLayout 的新行。
     Item { id: floatingCards; anchors.fill: parent; z: 1 }
@@ -285,7 +260,8 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 12
         // 超宽牌桌上让数量、卡片和操作栏仍靠在一起。
-        anchors.leftMargin: dialog.editor.siding ? Math.max(12, Math.round((dialog.width - dialog.height * 1.16) / 2)) : 12
+        readonly property real maximumWidth: dialog.editor.siding ? dialog.height * 1.16 : 2000
+        anchors.leftMargin: Math.max(12, Math.round((dialog.width - maximumWidth) / 2))
         anchors.rightMargin: anchors.leftMargin
         spacing: 10
 
@@ -463,7 +439,7 @@ FocusScope {
                 hint: "撤销上一步  Ctrl+Z"; enabled: dialog.editor.canUndo
                 onClicked: dialog.editor.undo()
             }
-            IconAction { symbol: "sort"; text: "排序"; caption: true; onClicked: dialog.editor.sort() }
+            DeckAction { inToolbar: true; symbol: "sort"; text: "排序"; onClicked: dialog.editor.sort() }
             Rectangle { implicitWidth: 1; implicitHeight: 20; color: Theme.border }
             IconAction { visible: !dialog.fromReplay; symbol: "new"; caption: true; text: "新建"; hint: "新建卡组"; onClicked: dialog.withSavedDraft(() => dialog.editor.clear()) }
             IconAction {
@@ -498,9 +474,9 @@ FocusScope {
                 symbol: "save-as"; primary:dialog.unsavedRank; caption:true; text:dialog.unsavedRank ? "保存到本地" : "另存为"; hint: "另存为新卡组"
                 onClicked: libraryDialog.show("copy")
             }
-            IconAction {
+            DeckAction {
                 objectName: "saveDeckButton"; visible:!dialog.unsavedRank
-                text: "保存"; symbol: "save"; caption: true; primary: enabled
+                text: "保存"; symbol: "save"; inToolbar: true
                 enabled: dialog.editor.dirty && (!!String(dialog.editor.file) || editorToolbar.hasCards)
                 onClicked: {
                     if (!String(dialog.editor.file)) libraryDialog.show("save")
@@ -514,7 +490,11 @@ FocusScope {
             visible: dialog.editor.siding
             spacing: 16
             Layout.minimumHeight: 26; Layout.maximumHeight: 26
-            Label { text: "局间换备"; font.pixelSize: 18; font.bold: true; color: Theme.text }
+            RowLayout {
+                spacing: 8
+                DeckZoneIcon { glyph: 3; Layout.preferredWidth: 24; Layout.preferredHeight: 24; tone: Theme.accent(Window.window) }
+                Label { text: "局间换备"; font.pixelSize: 18; font.bold: true; color: Theme.text }
+            }
             Label {
                 objectName: "sideHint"
                 Layout.fillWidth: true
@@ -527,11 +507,9 @@ FocusScope {
                 ToolTip.visible: sideHintHover.hovered && (truncated || !!dialog.editor.sideHint)
                 ToolTip.text: warning || dialog.editor.sideHint || text
             }
-            IconAction {
+            DeckAction {
                 objectName: "resetSideButton"
-                symbol: "reset"; text: "重置"; hint: ""
-                caption: true; dangerous: true; compactCaption: true
-                iconSize: 17; Layout.preferredHeight: 26
+                symbol: "reset"; text: "重置"
                 enabled: !dialog.session.sideSubmitted
                 onClicked: dialog.editor.resetSide()
             }
@@ -542,10 +520,10 @@ FocusScope {
             Layout.fillHeight: true
             Layout.minimumHeight: 0
             readonly property int spacing: 10
-            // 按十列卡图给卡组预留宽度，多于十列时横向叠放。
-            readonly property int minimumDeckWidth: 10 * 51 + 9 * 5 + 20
-            readonly property int searchWidth: Math.min(width - previewPane.width - 2 * spacing - minimumDeckWidth,
-                                                       Math.max(352, Math.round(width * 0.25)))
+            // 先给检索留够四列和进阶筛选。牌表达到 1080 后，余量再分给检索。
+            readonly property real freeWidth: width - previewPane.width - 2 * spacing
+            readonly property int searchWidth: Math.max(freeWidth - 1080,
+                352 + Math.round(Math.max(0, width - 1480) * 0.205))
 
             CardInformationPanel {
                 id: previewPane
@@ -556,17 +534,22 @@ FocusScope {
                 height: parent.height
                 width: Math.round(Math.min(parent.width * 0.19, height * 0.41))
             }
+            AstralGlass {
+                visible: !dialog.editor.siding
+                x: deckAreas.x; width: deckAreas.width; height: parent.height
+                tintOpacity: Theme.glassReadOpacity
+            }
             DeckEditorGrid {
                 id: deckAreas
+                objectName: "deckCardGrid"
                 origins: dialog.origins
                 travel: dialog.reveal
                 retainSlots: dialog.keepGrid
                 warmSlots: dialog.warmSlots
                 x: dialog.editor.siding ? 0 : previewPane.width + editorBody.spacing
-                height: parent.height
+                height: parent.height - (dialog.editor.siding ? 0 : deckHints.height)
                 width: dialog.editor.siding ? parent.width
-                    : Math.max(360, Math.min(Math.floor(maximumSpan),
-                    parent.width - x - editorBody.searchWidth - editorBody.spacing))
+                    : Math.max(360, editorBody.freeWidth - editorBody.searchWidth)
                 editor: dialog.editor
                 dragLayer: floatingCards
                 enabled: !dialog.session.sideSubmitted
@@ -574,6 +557,7 @@ FocusScope {
             }
             AstralGlass {
                 id: searchPane
+                objectName: "deckSearchPane"
                 visible: !dialog.editor.siding
                 x: deckAreas.x + deckAreas.width + editorBody.spacing
                 width: Math.max(0, parent.width - x)
@@ -585,7 +569,8 @@ FocusScope {
                     transformOrigin: Item.TopLeft
                     x: 10; y: 10
                     width: (searchPane.width - 20) / scale
-                    height: (searchPane.height - 20) / scale
+                    // 底栏只占用结果区的高度，不改变筛选器倍率和检索列数。
+                    height: (deckAreas.height - 20) / scale
                     spacing: 7
                     DeckSearchFilters {
                         id: filters
@@ -616,9 +601,12 @@ FocusScope {
                         clip: true
                         // 相同数量的结果直接换内容，不销毁首屏全部卡位。
                         model: dialog.matches.length
-                        readonly property int columns: Math.max(2, Math.floor(width / 82))
+                        // 预留滚动条，给卡图限宽，避免刚好换列时卡图尺寸突变。
+                        readonly property int columns: Math.max(4, Math.floor((width - 8) / 84))
                         cellWidth: Math.max(1, Math.floor((width - 8) / columns))
-                        cellHeight: Math.round((cellWidth - 8) * 254 / 177) + 26
+                        readonly property int artWidth: Math.max(1, Math.min(82, cellWidth - 8))
+                        readonly property int artInset: Math.round((cellWidth - artWidth) / 2)
+                        cellHeight: Math.round(artWidth * 254 / 177) + 26
                         boundsBehavior: Flickable.StopAtBounds
                         ScrollBar.vertical: SideraScrollBar {}
                         Label {
@@ -638,9 +626,9 @@ FocusScope {
                             radius: 5
                             Item {
                                 id: searchProxy
-                                width: results.cellWidth - 8
+                                width: results.artWidth
                                 height: results.cellHeight - 26
-                                x: 4; y: 4; z: 1000
+                                x: results.artInset; y: 4; z: 1000
                                 property int fromZone: -1
                                 property int fromIndex: -1
                                 // 防抖检索在按住或拖动期间返回时，手里的卡面和落牌卡号保持一致。
@@ -686,7 +674,11 @@ FocusScope {
                                 property var pressedCard: null
                                 onPressed: pressedCard = result.card
                                 onEntered: Window.window.previewOnHover(searchMouse, () => dialog.preview = result.modelData)
-                                onReleased: { if (drag.active) searchProxy.Drag.drop(); searchProxy.x = 4; searchProxy.y = 4 }
+                                onReleased: {
+                                    if (drag.active) searchProxy.Drag.drop()
+                                    searchProxy.x = Qt.binding(() => results.artInset)
+                                    searchProxy.y = 4
+                                }
                                 onClicked: event => {
                                     if (!searchProxy.code || searchProxy.code !== result.modelData.code) return
                                     dialog.forceActiveFocus()
@@ -696,6 +688,14 @@ FocusScope {
                         }
                     }
                 }
+            }
+            DeckQuickHints {
+                id: deckHints
+                visible: !dialog.editor.siding
+                grid: deckAreas
+                search: searchPane
+                width: parent.width
+                anchors.bottom: parent.bottom
             }
         }
         Label {
@@ -709,10 +709,9 @@ FocusScope {
         RowLayout {
             visible: dialog.editor.siding
             spacing: 8
-            SideButton { objectName: "sortSideButton"; symbol: "sort"; text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
+            DeckAction { objectName: "sortSideButton"; symbol: "sort"; text: "排序"; enabled: !dialog.session.sideSubmitted; onClicked: dialog.editor.sort() }
             Item { Layout.fillWidth: true }
-            SideButton {
-                primary: true
+            DeckAction {
                 objectName: "submitSideButton"
                 symbol: "confirm"; text: "换备完成"
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted

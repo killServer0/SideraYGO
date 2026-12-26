@@ -913,8 +913,8 @@ Item {
             for(const count of [40,41,42,43,47,60]) {
                 while(client.deckEditor.data.main.length<count)verify(client.deckEditor.add(89631139,0))
                 dialog.open()
-                for(const size of [[1100,760],[1440,940],[1920,1080]]) {
-                    ui.width=size[0];ui.height=size[1]
+                for(const [width,height,span,mainRows,sideRows] of [[1100,760,8,5,2],[1440,940,10,4,1],[1920,1080,10,4,1]]) {
+                    ui.width=width;ui.height=height
                     waitForRendering(ui.contentItem)
                     verify(!item("chatPanel").visible && !item("centerOverlay").visible)
                     const results=item("deckSearchResults")
@@ -924,18 +924,20 @@ Item {
                         const first=item("editorCardMouse-"+zone+"-0"),last=item("editorCardMouse-"+zone+"-"+(total-1))
                         verify(first.width>=40)
                         compare(first.width,item("editorCardMouse-0-0").width)
-                        const columns=zone===0?Math.ceil(total/4):15
+                        const rows=zone===0?mainRows:sideRows
+                        const columns=Math.max(span,Math.ceil(total/rows))
+                        compare(grid.rows,rows)
                         compare(grid.columns,columns)
                         const card=i=>item("editorCard-"+zone+"-"+i)
                         const corner=last.mapToItem(grid,last.width,last.height)
                         verify(corner.x<=grid.width+0.01 && corner.y<=grid.height+0.01 && grid.contentHeight<=grid.height+1,"卡组应完整可见")
                         compare(card(total-1).x,card((total-1)%columns).x,"末排与首排对齐")
-                        if(zone===0){
-                            compare(card(columns*3).x,0)
-                            compare(card(total-1).y,card(columns*3).y)
-                        }
-                        if(columns===10)verify(card(1).x-first.width>=3 && card(1).x-first.width<=5)
-                        if(columns===15){
+                        const lastRow=columns*(rows-1)
+                        compare(card(lastRow).x,0)
+                        compare(card(total-1).y,card(lastRow).y)
+                        if(columns===span)verify(card(1).x-first.width>=3 && card(1).x-first.width<=5)
+                        if(columns>span)verify(card(1).x<first.width)
+                        if(columns===15 || (span===8 && columns===12)){
                             verify(card(1).x<first.width && card(1).x>=first.width*0.65)
                             mouseMove(first,first.width-3,first.height/2)
                             tryCompare(item("editorCardMouse-"+zone+"-1"),"containsMouse",true)
@@ -10702,6 +10704,7 @@ Item {
             const sort=item("sortSideButton"),reset=item("resetSideButton")
             compare(reset.text,"重置")
             verify(reset.dangerous)
+            verify(!item("deckQuickHints").visible && !item("deckShortcutButton").visible)
             function restoreFirstDeck() {
                 mouseClick(reset)
                 compare(client.deckEditor.data,deck,"单击重置直接恢复 G1 的主卡组、额外卡组和副卡组及其顺序")
@@ -10715,8 +10718,8 @@ Item {
                 mouseClick(card(zone,i),5,5,Qt.LeftButton,Qt.ShiftModifier)
                 waitForRendering(ui.contentItem)
             }
-            for(const size of [[2560,1377],[1100,760]]) {
-                ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+            for(const [width,height,compact] of [[1100,760,true],[2560,1377,false]]) {
+                ui.width=width;ui.height=height;waitForRendering(ui.contentItem)
                 const bounds=positions(),main=item("editorZone-0"),extra=item("editorZone-1"),side=item("editorZone-2")
                 const [sx,sy,sw,sh]=boundsOf(sort,dialog),[rx,ry,rw,rh]=boundsOf(reset,dialog)
                 const [tx,ty,tw]=boundsOf(submit,dialog)
@@ -10724,17 +10727,26 @@ Item {
                 verify(Math.abs(rx+rw-tx-tw)<1,"重置与换备完成右侧对齐")
                 verify(sx+sw<dialog.width/2 && sy===ty && sy>=bounds[2][1]+bounds[2][3],"排序独占左下角")
                 compare(card(0,0).width,card(1,0).width);compare(card(1,0).width,card(2,0).width)
-                verify(main.step>card(0,0).width && extra.step<card(1,0).width && side.step<card(2,0).width)
+                verify(main.step>card(0,0).width)
+                if (compact) {
+                    compare(main.columns,8)
+                    verify(extra.step>card(1,0).width && side.step>card(2,0).width)
+                    verify(card(1,14).mapToItem(extra,0,0).y>card(1,0).height)
+                    verify(card(2,14).mapToItem(side,0,0).y>card(2,0).height)
+                } else {
+                    compare(main.columns,10)
+                    verify(extra.step<card(1,0).width && side.step<card(2,0).width)
+                }
                 compare(client.deckEditor.sections.map(s=>s.targetCount),[40,15,15])
-                shift(2,0);tryCompare(main,"columns",11);verify(!submit.enabled)
+                shift(2,0);tryCompare(main,"columns",compact?9:11);verify(!submit.enabled)
                 compare(item("exchangeCount-0").text,"41")
                 compare(boundsOf(reset,dialog),[rx,ry,rw,rh],"换备提示不挤动重置入口")
                 verify(reset.enabled)
                 compare(positions(),bounds)
-                compare(card(0,40).mapToItem(main,0,0).y,card(0,33).mapToItem(main,0,0).y)
-                compare(card(0,40).mapToItem(main,0,0).x,card(0,7).mapToItem(main,0,0).x)
+                compare(card(0,40).mapToItem(main,0,0).y,card(0,compact?36:33).mapToItem(main,0,0).y)
+                compare(card(0,40).mapToItem(main,0,0).x,card(0,compact?4:7).mapToItem(main,0,0).x)
                 verify(main.contentHeight<=main.height && main.step<card(0,0).width)
-                shift(2,0);tryCompare(extra,"columns",16)
+                shift(2,0);tryCompare(extra,"columns",compact?8:16)
                 compare(client.deckEditor.data.extra[15],23995346)
                 verify(extra.contentHeight<=extra.height);compare(positions(),bounds)
                 wait(150)
