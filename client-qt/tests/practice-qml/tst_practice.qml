@@ -139,8 +139,9 @@ Item {
                 fuzzyCompare(origin.y,point.y,1,"光束应跟随盒背的出光点")
             }
             checkSource()
-            fuzzyCompare(projection.width*ui.uiScale,512,1)
-            fuzzyCompare(box.mapToItem(ui.contentItem,box.projectionSource.x,box.projectionSource.y).y,548,2)
+            // 1440 × 940 的双栏首页，牌桌要在排行和观战之间留出边距。
+            fuzzyCompare(projection.width*ui.uiScale,502.5,1)
+            fuzzyCompare(box.mapToItem(ui.contentItem,box.projectionSource.x,box.projectionSource.y).y,540,2)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
             mouseClick(item("practiceRandomStart"))
             tryVerify(()=>client.session.practiceMode,15000)
@@ -152,9 +153,16 @@ Item {
             wait(60)
             verify(item("practicePreparation").opacity<1)
             verify(item("homeDeckProjection").opacity<1)
+            const retractingCorner=point(0,720)
+            // 两栏先淡出，牌桌随之放大。布局交接时应对齐已经放大的牌桌。
+            transition.entryProgress=0.24
+            waitForRendering(ui.contentItem)
+            const expanded=point(500,360),expandedCorner=point(0,720)
+            verify(corner.x>retractingCorner.x && retractingCorner.x>expandedCorner.x)
+            verify(corner.y<retractingCorner.y && retractingCorner.y<expandedCorner.y)
             transition.entryProgress=0.275
             wait(100)
-            for(const [p,q] of [[point(500,360),start],[point(0,720),corner]]){
+            for(const [p,q] of [[point(500,360),expanded],[point(0,720),expandedCorner]]){
                 fuzzyCompare(p.x,q.x,1,"布局交接时横向不跳位")
                 fuzzyCompare(p.y,q.y,1,"同一张牌桌连续移动")
             }
@@ -174,8 +182,8 @@ Item {
             tryVerify(()=>!client.engine.busy && client.session.info.phase===4,15000)
             wait(100)
             const end=point(500,360)
-            verify((midway.y-start.y)*(midway.y-end.y)<0,"镜头在两个实际端点之间移动")
-            for(const center of [start,midway,end])
+            verify((midway.y-expanded.y)*(midway.y-end.y)<0,"镜头在两个实际端点之间移动")
+            for(const center of [start,expanded,midway,end])
                 fuzzyCompare(center.x,ui.contentItem.width/2,1,"左右栏等宽，进场时牌桌保持水平居中")
             compare(item("tabletopCameraRig").scale,1)
             compare(item("centerOverlay").opacity,1)
@@ -195,14 +203,14 @@ Item {
             wait(60)
             fuzzyCompare(point(500,360).y,midway.y,1,"进退使用同一条镜头曲线")
             fuzzyCompare(point(500,360).x,ui.contentItem.width/2,1,"退场时牌桌保持水平居中")
-            verify((duelCenter.y-point(500,360).y)*(start.y-point(500,360).y)<0)
+            verify((duelCenter.y-point(500,360).y)*(expanded.y-point(500,360).y)<0)
             verify(!box.visible && !ui.preparingPractice)
             capture("return-middle")
             fuzzyCompare(transparency(),midwayTransparency,0.003)
             transition.progress=0.725
             wait(60)
             verify(box.visible && !ui.preparingPractice)
-            fuzzyCompare(point(0,720).y,corner.y,1)
+            fuzzyCompare(point(0,720).y,expandedCorner.y,1)
             // 刚切回首页布局时卡盒还在上移，不能把这一帧的光源留到动画结束。
             transition.progress=0.755
             wait(60)
@@ -210,7 +218,8 @@ Item {
             transition.progress=0.84
             wait(60)
             verify(ui.preparingPractice && projection.opacity>0 && projection.opacity<1)
-            fuzzyCompare(point(0,720).y,corner.y,1)
+            fuzzyCompare(point(0,720).x,retractingCorner.x,1)
+            fuzzyCompare(point(0,720).y,retractingCorner.y,1)
             checkSource()
             capture("return-home")
             returning.complete()
@@ -219,6 +228,9 @@ Item {
             capture("returned")
             compare(transparency(),0)
             fuzzyCompare(point(500,360).x,ui.contentItem.width/2,1,"回到首页时牌桌保持水平居中")
+            fuzzyCompare(point(500,360).y,start.y,1)
+            fuzzyCompare(point(0,720).x,corner.x,1)
+            fuzzyCompare(point(0,720).y,corner.y,1)
             checkSource()
         }
         function test_returnFromReplay(){
