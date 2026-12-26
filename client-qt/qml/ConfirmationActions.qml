@@ -7,7 +7,6 @@ RowLayout {
     id: actions
     property string cancelText: "返回"
     property string cancelName: ""
-    property string confirmName: ""
     required property string confirmText
     required property string confirmIcon
     property bool confirmEnabled: true
@@ -39,7 +38,6 @@ RowLayout {
         onClicked: actions.canceled()
     }
     Choice {
-        objectName: actions.confirmName
         symbol: actions.confirmIcon
         text: actions.confirmText
         dangerous: true

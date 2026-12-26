@@ -529,11 +529,11 @@ FocusScope {
             }
             IconAction {
                 objectName: "resetSideButton"
-                symbol: "reset"; text: "恢复首局牌表"
+                symbol: "reset"; text: "重置"; hint: ""
                 caption: true; dangerous: true; compactCaption: true
                 iconSize: 17; Layout.preferredHeight: 26
-                enabled: restoreSideDialog.canRestore
-                onClicked: restoreSideDialog.open()
+                enabled: !dialog.session.sideSubmitted
+                onClicked: dialog.editor.resetSide()
             }
         }
         Item {
@@ -717,30 +717,6 @@ FocusScope {
                 symbol: "confirm"; text: "换备完成"
                 enabled: dialog.editor.sideValid && !dialog.session.sideSubmitted
                 onClicked: dialog.session.submitDeckData(dialog.editor.data)
-            }
-        }
-    }
-    AnimatedDialog {
-        id: restoreSideDialog
-        objectName: "restoreSideDialog"
-        readonly property bool canRestore: dialog.visible && dialog.editor.siding && !dialog.session.sideSubmitted
-        onCanRestoreChanged: if (!canRestore) close()
-        confirmation: true; modal: true; focus: true
-        width: 352; title: "恢复首局牌表？"
-        onAccepted: if (canRestore) dialog.editor.resetSide()
-        ColumnLayout {
-            width: parent.width; spacing: 16
-            Label {
-                Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
-                text: "本场比赛的换备调整将全部丢失。"
-                color: Theme.secondary; font.pixelSize: 15
-            }
-            ConfirmationActions {
-                cancelName: "cancelSideRestore"; cancelText: "继续换备"
-                confirmName: "confirmSideRestore"; confirmText: "确认恢复"; confirmIcon: "reset"
-                confirmEnabled: restoreSideDialog.canRestore
-                onCanceled: restoreSideDialog.close()
-                onConfirmed: restoreSideDialog.accept()
             }
         }
     }
