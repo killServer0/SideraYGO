@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE void setActive(bool active);
     Q_INVOKABLE void retry();
     Q_INVOKABLE void refreshRooms();
+    Q_INVOKABLE void setVisibleRooms(const QStringList& ids);
     bool setRanking(const QJsonObject& first,const QJsonObject& second);
     bool setArenaRanking(const QJsonArray& list);
     void setArenaRating(const QString& name,const QJsonObject& data);
@@ -53,6 +54,7 @@ private:
     QElapsedTimer age_,roomAge_;
     QNetworkAccessManager network_;
     QMap<QString,QJsonObject> rooms_;
+    QStringList visibleRooms_;
     QVariantList players_,games_;
     QHash<QString,QVariantMap> scores_,top100_;
     QCache<QString,Rating> ratings_{128};

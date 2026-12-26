@@ -33,6 +33,7 @@ Item {
                                            : "040005401f0000401f00002800000028000000")
             tryVerify(() => session.info.gameNumber === 1 && !findChild(ui, "homeTransition").moving)
             const hud = findChild(ui, "fieldStatusPanel")
+            verify(!hud.showRating, "普通房间的参战和观战都不显示竞技分")
             const flag = findChild(hud, "surrenderButton")
             tryCompare(flag, "visible", !watch)
             compare(hud.surrenderHeight, watch ? 0 : 34)
@@ -99,6 +100,51 @@ Item {
             verify(ui.unfinishedDuel)
             testDriver.roomPacket(0x16, "")
             tryCompare(ui, "unfinishedDuel", false)
+        }
+        function test_arenaWatchRatings() {
+            const hud = findChild(ui, "fieldStatusPanel")
+            const ratings = [0, 1].map(i => findChild(hud, "playerRating-" + i))
+            const labels = [0, 1].map(i => findChild(hud, "playerRatingLabel-" + i))
+            const avatars = [0, 1].map(i => findChild(hud, "playerAvatar-" + i))
+            const endpoint = ratings[0].endpoint, avatarEndpoint = avatars[0].endpoint
+            try {
+                for (const avatar of avatars) avatar.endpoint = testDriver.avatarFixtureEndpoint() + "missing-"
+                for (const rating of ratings) rating.endpoint = testDriver.ratingFixtureEndpoint()
+                ui.avatarLookupEnabled = true
+                testDriver.resetAvatarRequests()
+                testDriver.startSideLobby(true, true)
+                tryCompare(session, "joined", true)
+                // 两个本地测试账号 known 和 slow 返回不同的 D.P，后者延迟返回。
+                testDriver.roomPacket(0x20, "6b006e006f0077006e00" + "00".repeat(30) + "00")
+                testDriver.roomPacket(0x20, "73006c006f007700" + "00".repeat(32) + "01")
+                testDriver.sideTransition(true)
+                testDriver.roomPacket(8, "")
+                tryCompare(session, "status", "等待双方换备")
+                tryVerify(() => hud.awaitingGame && !findChild(ui, "homeTransition").moving)
+                for (const rating of ratings) verify(rating.lookupEnabled, "换备中进房也应查询双方 D.P")
+                tryCompare(labels[0], "text", "D.P 1186")
+                tryCompare(labels[1], "text", "D.P 1500")
+                testDriver.roomPacket(1, "041105401f0000401f00002800000028000000")
+                testDriver.roomPacket(1, "2800")
+                testDriver.roomPacket(0x30, "")
+                tryVerify(() => session.watchLive && !findChild(ui, "homeTransition").moving)
+                compare(ratings[0].accountName, "known")
+                compare(ratings[1].accountName, "slow")
+                for (const rating of ratings) verify(rating.lookupEnabled, "竞技观战应查询双方 D.P")
+                tryCompare(labels[0], "text", "D.P 1186")
+                tryCompare(labels[1], "text", "D.P 1500")
+                verify(labels[0].visible && labels[1].visible)
+                for (const name of ["known", "slow"]) compare(testDriver.avatarRequestCount("/rating/" + name), 1)
+                for (const name of ["下方", "上方"]) compare(testDriver.avatarRequestCount("/rating/" + name), 0)
+                if (captureDirectory) {
+                    waitForRendering(ui.contentItem)
+                    grabImage(ui.contentItem).save(captureDirectory + "/spectator.png")
+                }
+            } finally {
+                ui.avatarLookupEnabled = false
+                for (const rating of ratings) rating.endpoint = endpoint
+                for (const avatar of avatars) avatar.endpoint = avatarEndpoint
+            }
         }
         function test_arenaJoinDuringSiding() {
             testDriver.startSideLobby(true,true)

@@ -87,6 +87,12 @@ private slots:
         QVERIFY(ladder.updateRooms({{"event","init"},{"data",rooms}}));
         QCOMPARE(ladder.missingRatings().size(),10);
         QVERIFY(!ladder.missingRatings().contains("A5"));
+        ladder.setVisibleRooms({"5","5","gone"});
+        const auto expanded=ladder.missingRatings();
+        QCOMPARE(expanded.size(),12);
+        QCOMPARE(expanded.mid(0,2),QStringList({"A5","B5"}));
+        ladder.setVisibleRooms({});
+        QCOMPARE(ladder.missingRatings().size(),10);
         const QJsonObject top{{"username","A5"},{"pt",1713.8},{"athletic_win",6},{"athletic_lose",3},{"athletic_draw",1}};
         QVERIFY(ladder.setArenaRanking({top}));
         QVERIFY(!ladder.setArenaRanking({top,top}));
@@ -101,6 +107,11 @@ private slots:
         QVERIFY(!ladder.missingRatings().contains("A4"));
         QVERIFY(!ladder.missingRatings().contains("A5"));
         QVERIFY(ladder.missingRatings().contains("B5"));
+        ladder.setVisibleRooms({"4","5"});
+        QCOMPARE(ladder.missingRatings().size(),11);
+        QVERIFY(ladder.missingRatings().contains("B4"));
+        QVERIFY(!ladder.missingRatings().contains("A5"));
+        ladder.setVisibleRooms({});
         const QJsonObject profile{{"pt",1397},{"arena_rank",289},{"athletic_win",0},{"athletic_lose",5},{"athletic_draw",1}};
         ladder.setArenaRating("A3",profile);
         ladder.setArenaRating("B5",{{"pt",1000},{"arena_rank",0}});

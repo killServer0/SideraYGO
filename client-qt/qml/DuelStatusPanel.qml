@@ -9,6 +9,7 @@ Item {
     property bool homeProfile: false
     property real homeScale: 1
     property bool practiceMode: false
+    property bool arenaSpectator: false
     property bool embedded: false
     property bool showSurrender: false
     property bool surrenderEnabled: false
@@ -30,7 +31,7 @@ Item {
     property bool avatarLookupEnabled: true
     readonly property bool match: live && !homeProfile && !practiceMode && info.match === true
     readonly property bool timed: live && !homeProfile && info.timeLimit > 0
-    readonly property bool showRating: !homeProfile && !practiceMode && account?.arenaDuel === true
+    readonly property bool showRating: !homeProfile && !practiceMode && (arenaSpectator || account?.arenaDuel === true)
     readonly property real ratingHeight: showRating ? 21 : 0
     readonly property real lifeTop: 105 + ratingHeight
     // 玩家栏只包含对局信息。投降单独占行，不给练习、录像和观战留空位。
@@ -108,7 +109,8 @@ Item {
         readonly property bool loginEntry: status.homeProfile && !status.accountLoggedIn && !opponent
         readonly property string playerName: status.homeProfile ? (status.accountLoggedIn ? status.accountUsername : "点击登录 MyCard")
             : status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "Player")
-            : (opponent ? status.info.opponentName : status.info.ownName) || (opponent ? "对方" : "我方")
+            : (opponent ? status.info.opponentName : status.info.ownName)
+                || (status.arenaSpectator ? (opponent ? "上方" : "下方") : (opponent ? "对方" : "我方"))
         readonly property real life: status.homeProfile ? 8000 : Number((opponent ? status.info.opponentLP : status.info.ownLP) || 0)
         readonly property int wins: (opponent ? status.info.opponentWins : status.info.ownWins) || 0
         readonly property bool current: status.live && status.info.started === true && status.info.turn > 0 && status.info.turnPlayer === relativePlayer
@@ -116,7 +118,9 @@ Item {
         readonly property color accent: opponent ? Theme.opponent : Theme.own
         readonly property real unit: status.homeProfile ? status.homeScale : status.hudScale
         readonly property string accountName: status.homeProfile || status.practiceMode && !opponent ? (status.accountLoggedIn ? status.accountUsername : "") : (opponent ? status.info.opponentName : status.info.ownName) || ""
-        readonly property bool avatarLookup: (status.homeProfile ? !opponent && status.accountLoggedIn : status.practiceMode ? !opponent && status.accountLoggedIn : status.live) && status.avatarLookupEnabled
+        // 换备时进入观战也能先查双方资料。“上方”和“下方”只用来占位。
+        readonly property bool avatarLookup: status.avatarLookupEnabled && (status.homeProfile || status.practiceMode
+            ? !opponent && status.accountLoggedIn : status.live || status.arenaSpectator)
         // 只由决斗事件触发。快进定位、切换视角和首次载入直接使用当前 LP。
         property real rollingLife: 0
         property int delta: 0

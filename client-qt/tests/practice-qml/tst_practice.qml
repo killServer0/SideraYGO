@@ -796,6 +796,47 @@ Item {
             compare(twinkle(),star)
             verify(star.visible)
         }
+        function test_watchListVisibleRooms(){
+            client.enableHome()
+            const list=item("ladderWatchList"), original=list.feed
+            const matches=findChild(list.contentItem,"watchMatches"), search=findChild(list.contentItem,"watchSearch")
+            const games=Array.from({length:20},(_,i)=>({id:"r"+i,priority:i===16?1:0,
+                sides:[{name:"玩家"+i,rank:160+i,score:1400-i},{name:"对手"+i,rank:1001+i,score:1100+i}]}))
+            let requested=[]
+            try {
+                list.feed={games:games,roomStatus:"",refreshRooms:()=>{},setVisibleRooms:ids=>{requested=ids.slice()}}
+                mouseClick(item("allGames"))
+                tryCompare(list,"opened",true)
+                verify(requested.includes("r5") && !requested.includes("r19"))
+                const sixth=matches.itemAtIndex(5)
+                for (const i of [0,1]) {
+                    const rank=findChild(sixth,"watchListRank-5-"+i)
+                    const name=findChild(sixth,"watchListName-5-"+i)
+                    const score=findChild(sixth,"watchListScore-5-"+i)
+                    compare(rank.text,i?"#1006":"#165")
+                    compare(score.text,i?"1105":"1395")
+                    verify(rank.visible && score.visible && rank.color!==score.color)
+                    verify(i?rank.x>=name.x+name.width:rank.x+rank.width<=name.x)
+                    verify(score.parent.y>=name.y+name.height)
+                }
+                matches.positionViewAtEnd()
+                tryVerify(()=>requested.includes("r19") && !requested.includes("r0"))
+                search.text="玩家11"
+                tryCompare(matches,"count",1)
+                compare(requested,["r11"])
+                search.text="对手18"
+                compare(requested,["r18"])
+                search.clear()
+                list.rankedOnly=true
+                compare(requested,["r16"])
+                list.close()
+                tryCompare(list,"visible",false)
+                compare(requested,[])
+            } finally {
+                list.close()
+                list.feed=original
+            }
+        }
         function test_rankDeckCopyAndWatchList(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -807,7 +848,8 @@ Item {
             const games=Array.from({length:6},(_,i)=>({id:"r"+i,priority:i,sides:[
                 {name:"北极星"+i,score:1650-i,rank:125+i,wr:i===0?0:67.4},{name:"银河"+i}
             ]}))
-            const fixture={players:players,games:games,rankStatus:"",roomStatus:"",setActive:()=>{},retry:()=>{}}
+            const fixture={players:players,games:games,rankStatus:"",roomStatus:"",setActive:()=>{},retry:()=>{},
+                refreshRooms:()=>{},setVisibleRooms:()=>{}}
             testDriver.useTemporaryReplayLibrary(true)
             try{
                 ladder.feed=fixture

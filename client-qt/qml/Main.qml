@@ -868,6 +868,7 @@ ApplicationWindow {
                         enabled:!window.preparingPractice || window.homeInput
                         homeProfile:window.preparingPractice
                         practiceMode:window.practiceLayout && !window.session.takeoverMode
+                        arenaSpectator:window.session.arenaSpectator
                         account:client.mycard
                         onAccountClicked:mycardDialog.openProfile()
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
@@ -876,8 +877,8 @@ ApplicationWindow {
                         anchors.topMargin: window.preparingPractice ? homeHeader.y + (homeHeader.height - height) / 2 : 0
                         z: window.preparingPractice ? 9 : 5
                         readonly property bool awaitingGame: window.spectating && !window.session.info.gameNumber
-                        info: awaitingGame ? {ownName:window.session.info.ownName || "下方",opponentName:window.session.info.opponentName || "上方"}
-                            : intermission.idle ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
+                        info: awaitingGame || intermission.idle
+                            ? {ownName:window.session.info.ownName,opponentName:window.session.info.opponentName} : window.session.info
                         live: client.liveMode && !intermission.idle && !awaitingGame
                         avatarLookupEnabled: window.avatarLookupEnabled
                         videoPortraits: window.videoRendering ? window.videoPortraits : []

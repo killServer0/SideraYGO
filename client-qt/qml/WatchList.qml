@@ -5,6 +5,7 @@ import "Theme.js" as Theme
 AnimatedDialog {
     id:dialog
     objectName:"ladderWatchList"
+    FontLoader {id:digits;source:"art/Oxanium.ttf"}
     property var feed:client.mycard.ladder
     property bool rankedOnly:false
     readonly property var games:visible?feed.games:[]
@@ -14,7 +15,7 @@ AnimatedDialog {
     width:Math.min(820,parent.width-40)
     height:Math.min(626,parent.height-40)
     title:"天梯观战  ·  MyCard 竞技"
-    onAboutToShow: client.mycard.ladder.refreshRooms()
+    onAboutToShow: feed.refreshRooms()
     onClosed:{search.clear();rankedOnly=false}
     component LabelText: Text {
         color:Theme.text;textFormat:Text.PlainText;font.pixelSize:16
@@ -50,32 +51,60 @@ AnimatedDialog {
                 return dialog.games.filter(g=>(!dialog.rankedOnly||g.priority>0)
                     && g.sides.some(s=>s.name.toLowerCase().includes(keyword)))
             }
+            // 半行也要查分。搜索或切换前百时，用筛选后的房号，不沿用原列表行号。
+            readonly property int rowHeight:70
+            readonly property int firstRow:Math.max(0,Math.floor((contentY-originY)/rowHeight))
+            readonly property int endRow:Math.max(0,Math.ceil((contentY-originY+height)/rowHeight))
+            readonly property var visibleRooms:dialog.visible ? filtered.slice(firstRow,endRow).map(g=>g.id) : []
+            onVisibleRoomsChanged:dialog.feed.setVisibleRooms(visibleRooms)
             model:filtered.length
             ScrollBar.vertical:ScrollBar {policy:list.contentHeight>list.height?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff}
             delegate: Item {
                 id:game
                 required property int index
                 readonly property var modelData:list.filtered[index] ?? {sides:[]}
-                width:list.width-12;height:70
+                width:list.width-12;height:list.rowHeight
                 readonly property real mid:(width-100)/2
                 Rectangle {anchors.fill:parent;radius:5;color:action.containsMouse?"#40376d9c":"transparent"}
                 Rectangle {width:parent.width;height:1;color:Theme.glassLine}
-                LabelText {x:game.mid-24;width:48;height:70;text:"VS";color:Theme.muted;font.bold:true}
+                LabelText {x:game.mid-24;width:48;height:game.height;text:"VS";color:Theme.muted;font.bold:true}
                 Repeater {
                     model:game.modelData.sides
                     delegate: Item {
+                        id:side
                         required property int index
                         required property var modelData
-                        x:index?game.mid+34:0;width:game.mid-34;height:70
+                        readonly property color tint:index?"#debaff":"#90e4ff"
+                        readonly property bool rated:modelData.rank>0 && Number.isFinite(modelData.score)
+                        x:index?game.mid+34:0;width:game.mid-34;height:game.height
                         LabelText {
-                            x:parent.index?0:84;width:parent.width-84;height:70
-                            horizontalAlignment:parent.index?Text.AlignLeft:Text.AlignRight
-                            text:parent.modelData.name
+                            objectName:"watchListRank-"+game.index+"-"+side.index
+                            x:side.index?side.width-84:0;width:84;height:side.height
+                            text:side.rated?"#"+side.modelData.rank:""
+                            font.family:digits.name;font.pixelSize:18;font.bold:true
+                            color:side.modelData.rank<=100?"#ffda91":"#a9bedc"
                         }
                         LabelText {
-                            x:parent.index?parent.width-80:0;width:80;height:70
-                            text:parent.modelData.rank?"#"+parent.modelData.rank+"\n"+parent.modelData.score+" D.P":""
-                            color:"#ffdb96";font.pixelSize:14
+                            objectName:"watchListName-"+game.index+"-"+side.index
+                            x:side.index?0:88;width:side.width-88;y:side.rated?9:22;height:26
+                            horizontalAlignment:side.index?Text.AlignLeft:Text.AlignRight
+                            font.pixelSize:17;font.weight:Font.DemiBold
+                            text:side.modelData.name
+                        }
+                        Row {
+                            visible:side.rated
+                            x:side.index?0:side.width-width;y:37;spacing:4
+                            LabelText {
+                                objectName:"watchListScore-"+game.index+"-"+side.index
+                                text:side.modelData.score ?? ""
+                                font.family:digits.name;font.bold:true;font.pixelSize:18
+                                height:23;color:side.tint
+                            }
+                            LabelText {
+                                text:"D.P";height:23
+                                font.family:digits.name;font.pixelSize:12
+                                color:Qt.alpha(side.tint,0.8)
+                            }
                         }
                     }
                 }

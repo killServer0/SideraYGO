@@ -168,12 +168,21 @@ void Ladder::setArenaRating(const QString& name,const QJsonObject& data) {
     if(!publishTimer_.isActive())publishTimer_.start(100);
 }
 
+void Ladder::setVisibleRooms(const QStringList& ids) {
+    if(visibleRooms_==ids)return;
+    visibleRooms_=ids;
+    queueRatings();
+}
+
 QStringList Ladder::missingRatings() const {
+    // 优先补查筛选、滚动后看到的对局，同时保留首页五场。房间换人后按当前座位取名。
+    auto ids=visibleRooms_;
+    for(int i=0;i<games_.size() && i<5;++i)ids.append(games_.at(i).toMap().value("id").toString());
     QStringList names;
-    for(int i=0;i<games_.size() && i<5;++i) {
-        const auto sides=games_.at(i).toMap().value("sides").toList();
-        for(const auto& side:sides) {
-            const auto name=side.toMap().value("name").toString();
+    for(const auto& id:ids) {
+        const auto users=rooms_.value(id)["users"].toArray();
+        for(const auto& user:users) {
+            const auto name=playerName(user.toObject()["username"]);
             if(top100_.contains(name) || names.contains(name))continue;
             const auto* cached=ratings_.object(name);
             if(!cached || cached->expires.hasExpired())names.append(name);
