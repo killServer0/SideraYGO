@@ -302,11 +302,12 @@ Item {
             // 列表能滚动到底部查看最早的条目，仍可回到顶部点最新一条。
             const scroll = findChild(popup.contentItem, "roomParameterHistoryScroll")
             verify(scroll !== null)
+            tryVerify(() => scroll.contentItem.height > 0 && scroll.contentItem.contentHeight > scroll.contentItem.height, 2000)
             scroll.contentItem.contentY = scroll.contentItem.contentHeight
-            wait(80)
-            verify(scroll.contentItem.contentY > 0)
+            // 真实滚动会立即改变位置；这里轮询避免依赖离屏渲染的固定帧时序。
+            tryVerify(() => scroll.contentItem.contentY > 0, 2000)
             scroll.contentItem.contentY = 0
-            wait(80)
+            tryCompare(scroll.contentItem, "contentY", 0)
             mouseClick(findChild(popup.contentItem, "roomParameterHistoryItem-0"))
             tryCompare(popup, "opened", false)
             compare(field(dialog, "roomParameter").text, "entry-24")

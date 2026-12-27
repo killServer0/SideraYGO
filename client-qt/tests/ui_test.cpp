@@ -187,6 +187,8 @@ public slots:
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,end,20);
     }
     int sidePort() const { return sideServer_.serverPort(); }
+    // 跨进程界面验证的阶段标记（SIDERA_PROOF_PHASE=A/B/C），常规测试为空。
+    QString proofPhase() const { return qEnvironmentVariable("SIDERA_PROOF_PHASE"); }
     // 只启动房间夹具服务器，不立刻替选手入房：让连接对话框走真实「加入房间」路径后收到 0x12 确认。
     void listenSideFixture() {
         using namespace sidera;
@@ -376,6 +378,15 @@ public slots:
     void applicationAvailable() {
         new sidera::TabFocusFilter(qApp);
         QQuickStyle::setStyle("Basic");
+        // 可选：跨进程界面验证（模拟真实重启）把 QSettings 落到指定的持久目录，使用独立 ini 身份，不碰玩家真实配置。
+        const auto proofProfile = qEnvironmentVariable("SIDERA_TEST_PROFILE_DIR");
+        if (!proofProfile.isEmpty()) {
+            QDir().mkpath(proofProfile);
+            QCoreApplication::setOrganizationName("SRDS.TestProof");
+            QCoreApplication::setApplicationName("SideraConnectionProof");
+            QSettings::setDefaultFormat(QSettings::IniFormat);
+            QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, proofProfile);
+        }
         // 两套 Qt Quick 用例共用可执行文件。按 -input 所在目录选择卡库，单文件复跑也使用同一份数据。
         const auto args=QCoreApplication::arguments();
         const int input=args.indexOf("-input");
