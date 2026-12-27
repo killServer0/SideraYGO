@@ -4,6 +4,8 @@
 #include "resource_update.h"
 #include <QCryptographicHash>
 #include <QFileSystemWatcher>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QRegularExpression>
 #include <QCoreApplication>
 #include <QDebug>
@@ -104,7 +106,14 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
 #endif
     deadline_.setSingleShot(true);
-    connect(&deadline_,&QTimer::timeout,this,[this]{error_=QStringLiteral("引擎处理超时，请检查录像与本地脚本版本是否匹配。");process_.kill();});
+    connect(&deadline_,&QTimer::timeout,this,[this]{
+        error_=QStringLiteral("引擎处理超时，请检查录像与本地脚本版本是否匹配。");
+        if(replayJob_ && process_.state()==QProcess::NotRunning) {
+            ++replayGeneration_;
+            busy_=false;
+            publishResult();
+        } else process_.kill();
+    });
     connect(&process_,&QProcess::readyReadStandardError,this,[this]{stderr_+=process_.readAllStandardError();if(stderr_.size()>8192)stderr_=stderr_.right(8192);});
     connect(&process_,&QProcess::readyReadStandardOutput,this,[this]{
         stdout_+=process_.readAllStandardOutput();if(stdout_.size()>1024)stdout_=stdout_.right(1024);
@@ -145,9 +154,9 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         deadline_.stop();busy_=false;
         if(cancelled_){hosting_=ready_=false;error_.clear();emit changed();return;}
         // 另起引擎从头还原，避免复用上一次的卡库、Lua 状态和部分输出。
-        if(replayJob_ && code==2 && exit==QProcess::NormalExit && error_.isEmpty() && !replayAttempts_.isEmpty()) {
-            tryReplay();
-            return;
+        if(replayJob_ && code==2 && exit==QProcess::NormalExit && error_.isEmpty()) {
+            if(!replayAttempts_.isEmpty()){tryReplay();return;}
+            if(historyPending_){prepareReplayHistory();return;}
         }
         if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
             QFile file(work_.filePath("playback.bin"));
@@ -215,7 +224,9 @@ void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
     process_.setProgram(session_.engineProgram());
     process_.setArguments(QStringList{"--data",root_,"--super-pre",superPre_}+arguments);
-    process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_ || !takeoverInfo_.isEmpty()?60000:15000);emit changed();
+    process_.setWorkingDirectory(work_.path());process_.start();
+    deadline_.start(replayJob_?int(replayBudget_.remainingTime()):!takeoverInfo_.isEmpty()?60000:15000);
+    emit changed();
 }
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
@@ -225,13 +236,52 @@ bool EngineService::openReplay(const QUrl& file) {
     if(!QFile::copy(file.toLocalFile(),work_.filePath("source.yrp")))return false;
     replaySource_=file;replayDecisions_.clear();takeoverInfo_.clear();takeoverPrefix_.clear();
     practiceJob_=false;replayJob_=true;
+    ++replayGeneration_;
+    replayBudget_=QDeadlineTimer(60000,Qt::PreciseTimer);
+    replayOverlays_.clear();
+    historyPending_=!superPre_.isEmpty();
     replayAttempts_={QStringList{}};
     if(!superPre_.isEmpty())replayAttempts_.append(QStringList{"--formal"});
-    if(!replayScripts_.isEmpty())replayAttempts_.append(QStringList{"--replay-scripts",replayScripts_});
     tryReplay();
     return true;
 }
+void EngineService::setReplayPreparation(QThread* thread) {
+    replayPreparation_=thread;
+}
+void EngineService::prepareReplayHistory() {
+    busy_=true;
+    status_=QStringLiteral("正在匹配录像脚本…");
+    const auto generation=replayGeneration_;
+    // 早于首次后台补齐就打开的旧录像，在同一预算内等候，正常回放不进入此路径。
+    deadline_.start(int(replayBudget_.remainingTime()));
+    if(replayPreparation_ && replayPreparation_->isRunning()) {
+        connect(replayPreparation_,&QThread::finished,this,[this,generation]{
+            if(replayJob_ && historyPending_ && generation==replayGeneration_)prepareReplayHistory();
+        },Qt::ConnectionType(Qt::QueuedConnection|Qt::SingleShotConnection));
+        if(replayPreparation_->isRunning())return;
+    }
+    historyPending_=false;
+    auto* watcher=new QFutureWatcher<QList<replayScripts::Overlay>>(this);
+    connect(watcher,&QFutureWatcherBase::finished,this,[this,watcher,generation] {
+        watcher->deleteLater();
+        if(!replayJob_ || generation!=replayGeneration_)return;
+        deadline_.stop();
+        replayOverlays_=watcher->result();
+        for(const auto& overlay:std::as_const(replayOverlays_))
+            replayAttempts_.append(QStringList{"--replay-scripts",overlay->path()});
+        tryReplay();
+    });
+    watcher->setFuture(QtConcurrent::run(replayScripts::prepare,root_,superPre_,replayScripts_));
+    emit changed();
+}
 void EngineService::tryReplay() {
+    if(replayBudget_.hasExpired() || replayAttempts_.isEmpty()) {
+        busy_=false;
+        error_=replayBudget_.hasExpired()?QStringLiteral("录像还原超时"):QString::fromUtf8(stderr_).trimmed();
+        if(error_.isEmpty())error_=QStringLiteral("引擎未能还原录像");
+        publishResult();
+        return;
+    }
     const auto attempt=replayAttempts_.takeFirst();replayArguments_=attempt;
     status_=attempt.isEmpty()?QStringLiteral("正在还原录像…"):QStringLiteral("正在匹配录像脚本…");
     launch(QStringList{"--replay",work_.filePath("source.yrp"),"--output",work_.filePath("playback.bin"),

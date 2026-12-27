@@ -1,6 +1,7 @@
 #include "client_controller.h"
 #include "replay_video.h"
 #include "replay_frame_clock.h"
+#include "resource_update.h"
 #include <QVariantAnimation>
 #include <QtEndian>
 #include "../../gframe/config.h"
@@ -1460,6 +1461,128 @@ end
         QCOMPARE(engineErrors.size(),0);
         QVERIFY(session.replayMode());session.leave();
         QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),original);
+    }
+    void replayMatchesStoredScriptAndReusesItForTakeover() {
+        const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");
+        if(root.isEmpty() || !QFileInfo::exists(root+"/script/c55144522.lua"))QSKIP("需要本地引擎脚本");
+        QTemporaryDir temp;
+        DuelSession session;
+        EngineService service(session);
+        service.setDataRoot(root);
+        DeckList deck;
+        for(int i=0;i<40;++i)deck.zones[0].append(55144522);
+        QVERIFY(service.startPractice(deck.data()));
+        QTRY_VERIFY_WITH_TIMEOUT(!service.busy() && !session.request().isEmpty(),15000);
+        const auto replay=QUrl::fromLocalFile(temp.filePath("history.yrp"));
+        QVERIFY(service.savePracticeReplay(replay));service.stopPractice();
+        // 固定为没有扩展事件的旧练习文件，只保留无加牌的 SYPR1 头与未压缩 YRP1 本体。
+        QFile recording(replay.toLocalFile());
+        QVERIFY(recording.open(QIODevice::ReadWrite));
+        const auto header=recording.read(42);
+        QCOMPARE(header.size(),42);
+        QVERIFY(header.startsWith("SYPR1\n"));
+        QCOMPARE(qFromLittleEndian<quint32>(header.constData()+6),0u);
+        QCOMPARE(qFromLittleEndian<quint32>(header.constData()+18),16u);
+        const auto end=42LL+qFromLittleEndian<quint32>(header.constData()+26);
+        QVERIFY(recording.size()>=end);QVERIFY(recording.resize(end));recording.close();
+
+        // 只改变超先行覆盖层。当前版和纯正式都无法执行，必须命中上次启用的脚本。
+        auto write=[](const QString& path,const QByteArray& bytes) {
+            QFile file(path);
+            return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(bytes)==bytes.size();
+        };
+        auto sha=[](const QByteArray& data){return QCryptographicHash::hash(data,QCryptographicHash::Sha256).toHex();};
+        auto id=[&](const QByteArray& data){return QString::fromLatin1(sha(data));};
+        const QByteArray broken="error('incompatible script')";
+        const QByteArray card="script/c55144522.lua";
+        QFile file(root+"/"+card);QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto script=file.readAll();
+        QByteArray formal=sha(broken)+"  "+card+"\n";
+        for(const auto& name:{"cards.cdb","script/utility.lua","strings.conf","lflist.conf"}) {
+            QFile source(root+"/"+name);QVERIFY(source.open(QIODevice::ReadOnly));
+            formal+=sha(source.readAll())+"  "+name+"\n";
+        }
+        const auto base=temp.filePath("versions/"+id(formal));
+        QVERIFY(write(base+"/manifest.sha256",formal));
+        QVERIFY(write(base+"/"+card,broken));
+        // 练习机器人额外卡组固定含青眼究极龙，恢复原局也要加载这张卡的脚本。
+        for(const auto& name:{"cards.cdb","script/constant.lua","script/utility.lua","script/procedure.lua","script/c23995346.lua"})
+            QVERIFY(QFile::copy(root+"/"+name,base+"/"+name));
+        const auto before=sha(script)+"  expansions/"+card+"\n";
+        const auto after=sha(broken)+"  expansions/"+card+"\n";
+        const auto old=temp.filePath("super-pre/"+id(before)),extra=temp.filePath("super-pre/"+id(after));
+        QVERIFY(write(old+"/manifest.sha256",before));
+        QVERIFY(write(old+"/expansions/"+card,script));
+        QVERIFY(write(extra+"/manifest.sha256",after));
+        QVERIFY(write(extra+"/expansions/"+card,broken));
+        const auto active=temp.filePath("active.json");
+        QJsonObject state{{"snapshot",id(formal)},{"superPreSnapshot",id(before)}};
+        QVERIFY(write(active,QJsonDocument(state).toJson()));
+        const auto history=replayScripts::preserve(temp.path(),base,old,formal,after);
+        QVERIFY(!history.isEmpty());
+        state.insert("replayHistory",history);
+        state.insert("superPreSnapshot",id(after));
+        QVERIFY(write(active,QJsonDocument(state).toJson()));
+
+        service.setDataRoot(base,extra);
+        QSignalSpy failed(&service,&EngineService::replayFailed);
+        QVERIFY(service.openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QVERIFY2(failed.isEmpty(),failed.isEmpty()?"":qPrintable(failed.first().first().toString()));
+        QVERIFY(session.replayMode());
+        // 后续资源指针变化，不应破坏本次已选中的成功脚本。
+        QVERIFY(write(active,"{}"));
+        QVERIFY(service.takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QVERIFY2(session.takeoverMode(),qPrintable(service.error()));
+        QVERIFY(service.returnToReplay());session.leave();
+
+        // 缓存失效后只报告一次失败，不使用上次成功的目录或旧播放缓存。
+        QVERIFY(service.openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QCOMPARE(failed.size(),1);QVERIFY(!session.replayMode());
+    }
+    void managedReplayHistory() {
+        const auto home=qEnvironmentVariable("SIDERA_TEST_REPLAY_HOME");
+        const auto path=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");
+        if(home.isEmpty() || path.isEmpty())QSKIP("显式指定隔离资源副本及历史录像后验证");
+        const auto base=activeResourceRoot(home),extra=activeSuperPreRoot(home),compat=replayScriptRoot(home);
+        QVERIFY(!base.isEmpty());QVERIFY(!extra.isEmpty());QVERIFY(!compat.isEmpty());
+        QTemporaryDir player;
+        ClientController client;
+        client.setManagedUserRoot(player.path());
+        QVERIFY(client.loadResources(QUrl::fromLocalFile(base),extra,compat));
+        auto* service=qobject_cast<EngineService*>(client.engine());
+        auto& session=client.duelSession();
+        const auto original=readReplaySetup(path);
+        wire::Reader actions(original.actions);
+        int responses=0;
+        while(actions.left()){actions.skip(actions.u8());++responses;}
+        QVERIFY(responses>0);
+        QSignalSpy failed(service,&EngineService::replayFailed),loaded(service,&EngineService::replayAvailable);
+        ResourceUpdate preparation(home);
+        if(qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_REPLAY_SCRIPTS")) {
+            service->setReplayPreparation(&preparation);
+            preparation.startReplayCompatibility();
+        }
+        QElapsedTimer timer;timer.start();
+        const bool started=service->openReplay(QUrl::fromLocalFile(path));
+        while(preparation.isRunning())QTest::qWait(20);
+        QVERIFY(started);
+        if(qEnvironmentVariableIsSet("SIDERA_TEST_LIVE_REPLAY_SCRIPTS"))QVERIFY2(preparation.succeeded,qPrintable(preparation.error));
+        QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),65000);
+        QCOMPARE(failed.size(),0);QCOMPARE(loaded.size(),1);QVERIFY(session.replayMode());
+        session.seekReplay(session.replayLength());QVERIFY(session.request().isEmpty());
+        QFile marks(service->replayCachePath()+".decisions");QVERIFY(marks.open(QIODevice::ReadOnly));
+        const auto decisions=QJsonDocument::fromJson(marks.readAll()).array();
+        QVERIFY(!decisions.isEmpty());
+        QCOMPARE(decisions.last().toObject()["response"].toInt(),responses);
+        qInfo()<<"matched in ms"<<timer.elapsed()<<"events"<<session.replayLength()<<"responses"<<responses;
+        while(session.replayPosition()>1 && !service->canTakeOverReplay())session.seekReplay(session.replayPosition()-1);
+        QVERIFY(service->canTakeOverReplay());
+        const auto position=session.replayPosition();
+        QVERIFY(service->takeOverReplay());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),65000);
+        QVERIFY2(session.takeoverMode(),qPrintable(service->error()));QVERIFY(!session.request().isEmpty());
+        QVERIFY(service->returnToReplay());QCOMPARE(session.replayPosition(),position);
+        QCOMPARE(readReplaySetup(path).actions,original.actions);
+        qInfo()<<"takeover and return at"<<position;
     }
     void realReplayReconstruction() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA"),file=qEnvironmentVariable("YGO_ENGINE_TEST_REPLAY");

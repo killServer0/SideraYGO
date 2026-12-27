@@ -12,6 +12,7 @@ endif()
 qt_add_library(sidera_client_model STATIC
     src/window_display.cpp src/window_display.h
     src/resource_update.cpp src/resource_update.h
+    src/replay_scripts.cpp src/replay_scripts.h
     src/app_identity.cpp src/app_identity.h
     src/card_display.cpp src/card_display.h
     src/card_catalog.cpp src/card_catalog.h src/card_order.h

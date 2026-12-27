@@ -3,6 +3,9 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QDeadlineTimer>
+#include <QPointer>
+#include "replay_scripts.h"
 #include "duel_session.h"
 namespace sidera {
 class PracticeProbe;
@@ -26,6 +29,7 @@ public:
     explicit EngineService(DuelSession& session,QObject* parent=nullptr);
     ~EngineService() override;
     void watchEngineUpdates(const QString& programDirectory);
+    void setReplayPreparation(QThread* thread);
     bool engineUpdateReady() const { return !pendingEngine_.isEmpty(); }
     Q_INVOKABLE bool applyEngineUpdate();
     void setPlayerRoot(const QString& root){playerRoot_=root;}
@@ -82,6 +86,12 @@ private:
     QString superPre_,replayScripts_;
     QList<QStringList> replayAttempts_;
     void tryReplay();
+    void prepareReplayHistory();
+    QList<replayScripts::Overlay> replayOverlays_;
+    QPointer<QThread> replayPreparation_;
+    QDeadlineTimer replayBudget_;
+    quint64 replayGeneration_=0;
+    bool historyPending_=false;
     QVariantMap practiceDeck_,takeoverInfo_;
     QList<QByteArray> takeoverPrefix_;
     QList<QPair<int,int>> replayDecisions_;
