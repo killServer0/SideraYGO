@@ -1,4 +1,5 @@
 #include "resource_update.h"
+#include "replay_scripts.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -431,6 +432,15 @@ static QMap<QString,QByteArray> resourceFiles(const QByteArray& data,bool expans
         fail(QStringLiteral("资源清单缺少卡库或配套脚本。"));
     return result;
 }
+QMap<QString,QByteArray> resourceScriptChecksums(const QByteArray& data,bool expansion) {
+    const auto files=resourceFiles(data,expansion,true);
+    QMap<QString,QByteArray> scripts;
+    for(auto it=files.cbegin();it!=files.cend();++it) {
+        const auto path=expansion?it.key().mid(11):it.key();
+        if(path.startsWith("script/"))scripts.insert(path,it.value());
+    }
+    return scripts;
+}
 QMap<QString,QByteArray> parseResourceChecksums(const QByteArray& data) {
     return resourceFiles(data,false);
 }
@@ -509,8 +519,10 @@ QString activeSuperPreRoot(const QString& home) {
     return files.hasNext()?root:QString();
 }
 QString replayScriptRoot(const QString& home) {
-    return snapshotRoot(home,"replaySnapshot","replay-scripts",{"expansions/script/procedure.lua",
-        "expansions/script/c572850.lua","expansions/script/c94977269.lua"});
+    try {
+        return snapshotRoot(home,"replaySnapshot","replay-scripts",{"expansions/script/procedure.lua",
+            "expansions/script/c572850.lua","expansions/script/c94977269.lua"});
+    } catch(const std::exception&) {return {};}
 }
 void validateResourceLocation(const QString& home) { rejectLinks(home); }
 QString resourceHomeForRuntime(const QString& applicationDirectory) {
@@ -556,7 +568,7 @@ void ResourceUpdate::download(QNetworkAccessManager& network,const ResourcePacka
     if(QFileInfo(archive).size()==package.size && digest(archive)==package.sha256)return;
     if(!library_.isEmpty() && copyVerified(library_+"/downloading/"+package.name,archive,package.sha256,package.size))return;
     // 按清单摘要区分断点，同一个包切换节点或重启后都可以复用。
-    const auto partial=home_+"/downloads/"+QString::fromLatin1(package.sha256)+".part";
+    const auto partial=QFileInfo(archive).path()+"/"+QString::fromLatin1(package.sha256)+".part";
     rejectLinks(partial);
     QFile file(partial);
     if(!file.open(QIODevice::ReadWrite))fail(QStringLiteral("无法写入下载缓存。"));
@@ -782,10 +794,53 @@ void ResourceUpdate::install(QNetworkAccessManager& network,const QString& modul
     }else if(!QDir().rename(stage.path(),destination))fail(QStringLiteral("无法安装资源快照。"));
     stage.setAutoRemove(false);
 }
+// 旧同调流程只需这一份官方文件。独立于正式和超先行切换，失败留待下次联网启动。
+void ResourceUpdate::installReplayProcedure() {
+    if(replayScripts::hasProcedure(home_))return;
+    const auto destination=replayScripts::procedureFile(home_);
+    rejectLinks(destination);
+    const auto root=home_+"/replay-scripts/30.8";
+    if(!QDir().mkpath(root))fail(QStringLiteral("无法创建录像兼容目录。"));
+    const auto reuse=[&](const QString& source) {
+        return QFileInfo(source).size()<=1024*1024 && copyVerified(source,destination,replayScripts::procedureHash);
+    };
+    const auto base=activeResourceRoot(home_),extra=activeSuperPreRoot(home_),legacy=replayScriptRoot(home_);
+    if((!base.isEmpty() && reuse(base+"/script/procedure.lua"))
+        || (!extra.isEmpty() && reuse(extra+"/"+replayScripts::procedurePath))
+        || (!legacy.isEmpty() && reuse(legacy+"/"+replayScripts::procedurePath)))return;
+    QNetworkAccessManager network;
+    QTimer::singleShot(45000,&network,[this]{requestInterruption();});
+    const auto label=QStringLiteral("录像兼容脚本");
+    const auto data=metadata(network,QUrl(api("checksums","ygopro-super-pre","30.8")),4*1024*1024,label);
+    const auto hashes=resourceFiles(data,true,true);
+    const QString name=replayScripts::procedurePath;
+    if(hashes.value(name)!=replayScripts::procedureHash)fail(QStringLiteral("旧版同调脚本清单不符。"));
+    const auto packages=readPackageLinks(fetch(network,QUrl(api("update","ygopro-super-pre","30.8")),
+        1024*1024,nullptr,QJsonDocument(QJsonArray{name}).toJson(QJsonDocument::Compact)),&requestTrace);
+    if(packages.size()!=1 || packages.first().size>20*1024*1024)fail(QStringLiteral("录像兼容包大小或数量异常。"));
+    const auto& package=packages.first();
+    const auto archive=root+"/"+package.name;
+    rejectLinks(archive);
+    if(!copyVerified(home_+"/downloads/"+package.name,archive,package.sha256,package.size))
+        download(network,package,archive,label,0,package.size);
+    QTemporaryDir stage(root+"/.staging-XXXXXX");
+    if(!stage.isValid())fail(QStringLiteral("无法暂存录像兼容脚本。"));
+    extractPackage(archive,stage.path(),hashes,{name});
+    const auto source=stage.filePath(name);
+    rejectLinks(destination);
+    if(QFileInfo(source).size()>1024*1024 || !copyVerified(source,destination,replayScripts::procedureHash))
+        fail(QStringLiteral("旧版同调脚本校验失败。"));
+    QFile::remove(archive);
+}
 void ResourceUpdate::run() {
     deferredBaseCheck=false;prepared.reset();changes.clear();requestTrace.clear();succeeded=false;resultRoot.clear();error.clear();
     try {
         rejectLinks(home_);
+        if(compatibilityOnly_) {
+            installReplayProcedure();
+            succeeded=true;
+            return;
+        }
         for(const auto& relative:{"downloads","versions","user/deck","user/replay","update.lock","active.json"})rejectLinks(home_+"/"+relative);
         if(!QDir().mkpath(home_+"/downloads") || !QDir().mkpath(home_+"/versions") || !QDir().mkpath(home_+"/user/deck") || !QDir().mkpath(home_+"/user/replay"))fail(QStringLiteral("软件资源目录不可写，请将软件放到可写目录。"));
         QLockFile lock(home_+"/update.lock");lock.setStaleLockTime(0);if(!lock.tryLock())fail(QStringLiteral("另一个 Sidera 正在更新资源，请稍后重试。"));
@@ -856,7 +911,6 @@ void ResourceUpdate::run() {
                 compat=target;
             } catch(const std::exception& e) {
                 checkCancelled();
-                if(verifyInstalled_ || !previousExtra.isEmpty())throw;
                 qWarning("录像兼容脚本下载失败: %s",e.what());
             }
         }
@@ -875,6 +929,11 @@ void ResourceUpdate::run() {
         QJsonObject state{{"snapshot",id(base)},{"version",version},{"source","MyCard/ygopro/win32/zh-CN/x64"},
                           {"superPreSnapshot",id(extra)},{"superPreVersion",superVersion}};
         if(!compat.isEmpty())state.insert("replaySnapshot",QFileInfo(compat).fileName());
+        try {
+            const auto history=replayScripts::preserve(home_,previous,previousExtra,base,extra);
+            if(!history.isEmpty())state.insert("replayHistory",history);
+        } catch(const std::exception&) {qWarning("无法保留此前的录像脚本，继续安装新资源");}
+        checkCancelled();
         writeAtomic(home_+"/active.json",QJsonDocument(state).toJson());
         resultRoot=destination;succeeded=true;emit progress(QStringLiteral("资源更新完成"),1);
     }catch(const std::exception& e){prepared.reset();error=QString::fromUtf8(e.what());emit progress(error,-1);}

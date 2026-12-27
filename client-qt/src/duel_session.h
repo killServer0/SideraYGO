@@ -1,6 +1,7 @@
 #pragma once
 #include "duel_state.h"
 #include "replay_setup.h"
+#include "replay_events.h"
 #include "duel_journal.h"
 #include "shadow_feed.h"
 #include "deck_document.h"
@@ -455,9 +456,19 @@ private:
     ChatAnchor chatAnchor_;
     QElapsedTimer chatClock_;
     // 以网络开局顺序保存，独立于场面动画进度和已保存列表。
-    struct ReplayRound { qint64 started=0; QJsonArray chat; QJsonObject room; };
+    struct ReplayRound {
+        qint64 started=0;
+        int number=0;
+        QString first,second;
+        QJsonArray chat;
+        QJsonObject room;
+        ReplayEvents events;
+    };
+    ReplayRound takeReplayRound(const QByteArray& replay);
     QJsonObject replayRoom() const;
     QList<ReplayRound> replayRounds_;
+    QSet<QByteArray> replayReceipts_;
+    int startedRounds_=0;
     bool arenaDuel_=false;
     QUuid replayMatch_;
     int receivedReplays_=0;

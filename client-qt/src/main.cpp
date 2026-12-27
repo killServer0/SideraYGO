@@ -90,7 +90,7 @@ int main(int argc, char* argv[]) {
     QString root = parser.value("data-root");
     QString managedHome;
     std::unique_ptr<QLockFile> resourceSession;
-    std::unique_ptr<sidera::ResourceUpdate> backgroundResources;
+    std::unique_ptr<sidera::ResourceUpdate> backgroundResources, replayCompatibility;
     const bool resourceOnly=parser.isSet("update-resources") || parser.isSet("repair-resources");
     const auto startupFailure=[resourceOnly](const QString& message) {
         qWarning().noquote()<<message;
@@ -112,7 +112,14 @@ int main(int argc, char* argv[]) {
         if (startup.checkAfterFirstFrame)
             backgroundResources = std::make_unique<sidera::ResourceUpdate>(managedHome);
         if(root.isEmpty())return 2;
-        if(resourceOnly){qInfo().noquote()<<"Sidera resource update: PASS; root="+root;return 0;}
+        if(resourceOnly) {
+            sidera::ResourceUpdate compatibility(managedHome);
+            compatibility.startReplayCompatibility();
+            compatibility.wait();
+            if(!compatibility.succeeded)qWarning("未能补齐旧录像脚本，稍后联网启动时再试");
+            qInfo().noquote()<<"Sidera resource update: PASS; root="+root;
+            return 0;
+        }
     }
     if(root.isEmpty())root=QCoreApplication::applicationDirPath();
     std::unique_ptr<QTemporaryDir> smokeProfile;
@@ -216,6 +223,9 @@ int main(int argc, char* argv[]) {
     }
     if (!managedHome.isEmpty() && !parser.isSet("offline")) {
         sidera::afterFirstFrame(*window, [&] {
+            replayCompatibility=std::make_unique<sidera::ResourceUpdate>(managedHome);
+            qobject_cast<sidera::EngineService*>(controller.engine())->setReplayPreparation(replayCompatibility.get());
+            replayCompatibility->startReplayCompatibility();
             if (backgroundResources) {
                 // 安装线程先备好卡库，回到空闲首页后再连同引擎路径一起切换。
                 auto* update = backgroundResources.get();
@@ -335,6 +345,10 @@ int main(int argc, char* argv[]) {
         QTimer::singleShot(10000,&app,[&]{qWarning("Home first frame: TIMEOUT");app.exit(2);});
     }
     const int exitCode = app.exec();
+    if(replayCompatibility) {
+        replayCompatibility->requestInterruption();
+        replayCompatibility->wait();
+    }
     if (backgroundResources) {
         backgroundResources->requestInterruption();
         backgroundResources->wait();

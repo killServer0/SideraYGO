@@ -19,6 +19,7 @@ struct ResourcePackage {
 bool safeResourcePath(const QString& path);
 bool managedResourcePath(const QString& path);
 QMap<QString, QByteArray> parseResourceChecksums(const QByteArray& data);
+QMap<QString, QByteArray> resourceScriptChecksums(const QByteArray& data, bool expansion);
 QList<ResourcePackage> parseResourcePackages(const QByteArray& data);
 QList<QUrl> preferredResourceSources(QNetworkAccessManager& network,const ResourcePackage& package,qint64 offset);
 QString resourceVersion(const QByteArray& catalog);
@@ -34,6 +35,11 @@ public:
     explicit ResourceUpdate(QString home, bool verifyInstalled = false, QObject* parent = nullptr);
     void setLocalLibrary(const QString& directory) { library_=directory; }
     QString home() const { return home_; }
+    void startReplayCompatibility() {
+        if(isRunning())return;
+        compatibilityOnly_=true;
+        start(QThread::LowPriority);
+    }
     QString resultRoot, error;
     bool succeeded = false;
     bool checkOnly = false;
@@ -68,6 +74,8 @@ private:
                  const QString& label, bool scriptsOnly = false);
     QString home_,library_;
     bool verifyInstalled_;
+    void installReplayProcedure();
+    bool compatibilityOnly_=false;
     bool prepareForUse_=false;
 };
 }

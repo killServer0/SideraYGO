@@ -4,6 +4,8 @@
 #include "resource_update.h"
 #include <QCryptographicHash>
 #include <QFileSystemWatcher>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QRegularExpression>
 #include <QCoreApplication>
 #include <QDebug>
@@ -16,6 +18,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QRandomGenerator>
+#include <QSaveFile>
 #include <algorithm>
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
@@ -104,7 +107,14 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     process_.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
 #endif
     deadline_.setSingleShot(true);
-    connect(&deadline_,&QTimer::timeout,this,[this]{error_=QStringLiteral("引擎处理超时，请检查录像与本地脚本版本是否匹配。");process_.kill();});
+    connect(&deadline_,&QTimer::timeout,this,[this]{
+        error_=QStringLiteral("引擎处理超时，请检查录像与本地脚本版本是否匹配。");
+        if(replayJob_ && process_.state()==QProcess::NotRunning) {
+            ++replayGeneration_;
+            busy_=false;
+            publishResult();
+        } else process_.kill();
+    });
     connect(&process_,&QProcess::readyReadStandardError,this,[this]{stderr_+=process_.readAllStandardError();if(stderr_.size()>8192)stderr_=stderr_.right(8192);});
     connect(&process_,&QProcess::readyReadStandardOutput,this,[this]{
         stdout_+=process_.readAllStandardOutput();if(stdout_.size()>1024)stdout_=stdout_.right(1024);
@@ -138,27 +148,30 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
         }
     });
     connect(&process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError error){
-        if(error==QProcess::FailedToStart){deadline_.stop();busy_=hosting_=false;password_.clear();error_=QStringLiteral("无法启动本机引擎，请确认 SideraEngine.exe 与客户端放在同一目录。");publishResult();}
+        if(error==QProcess::FailedToStart && !cancelled_){deadline_.stop();busy_=hosting_=false;password_.clear();error_=QStringLiteral("无法启动本机引擎，请确认 SideraEngine.exe 与客户端放在同一目录。");publishResult();}
     });
     connect(&process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
         delete probe_;probe_=nullptr;
         deadline_.stop();busy_=false;
         if(cancelled_){hosting_=ready_=false;error_.clear();emit changed();return;}
         // 另起引擎从头还原，避免复用上一次的卡库、Lua 状态和部分输出。
-        if(replayJob_ && code==2 && exit==QProcess::NormalExit && error_.isEmpty() && !replayAttempts_.isEmpty()) {
-            tryReplay();
-            return;
+        if(replayJob_ && code==2 && exit==QProcess::NormalExit && error_.isEmpty()) {
+            if(!replayAttempts_.isEmpty()){tryReplay();return;}
+            if(historyPending_){prepareReplayHistory();return;}
         }
-        if(replayJob_ && code==0 && exit==QProcess::NormalExit) {
-            QFile file(work_.filePath("playback.bin"));
+        if(replayJob_ && code==0 && exit==QProcess::NormalExit && error_.isEmpty()) {
+            QFile file(replayCachePath());
             if(!file.open(QIODevice::ReadOnly) || file.size()>64*1024*1024 || !session_.loadReplay(file.readAll()))error_=session_.error().isEmpty()?QStringLiteral("录像缓存读取失败"):session_.error();
             else {
-                replayDecisions_.clear();QFile marks(work_.filePath("playback.bin.decisions"));
+                QFile marks(replayCachePath()+".decisions");
                 if(marks.open(QIODevice::ReadOnly) && marks.size()<8*1024*1024)
                     for(const auto& value:QJsonDocument::fromJson(marks.readAll()).array()) {
-                        const auto mark=value.toObject();replayDecisions_.append({mark["step"].toInt(),mark["response"].toInt()});
+                        const auto mark=value.toObject();
+                        const int step=mark["step"].toInt(),response=mark["response"].toInt(-1);
+                        if(step<1 || (!replayDecisions_.isEmpty() && step<replayDecisions_.last().first)
+                           || response!=replayDecisions_.size()) {replayDecisions_.clear();break;}
+                        replayDecisions_.append({step,response});
                     }
-                status_=QStringLiteral("录像已载入");emit replayAvailable(replaySource_);
             }
         } else if(error_.isEmpty() && (code!=0 || exit!=QProcess::NormalExit)) {
             const auto detail=QString::fromUtf8(stderr_).trimmed();
@@ -181,7 +194,14 @@ EngineService::EngineService(DuelSession& session,QObject* parent):QObject(paren
     });
 }
 void EngineService::publishResult() {
-    // 兼容脚本重试完毕才检查发行更新。选卡、文件校验和联机错误不会经过此入口。
+    // 所有重建尝试结束后才读取本次录像的事件。能播放时不触发引擎更新检查。
+    if(replayJob_ && !cancelled_ && (error_.isEmpty() || loadRecordedEvents())) {
+        replayJob_=false;
+        error_.clear();status_=QStringLiteral("录像已载入");
+        emit replayAvailable(replaySource_);
+        emit changed();
+        return;
+    }
     if(!error_.isEmpty() && !cancelled_)emit engineFailed();
     // 启动失败或进程结束后不再有练习任务，已进入的练习仍可撤销或退出。
     if(practiceJob_) {
@@ -199,11 +219,14 @@ void EngineService::publishResult() {
 }
 void EngineService::presentPractice(const QByteArray& cache,const QList<QByteArray>& sums) {
     busy_=false;
-    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums,practiceResponses_,takeoverInfo_))error_=session_.error();
-    else {
+    practiceReplay_.clear();
+    if(!session_.loadPractice(cache,practiceReset_,practiceOpening_,sums,practiceResponses_,takeoverInfo_)) {
+        practiceEvents_={};
+        error_=session_.error();
+    } else {
         // 录像与撤销点只来自正式练习，不包含试选。
+        practiceEvents_.appendPractice(cache);
         QFile replay(work_.filePath("practice.bin.yrp"));
-        practiceReplay_.clear();
         if(!replay.open(QIODevice::ReadOnly) || replay.size()>0x80000+80+8*maxPracticeAdditions || (replay.peek(4)!="yrp1" && replay.peek(4)!="yrp2" && replay.peek(6)!="SYPR1\n"))
             error_=QStringLiteral("无法读取练习录像");
         else {practiceReplay_=replay.readAll();status_=takeoverInfo_.isEmpty()?QStringLiteral("自由练习"):QStringLiteral("录像接管");}
@@ -215,23 +238,92 @@ void EngineService::launch(const QStringList& arguments) {
     error_.clear();stdout_.clear();stderr_.clear();ready_=false;cancelled_=false;busy_=true;
     process_.setProgram(session_.engineProgram());
     process_.setArguments(QStringList{"--data",root_,"--super-pre",superPre_}+arguments);
-    process_.setWorkingDirectory(work_.path());process_.start();deadline_.start(replayJob_ || !takeoverInfo_.isEmpty()?60000:15000);emit changed();
+    process_.setWorkingDirectory(work_.path());
+    // Windows 上启动失败可同步通知，先设置超时，避免播放成功后又留下计时器。
+    deadline_.start(replayJob_?int(replayBudget_.remainingTime()):!takeoverInfo_.isEmpty()?60000:15000);
+    process_.start();
+    emit changed();
 }
 bool EngineService::openReplay(const QUrl& file) {
     if(session_.active() || busy_ || process_.state()!=QProcess::NotRunning)return false;
     if(!file.isLocalFile() || !work_.isValid() || root_.isEmpty())return false;
-    if(QFileInfo(file.toLocalFile()).size()>2*1024*1024){error_=QStringLiteral("录像文件过大，无法载入。");emit changed();return false;}
+    if(QFileInfo(file.toLocalFile()).size()>replayFileLimit){error_=QStringLiteral("录像文件过大，无法载入。");emit changed();return false;}
     QFile::remove(work_.filePath("source.yrp"));
     if(!QFile::copy(file.toLocalFile(),work_.filePath("source.yrp")))return false;
     replaySource_=file;replayDecisions_.clear();takeoverInfo_.clear();takeoverPrefix_.clear();
-    practiceJob_=false;replayJob_=true;
+    practiceJob_=false;replayJob_=true;cancelled_=false;
+    ++replayGeneration_;
+    replayBudget_=QDeadlineTimer(60000,Qt::PreciseTimer);
+    replayOverlays_.clear();
+    historyPending_=!superPre_.isEmpty();
     replayAttempts_={QStringList{}};
     if(!superPre_.isEmpty())replayAttempts_.append(QStringList{"--formal"});
-    if(!replayScripts_.isEmpty())replayAttempts_.append(QStringList{"--replay-scripts",replayScripts_});
     tryReplay();
     return true;
 }
+void EngineService::setReplayPreparation(QThread* thread) {
+    replayPreparation_=thread;
+}
+void EngineService::prepareReplayHistory() {
+    busy_=true;
+    status_=QStringLiteral("正在匹配录像脚本…");
+    const auto generation=replayGeneration_;
+    // 早于首次后台补齐就打开的旧录像，在同一预算内等候，正常回放不进入此路径。
+    deadline_.start(int(replayBudget_.remainingTime()));
+    if(replayPreparation_ && replayPreparation_->isRunning()) {
+        connect(replayPreparation_,&QThread::finished,this,[this,generation]{
+            if(replayJob_ && historyPending_ && generation==replayGeneration_)prepareReplayHistory();
+        },Qt::ConnectionType(Qt::QueuedConnection|Qt::SingleShotConnection));
+        if(replayPreparation_->isRunning())return;
+    }
+    historyPending_=false;
+    auto* watcher=new QFutureWatcher<QList<replayScripts::Overlay>>(this);
+    connect(watcher,&QFutureWatcherBase::finished,this,[this,watcher,generation] {
+        watcher->deleteLater();
+        if(!replayJob_ || generation!=replayGeneration_)return;
+        deadline_.stop();
+        replayOverlays_=watcher->result();
+        for(const auto& overlay:std::as_const(replayOverlays_))
+            replayAttempts_.append(QStringList{"--replay-scripts",overlay->path()});
+        tryReplay();
+    });
+    watcher->setFuture(QtConcurrent::run(replayScripts::prepare,root_,superPre_,replayScripts_));
+    emit changed();
+}
+bool EngineService::clearReplayOutput() {
+    // 引擎异常退出可能只写完其中一个文件，每次尝试都要排除之前的缓存和决策。
+    for(const auto& path:{replayCachePath(),replayCachePath()+".decisions"})
+        if(QFile::exists(path) && !QFile::remove(path))return false;
+    return true;
+}
+bool EngineService::loadRecordedEvents() {
+    replayDecisions_.clear();
+    if(!clearReplayOutput())return false;
+    const auto cache=replayEventCache(work_.filePath("source.yrp"));
+    if(cache.isEmpty())return false;
+    // 视频导出也从这里复制。磁盘提交成功后再通知界面，绝不从旧文件回读。
+    QSaveFile file(replayCachePath());
+    if(!file.open(QIODevice::WriteOnly) || file.write(cache)!=cache.size() || !file.commit())return false;
+    const auto failure=error_;
+    error_.clear(); // loadReplay 会立即发出场面变化，不能把前一次重建错误带进回放界面。
+    if(session_.loadReplay(cache))return true;
+    error_=failure;
+    QFile::remove(replayCachePath());
+    return false;
+}
 void EngineService::tryReplay() {
+    if(replayBudget_.hasExpired() || replayAttempts_.isEmpty()) {
+        busy_=false;
+        error_=replayBudget_.hasExpired()?QStringLiteral("录像还原超时"):QString::fromUtf8(stderr_).trimmed();
+        if(error_.isEmpty())error_=QStringLiteral("引擎未能还原录像");
+        publishResult();
+        return;
+    }
+    if(!clearReplayOutput()) {
+        busy_=false;error_=QStringLiteral("无法清理录像缓存");
+        publishResult();
+        return;
+    }
     const auto attempt=replayAttempts_.takeFirst();replayArguments_=attempt;
     status_=attempt.isEmpty()?QStringLiteral("正在还原录像…"):QStringLiteral("正在匹配录像脚本…");
     launch(QStringList{"--replay",work_.filePath("source.yrp"),"--output",work_.filePath("playback.bin"),
@@ -254,9 +346,10 @@ bool EngineService::saveCleanReplay(const QUrl& directory) {
 bool EngineService::savePracticeReplay(const QUrl& file) {
     if(!canSavePractice())return false;
     // 接管标准录像保留可互通的对称起手，另存时标明是练习分支，不沿用原比赛的胜负与分组。
-    const auto bytes=specialPracticeReplay() ? practiceReplay_
+    const auto base=specialPracticeReplay() ? practiceReplay_
         : attachReplayChat(practiceReplay_,{},{},takeoverInfo_.value("room").toJsonObject());
-    if(bytes.size()>0x80000+80+8*maxPracticeAdditions || !writeNewReplay(file,bytes)) {
+    const auto bytes=attachReplayEvents(base,practiceEvents_);
+    if(bytes.size()>replayFileLimit || !writeNewReplay(file,bytes)) {
         error_=QStringLiteral("未能保存练习录像，请检查文件名和录像目录。");emit changed();return false;
     }
     error_.clear();status_=QStringLiteral("练习录像已保存");emit replayAvailable(file);emit changed();return true;

@@ -1,4 +1,5 @@
 #include "resource_update.h"
+#include "replay_scripts.h"
 #include "client_controller.h"
 #include <QTest>
 #include <QTemporaryDir>
@@ -732,6 +733,109 @@ private slots:
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"),true);prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);
         const auto root=update.resultRoot;QVERIFY(QFile::remove(root+"/pics/123.jpg"));execute(update);
         QVERIFY2(update.succeeded,qPrintable(update.error));QVERIFY(QFileInfo::exists(root+"/pics/123.jpg"));QCOMPARE(update.downloads,1);
+    }
+    void replayHistoryFollowsEachResourceAndKeepsDistinctVersions() {
+        using namespace sidera;
+        QTemporaryDir temp;
+        FixtureUpdate update(temp.filePath("resources"));
+        auto history=[&]{return replayScripts::prepare(update.resultRoot,activeSuperPreRoot(update.home()),{});};
+        auto script=[](const replayScripts::Overlay& overlay,const QString& name) {
+            QFile file(overlay->filePath("expansions/script/"+name+".lua"));
+            return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray{};
+        };
+        prepareFixture(update,temp.path(),1);execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));QVERIFY(history().isEmpty());
+        const auto extra=update.extraChecksums;
+        prepareFixture(update,temp.path(),2);update.extraChecksums=extra;execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        auto prior=history();
+        QCOMPARE(prior.size(),1);
+        QCOMPARE(script(prior[0],"utility"),QByteArray("script/utility.lua1"));
+        QVERIFY(script(prior[0],"procedure").isEmpty());
+
+        const auto base=update.checksums;
+        prepareFixture(update,temp.path(),3);update.checksums=base;execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        prior=history();
+        QCOMPARE(prior.size(),2);
+        QVERIFY(script(prior[0],"utility").isEmpty());
+        QCOMPARE(script(prior[0],"procedure"),QByteArray("strings.conf1"));
+        QCOMPARE(script(prior[1],"utility"),QByteArray("script/utility.lua1"));
+        QCOMPARE(script(prior[1],"procedure"),QByteArray("strings.conf1"));
+
+        // 只有清单字节变化，脚本相同。不能新增重试或丢失上一个版本。
+        update.checksums+="\n";execute(update);QVERIFY(update.succeeded);
+        QCOMPARE(history().size(),2);
+        prepareFixture(update,temp.path(),1);execute(update);QVERIFY(update.succeeded);
+        QCOMPARE(history().size(),2);
+        for(int revision=4;revision<13;++revision) {
+            prepareFixture(update,temp.path(),revision);execute(update);
+            QVERIFY2(update.succeeded,qPrintable(update.error));
+        }
+        prior=history();
+        QCOMPARE(prior.size(),replayScripts::maxVersions);
+        QCOMPARE(script(prior[0],"utility"),QByteArray("script/utility.lua11"));
+        QCOMPARE(script(prior.last(),"procedure"),QByteArray("strings.conf6"));
+        const QDir directory(update.home()+"/replay-scripts");
+        QCOMPARE(directory.entryList({"history-*.json"},QDir::Files).size(),2);
+        for(const auto& name:directory.entryList({"history-*.json"},QDir::Files)) {
+            QFile file(directory.filePath(name));
+            QVERIFY(file.open(QIODevice::Append));QVERIFY(file.write(" ")==1);
+        }
+        QVERIFY(history().isEmpty());
+        prepareFixture(update,temp.path(),13);execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QCOMPARE(history().size(),1);
+    }
+    void replayHistoryIgnoresUnlistedAndDamagedFiles() {
+        using namespace sidera;
+        QTemporaryDir temp;
+        FixtureUpdate update(temp.filePath("resources"));
+        prepareFixture(update,temp.path(),1);execute(update);
+        QVERIFY(update.succeeded);
+        const auto legacy=replayScriptRoot(update.home());
+        QVERIFY(!legacy.isEmpty());
+        prepareFixture(update,temp.path(),2);execute(update);
+        QVERIFY(update.succeeded);
+        const auto extra=activeSuperPreRoot(update.home());
+        auto history=[&]{return replayScripts::prepare(update.resultRoot,extra,legacy);};
+        QFile injected(legacy+"/expansions/script/c999999.lua");
+        QVERIFY(injected.open(QIODevice::WriteOnly));injected.write("error()");injected.close();
+        auto prior=history();
+        QCOMPARE(prior.size(),2);
+        for(const auto& overlay:prior)QVERIFY(!QFile::exists(overlay->filePath("expansions/script/c999999.lua")));
+        QFile tampered(legacy+"/expansions/script/c572850.lua");
+        QVERIFY(tampered.open(QIODevice::Append));tampered.write("error()");tampered.close();
+        QCOMPARE(history().size(),1);
+        const auto fake=replayScripts::procedureFile(update.home());
+        QVERIFY(QDir().mkpath(QFileInfo(fake).path()));
+        QFile invalid(fake);QVERIFY(invalid.open(QIODevice::WriteOnly));invalid.write("error()");invalid.close();
+        QVERIFY(!replayScripts::hasProcedure(update.home()));
+        QCOMPARE(history().size(),1);
+        QFile old(update.resultRoot+"/script/utility.lua");
+        QVERIFY(old.open(QIODevice::Append));old.write("untrusted");old.close();
+        prepareFixture(update,temp.path(),3);execute(update);
+        QVERIFY2(update.succeeded,qPrintable(update.error));
+        QVERIFY(history().isEmpty());
+    }
+    void optionalReplayDownloadRejectsWrongScriptWithoutChangingResources() {
+        using namespace sidera;
+        QTemporaryDir temp;
+        FixtureUpdate update(temp.filePath("resources"));
+        prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);
+        QFile state(update.home()+"/active.json");QVERIFY(state.open(QIODevice::ReadOnly));
+        const auto before=state.readAll();state.close();
+        const auto normal=update.resultRoot;
+        const auto requests=update.extraRequests;
+        update.startReplayCompatibility();QVERIFY(update.wait(10000));
+        QVERIFY(!update.succeeded);QCOMPARE(update.extraRequests,requests);
+        update.extraChecksums=QByteArray(replayScripts::procedureHash)+"  "+replayScripts::procedurePath+"\n";
+        update.startReplayCompatibility();QVERIFY(update.wait(10000));
+        QVERIFY(!update.succeeded);QCOMPARE(update.extraRequests,requests+1);
+        QVERIFY(!replayScripts::hasProcedure(update.home()));
+        QVERIFY(!QFileInfo::exists(replayScripts::procedureFile(update.home())));
+        QCOMPARE(activeResourceRoot(update.home()),normal);
+        QVERIFY(state.open(QIODevice::ReadOnly));QCOMPARE(state.readAll(),before);
     }
     void unchangedManifestSkipsResourceScan() {
         QTemporaryDir temp;FixtureUpdate update(temp.filePath("resources"));prepareFixture(update,temp.path());execute(update);QVERIFY(update.succeeded);
