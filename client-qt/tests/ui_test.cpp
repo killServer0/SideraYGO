@@ -186,18 +186,23 @@ public slots:
         for(int step=1;step<=12;++step)QTest::mouseMove(window,start+(end-start)*step/12,20);
         QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,end,20);
     }
+    int sidePort() const { return sideServer_.serverPort(); }
+    // 只启动房间夹具服务器，不立刻替选手入房：让连接对话框走真实「加入房间」路径后收到 0x12 确认。
+    void listenSideFixture() {
+        using namespace sidera;
+        if(sideServer_.isListening()) return;
+        if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
+        connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
+            fixturePeer_=sideServer_.nextPendingConnection();
+            QByteArray room(20,'\0');
+            room[5]=matchLobby_ ? 1 : 0;
+            fixturePeer_->write(wire::packet(0x12,room)+wire::packet(0x13,QByteArray(1,watchLobby_?7:0)));
+        });
+    }
     void startSideLobby(bool match=false,bool watch=false) {
         using namespace sidera;
         matchLobby_=match;watchLobby_=watch;
-        if(!sideServer_.isListening()) {
-            if(!sideServer_.listen(QHostAddress::LocalHost,0))qFatal("Cannot start side fixture");
-            connect(&sideServer_,&QTcpServer::newConnection,this,[this]{
-                fixturePeer_=sideServer_.nextPendingConnection();
-                QByteArray room(20,'\0');
-                room[5]=matchLobby_ ? 1 : 0;
-                fixturePeer_->write(wire::packet(0x12,room)+wire::packet(0x13,QByteArray(1,watchLobby_?7:0)));
-            });
-        }
+        listenSideFixture();
         controller_.duelSession().join("127.0.0.1",sideServer_.serverPort(),"fixture","",watch);
         if(watch)controller_.duelSession().markArenaDuel();
     }
