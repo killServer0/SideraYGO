@@ -1047,7 +1047,12 @@ Item {
             verify(!assistance.visible && !memory.visible && !counts.visible && !knownArt.visible)
             const tabs=[0,4,3,1,2].map(i=>findChild(settings.contentItem,"settingsTab-"+i))
             compare(tabs.map(tab=>tab.text),["外观","辅助功能","卡片显示","数据与资源","关于"])
-            for(let i=1;i<tabs.length;++i) verify(tabs[i-1].x+tabs[i-1].width<=tabs[i].x)
+            for(let i=1;i<tabs.length;++i) {
+                compare(tabs[i].x,tabs[0].x)
+                verify(tabs[i-1].y+tabs[i-1].height<=tabs[i].y)
+            }
+            verify(tabs[0].mapToItem(theme, tabs[0].width, 0).x <= 0)
+            verify(tabs[4].mapToItem(reset, 0, tabs[4].height).y < 0)
             mouseClick(tabs[1])
             waitForRendering(ui.contentItem)
             verify(assistReset.visible && !reset.visible && !findChild(settings.contentItem,"cardName-local").visible)
@@ -1113,7 +1118,7 @@ Item {
             compare(ui.appearance.variant,0)
             verify(!reset.enabled)
             const bounds=[settings.x,settings.y,settings.width,settings.height]
-            for(const i of [4,3,1,2,0]) {
+            for(const i of [5,6,4,3,1,2,0]) {
                 mouseClick(findChild(settings.contentItem,"settingsTab-"+i))
                 waitForRendering(ui.contentItem)
                 compare(memory.visible,i===4)
@@ -1121,6 +1126,9 @@ Item {
                 compare(findChild(settings.contentItem,"cardName-local").visible,i===3)
                 compare(findChild(settings.contentItem,"settingsData").visible,i===1)
                 compare(findChild(settings.contentItem,"settingsAbout").visible,i===2)
+                compare(findChild(settings.contentItem,"windowSettings").visible,i===5)
+                compare(findChild(settings.contentItem,"soundVolume").visible,i===6)
+                compare(findChild(settings.contentItem,"settingsTab-"+i).checked,true)
                 if(i===2){
                     const version=findChild(settings.contentItem,"runningVersion")
                     verify(version && version.visible)

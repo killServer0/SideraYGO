@@ -19,7 +19,11 @@ Item {
                 openSettings()
                 const tabs=[0,5,6,4,3,1,2].map(i=>findChild(settings.contentItem,"settingsTab-"+i))
                 compare(tabs.map(tab=>tab.text),["外观","显示","音效","辅助功能","卡片显示","数据与资源","关于"])
-                for(let i=1;i<tabs.length;++i) verify(tabs[i-1].x+tabs[i-1].width<=tabs[i].x)
+                for(let i=1;i<tabs.length;++i) {
+                    compare(tabs[i].x,tabs[0].x)
+                    compare(tabs[i].width,tabs[0].width)
+                    verify(tabs[i-1].y+tabs[i-1].height<=tabs[i].y)
+                }
                 mouseClick(tabs[2])
                 const volume=findChild(settings.contentItem,"soundVolume")
                 tryVerify(()=>volume.visible && volume.width>300)

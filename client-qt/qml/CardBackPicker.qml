@@ -7,6 +7,7 @@ import "Theme.js" as Theme
 ColumnLayout {
     id: picker
     objectName: "cardBackPicker"
+    required property color accent
     spacing: 10
     readonly property var defaults: ["stardust", "stardust", "stardust", "stardust"]
     readonly property string stardust: Qt.resolvedUrl("art/stardust.png").toString()
@@ -45,12 +46,9 @@ ColumnLayout {
             asynchronous: true; sourceSize: Qt.size(354,508)
         }
     }
-    RowLayout {
-        Label { text: "卡背"; font.pixelSize: 15; font.bold: true }
-        Label {
-            visible: !!text; color: picker.selected ? Theme.error : Theme.secondary; font.pixelSize: 12
-            text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
-        }
+    Label {
+        visible: !!text; color: picker.selected ? Theme.error : Theme.secondary; font.pixelSize: 12
+        text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
     }
     RowLayout {
         Layout.fillWidth: true; spacing: 10
@@ -65,10 +63,9 @@ ColumnLayout {
                 text: picker.labelFor(modelData)
                 checked: selected
                 Accessible.checkable: true
-                readonly property color accent: Theme.accent(option.Window.window)
                 enabled: modelData !== "classic" || !!client.assets.cover
                 opacity: enabled ? 1 : 0.45
-                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 108
+                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 102
                 hoverEnabled: true
                 onClicked: {
                     if (!local) picker.choose(modelData)
@@ -76,15 +73,13 @@ ColumnLayout {
                     else file.open()
                 }
                 background: Rectangle {
-                    color: option.hovered || option.visualFocus ? Theme.buttonHover : "transparent"
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        width: parent.width; height: 2
-                        visible: option.selected; color: option.accent
-                    }
+                    radius: 9
+                    color: option.hovered || option.visualFocus ? Theme.buttonHover
+                         : option.selected ? Qt.alpha(picker.accent, 0.08) : "#085ca6d4"
+                    border.color: option.selected ? Qt.alpha(picker.accent, 0.29) : "transparent"
                     ControlIcon {
                         anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
-                        width: 18; height: width; kind: "confirm"; ink: option.accent; visible: option.selected
+                        width: 18; height: width; kind: "confirm"; ink: picker.accent; visible: option.selected
                     }
                 }
                 contentItem: Row {
@@ -113,7 +108,7 @@ ColumnLayout {
                             visible: option.local && !option.selected
                         }
                     }
-                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; font.pixelSize: 14; color: option.selected ? option.accent : Theme.text }
+                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; font.pixelSize: 15; color: option.selected ? picker.accent : Theme.text }
                 }
             }
         }

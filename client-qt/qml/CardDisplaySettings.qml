@@ -9,6 +9,7 @@ ColumnLayout {
     spacing: 12
     RowLayout {
         Layout.fillWidth: true
+        Layout.rightMargin: 34
         Label { text: "卡片展示名"; font.pixelSize: 16; font.bold: true }
         Item { Layout.fillWidth: true }
         Label { text: pane.display.status; color: Theme.secondary; font.pixelSize: 13 }

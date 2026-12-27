@@ -206,6 +206,7 @@ Item {
         signal preview()
         required property int percent
         property int defaultPercent: 100
+        property bool canReset: percent !== defaultPercent
         required property color accent
         signal edited(int percent)
         Layout.fillWidth: true
@@ -245,7 +246,7 @@ Item {
             ToolTip.delay: 320
             ToolTip.text: row.title + " " + row.percent + "% · 点击试听"
         }
-        Label { text: row.title; font.pixelSize: 14; Layout.preferredWidth: row.icon ? implicitWidth : 136 }
+        Label { text: row.title; font.pixelSize: 15; Layout.preferredWidth: row.icon ? implicitWidth : 136 }
         Slider {
             id: slider
             objectName: row.sliderName
@@ -257,7 +258,7 @@ Item {
             onMoved: row.edited(Math.round(value))
             background: Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: slider.width; height: 4; radius: 2
+                width: slider.width; height: 3; radius: 1.5
                 color: Theme.border
                 Rectangle {
                     width: slider.visualPosition * parent.width
@@ -267,32 +268,109 @@ Item {
             handle: Rectangle {
                 x: slider.visualPosition * (slider.width - width)
                 anchors.verticalCenter: parent.verticalCenter
-                width: 16; height: 16; radius: 8
+                width: 14; height: 14; radius: 7
                 color: slider.hovered || slider.pressed ? Theme.text : row.accent
-                border.width: 2; border.color: Theme.primaryInk
+                border.width: 3; border.color: Qt.tint(row.accent, "#80ffffff")
             }
         }
         Label {
             Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight
-            text: row.percent + "%"; font.pixelSize: 14; color: row.accent
+            text: row.percent + "%"; font.pixelSize: 15; font.weight: Font.DemiBold; color: row.accent
         }
         IconAction {
             objectName: row.resetName
             visible: row.resetName !== ""
             symbol: "reset"; text: "恢复" + row.title + "（" + row.defaultPercent + "%）"
-            enabled: row.percent !== row.defaultPercent
+            enabled: row.canReset
             onClicked: row.edited(row.defaultPercent)
+        }
+    }
+    component SettingsSwitch: OptionSwitch {
+        flush: true
+        accent: settings.highlight
+    }
+    component SectionTitle: RowLayout {
+        property alias text: label.text
+        Layout.fillWidth: true
+        spacing: 12
+        Label {
+            id: label
+            font.pixelSize: 17; font.weight: Font.DemiBold; font.letterSpacing: 0.5
+            color: "#eef6ff"
+        }
+        Rectangle {
+            implicitHeight: 1
+            Layout.fillWidth: true
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "#4a8eaac8" }
+                GradientStop { position: 0.9; color: "#208eaac8" }
+                GradientStop { position: 1; color: "#008eaac8" }
+            }
         }
     }
     AnimatedDialog {
         id: settings
-        objectName:"appearanceDialog"
+        objectName: "appearanceDialog"
         title: sky.home ? "设置" : "对局设置"
+        readonly property color highlight: sky.variant === 0 ? "#94e6f6" : sky.accent
+        readonly property int railWidth: 186
         focus: true
-        parent:Overlay.overlay;modal:true;width:660
-        IconAction {
-            parent: settings.header; anchors.right: parent.right; anchors.rightMargin: 8; y: 6
-            symbol: "close"; text: "关闭"; onClicked: settings.close()
+        parent: Overlay.overlay
+        modal: true
+        header: null
+        padding: 0
+        topPadding: 0
+        width: 896
+        height: Math.max(522, pages.implicitHeight + 52)
+        Overlay.modal: Rectangle { color: "#99040b1d" }
+        background: Rectangle {
+            radius: 12
+            border.color: "#567aa9c9"
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#142842" }
+                GradientStop { position: 0.45; color: "#0c1a31" }
+                GradientStop { position: 1; color: "#101931" }
+            }
+            Rectangle {
+                x: 1; y: 1; width: settings.railWidth; height: parent.height - 2
+                radius: 12
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#21405a" }
+                    GradientStop { position: 0.52; color: "#142742" }
+                    GradientStop { position: 1; color: "#161d3c" }
+                }
+                Image {
+                    x: 1; y: parent.height * 0.6
+                    width: parent.width - 2; height: parent.height - y - 10
+                    source: field.source; opacity: 0.73
+                    fillMode: Image.PreserveAspectCrop
+                    horizontalAlignment: Image.AlignRight
+                    Rectangle {
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: "#162943" }
+                            GradientStop { position: 0.58; color: "#391a2547" }
+                            GradientStop { position: 0.9; color: "#5f161d3c" }
+                            GradientStop { position: 1; color: "#161d3c" }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                x: settings.railWidth; y: 4; width: 1; height: parent.height - 8
+                color: Qt.alpha(settings.highlight, 0.13)
+            }
+            Rectangle {
+                x: 16; width: parent.width - 32; height: 1
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 0.22; color: Qt.alpha(settings.highlight, 0.65) }
+                    GradientStop { position: 0.56; color: "#405692dd" }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+            }
         }
         function save() {
             if(!storage.item)return
@@ -311,45 +389,81 @@ Item {
             if (backgroundCrop.visible) backgroundCrop.reject()
         }
         onClosed:save()
-        ColumnLayout {
-            width:parent.width;spacing:12
-            Rectangle {
-                Layout.fillWidth: true; implicitHeight: 42
-                color: "transparent"
-                RowLayout {
-                    anchors.fill: parent; anchors.margins: 4; spacing: 4
-                    Repeater {
-                        model: [
-                            { title: "外观", icon: "spark", page: 0 },
-                            { title: "显示", icon: "screen", page: 5 },
-                            { title: "音效", icon: "speaker", page: 6 },
-                            { title: "辅助功能", icon: "filter", page: 4 },
-                            { title: "卡片显示", icon: "search", page: 3 },
-                            { title: "数据与资源", icon: "folder", page: 1, homeOnly: true },
-                            { title: "关于", icon: "info", page: 2, homeOnly: true }
-                        ]
-                        IconAction {
-                            required property var modelData
-                            readonly property int page: modelData.page
-                            visible: sky.home || !modelData.homeOnly
-                            symbol: modelData.icon; caption: true
-                            objectName: "settingsTab-" + page
-                            Layout.fillWidth: true; Layout.preferredWidth: implicitWidth; compactCaption: true
-                            text: modelData.title; checked: pages.currentIndex === page
-                            onClicked: pages.currentIndex = page
+        contentItem: Item {
+            Label {
+                x: 28; y: 23
+                text: settings.title; color: "#f1f7ff"
+                font.pixelSize: 25; font.weight: Font.DemiBold; font.letterSpacing: 1
+            }
+            ColumnLayout {
+                x: 12; y: 87; width: settings.railWidth - 24; spacing: 5
+                Repeater {
+                    model: [
+                        { title: "外观", icon: "spark", page: 0 },
+                        { title: "显示", icon: "screen", page: 5 },
+                        { title: "音效", icon: "speaker", page: 6 },
+                        { title: "辅助功能", icon: "filter", page: 4 },
+                        { title: "卡片显示", icon: "search", page: 3 },
+                        { title: "数据与资源", icon: "folder", page: 1, homeOnly: true },
+                        { title: "关于", icon: "info", page: 2, homeOnly: true }
+                    ]
+                    delegate: AbstractButton {
+                        id: section
+                        required property var modelData
+                        readonly property int page: modelData.page
+                        readonly property color ink: checked ? settings.highlight : hovered || visualFocus ? "white" : "#c2cee5"
+                        objectName: "settingsTab-" + page
+                        Layout.fillWidth: true
+                        implicitHeight: 48
+                        visible: sky.home || !modelData.homeOnly
+                        text: modelData.title
+                        hoverEnabled: true
+                        checked: pages.currentIndex === page
+                        Accessible.checkable: true
+                        onClicked: pages.currentIndex = page
+                        background: Rectangle {
+                            radius: 10
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Qt.alpha(settings.highlight, section.checked ? 0.18 : section.hovered ? 0.1 : 0) }
+                                GradientStop { position: 1; color: Qt.alpha(settings.highlight, section.checked ? 0.035 : section.hovered ? 0.025 : 0) }
+                            }
+                            Rectangle {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: section.checked
+                                width: 3; height: 18; radius: 1.5; color: section.ink
+                            }
+                        }
+                        contentItem: Item {
+                            Row {
+                                x: 18; anchors.verticalCenter: parent.verticalCenter; spacing: 13
+                                ControlIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 19; height: width; kind: section.modelData.icon; ink: section.ink
+                                }
+                                Label {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: section.text; color: section.ink
+                                    font.pixelSize: 16; font.weight: section.checked ? Font.DemiBold : Font.Normal
+                                }
+                            }
                         }
                     }
                 }
             }
+            IconAction {
+                objectName: "settingsClose"
+                anchors.right: parent.right; anchors.rightMargin: 13; y: 21
+                symbol: "close"; text: "关闭"; iconSize: 17; idleInk: "#c2d4ea"
+                onClicked: settings.close()
+            }
             StackLayout {
                 id: pages
-                Layout.preferredHeight: !sky.home && currentIndex === 4 ? assistancePage.implicitHeight
-                                       : currentIndex === 5 ? displayPage.implicitHeight
-                                       : currentIndex === 6 ? audioPage.implicitHeight : -1
-                Layout.fillWidth: true
+                x: settings.railWidth + 30; y: 26
+                width: parent.width - x - 30; height: parent.height - 52
                 ColumnLayout {
-                    spacing: 12
-                    Label {text:"主题配色";font.pixelSize:15;font.bold:true}
+                    spacing: 14
+                    SectionTitle { text: "主题配色"; Layout.preferredHeight: 26; Layout.rightMargin: 34 }
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
                         Repeater {
@@ -359,15 +473,14 @@ Item {
                                 required property var modelData
                                 required property int index
                                 objectName:"themeChoice-"+index
-                                Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:88;hoverEnabled:true
+                                Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:98;hoverEnabled:true
                                 checked:choice.index===sky.variant
                                 Accessible.name:modelData.name
                                 Accessible.checkable:true
                                 onClicked:sky.variant=index
                                 background:Rectangle {
-                                    radius:5;color:choice.modelData.tint
-                                    border.width:choice.checked?2:1
-                                    border.color:choice.hovered || choice.checked?choice.modelData.accent:Theme.border
+                                    radius: 9; color: choice.modelData.tint
+                                    border.color: choice.hovered || choice.checked ? settings.highlight : "#386b89af"
                                     CroppedImage {
                                         objectName: "backgroundPreview-" + choice.index
                                         anchors.centerIn: parent
@@ -385,13 +498,13 @@ Item {
                                         }
                                     }
                                     Row {
-                                        x:14; y:parent.height-height-12; spacing:7
+                                        x:14; y:parent.height-height-14; spacing:7
                                         Rectangle { width: 12; height: width; radius: 6; color: choice.modelData.accent; anchors.verticalCenter: parent.verticalCenter }
                                         Label { text: choice.modelData.name; font.pixelSize:15; font.bold:true; color: Theme.text }
                                     }
                                     ControlIcon {
-                                        anchors.right:parent.right;anchors.rightMargin:13;anchors.bottom:parent.bottom;anchors.bottomMargin:13
-                                        kind:"confirm";ink:choice.modelData.accent;visible:choice.checked;width:18;height:width
+                                        anchors.right:parent.right;anchors.rightMargin:13;anchors.bottom:parent.bottom;anchors.bottomMargin:15
+                                        kind:"confirm";ink:settings.highlight;visible:choice.checked;width:18;height:width
                                     }
                                 }
                             }
@@ -400,7 +513,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
-                        OptionSwitch {
+                        SettingsSwitch {
                             objectName: "showBackground"
                             Layout.fillWidth: false; Layout.preferredWidth: 136
                             leftPadding: 0
@@ -430,31 +543,31 @@ Item {
                         }
                     }
                     PercentRow {
-                        title: "对局场地透明度"; accent: sky.accent
+                        title: "对局场地透明度"; accent: settings.highlight
                         sliderName: "fieldTransparency"; resetName: "resetFieldTransparency"
                         percent: sky.fieldTransparency; defaultPercent: Theme.defaultFieldTransparency
                         onEdited: percent => sky.fieldTransparency = percent
                     }
                     PercentRow {
-                        title: "侧栏透明度"; accent: sky.accent
+                        title: "侧栏透明度"; accent: settings.highlight
                         sliderName: "sidebarTransparency"; resetName: "resetSidebarTransparency"
                         percent: sky.sidebarTransparency; defaultPercent: Theme.defaultSidebarTransparency
-                        enabled: sky.glass
-                        onEdited: percent => sky.sidebarTransparency = percent
+                        // 旧版可关闭面板透明。保留原值和外观，主动调节或复位时才重新启用。
+                        canReset: !sky.glass || percent !== defaultPercent
+                        onEdited: percent => {
+                            sky.sidebarTransparency = percent
+                            sky.glass = true
+                        }
                     }
-                    CardBackPicker { id: backs; Layout.fillWidth: true }
-                    Label {text:"显示";font.pixelSize:15;font.bold:true}
-                    RowLayout {
-                        Layout.fillWidth:true;spacing:10
-                        OptionSwitch {objectName:"glassSwitch";text:"半透明面板";checked:sky.glass;onToggled:sky.glass=checked}
-                        OptionSwitch {text:"星光装饰";checked:sky.light;onToggled:sky.light=checked}
-                    }
+                    SectionTitle { text: "卡背" }
+                    CardBackPicker { id: backs; Layout.fillWidth: true; accent: settings.highlight }
                     Item { Layout.fillHeight: true }
                 }
                 ColumnLayout {
                     objectName: "settingsData"
                     spacing: 14
                     RowLayout {
+                        Layout.rightMargin: 34
                         Label { text: "本地数据"; font.pixelSize: 16; font.bold: true }
                         Item { Layout.fillWidth: true }
                         IconAction {
@@ -477,7 +590,7 @@ Item {
                             }
                         }
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "autoSaveReplays"
                         text: "自动保存录像"
                         checked: client.autoSaveReplays
@@ -592,10 +705,9 @@ Item {
                 }
                 CardDisplaySettings {}
                 ColumnLayout {
-                    id: assistancePage
                     spacing: 12
-                    Label { objectName: "assistanceTitle"; text: "辅助功能"; font.pixelSize: 16; font.bold: true }
-                    OptionSwitch {
+                    SectionTitle { objectName: "assistanceTitle"; text: "辅助功能"; Layout.rightMargin: 34 }
+                    SettingsSwitch {
                         id: pileCounts
                         objectName: "showPileCounts"
                         text: "始终显示牌堆张数"
@@ -605,7 +717,7 @@ Item {
                         Accessible.description: "关闭后，可按住 Tab 临时查看牌堆张数。"
                         contentItem: Column {
                             spacing: 4
-                            Label { text: pileCounts.text; color: Theme.text; font.pixelSize: 14 }
+                            Label { text: pileCounts.text; color: Theme.text; font.pixelSize: 15 }
                             Row {
                                 spacing: 4
                                 Label {
@@ -629,7 +741,7 @@ Item {
                             }
                         }
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "handMemory"
                         text: "明牌记录"
                         checked: client.session.handMemory
@@ -638,7 +750,7 @@ Item {
                         ToolTip.delay: 320
                         ToolTip.text: "洗牌后记录对方已知手牌，位置为推测"
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "showKnownArt"
                         text: "已知牌透视"
                         checked: sky.showKnownArt
@@ -647,13 +759,13 @@ Item {
                         ToolTip.delay: 320
                         ToolTip.text: "透过卡背显示已知牌的插画，关闭后仍可悬停查看详情"
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "showImpermanenceColumns"
                         text: "高亮显示「无限泡影」作用列"
                         checked: sky.showImpermanenceColumns
                         onToggled: sky.showImpermanenceColumns = checked
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "pauseOnEmptySummon"
                         text: "召唤无效时点也停顿"
                         checked: client.session.pauseOnEmptySummon
@@ -667,7 +779,7 @@ Item {
                             font.pixelSize: 13
                         }
                     }
-                    OptionSwitch {
+                    SettingsSwitch {
                         objectName: "autoRps"
                         text: "自动猜拳"
                         checked: client.autoRps
@@ -679,15 +791,14 @@ Item {
                     Item { Layout.fillHeight: true }
                 }
                 WindowSettings {
-                    id: displayPage
                     host: sky.Window.window
                 }
                 ColumnLayout {
                     id: audioPage
                     spacing: 12
                     property bool previewing: false
+                    SectionTitle { text: "音效"; Layout.rightMargin: 34 }
                     PercentRow {
-                        Layout.bottomMargin: 28
                         title: "音效音量"; icon: "speaker"; accent: sky.accent
                         sliderName: "soundVolume"
                         previewable: true
@@ -701,6 +812,7 @@ Item {
                             client.playUiSound("button")
                         }
                     }
+                    Item { Layout.fillHeight: true }
                     // 按钮音效约 0.26 秒，用短时高亮提示已经试听。
                     Timer {
                         id: previewTimer
@@ -709,9 +821,8 @@ Item {
                     }
                 }
             }
-            RowLayout {
-                visible: pages.currentIndex !== 5 && pages.currentIndex !== 6
-                Layout.fillWidth:true; Layout.preferredHeight:34
+            Row {
+                x: 20; anchors.bottom: parent.bottom; anchors.bottomMargin: 24
                 IconAction {
                     symbol:"reset";caption:true;objectName:"appearanceReset";visible:pages.currentIndex===0
                     text:"恢复默认"
@@ -726,7 +837,7 @@ Item {
                 }
                 IconAction {
                     symbol: "reset"; caption: true; objectName: "assistanceReset"; visible: pages.currentIndex === 4
-                    text: "恢复辅助功能默认值"
+                    text: "恢复默认"; hint: "恢复辅助功能默认值"
                     enabled: client.autoRps || !sky.showPileCounts || client.session.handMemory || !sky.showKnownArt || client.session.pauseOnEmptySummon
                              || !sky.showImpermanenceColumns
                     onClicked: {
@@ -736,8 +847,6 @@ Item {
                         client.session.pauseOnEmptySummon = false
                     }
                 }
-                Item {Layout.fillWidth:true}
-
             }
         }
     }

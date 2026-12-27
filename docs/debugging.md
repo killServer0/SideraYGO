@@ -145,7 +145,7 @@ F2 调出或收起独立控制窗。默认在 G2 换备，可以用 40 或 60 �
 
 本轮玩家流程、已改项和候选方向见[界面体验复查](ux-review-2026-12.md)。运行 `Package` 时不需要设置截图目录。检查多个场景时可在构建后分组运行 Qt Quick 用例，避免大量截图写入挤占单套测试的时限。
 
-- `test_homeShortcutsAndSettings` 依次切换主题、恢复默认并检查设置页边界。对照 `settings-0.png` 和 `theme-gold.png`。卡背和主题有独立选中状态，切换主题不改四处卡背的旧选择。
+- `test_homeShortcutsAndSettings` 检查左侧导航、七个分类边界、主题切换和恢复默认。对局从辅助功能打开，隐藏数据与资源、关于，见 `test_duelSettingsPreserveSelection`。用 `DuelTransparency::test_independentSliders` 核对两个滑条与旧版关闭面板透明的偏好。只查看设置或调场地不改变原有面板效果，主动调节或复位侧栏才恢复面板透明。对照 `settings-0.png` 和 `theme-gold.png`。卡背和主题有独立选中状态，切换主题不改四处卡背的旧选择。
 - `test_editorFilterByDeckName` 检查清空、上下键预选和回车换组，`test_statRangeRecovery` 覆盖重复点击大类和攻守区间冲突。搜索框共用 `SearchInput.qml`。组卡清除关键词时保留类型、系列和进阶条件。
 - `test_roomDraftsStayWithLocation` 和 `test_joinFeedbackOnlyForCurrentAttempt` 检查入房与两种建房参数、端口和错误焦点。`test_loginErrorEndsWithAttempt`、`test_failedLoginKeepsPasswordForRetry` 分别检查重开清除错误和原窗口重试。
 - 聊天、侧栏和展开记录使用 `HistoryList.qml`。对局记录按事件序号增删行，结算与公开卡片原位更新。用 `DuelJournal::test_readingDuringAppend` 检查追加时可见行和卡图实例、行内偏移、旧记录淘汰和录像回跳，对照 `history-reading.png` 与 `history-narrow.png`。聊天按累计淘汰数和邻行内容恢复位置，用 `test_chatReadingPositionAndLatest`、`test_historyReadingWhileOldRowsExpire` 检查长消息和首行淘汰。
@@ -265,7 +265,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 首页设置的「外观」可选择星尘磨砂、原版或本地 PNG、JPEG。更换时同时应用到双方主卡组与额外卡组。保留旧版分区选项，直到首次主动更换或恢复默认。卡背只在本机生效，不写入卡组、录像或联机消息。恢复默认会同时重置主题、卡背和外观开关。
 
-星尘磨砂卡背按当前视角显示我方冰蓝、对方浅紫。飞牌时由现有动画进度驱动星点反光，关闭「星光装饰」可停用反光。内置卡背上居中显示白色总数，表侧额外数量大于零时在总数下方加一行小号括号数字。堆顶是正面或其他卡背时沿用带底的单行数字，表侧额外为零时也省略括号。「原版」读取当前资源的 `textures/cover.jpg`，缺少时不可选。本地图片只保存文件路径，居中裁切并为透明区域铺底。下次启动读不到图片时回退到星尘磨砂。卡组外的未知牌不按隐藏卡号推断卡背。
+星尘磨砂卡背按当前视角显示我方冰蓝、对方浅紫。飞牌时由现有动画进度驱动星点反光，沿用旧版已关闭星光装饰的偏好时不反光，恢复外观默认值后重新启用。内置卡背上居中显示白色总数，表侧额外数量大于零时在总数下方加一行小号括号数字。堆顶是正面或其他卡背时沿用带底的单行数字，表侧额外为零时也省略括号。「原版」读取当前资源的 `textures/cover.jpg`，缺少时不可选。本地图片只保存文件路径，居中裁切并为透明区域铺底。下次启动读不到图片时回退到星尘磨砂。卡组外的未知牌不按隐藏卡号推断卡背。
 
 `test_cardBackChoices` 检查位置映射、换图、裁切和回退，配置 `YGO_TEST_CAPTURE_DIR` 后输出 `card-back-settings.png`、`card-back-table.png`。未知卡显示完整卡背，身份已知的里侧卡统一使用两端以卡背为主、中央透出插画的渐变遮罩。`test_knownHandKeepsCoverRimAndReadableArt` 使用纯色夹具验证对方手牌的像素混合，`test_knownSetsShareCoverAcrossZones` 检查横放怪兽、盖放魔陷和里侧除外卡共用遮罩，翻正后移除遮罩。
 
@@ -287,7 +287,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 需要复查偶发停顿时，在客户端进程环境设置 `SIDERA_SLOW_FRAME_MS=34`，从标准错误筛选 `DuelFrame`。默认关闭。首条间隔从演出请求开始，随后按窗口交帧通知计算。`gapMs` 为间隔，`motion` 为动作类型，`flights` 为含等待出发的动画对象数。这些记录不含昵称、卡号或发言。交帧通知包含事件循环的等待，不能单凭它归因到显卡或网络。
 
-底栏在当前询问需要答复时点亮两端和下沿的金边，不随「星光装饰」关闭。用 `test_tableDividerAndEdgeGlow` 检查小窗和大窗的实际边缘颜色。用 `test_zLiveLayoutAndGraveRefresh` 对照 `dock-phase.png` 和 `dock-response.png`，检查阶段切换到自由时点、临时只读看牌和返回选卡时的变化。普通行动、播报、等待服务器和单纯回看连锁都沿用常驻细框。
+底栏在当前询问需要答复时点亮两端和下沿的金边，不受旧版星光装饰偏好影响。用 `test_tableDividerAndEdgeGlow` 检查小窗和大窗的实际边缘颜色。用 `test_zLiveLayoutAndGraveRefresh` 对照 `dock-phase.png` 和 `dock-response.png`，检查阶段切换到自由时点、临时只读看牌和返回选卡时的变化。普通行动、播报、等待服务器和单纯回看连锁都沿用常驻细框。
 
 临时文字播报时，`DuelRibbon` 让连锁和落点星光一起淡出，保留连锁委托及滚动位置。播报结束后，恢复动画独立于消息队列，后续播报可以接替它。操作询问仍与连锁并排。用 `test_selectionBannerKeepsChainStill` 对照 `chain-choice-two.png` 和 `chain-return-two.png`，检查整栏居中、落点和长连锁手动滚动。用 `test_consecutiveBannersKeepChainHidden` 检查录像解除等待后接续下一条、播报中直接换字两种情况，两条之间连锁透明度始终为零。
 
@@ -301,7 +301,7 @@ Qt 的 `Overlay.overlay` 跟随当前工作区或全屏组卡层，子项按布�
 
 中央选卡时，场地计数改用牌堆自身的数字，防止动画层的浮动数字挡住选卡条。用 `test_centerTrayCoversPileCounts` 检查展开和收起，用 `test_passingCardCoversPileCount` 检查平时飞牌遮挡顺序。
 
-用 `test_layout` 核对局内场地与双方手牌的共同容器上移 12 个设计像素。用 `test_handWaveOverNeighbor` 检查手牌黄光可以覆盖邻卡边缘且不拦截点击，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。关闭「星光装饰」后场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
+用 `test_layout` 核对局内场地与双方手牌的共同容器上移 12 个设计像素。用 `test_handWaveOverNeighbor` 检查手牌黄光可以覆盖邻卡边缘且不拦截点击，悬停时跟随卡面抬起，叠放时仍能看到侧边提示。沿用旧版已关闭星光装饰的偏好时，场边扫光消失，操作提示仍保留，见 `test_decorationLeavesActionSignalsVisible`。
 
 `DuelSession::visualEvents` 中的 `duration` 控制播放长度，实战消息默认等待该时长加上 `delay`。原地的 `localCue` 使用 `hold=0`，不占用卡片的移动状态，也不抑制操作提示。录像仍按所选倍速缩放时长与错峰间隔。特殊召唤的局部光纹按可见卡片的类型选择，不能据此推断实际召唤手续或怪兽在卡组中的地位。
 

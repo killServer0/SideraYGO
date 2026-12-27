@@ -54,6 +54,7 @@ ColumnLayout {
     onVisibleChanged: if (!visible) custom = false
     RowLayout {
         Layout.fillWidth: true
+        Layout.rightMargin: 34
         Label { text: "显示模式"; font.pixelSize: 16; font.bold: true }
         Item { Layout.fillWidth: true }
         Label { text: "F11   切换全屏"; font.pixelSize: 13; color: Theme.muted }
@@ -204,4 +205,5 @@ ColumnLayout {
             onClicked: if (page.display.resizePixels(Number(wide.text), Number(high.text))) page.custom = false
         }
     }
+    Item { Layout.fillHeight: true }
 }

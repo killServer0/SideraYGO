@@ -9074,7 +9074,14 @@ Item {
                 tryCompare(dialog, "opened", true)
                 compare(dialog.title, "对局设置")
                 verify(tab(4).checked && !tab(1).visible && !tab(2).visible)
+                verify(dialog.x >= 0 && dialog.x + dialog.width <= dialog.parent.width)
                 verify(dialog.y >= 0 && dialog.y + dialog.height <= dialog.parent.height)
+                const tabs = [0,5,6,4,3].map(tab)
+                for (let i = 1; i < tabs.length; ++i) {
+                    compare(tabs[i].x, tabs[0].x)
+                    verify(tabs[i - 1].y + tabs[i - 1].height <= tabs[i].y)
+                }
+                verify(tab(4).mapToItem(counts, tab(4).width, 0).x <= 0)
                 if (captureDirectory) grabImage(ui.contentItem).save(captureDirectory + "/duel-settings.png")
                 mouseClick(counts)
                 compare(ui.appearance.showPileCounts, !original)
