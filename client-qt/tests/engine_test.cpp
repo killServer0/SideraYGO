@@ -192,10 +192,16 @@ private slots:
         const auto saved=readReplaySetup(branch.toLocalFile());
         QCOMPARE(saved.origin,ReplayOrigin::Practice);QVERIFY(!saved.practice);
         QCOMPARE(saved.room["source"].toString(),QString("takeover"));
+        const auto branchEvents=replayEventCache(branch.toLocalFile());
+        QVERIFY(!branchEvents.isEmpty());
         QVERIFY(service->retrySameDeal());QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));
         QCOMPARE(session.state().perspectivePlayer,perspective^1);QVERIFY(!service->canUndo());
         QVERIFY(service->swapTakeoverView());QCOMPARE(session.state().scene(),initial);
+        const auto retried=QUrl::fromLocalFile(temp.filePath("retried.yrp"));
+        QVERIFY(service->savePracticeReplay(retried));
+        const auto retryEvents=replayEventCache(retried.toLocalFile());
+        QVERIFY(!retryEvents.isEmpty());QVERIFY(retryEvents!=branchEvents);
         QVERIFY(service->swapTakeoverView());
         QVERIFY(service->returnToReplay());QVERIFY(!leftTable);
         QVERIFY(session.replayMode());QVERIFY(!session.takeoverMode());QVERIFY(!session.practiceMode());
@@ -215,6 +221,15 @@ private slots:
         QVERIFY2(service->error().isEmpty(),qPrintable(service->error()));QCOMPARE(session.state().scene(),branchScene);
         QVERIFY(!service->canUndo());QCOMPARE(session.state().perspectivePlayer,perspective);
         service->stopPractice();QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),bytes);
+        service->setDataRoot(temp.path());
+        QVERIFY(service->openReplay(branch));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY(session.replayMode());QVERIFY(!service->canTakeOverReplay());
+        session.seekReplay(session.replayLength());QCOMPARE(session.state().turnPlayer,1);
+        QVERIFY(session.state().instanceAt(0,4,0)>0);
+        session.leave();
+        QVERIFY(service->openReplay(retried));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY(session.replayMode());session.seekReplay(session.replayLength());
+        QCOMPARE(session.state().turnPlayer,0);QCOMPARE(session.state().instanceAt(0,4,0),0);
     }
     void shadowKeepsSummonHistory() {
         const auto root=qEnvironmentVariable("YGO_ENGINE_TEST_DATA");if(root.isEmpty())QSKIP("需要本地引擎资源");
@@ -882,6 +897,7 @@ end
         QVERIFY(!service->addOpponentHand(14558127));
         QVERIFY(!client.saveLocalReplay(0,"branch").contains("error"));
         QCOMPARE(readReplaySetup(dir.filePath("replay/branch.syrp")).additions.size(),1);
+        QVERIFY(!replayEventCache(dir.filePath("replay/branch.syrp")).isEmpty());
         service->stopPractice();
     }
     void practiceReplayKeepsOnlyCurrentBranch() {
@@ -922,6 +938,7 @@ end
         QVERIFY(hasSet());QVERIFY(session.state().scene()["ownGrave"].toList().isEmpty());
         QVERIFY(!service->savePracticeReplay(QUrl::fromLocalFile(temp.filePath("missing/fail.yrp"))));
         const auto branched=session.state().scene();QVERIFY(service->savePracticeReplay(branch));
+        QVERIFY(!service->savePracticeReplay(branch));QVERIFY(service->canSavePractice());
         QTemporaryDir named;QVERIFY(named.isValid());client.setManagedUserRoot(named.path());
         QVERIFY(client.saveLocalReplay(0,"../bad").contains("error"));
         QCOMPARE(client.saveLocalReplay(0,QStringLiteral("练习复盘"))["name"].toString(),QStringLiteral("练习复盘"));
@@ -942,6 +959,20 @@ end
             QCOMPARE(session.state().scene(),pair.second);session.leave();
         }
         QCOMPARE(client.replayFiles().size(),5);
+        // 缺少引擎资源时仍须还原各自的增量与撤销分支，不得借用最后一次正常重建的缓存。
+        service->setDataRoot(temp.path());
+        for(const auto& pair:QList<QPair<QUrl,QVariantMap>>{{start,initial},{resolved,final},{undone,initial},{branch,branched}}) {
+            QVERIFY(service->openReplay(pair.first));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+            QVERIFY(session.replayMode());QVERIFY(!service->canTakeOverReplay());
+            session.seekReplay(session.replayLength());
+            const auto scene=session.state().scene();
+            for(const auto& key:{"ownGrave","ownHand","ownSpells"}) {
+                const auto cards=scene[key].toList(),expected=pair.second.value(key).toList();
+                QCOMPARE(cards.size(),expected.size());
+                for(int i=0;i<cards.size();++i)QCOMPARE(cards[i].toMap()["code"],expected[i].toMap()["code"]);
+            }
+            session.leave();
+        }
     }
     void standardPracticeReplayOpening_data() {
         QTest::addColumn<int>("mainCount");QTest::addColumn<int>("handCount");
@@ -992,6 +1023,7 @@ end
         }
         QTRY_VERIFY_WITH_TIMEOUT(!service->busy() && session.state().turn>=3 && !session.request().isEmpty(),15000);
         const auto later=session.state().scene();QVERIFY(service->savePracticeReplay(advanced));
+        QVERIFY(!replayEventCache(advanced.toLocalFile()).isEmpty());
         QVariantList codes;
         for(const auto& card:initial["ownHand"].toList())codes.append(card.toMap()["code"]);
         QCOMPARE(service->openingCodes(),codes);
@@ -1325,6 +1357,7 @@ end
         QTemporaryDir temp;const auto file=QUrl::fromLocalFile(temp.filePath("match.yrp"));QVERIFY(a.saveReplay(0,file));
         b.leave();a.leave();QTRY_VERIFY(!service->hosting());QTest::qWait(300);
         const auto withRoom=readReplaySetup(file.toLocalFile());
+        QVERIFY(!replayEventCache(file.toLocalFile()).isEmpty());
         QCOMPARE(withRoom.origin,ReplayOrigin::Ordinary);
         QFile full(file.toLocalFile());QVERIFY(full.open(QIODevice::ReadOnly));
         const auto clean=withoutReplayChat(full.readAll());full.close();
@@ -1353,7 +1386,8 @@ end
         QCOMPARE(opener["opening"].toList().size(),5);
         QCOMPARE(opener["mainCount"].toInt(),40);
         QVERIFY(service->openReplay(file));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
-        QVERIFY2(a.replayMode(),qPrintable(service->error()+a.error()));a.seekReplay(a.replayLength());
+        QVERIFY2(a.replayMode(),qPrintable(service->error()+a.error()));QVERIFY(service->canTakeOverReplay());
+        a.seekReplay(a.replayLength());
         QCOMPARE(a.chatEntries().size(),2);
         QCOMPARE(a.chatEntries().last().toMap()["author"].toString(),QString("second"));
         QCOMPARE(a.chatEntries().last().toMap()["text"].toString(),QStringLiteral("收到1"));
@@ -1367,6 +1401,13 @@ end
             const auto actual=a.state().scene()[key].toList(),expected=expectedScene[key].toList();
             for(int i=0;i<actual.size();++i){QCOMPARE(actual[i].toMap()["code"],expected[i].toMap()["code"]);QCOMPARE(actual[i].toMap()["attack"],expected[i].toMap()["attack"]);}
         }
+        a.leave();
+        service->setDataRoot(temp.path());
+        QVERIFY(service->openReplay(file));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
+        QVERIFY(a.replayMode());QVERIFY(!service->canTakeOverReplay());
+        a.seekReplay(a.replayLength());
+        QCOMPARE(a.chatEntries().size(),2);QCOMPARE(a.state().turn,expectedTurn);
+        QCOMPARE(a.state().lp[0],expectedLp[0]);QCOMPARE(a.state().lp[1],expectedLp[1]);
         a.leave();
     }
     void cardTypeScriptCompatibility() {
@@ -1459,7 +1500,7 @@ end
         QVERIFY(service->openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service->busy(),15000);
         QVERIFY(retried);QCOMPARE(failed.size(),0);QCOMPARE(loaded.size(),1);
         QCOMPARE(engineErrors.size(),0);
-        QVERIFY(session.replayMode());session.leave();
+        QVERIFY(session.replayMode());QVERIFY(service->canTakeOverReplay());session.leave();
         QVERIFY(source.open(QIODevice::ReadOnly));QCOMPARE(source.readAll(),original);
     }
     void replayMatchesStoredScriptAndReusesItForTakeover() {
@@ -1475,6 +1516,9 @@ end
         QTRY_VERIFY_WITH_TIMEOUT(!service.busy() && !session.request().isEmpty(),15000);
         const auto replay=QUrl::fromLocalFile(temp.filePath("history.yrp"));
         QVERIFY(service.savePracticeReplay(replay));service.stopPractice();
+        const auto recorded=QUrl::fromLocalFile(temp.filePath("recorded.syrp"));
+        QVERIFY(QFile::copy(replay.toLocalFile(),recorded.toLocalFile()));
+        QVERIFY(!replayEventCache(recorded.toLocalFile()).isEmpty());
         // 固定为没有扩展事件的旧练习文件，只保留无加牌的 SYPR1 头与未压缩 YRP1 本体。
         QFile recording(replay.toLocalFile());
         QVERIFY(recording.open(QIODevice::ReadWrite));
@@ -1484,7 +1528,9 @@ end
         QCOMPARE(qFromLittleEndian<quint32>(header.constData()+6),0u);
         QCOMPARE(qFromLittleEndian<quint32>(header.constData()+18),16u);
         const auto end=42LL+qFromLittleEndian<quint32>(header.constData()+26);
-        QVERIFY(recording.size()>=end);QVERIFY(recording.resize(end));recording.close();
+        QVERIFY(recording.size()>=end);QVERIFY(recording.resize(end));
+        QVERIFY(recording.seek(34));QCOMPARE(recording.write(QByteArray(8,0)),8);recording.close();
+        QVERIFY(replayEventCache(replay.toLocalFile()).isEmpty());
 
         // 只改变超先行覆盖层。当前版和纯正式都无法执行，必须命中上次启用的脚本。
         auto write=[](const QString& path,const QByteArray& bytes) {
@@ -1538,6 +1584,79 @@ end
         // 缓存失效后只报告一次失败，不使用上次成功的目录或旧播放缓存。
         QVERIFY(service.openReplay(replay));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
         QCOMPARE(failed.size(),1);QVERIFY(!session.replayMode());
+        QSignalSpy engineErrors(&service,&EngineService::engineFailed),loaded(&service,&EngineService::replayAvailable);
+        QVERIFY(service.openReplay(recorded));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QCOMPARE(failed.size(),1);QCOMPARE(engineErrors.size(),0);QCOMPARE(loaded.size(),1);
+        QVERIFY(session.replayPlaying());QVERIFY(!service.canTakeOverReplay());
+        session.seekReplay(session.replayLength());QCOMPARE(session.state().handSize(0),5);
+    }
+    void recordedReplayAfterEngineFailure() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        // 合成一次带聊天的两人对局。空目录没有卡库，不能用引擎重建。
+        QByteArray base="yrp1";
+        for(int x:{0x1362,16,7,0,0,0,0})wire::u32(base,x);
+        base+=wire::utf16("A",20)+wire::utf16("B",20);
+        for(int x:{8000,1,1,5<<16,2,100,101,0,2,200,201,0})wire::u32(base,x);
+        ReplayEvents events;
+        for(const auto* hex:{"040005401f0000401f00000200000002000000","5a000165000000","5a010100000000",
+                            "2800","290400","5b00e8030000","050101"})events.record(QByteArray::fromHex(hex));
+        QJsonArray chat;
+        chat.append(QJsonArray{1,1,91,1,0,150,"test"});
+        const auto tagged=attachReplayEvents(attachReplayChat(base,chat),events);
+        const auto path=dir.filePath("round.yrp");
+        QFile recording(path);
+        auto write=[&](const QByteArray& data) {
+            QVERIFY(recording.open(QIODevice::WriteOnly));
+            QCOMPARE(recording.write(data),data.size());recording.close();
+        };
+        write(tagged);
+        QCOMPARE(readReplaySetup(path).chat.size(),1);
+        const auto cache=replayEventCache(path);
+        QVERIFY(!cache.isEmpty());
+        DuelSession session;EngineService service(session);service.setDataRoot(dir.path());
+        QSignalSpy failed(&service,&EngineService::replayFailed),errors(&service,&EngineService::engineFailed);
+        QSignalSpy loaded(&service,&EngineService::replayAvailable);
+        bool leakedError=false;
+        connect(&service,&EngineService::changed,&service,[&]{
+            if(session.replayMode() && !service.error().isEmpty())leakedError=true;
+        });
+        QFile output(service.replayCachePath()),marks(output.fileName()+".decisions");
+        QVERIFY(output.open(QIODevice::WriteOnly));output.write("stale");output.close();
+        QVERIFY(marks.open(QIODevice::WriteOnly));marks.write(R"([{"step":1,"response":0}])");marks.close();
+        QVERIFY(service.openReplay(QUrl::fromLocalFile(path)));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QCOMPARE(loaded.size(),1);QCOMPARE(loaded.first().first().toUrl().toLocalFile(),path);
+        QVERIFY(service.error().isEmpty());QVERIFY(failed.isEmpty());QVERIFY(errors.isEmpty());
+        QVERIFY(session.replayPlaying());QVERIFY(!service.canTakeOverReplay());QVERIFY(!service.takeOverReplay());
+        QVERIFY(!marks.exists());QVERIFY(output.open(QIODevice::ReadOnly));QCOMPARE(output.readAll(),cache);output.close();
+        session.seekReplay(1);QVERIFY(session.chatEntries().isEmpty());
+        session.seekReplay(session.replayLength());QCOMPARE(session.state().lp[0],7000);
+        QCOMPARE(session.state().winner,1);QCOMPARE(session.chatEntries().size(),1);
+        const auto line=session.chatEntries().first().toMap();
+        QCOMPARE(line["text"].toString(),QString("test"));
+        QVERIFY(line["self"].toBool());
+        session.swapReplayView();QCOMPARE(session.replayPerspective(),1);
+        QCOMPARE(session.chatEntries().first().toMap()["text"],line["text"]);
+        QVERIFY(!session.chatEntries().first().toMap()["self"].toBool());
+        QVERIFY(service.saveCleanReplay(QUrl::fromLocalFile(dir.path())));session.leave();
+        const auto clean=dir.filePath(QStringLiteral("round（无聊天）.yrp"));
+        QVERIFY(service.openReplay(QUrl::fromLocalFile(clean)));QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+        QCOMPARE(loaded.size(),2);QVERIFY(session.replayMode());QVERIFY(!session.hasReplayChat());
+        QVERIFY(!leakedError);
+        QVERIFY(output.open(QIODevice::ReadOnly));QCOMPARE(output.readAll(),replayEventCache(clean));output.close();
+        session.leave();
+        auto broken=tagged;broken[12]^=1;
+        for(const auto& invalid:{broken,base}) {
+            write(invalid);QVERIFY(service.openReplay(QUrl::fromLocalFile(path)));
+            QTRY_VERIFY_WITH_TIMEOUT(!service.busy(),15000);
+            QVERIFY(!session.active());QVERIFY(!output.exists());QCOMPARE(loaded.size(),2);
+        }
+        QCOMPARE(failed.size(),2);QCOMPARE(errors.size(),2);
+        write(tagged);
+        QVERIFY(service.openReplay(QUrl::fromLocalFile(path)));
+        service.cancel();
+        QTest::qWait(100);
+        QVERIFY(!session.active());QVERIFY(!service.busy());
+        QCOMPARE(loaded.size(),2);QCOMPARE(failed.size(),2);QCOMPARE(errors.size(),2);
     }
     void managedReplayHistory() {
         const auto home=qEnvironmentVariable("SIDERA_TEST_REPLAY_HOME");

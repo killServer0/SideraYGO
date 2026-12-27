@@ -82,6 +82,16 @@ class Replay:
                 number = int.from_bytes(body[-12:-8], "little")
                 if 0 < number <= 100 and any(body[-28:-12]):
                     body = body[:-28]
+            if body.endswith(b"SIDROOM1") and len(body) > 12:
+                length = int.from_bytes(body[-12:-8], "little")
+                if 0 < length <= 4096 and length + 12 < len(body):
+                    body = body[:-12-length]
+            # 工具按原始响应重建，不读取事件。只按已知长度和首尾标记跳过可选段。
+            if body.endswith(b"SIDEVT01") and len(body) > 12:
+                length = int.from_bytes(body[-12:-8], "little")
+                start = len(body) - 12 - length
+                if 40 < length <= 512 * 1024 + 40 and start > 0 and body[start:start+8] == b"SIDEVT01":
+                    body = body[:start]
             lc, lp, pb = props[0] % 9, props[0] // 9 % 5, props[0] // 45
             dictionary = int.from_bytes(props[1:5], "little")
             if pb > 4 or lc + lp > 4 or dictionary > 64 * 1024 * 1024:

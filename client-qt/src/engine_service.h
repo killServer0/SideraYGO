@@ -6,6 +6,7 @@
 #include <QDeadlineTimer>
 #include <QPointer>
 #include "replay_scripts.h"
+#include "replay_events.h"
 #include "duel_session.h"
 namespace sidera {
 class PracticeProbe;
@@ -82,10 +83,13 @@ private:
     bool runPractice(bool reset,bool animateOpening=false);
     bool beginPractice(const QVariantMap& deck,const QVariantList* opening);
     QByteArray practiceReplay_;
+    ReplayEvents practiceEvents_;
     QUrl replaySource_;
     QString superPre_,replayScripts_;
     QList<QStringList> replayAttempts_;
     void tryReplay();
+    bool clearReplayOutput();
+    bool loadRecordedEvents();
     void prepareReplayHistory();
     QList<replayScripts::Overlay> replayOverlays_;
     QPointer<QThread> replayPreparation_;
