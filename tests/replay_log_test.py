@@ -103,6 +103,15 @@ class ReplayTests(unittest.TestCase):
         chat = b"[]" + struct.pack("<I", 2) + b"SIDCHAT1"
         for tail in (game, chat, game + chat):
             self.assertEqual(self.read_container(compressed + tail).responses, [b"\x01\0\0\0"])
+        room = b"{}" + struct.pack("<I", 2) + b"SIDROOM1"
+        payload = b"SIDEVT01" + b"packed" + bytes(32)
+        events = payload + struct.pack("<I", len(payload)) + b"SIDEVT01"
+        for tail in (room, room + game, room + chat, events, events + room + game + chat):
+            with self.subTest(tail=tail):
+                self.assertEqual(self.read_container(compressed + tail).responses, [b"\x01\0\0\0"])
+        for broken in (room[:-1], events[1:], b"?" + events[1:], events + b"x" + room):
+            with self.assertRaises(ReplayError):
+                self.read_container(compressed + broken)
         with self.assertRaises(ReplayError):
             self.read_container(compressed + b"unrecognized")
 

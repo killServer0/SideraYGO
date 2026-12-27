@@ -82,12 +82,14 @@
 
 ```mermaid
 flowchart LR
-    A["原流程 · 联机收包"] --> B["标准 YRP 与房间、分组、聊天"] --> C["脚本重建"]
-    D["新流程 · 按局收包"] --> E{"起手匹配、过程连续且已结算？"}
-    E -->|否| B
-    E -->|是| F["在标准正文后附加压缩事件"] --> C
-    F --> G{"读取时校验事件段"} -->|通过| H["可供播放器读取的 YGEC1 缓存"]
-    G -->|无效| C
+    A["打开录像"] --> B{"当前或兼容脚本重建"}
+    B -->|成功| C["完整回放，有决策标记时可接管"]
+    B -->|失败或超时| D{"同一份录像的事件段通过校验？"}
+    B -->|主动取消| E["停止"]
+    D -->|通过| F["按录制视角可见的信息回放，不可接管"]
+    D -->|缺失或无效| G["沿用原有失败处理"]
+    C --> H["播放、跳转、换视角、聊天和视频导出"]
+    F --> H
 ```
 
 - 联机在收包时逐条记录，从开局到双方起手、首回合及终局。观战只接受从头收到的过程。中途场面快照、断线重连、未知消息、超限或缺少终局时不写事件。旧文件不回填，标准正文仍可独立重建。
@@ -97,6 +99,9 @@ flowchart LR
 - `replay_events.h` 的 `replayEventCache(file)` 返回供 `DuelSession::loadReplay` 和视频导出读取的 `YGEC1`。玩家名和可选聊天从同一份录像提取，移除聊天不改事件。无有效事件返回空。缓存不带接管决策，接管仍须引擎成功重建。
 - 练习接口 `ReplayEvents::appendPractice` 用 `YQPR1` 清空并重录，`YQPD1` 只追加，允许在等待回答时存档。用 `attachReplayEvents` 封装原始 `SYPR1` 或带 `takeover` 来源的 YRP，无法封装时返回原文件。专用 `.syrp` 的未压缩内层 YRP1 用原本为空的 8 字节压缩属性标记 `SIDEVT01`，按原声明长度读取正文，即使整个尾段损坏也能重建。新版可读原有 `.syrp`。旧版 Sidera 不支持带尾段的新 `.syrp`，标准 YRP1 / YRP2 保持互通。
 - 回归见 `replayEventsFollowRound`、`ambiguousReplayEventsStayUnbound`、`interruptedReplayStillPairsChat`、`publicReplayFieldValues`、`observerReplayForgetsHiddenHand`、`replayEventFileBoundaries` 和 `replayEventsPracticeReset`。使用本机模拟房间和独立临时录像，覆盖切视角、无聊天另存与离屏视频步进，不连接线上房间。
+
+- `EngineService` 每次重建前清理上次的缓存和决策。引擎或脚本失败后只从本次源文件副本读取事件，先原子写入 `playback.bin`，再载入同一份缓存。成功时沿用录像库的载入通知，不发引擎更新信号。回归见 `recordedReplayAfterEngineFailure`、`replayMatchesStoredScriptAndReusesItForTakeover`、`localMatchAndRecordedReplay`、`practiceReplayKeepsOnlyCurrentBranch` 和 `replayTakeover`。
+- `tools/replay_log` 按原生 YRP1 / YRP2 的响应重建。它按逆序识别聊天、比赛、房间和事件尾段，不使用事件数据代替脚本，不解析专用练习文件。
 
 ### 录像聊天
 
