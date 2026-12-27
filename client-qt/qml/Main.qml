@@ -1812,7 +1812,14 @@ ApplicationWindow {
         anchors.rightMargin: duelStage.roomSpace
         openWidthRatio: 0.76 - 0.11 * duelStage.roomSlide
         currentSections:client.deckEditor.sections
+        allowNewDeck:!window.session.active
         onDeckChosen:file=>{practiceDeckPicker.close();deckEditorDialog.withSavedDraft(()=>client.deckEditor.open(file))}
+        // 新建入口对当前卡组只做内存操作；当前卡组若有未保存修改，由组卡器同一套确认框先行询问，取消时不丢草稿。
+        onNewDeckRequested:deckEditorDialog.withSavedDraft(()=>{
+            practiceDeckPicker.close()
+            deckEditorDialog.editor.clear()
+            deckEditorDialog.open()
+        })
     }
 
     AnimatedDialog {
