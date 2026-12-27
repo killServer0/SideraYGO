@@ -43,7 +43,6 @@ Item {
     readonly property bool opened:targetOpen && travel===1
     readonly property var contentItem:sourceBox?sourceBox.contentItem:null
     signal deckChosen(var file)
-    // 开盒后点「新建卡组」：交给首页所在场景处理（可能先确认未保存的修改，再进入组卡界面）。
     signal newDeckRequested()
     // 仅首页敞开的选择态提供新建；房间内仍只做换组选择。
     property bool allowNewDeck:false
