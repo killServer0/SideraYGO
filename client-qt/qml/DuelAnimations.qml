@@ -73,9 +73,10 @@ Item {
         if (!flights.length) return
         const ids=new Set(options.map(o=>o.instance).filter(id=>id>0))
         for (const f of flights.slice()) {
-            if (f.motion==="showCard" || f.motion==="dice") f.raised=true
+            if (f.motion==="showCard") f.yieldCenter()
+            else if (f.motion==="dice") f.raised=true
             // 只把本次可选的实例交还给牌桌。目标提示、原地光效和其他飞牌继续。
-            if (ids.has(f.instance) && ["move","position","shuffleHand","shuffleSet","appear","peek","reveal"].includes(f.motion))
+            else if (ids.has(f.instance) && ["move","position","shuffleHand","shuffleSet","appear","peek","reveal"].includes(f.motion))
                 finish(f)
         }
     }
@@ -138,7 +139,8 @@ Item {
     FlightList { id: activations; items: flights.filter(f=>f.motion==="localCue" && f.style==="activate") }
     readonly property var handCues: handShows.current
     FlightList { id: handShows; items: flights.filter(f=>f.motion==="localCue" && f.style==="handShow") }
-    readonly property var handActivation: flights.find(f=>f.handActivation) || null
+    // 对方公开卡仍可在上方读牌，手牌行的抬牌效果跟随最新发动。
+    readonly property var handActivation: flights.reduce((last,f)=>f.handActivation ? f : last,null)
     readonly property var targetHints: fieldHints.filter(f => f.motion==="target")
     readonly property var pileShuffles: shuffles.current
     FlightList { id: shuffles; items: flights.filter(f=>f.motion==="shufflePile") }
@@ -408,9 +410,9 @@ Item {
         if(banner.phase && ["showCard","rps","dice","reveal","attack"].includes(event.kind))banner.clear()
         if(event.kind === "showCard") {
             if(!event.card || !event.card.code) return
-            // 连续发动时只让最新一张居中，前一张保留在上方读完。
+            // 连续发动时只让最新一张居中。
             if(!client.session.observer && !client.session.replayMode && !client.session.practiceMode)
-                for(const old of flights)if(old.motion==="showCard")old.raised=true
+                for(const old of flights.slice())if(old.motion==="showCard")old.yieldCenter()
             const show=showCardComponent.createObject(animationSurface,{card:displayCard(event.card),style:event.style || "activate",
                 handActivation:!!event.handActivation,opponentHand:event.from?.player===1,
                 number:event.number || 0,duration:event.duration || 500})
@@ -977,6 +979,11 @@ Item {
             property bool handActivation:false
             property bool opponentHand:false
             readonly property bool releasingHand:handActivation && progress>=0.78
+            function yieldCenter() {
+                // 我方手牌仍在原位可见，大图直接收起，避免缩到对方手牌上方。
+                if(handActivation && !opponentHand)animationSurface.finish(show)
+                else raised=true
+            }
             property int instance: 0
             property var card
             property string style

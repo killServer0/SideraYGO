@@ -2,6 +2,7 @@
 #include "chain_candidates.h"
 #include <QFile>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QJsonDocument>
 #ifdef Q_OS_WIN
@@ -253,7 +254,7 @@ bool DuelSession::join(const QString& address,int port,const QString& nickname,c
     earlierOpponentCards_.clear();
     stopShadow();
     journal_={};
-    chatClock_.invalidate();replayRounds_.clear();receivedReplays_=0;
+    chatClock_.invalidate();replayRounds_.clear();replayReceipts_.clear();startedRounds_=receivedReplays_=0;
     arenaDuel_=false;
     replayMatch_=QUuid::createUuid();
     socket_->abort(); incoming_.clear(); state_=DuelState{}; chatSeatSwap_=0; pendingOverlayMoves_.clear(); clearRequest(); messageOffset_=chatOffset_=0; messages_.clear(); chatMessages_.clear(); chatEntries_.clear(); chatNotice_.clear(); lastPrompt_.clear();
@@ -426,6 +427,40 @@ QJsonObject DuelSession::replayRoom() const {
     info["startLP"]=r.i32();info["startHand"]=r.u8();info["drawCount"]=r.u8();info["timeLimit"]=r.u16();
     return info;
 }
+DuelSession::ReplayRound DuelSession::takeReplayRound(const QByteArray& replay) {
+    if(replayRounds_.isEmpty())return {};
+    ReplaySetup setup;
+    try {setup=parseReplaySetup(replay);}
+    catch(const Error&) {return {};} // 未识别的录像不消耗排队中的小局。
+    if(setup.metadataOffset-setup.bodyEnd>8 || setup.metadataOffset!=replay.size())return {};
+    QList<int> candidates,nearby;
+    for(int i=0;i<replayRounds_.size();++i) {
+        const auto& round=replayRounds_.at(i);
+        if((!round.first.isEmpty() && round.first!=setup.first)
+           || (!round.second.isEmpty() && round.second!=setup.second)
+           || !round.events.matchesOpening(setup))continue;
+        candidates.append(i);
+        if(setup.startTime && qAbs(qint64(setup.startTime)-round.started)<=5)nearby.append(i);
+    }
+    // 协议没有局号。按先后攻、起手和牌组张数匹配，仍有多局相同时只认唯一相近的开局时间。
+    int index=-1;
+    if(candidates.size()==1)index=candidates.first();
+    else if(nearby.size()==1)index=nearby.first();
+    else if(candidates.isEmpty()) {
+        // 旧房间、快照和缺少开局的录像维持既有顺序与聊天，不把不符的事件交给播放器。
+        if(std::any_of(replayRounds_.cbegin(),replayRounds_.cend(),
+            [](const ReplayRound& round){return round.events.complete();}))return {};
+        index=0;
+    } else {
+        // 多局观战可能连双方起手都不可见。分组与聊天沿用协议顺序，所有歧义候选放弃事件。
+        for(int i:candidates)replayRounds_[i].events.interrupt();
+        index=candidates.first();
+    }
+    if(index==replayRounds_.size()-1)chatClock_.invalidate();
+    auto round=replayRounds_.takeAt(index);
+    if(candidates.isEmpty())round.events={};
+    return round;
+}
 void DuelSession::receive() {
     incoming_+=socket_->readAll();
     try {
@@ -449,14 +484,21 @@ void DuelSession::receive() {
                 if(quint8(data[1])==4) {
                     // 部分房间等整场打完才按顺序补发所有录像，空聊天的小局也要占位。
                     if(replayRounds_.size()>=100)throw Error("待接收录像过多");
-                    replayRounds_.append(ReplayRound{QDateTime::currentSecsSinceEpoch(),{},replayRoom()});
+                    ReplayRound round;
+                    round.started=QDateTime::currentSecsSinceEpoch();round.number=++startedRounds_;
+                    round.first=names_[chatSeatSwap_];round.second=names_[chatSeatSwap_^1];
+                    round.room=replayRoom();
+                    replayRounds_.append(std::move(round));
                     chatBytes_=0;chatClock_.start();
                 }
-                if(data.size()==4 && data[1]==5 && !replayRounds_.isEmpty()) {
+                if(data.size()==4 && data[1]==5 && chatClock_.isValid()) {
                     replayRounds_.last().room["winner"]=quint8(data[2]);
                     replayRounds_.last().room["winReason"]=quint8(data[3]);
                 }
-                if(chatClock_.isValid())chatAnchor_.advance(quint8(data[1]));
+                if(chatClock_.isValid()) {
+                    replayRounds_.last().events.record(data.mid(1));
+                    chatAnchor_.advance(quint8(data[1]));
+                }
             } else if(op==7 || op==8 || op==0x16)chatClock_.invalidate();
             // 决斗场面和输入请求按原版播放顺序串行；聊天、计时确认等网络控制不等待动画。
             const bool ordered=op==1 || (op>=3 && op<=8) || op==0x15 || op==0x16;
@@ -994,16 +1036,22 @@ void DuelSession::handle(quint8 op,const QByteArray& body,QVariantList* landingC
     case 0x17: {
         if(body.size()<32) {log(QStringLiteral("收到的录像不完整，未加入保存列表。"));break;}
         const auto magic=r.u32();if(magic!=0x31707279u && magic!=0x32707279u) {log(QStringLiteral("收到的录像格式无法识别，未加入保存列表。"));break;}
-        const int number=++receivedReplays_;
+        const auto receipt=QCryptographicHash::hash(body,QCryptographicHash::Sha256);
+        if(replayReceipts_.contains(receipt))break;
+        auto round=takeReplayRound(body);
+        if(round.started && qFromLittleEndian<quint32>(body.constData()+20) && replayReceipts_.size()<100)
+            replayReceipts_.insert(receipt);
+        ++receivedReplays_;
+        const int number=round.number?round.number:receivedReplays_;
         const bool match=roomMode_==1;
-        auto round=replayRounds_.isEmpty()?ReplayRound{}:replayRounds_.takeFirst();
-        if(replayRounds_.isEmpty())chatClock_.invalidate();
         if(round.room.isEmpty())round.room=replayRoom();
         if(!round.room.isEmpty()) {
             round.room["game"]=number;
             if(round.started)round.room["started"]=round.started;
         }
-        const auto replay=attachReplayChat(body,round.chat,match?ReplayGame{replayMatch_,number}:ReplayGame{},round.room);
+        const auto replay=attachReplayEvents(
+            attachReplayChat(body,round.chat,match?ReplayGame{replayMatch_,number}:ReplayGame{},round.room),
+            round.events);
         r.skip(16);
         const auto timestamp=r.u32();
         const auto started=timestamp?QDateTime::fromSecsSinceEpoch(timestamp)
