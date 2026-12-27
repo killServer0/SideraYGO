@@ -1,4 +1,5 @@
 #include "duel_session.h"
+#include "replay_events.h"
 #include "chain_candidates.h"
 #include "client_controller.h"
 #include <QtTest>
@@ -18,6 +19,18 @@ QByteArray start(int player=0) {
     return b;
 }
 QByteArray draw(int p,quint32 code) {QByteArray b;wire::u8(b,90);wire::u8(b,p);wire::u8(b,1);wire::u32(b,code);return b;}
+QByteArray recordedGame(int n,bool swapped=false) {
+    QByteArray bytes="yrp2";
+    for(int x:{0x1362,16,n,0,1700000000+n,0,0})wire::u32(bytes,x);
+    bytes.append(48,0);
+    bytes+=wire::utf16(swapped?"Bob":"Alice",20)+wire::utf16(swapped?"Alice":"Bob",20);
+    for(int x:{8000,1,1,5<<16})wire::u32(bytes,x);
+    for(int p:{0,1}) {
+        wire::u32(bytes,40);for(int i=0;i<40;++i)wire::u32(bytes,1000*(p+1)+n);
+        wire::u32(bytes,15);for(int i=0;i<15;++i)wire::u32(bytes,200);
+    }
+    return bytes;
+}
 QByteArray shuffleHand(int player,int count) {
     QByteArray b;wire::u8(b,33);wire::u8(b,player);wire::u8(b,count);b.append(count*4,'\0');return b;
 }
@@ -1108,6 +1121,200 @@ private slots:
         QCOMPARE(read(name),replay(2));QCOMPARE(read(name+" (2)"),replay(1));QCOMPARE(read(automatic),replay(3));
         QVERIFY(!session.saveReplay(0,QUrl::fromLocalFile(dir.filePath("replay/"+name+".yrp"))));
         QCOMPARE(read(name),replay(2));
+    }
+    void replayEventsFollowRound_data() {
+        QTest::addColumn<bool>("observer");
+        QTest::newRow("player-manual")<<false;
+        QTest::newRow("spectator-auto")<<true;
+    }
+    void replayEventsFollowRound() {
+        QFETCH(bool,observer);
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        ClientController client;client.setManagedUserRoot(dir.path());client.setAutoSaveReplays(observer);
+        auto& s=client.duelSession();
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"Alice","private-room",observer));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray host(20,0);host[5]=1;host[6]=5;
+        QByteArray packets=wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,observer?7:0))
+            +wire::packet(0x20,wire::utf16("Alice",20)+char(0))+wire::packet(0x20,wire::utf16("Bob",20)+char(1));
+        const auto privateHint=QByteArray::fromHex("02030044332211");
+        for(int n:{1,2}) {
+            const int view=n-1;
+            packets+=wire::packet(0x15)+wire::packet(1,start((observer?16:0)|view))
+                +wire::packet(1,draw(0,observer || view?0:1000+n))
+                +wire::packet(1,draw(1,observer || !view?0:2000+n))
+                +wire::packet(1,QByteArray::fromHex("2800"))+wire::packet(1,QByteArray::fromHex("290400"))
+                +wire::packet(1,privateHint)+wire::packet(1,QByteArray::fromHex("0600020c00000001000000aabbcc11"))
+                +wire::packet(1,QByteArray::fromHex("5b00")+wire::integer(n*100))
+                +chatPacket(0,QString("round%1").arg(n))+chatPacket(8,"not-a-chat")
+                +wire::packet(1,QByteArray::fromHex(n==1?"050001":"050102"));
+            if(n==1)packets+=wire::packet(observer?8:7);
+        }
+        // G1 延迟，先收到 G2 和一次重发。无效的标准正文也不能消耗仍在排队的 G1。
+        const auto second=wire::packet(0x17,compressedReplay(recordedGame(2,true)));
+        peer->write(packets+second+second+wire::packet(0x17,recordedGame(1).left(84))+wire::packet(0x17,recordedGame(1)));
+        QTRY_COMPARE(s.replays().size(),3);
+        QCOMPARE(s.unsavedReplayCount(),observer?0:3);
+        for(int n:{2,1}) {
+            const int index=n==2?0:2;
+            const auto entry=s.replays()[index].toMap();
+            const auto name=QDateTime::fromSecsSinceEpoch(1700000000+n).toString("yyyy-MM-dd HH-mm-ss")+QString(" G%1").arg(n);
+            if(!observer)QCOMPARE(client.saveLocalReplay(entry["id"].toULongLong(),{})["name"].toString(),name);
+            const auto file=dir.filePath("replay/"+name+".yrp");
+            QByteArray source;const auto setup=readReplaySetup(file,&source);
+            QCOMPARE(setup.game.number,n);QCOMPARE(setup.chat.size(),1);
+            QCOMPARE(setup.chat.first().toArray().last().toString(),QString("round%1").arg(n));
+            QVERIFY(!source.contains("private-room"));QVERIFY(!source.contains("not-a-chat"));
+            const auto cache=replayEventCache(file);QVERIFY(!cache.isEmpty());
+            QVERIFY(!cache.contains(privateHint));QVERIFY(!cache.contains(QByteArray::fromHex("aabbcc11")));
+            DuelSession view;QVERIFY(view.loadReplay(cache));view.playReplay(false);view.seekReplay(view.replayLength());
+            QCOMPARE(view.state().winner,n-1);QCOMPARE(view.state().lp[0],8000-100*n);
+            QCOMPARE(view.state().scene()["ownHand"].toList().first().toMap()["code"].toInt(),observer || n==2?0:1000+n);
+            view.swapReplayView();
+            QCOMPARE(view.state().scene()["ownHand"].toList().first().toMap()["code"].toInt(),observer || n==1?0:2000+n);
+            QCOMPARE(view.chatEntries().size(),1);
+            const auto stripped=withoutReplayChat(source);
+            QFile clean(dir.filePath("clean.yrp"));QVERIFY(clean.open(QIODevice::WriteOnly));
+            QCOMPARE(clean.write(stripped),stripped.size());clean.close();
+            QCOMPARE(readReplaySetup(clean.fileName()).game.number,n);
+            const auto noChat=replayEventCache(clean.fileName());QVERIFY(!noChat.contains("round"));
+            DuelSession video;QVERIFY(video.loadReplay(noChat));QVERIFY(!video.hasReplayChat());
+            QVERIFY(video.prepareVideoRange(1,video.replayLength(),1));
+            for(int step=0;step<video.replayLength();++step)QVERIFY(video.advanceVideoStep()>=0);
+            QCOMPARE(video.state().winner,n-1);
+        }
+        client.setAutoSaveReplays(false);
+    }
+    void publicReplayFieldValues() {
+        ReplayEvents events;
+        events.record(start());events.record(draw(0,1001));events.record(draw(1,0));
+        events.record(QByteArray::fromHex("2800"));
+        events.record(move(0,2,0,0,4,1,1,1001));
+        const auto sentinel=wire::integer(0x11223344);
+        const auto record=[&](int slot,int pos,int code,int atk,int status) {
+            QByteArray data=wire::integer(0x83103)+wire::integer(code);
+            for(int n:{0,4,slot,pos})wire::u8(data,n);
+            data+=wire::integer(atk)+sentinel+sentinel+wire::integer(status);
+            return wire::integer(data.size()+4)+data;
+        };
+        // 整区刷新只更新第 2 格。下一步单卡刷新须在原步生效，不能增加播放步。
+        events.record(QByteArray::fromHex("06000404000000")+record(1,1,1001,1000,9));
+        events.record(QByteArray::fromHex("290400"));
+        events.record(QByteArray::fromHex("07000401")+record(1,1,1001,1500,8));
+        events.record(move(0,1,38,0,4,0,8,1001));
+        events.record(QByteArray::fromHex("07000400")+record(0,8,1001,0x11223344,1));
+        // 查询与已知实例、区域或表示形式不符时不能写入。
+        events.record(QByteArray::fromHex("07000400")+record(0,1,1001,0x11223344,1));
+        events.record(QByteArray::fromHex("07000401")+record(1,1,9999,0x11223344,1));
+        events.record(QByteArray::fromHex("07000401")+record(1,8,1001,0x11223344,1));
+        events.record(move(0,1,37,0,4,3,1,0));
+        events.record(QByteArray::fromHex("07000403")+record(3,1,1001,0x11223344,1));
+        events.record(QByteArray::fromHex("050001"));
+        QTemporaryDir dir;QVERIFY(dir.isValid());QFile file(dir.filePath("field.yrp"));
+        QVERIFY(file.open(QIODevice::WriteOnly));const auto bytes=attachReplayEvents(recordedGame(1),events);
+        QCOMPARE(file.write(bytes),bytes.size());file.close();
+        const auto cache=replayEventCache(file.fileName());QVERIFY(!cache.contains(sentinel));
+        DuelSession s;QVERIFY(s.loadReplay(cache));QCOMPARE(s.replayLength(),9);
+        auto card=[&](int slot) {return s.state().card(s.state().instanceAt(0,4,slot));};
+        s.seekReplay(5);QCOMPARE(card(1)["attack"].toInt(),1000);QCOMPARE(card(1)["status"].toInt(),9);
+        s.swapReplayView();s.stepReplay();QCOMPARE(card(1)["attack"].toInt(),1500);
+        QCOMPARE(card(1)["status"].toInt(),8);
+        s.seekReplay(8);QVERIFY(!card(0).contains("attack"));QCOMPARE(card(3)["code"].toUInt(),0u);
+        QVERIFY(!card(3).contains("attack"));QCOMPARE(card(1)["attack"].toInt(),1500);
+        QVERIFY(s.prepareVideoRange(5,6,1));QVERIFY(s.advanceVideoStep()>=0);QCOMPARE(card(1)["attack"].toInt(),1000);
+        QVERIFY(s.advanceVideoStep()>=0);QCOMPARE(card(1)["status"].toInt(),8);QCOMPARE(card(1)["attack"].toInt(),1500);
+    }
+    void observerReplayForgetsHiddenHand() {
+        ReplayEvents events;
+        events.record(start(0x10));events.record(draw(0,0));events.record(draw(1,0));
+        events.record(QByteArray::fromHex("2800"));
+        QByteArray chain(1,70);wire::u32(chain,2001);
+        chain+=QByteArray::fromHex("01020000010200");wire::u32(chain,0);wire::u8(chain,1);
+        events.record(chain);events.record(QByteArray::fromHex("4701"));
+        events.record(QByteArray::fromHex("06010210000000000000000000000000000000"));
+        events.record(QByteArray::fromHex("4a"));
+        const auto hiddenQuery=QByteArray::fromHex("070102000c0000000100000044332211");
+        events.record(hiddenQuery);
+        events.record(shuffleHand(1,1));events.record(QByteArray::fromHex("050001"));
+        const auto source=attachReplayChat(recordedGame(1),{},{},QJsonObject{{"spectator",true}});
+        QTemporaryDir dir;QVERIFY(dir.isValid());QFile file(dir.filePath("watch.yrp"));
+        QVERIFY(file.open(QIODevice::WriteOnly));const auto bytes=attachReplayEvents(source,events);
+        QCOMPARE(file.write(bytes),bytes.size());file.close();
+        const auto cache=replayEventCache(file.fileName());QVERIFY(!cache.contains(hiddenQuery.last(4)));
+        DuelSession s;QVERIFY(s.loadReplay(cache));QCOMPARE(s.replayLength(),9);
+        auto known=[&] {return s.state().card(s.state().instanceAt(1,2,0)).value("code").toUInt();};
+        s.seekReplay(5);QCOMPARE(known(),2001u);
+        s.stepReplay();QCOMPARE(known(),0u);
+        s.swapReplayView();s.seekReplay(8);QCOMPARE(known(),0u);
+        s.seekReplay(5);QCOMPARE(known(),2001u);s.seekReplay(7);QCOMPARE(known(),0u);
+    }
+    void ambiguousReplayEventsStayUnbound() {
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"observer","",true));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        const auto game=wire::packet(1,start(16))+wire::packet(1,draw(0,0))+wire::packet(1,draw(1,0))
+            +wire::packet(1,QByteArray::fromHex("2800"))+wire::packet(1,QByteArray::fromHex("050001"));
+        peer->write(spectatorMatch()+game+chatPacket(0,"G1")+wire::packet(8)+game+chatPacket(0,"G2")
+            +wire::packet(0x17,recordedGame(1))+wire::packet(0x17,recordedGame(2)));
+        QTRY_COMPARE(s.replays().size(),2);
+        for(int i:{0,1}) {
+            const auto file=dir.filePath(QString::number(i)+".yrp");
+            QVERIFY(s.saveReplay(i,QUrl::fromLocalFile(file)));
+            const auto setup=readReplaySetup(file);
+            QCOMPARE(setup.seed,quint32(i+1));QCOMPARE(setup.game.number,i+1);
+            QCOMPARE(setup.chat.size(),1);QCOMPARE(setup.chat.first().toArray().last().toString(),QString("G%1").arg(i+1));
+            QVERIFY(replayEventCache(file).isEmpty());
+        }
+    }
+    void interruptedReplayStillPairsChat_data() {
+        QTest::addColumn<bool>("reconnect");
+        QTest::newRow("reconnect")<<true;
+        QTest::newRow("observer-snapshot")<<false;
+    }
+    void interruptedReplayStillPairsChat() {
+        QFETCH(bool,reconnect);
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));DuelSession s;
+        QVERIFY(s.join("127.0.0.1",server.serverPort(),"Alice","",!reconnect));
+        QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
+        QByteArray host(20,0);host[5]=1;host[6]=5;
+        const auto header=wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,reconnect?0:7))
+            +wire::packet(0x20,wire::utf16("Alice",20)+char(0))+wire::packet(0x20,wire::utf16("Bob",20)+char(1));
+        peer->write(header);QTRY_COMPARE(s.info()["opponentName"].toString(),"Bob");
+        if(reconnect) {
+            DeckList deck;deck.zones[0]={1001};QVERIFY(s.submitDeckData(deck.data()));
+        }
+        const auto turn=wire::packet(1,QByteArray::fromHex("2800")),win=wire::packet(1,QByteArray::fromHex("050001"));
+        peer->write(wire::packet(0x15)+wire::packet(1,start(reconnect?0:16))+wire::packet(1,draw(0,reconnect?1001:0))
+            +wire::packet(1,draw(1,0))+turn+chatPacket(0,"first"));
+        QTRY_COMPARE(s.state().turn,1);
+        QByteArray field=QByteArray::fromHex("a205");
+        for(int p=0;p<2;++p) {
+            wire::u32(field,8000);field.append(15,0);
+            for(int count:{39,1,0,0,15,0})wire::u8(field,count);
+        }
+        wire::u8(field,0);
+        if(reconnect) {
+            peer->disconnectFromHost();QTRY_VERIFY(!s.joined() && s.canReconnect());
+            QVERIFY(s.reconnectDuel());QTRY_VERIFY(server.hasPendingConnections());peer=server.nextPendingConnection();
+            auto stub=start();stub.replace(11,8,QByteArray(8,0));
+            peer->write(header+wire::packet(0x15)+wire::packet(1,stub)+turn+wire::packet(1,field)+wire::packet(0x30));
+            QTRY_VERIFY(s.joined() && !s.reconnecting());
+        } else peer->write(wire::packet(1,field));
+        peer->write(win+wire::packet(reconnect?7:8)+wire::packet(0x15)+wire::packet(1,start(reconnect?1:17))
+            +wire::packet(1,draw(0,0))+wire::packet(1,draw(1,reconnect?2002:0))+turn+chatPacket(1,"next")+win
+            +wire::packet(0x17,recordedGame(1))+wire::packet(0x17,recordedGame(2,true)));
+        QTRY_COMPARE(s.replays().size(),2);
+        for(int i:{0,1}) {
+            const auto file=dir.filePath(QString::number(i)+".yrp");
+            QVERIFY(s.saveReplay(i,QUrl::fromLocalFile(file)));
+            const auto setup=readReplaySetup(file);
+            QCOMPARE(setup.game.number,i+1);QCOMPARE(setup.chat.size(),1);
+            QCOMPARE(setup.chat.first().toArray().last().toString(),QString(i?"next":"first"));
+            QCOMPARE(replayEventCache(file).isEmpty(),i==0);
+        }
     }
     void matchReplayDelivery_data() {
         QTest::addColumn<bool>("batch");

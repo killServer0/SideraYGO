@@ -24,6 +24,9 @@ struct ReplayGame {
     QUuid match;
     int number=0;
 };
+constexpr int replayFileLimit=2*1024*1024;
+constexpr auto replayEventMagic="SIDEVT01";
+QByteArray compressedReplay(QByteArray replay);
 QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game={},const QJsonObject& room={});
 QByteArray withoutReplayChat(const QByteArray& replay);
 // 专用练习录像在原始响应流之前记录加牌。下标包含机器人自动回答。
@@ -46,7 +49,10 @@ struct ReplaySetup {
     int lp, hand, draw;
     QVector<quint32> decks[2][2];
     QByteArray actions;
+    // 正文实际已消耗的末端、房间/比赛/聊天段的起点。索引和引擎无需解开中间的事件。
+    qsizetype bodyEnd=0,metadataOffset=0;
     QList<quint32> resolveCardIds(const ReplayCardIds& ids,const std::function<bool(quint32)>& exists);
 };
 ReplaySetup readReplaySetup(const QString& file,QByteArray* source=nullptr);
+ReplaySetup parseReplaySetup(const QByteArray& bytes);
 }

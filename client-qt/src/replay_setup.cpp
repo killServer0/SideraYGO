@@ -78,16 +78,9 @@ QByteArray withoutReplayChat(const QByteArray& replay) {
     const int offset=chatOffset(replay);
     return offset<0?QByteArray{}:replay.left(offset);
 }
-QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game,const QJsonObject& room) {
-    const bool grouped=!game.match.isNull() && game.number>0 && game.number<=100;
-    const auto info=QJsonDocument(room).toJson(QJsonDocument::Compact);
-    const bool tagged=!room.isEmpty() && info.size()<=4096 && replay.size()>=32
-        && qFromLittleEndian<quint32>(replay.constData()+4)>=0x12d0;
-    if(chat.isEmpty() && !grouped && !tagged)return replay;
+QByteArray compressedReplay(QByteArray replay) {
     const int header=replay.startsWith("yrp2")?80:32;
-    if(replay.size()<=header || chatOffset(replay)>=0)return replay;
-    const auto payload=QJsonDocument(chat).toJson(QJsonDocument::Compact);
-    if(payload.size()>chatLimit)return replay;
+    if(replay.size()<=header || (!replay.startsWith("yrp1") && !replay.startsWith("yrp2")))return {};
     // 原版按头中解压长度结束读取。未压缩 YRP 则一直读到 EOF，必须先无损压缩。
     if(!(replay[8]&1)) {
         QByteArray packed(65536,0);
@@ -96,13 +89,26 @@ QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame 
         const auto size=replay.size()-header;
         if(size>0x80000 || LzmaCompress(reinterpret_cast<unsigned char*>(packed.data()),&length,
             reinterpret_cast<const unsigned char*>(replay.constData()+header),size,
-            properties,&props,5,1<<20,3,0,2,32,1)!=SZ_OK)return replay;
+            properties,&props,5,1<<20,3,0,2,32,1)!=SZ_OK)return {};
         replay.replace(24,5,reinterpret_cast<const char*>(properties),5);
         replay.truncate(header);
         replay[8]|=1;
         qToLittleEndian<quint32>(quint32(size),replay.data()+16);
         replay.append(packed.constData(),length);
     }
+    return replay;
+}
+QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame game,const QJsonObject& room) {
+    const bool grouped=!game.match.isNull() && game.number>0 && game.number<=100;
+    const auto info=QJsonDocument(room).toJson(QJsonDocument::Compact);
+    const bool tagged=!room.isEmpty() && info.size()<=4096 && replay.size()>=32
+        && qFromLittleEndian<quint32>(replay.constData()+4)>=0x12d0;
+    if((chat.isEmpty() && !grouped && !tagged) || chatOffset(replay)>=0)return replay;
+    const auto payload=QJsonDocument(chat).toJson(QJsonDocument::Compact);
+    if(payload.size()>chatLimit)return replay;
+    const auto packed=compressedReplay(replay);
+    if(packed.isEmpty())return replay;
+    replay=packed;
     // 房间信息放在比赛和聊天之前。旧版仍能从文件尾识别已有扩展。
     if(tagged)replay+=info+wire::integer(info.size())+roomMagic;
     if(grouped)replay+=game.match.toRfc4122()+wire::integer(game.number)+gameMagic;
@@ -111,14 +117,20 @@ QByteArray attachReplayChat(QByteArray replay,const QJsonArray& chat,ReplayGame 
 }
 
 ReplaySetup readReplaySetup(const QString& file,QByteArray* source) {
-    constexpr int fileLimit=2*1024*1024;
-    constexpr int bodyLimit=0x80000;
     QFile f(file);
-    if(!f.open(QIODevice::ReadOnly) || f.size()>fileLimit)throw wire::Error("无法读取录像或文件过大");
-    const auto bytes=f.read(fileLimit+1);
-    if(bytes.size()!=f.size() || bytes.size()>fileLimit)throw wire::Error("录像读取不完整或文件过大");
+    if(!f.open(QIODevice::ReadOnly) || f.size()>replayFileLimit)throw wire::Error("无法读取录像或文件过大");
+    const auto bytes=f.read(replayFileLimit+1);
+    if(bytes.size()!=f.size())throw wire::Error("录像读取不完整");
+    auto setup=parseReplaySetup(bytes);
+    if(source)*source=bytes; // 索引校验与解析使用同一份内容。
+    return setup;
+}
 
+ReplaySetup parseReplaySetup(const QByteArray& bytes) {
+    constexpr int bodyLimit=0x80000;
+    if(bytes.size()>replayFileLimit)throw wire::Error("录像文件过大");
     ReplaySetup setup;
+    setup.bodyEnd=setup.metadataOffset=bytes.size();
     wire::Reader header(bytes);
     if(bytes.startsWith("SYPR1\n")) {
         setup.practice=true;
@@ -162,6 +174,7 @@ ReplaySetup readReplaySetup(const QString& file,QByteArray* source) {
         // 只有位于已消费压缩流以外的完整扩展才参与回放，损坏时保留原对局。
         const int offset=chatOffset(bytes);
         const auto compressedEnd=bytes.size()-body.size()+qsizetype(src);
+        setup.bodyEnd=compressedEnd;
         auto tail=offset>=compressedEnd ? offset : bytes.size();
         if(offset>=compressedEnd)
             setup.chat=QJsonDocument::fromJson(bytes.mid(offset,bytes.size()-offset-12)).array();
@@ -181,9 +194,15 @@ ReplaySetup readReplaySetup(const QString& file,QByteArray* source) {
                 if(sourceName=="takeover")setup.origin=ReplayOrigin::Practice;
                 const auto started=setup.room["started"].toInteger();
                 if(!setup.startTime && started>0 && started<=0xffffffffLL)setup.startTime=quint32(started);
+                tail-=12+length;
             }
         }
+        setup.metadataOffset=tail;
         body=decoded;
+    } else if(setup.practice && props==replayEventMagic && size<body.size() && size<=bodyLimit) {
+        // 只有明确标记了可选尾段的 SYPR1 才按声明长度截断。即使尾标也损坏，正文仍可重建。
+        setup.bodyEnd=bytes.size()-body.size()+size;
+        body.truncate(size);
     }
     if(setup.practice && size!=body.size())throw wire::Error("练习录像不完整");
     if(body.size()>bodyLimit)throw wire::Error("录像内容过大");
@@ -214,7 +233,6 @@ ReplaySetup readReplaySetup(const QString& file,QByteArray* source) {
         if(!setup.additions.isEmpty() && setup.additions.last().response>count)
             throw wire::Error("练习录像加牌时机无效");
     }
-    if(source)*source=bytes; // 索引校验与解析使用同一份内容。
     return setup;
 }
 }

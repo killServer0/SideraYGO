@@ -5,6 +5,7 @@
 #include "client_controller.h"
 #include "player_files.h"
 #include "replay_setup.h"
+#include "replay_events.h"
 #include "selection_session.h"
 #include <QtTest>
 #include <QFile>
@@ -40,6 +41,109 @@ private:
         QSqlDatabase::removeDatabase(connection);
     }
 private slots:
+    void replayEventFileBoundaries() {
+        const auto initial=QByteArray::fromHex("040005401f0000401f00000200000002000000");
+        const auto own=QByteArray::fromHex("5a000165000000"),hidden=QByteArray::fromHex("5a010100000000");
+        const auto turn=QByteArray::fromHex("2800"),win=QByteArray::fromHex("050101");
+        QByteArray yrp="yrp1";
+        for(int x:{0x1362,16,7,0,0,0,0})wire::u32(yrp,x);
+        yrp+=wire::utf16("A",20)+wire::utf16("B",20);
+        for(int x:{8000,1,1,5<<16,2,100,101,0,2,200,201,0})wire::u32(yrp,x);
+        yrp+=QByteArray::fromHex("0101");
+        QTemporaryDir dir;QVERIFY(dir.isValid());
+        const auto file=dir.filePath("events.yrp");
+        auto write=[&](const QByteArray& data) {
+            QFile f(file);QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(data),data.size());
+        };
+        write(yrp);QVERIFY(replayEventCache(file).isEmpty());
+        QCOMPARE(readReplaySetup(file).actions,QByteArray::fromHex("0101"));
+        ReplayEvents events;
+        for(const auto& frame:{initial,own,hidden,turn})events.record(frame);
+        QCOMPARE(attachReplayEvents(yrp,events),yrp); // 联机缺终局。
+        const auto privateCode=QByteArray::fromHex("d4c3b211");
+        for(const auto& request:{QByteArray::fromHex("0f0000010101")+privateCode+QByteArray::fromHex("00010000"),
+                QByteArray::fromHex("070001000c00000001000000")+privateCode,
+                QByteArray::fromHex("1f000001")+privateCode+QByteArray::fromHex("000100")})
+            events.record(request);
+        const auto unfinished=events;
+        events.record(win);
+        const auto tagged=attachReplayEvents(yrp,events);
+        QVERIFY(tagged.endsWith(replayEventMagic));write(tagged);
+        const auto cache=replayEventCache(file);
+        QVERIFY(!cache.isEmpty());QVERIFY(!cache.contains(privateCode));
+        QCOMPARE(readReplaySetup(file).actions,parseReplaySetup(yrp).actions);
+        QCOMPARE(attachReplayEvents(tagged,events),tagged);
+        const auto start=tagged.indexOf(replayEventMagic);
+        QVERIFY(start>32);
+        // 篡改正文下的随机种子、摘要、包体、标记、尾部长度和截断均应放弃缓存。
+        for(qsizetype pos:QList<qsizetype>{12,start,start+8,tagged.size()-13,tagged.size()-1}) {
+            auto broken=tagged;broken[pos]^=1;write(broken);
+            QVERIFY(replayEventCache(file).isEmpty());
+            QCOMPARE(readReplaySetup(file).actions,parseReplaySetup(yrp).actions);
+        }
+        auto oversized=tagged;qToLittleEndian<quint32>(0xffffffffu,oversized.data()+oversized.size()-12);
+        write(oversized);QVERIFY(replayEventCache(file).isEmpty());
+        // 外部文件可以重算摘要。声明超限、无长度、双帧和截断的压缩流仍须拒绝。
+        const auto compressed=tagged.mid(start+8,tagged.size()-start-8-32-12);
+        for(const auto& packed:{QByteArray::fromHex("28b52ffda001000800010000"),
+                QByteArray::fromHex("28b52ffd0000010000"),compressed+compressed,compressed.chopped(1)}) {
+            const auto base=tagged.first(start);
+            const auto digest=QCryptographicHash::hash(base+packed,QCryptographicHash::Sha256);
+            const auto section=replayEventMagic+packed+digest;
+            write(base+section+wire::integer(section.size())+replayEventMagic);
+            QVERIFY(replayEventCache(file).isEmpty());
+            QCOMPARE(readReplaySetup(file).actions,parseReplaySetup(yrp).actions);
+        }
+        write(tagged.chopped(17));QVERIFY(replayEventCache(file).isEmpty());
+        write(QByteArray(replayFileLimit+1,0));QVERIFY(replayEventCache(file).isEmpty());
+        for(const auto& malformed:{QByteArray::fromHex("a205"),QByteArray::fromHex("5bff00000000"),
+                QByteArray::fromHex("5a00016400000000"),initial,QByteArray(3000,char(90))}) {
+            auto invalid=unfinished;invalid.record(malformed);invalid.record(win);
+            QCOMPARE(attachReplayEvents(yrp,invalid),yrp);
+        }
+        auto limit=unfinished;
+        for(int n=0;n<17000;++n)limit.record(turn);
+        limit.record(win);QCOMPARE(attachReplayEvents(yrp,limit),yrp);
+        QVERIFY(limit.matchesOpening(parseReplaySetup(yrp)));
+        auto wrongDeck=yrp;wrongDeck[32+96+8]=102;
+        QCOMPARE(attachReplayEvents(wrongDeck,events),wrongDeck);
+        ReplayEvents missing;
+        for(const auto& frame:{initial,own,turn,win})missing.record(frame);
+        QCOMPARE(attachReplayEvents(yrp,missing),yrp);
+    }
+    void replayEventsPracticeReset() {
+        QByteArray body=wire::utf16("A",20)+wire::utf16("B",20);
+        for(int x:{8000,1,1,5<<16,2,100,101,0,2,200,201,0})wire::u32(body,x);
+        QByteArray header="yrp1";
+        for(int x:{0x1362,16,7,int(body.size()),0,0,0})wire::u32(header,x);
+        const auto special="SYPR1\n"+wire::integer(0)+header+body;
+        const auto start=QByteArray::fromHex("040005401f0000401f00000200000002000000");
+        const auto draw=QByteArray::fromHex("5a000165000000"),turn=QByteArray::fromHex("2800");
+        auto frame=[](const QByteArray& b){return wire::integer(b.size())+b;};
+        const auto opening="YQPR1\n"+frame(start)+frame(draw+"DSRC"+wire::integer(500))+frame(turn)
+            +frame(QByteArray::fromHex("0d0000000000"));
+        const auto delta="YQPD1\n"+frame(QByteArray::fromHex("5b00e8030000"));
+        ReplayEvents events;QVERIFY(!events.appendPractice(delta));QVERIFY(events.appendPractice(opening));
+        const auto original=attachReplayEvents(special,events);
+        QCOMPARE(original.first(34),special.first(34));QCOMPARE(original.mid(42,body.size()),body);
+        QVERIFY_EXCEPTION_THROWN(parseReplaySetup(special+"unmarked"),wire::Error);
+        for(int tail:{1,7,16,32})QCOMPARE(parseReplaySetup(original.left(special.size()+tail)).actions,QByteArray{});
+        const auto corrupt=original.first(special.size())+QByteArray(original.size()-special.size(),'?');
+        QCOMPARE(parseReplaySetup(corrupt).actions,QByteArray{});
+        QVERIFY(original.size()>special.size());QVERIFY(events.appendPractice(delta));
+        const auto changed=attachReplayEvents(special,events);QVERIFY(changed!=original);
+        QTemporaryDir dir;QVERIFY(dir.isValid());QFile f(dir.filePath("practice.syrp"));
+        QVERIFY(f.open(QIODevice::WriteOnly));QCOMPARE(f.write(changed),changed.size());f.close();
+        QCOMPARE(readReplaySetup(f.fileName()).actions,QByteArray{});
+        DuelSession player;QVERIFY(player.loadReplay(replayEventCache(f.fileName())));
+        player.seekReplay(player.replayLength());QCOMPARE(player.state().lp[0],7000);
+        QVERIFY(events.appendPractice(opening));QCOMPARE(attachReplayEvents(special,events),original);
+        QVERIFY(!events.appendPractice(delta.chopped(1)));QCOMPARE(attachReplayEvents(special,events),special);
+        const auto takeover=attachReplayChat(header+body,{},{},QJsonObject{{"source","takeover"}});
+        const auto prefix="YQPR1\n"+frame(start)+frame(draw)+frame(QByteArray::fromHex("5a0101c9000000"))+frame(turn);
+        QVERIFY(events.appendPractice(prefix));const auto branch=attachReplayEvents(takeover,events);
+        QVERIFY(branch.size()>takeover.size());QCOMPARE(parseReplaySetup(branch).room["source"].toString(),QString("takeover"));
+    }
     void picturePathFollowsResourceSnapshot() {
         QTemporaryDir a,b;
         for(auto dir : {&a,&b}) {

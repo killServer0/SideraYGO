@@ -13,6 +13,7 @@ bool DuelSession::canReconnect() const {
 void DuelSession::interruptDuel() {
     // 会话仍在，只有传输断开。使旧询问和异步选材结果立即过期。
     if(!joined_)return;
+    if(chatClock_.isValid())replayRounds_.last().events.interrupt();
     stopShadow();
     joined_=false;
     clearReplyWait();
@@ -133,6 +134,8 @@ void DuelSession::readReconnect() {
 }
 
 void DuelSession::acceptReconnect() {
+    // 接管连接只有当前场面，即使未触发断开回调也可能缺少中间动作。
+    if(chatClock_.isValid())replayRounds_.last().events.interrupt();
     resumeTimeout_.stop();
     auto& r=resume_;
     QObject::disconnect(socket_,nullptr,this,nullptr);
