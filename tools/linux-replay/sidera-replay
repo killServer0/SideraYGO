@@ -1,0 +1,114 @@
+#!/usr/bin/python3 -I
+"""隔离的单次录像转换。启动器只负责路径、限额、进程生命周期和原子交付。"""
+import argparse
+import contextlib
+import ctypes
+import fcntl
+import os
+from pathlib import Path
+import resource
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_INPUT = 2 * 1024 * 1024
+MAX_OUTPUT = 28_000_000
+
+
+def copy_file(source, target, limit):
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as src, target.open("xb") as dst:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+            raise ValueError
+        data = src.read(limit + 1)
+        if len(data) != info.st_size:
+            raise ValueError
+        dst.write(data)
+
+
+def limit_worker():
+    for kind, n in ((resource.RLIMIT_CORE, 0), (resource.RLIMIT_CPU, 1500),
+                    (resource.RLIMIT_AS, 2560 << 20), (resource.RLIMIT_FSIZE, 512 << 20),
+                    (resource.RLIMIT_NOFILE, 256)):
+        resource.setrlimit(kind, (n, n))
+    os.nice(12)
+
+
+def reap():
+    # 只收本次渲染的子孙进程。下一级退出后，留存的编码器由本启动器接管。
+    children = Path("/proc/thread-self/children")
+    while True:
+        pids = children.read_text(encoding="ascii").split()
+        if not pids:
+            return
+        for pid in map(int, pids):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+            with contextlib.suppress(ChildProcessError):
+                os.waitpid(pid, 0)
+
+
+def convert(src, dst, work):
+    copy_file(src, work / "input.yrp", MAX_INPUT)
+    qt = ROOT / "qt"
+    env = dict(PATH="/usr/bin:/bin", LANG="C.UTF-8", HOME=str(work), TMPDIR=str(work),
+               XDG_RUNTIME_DIR=str(work), LD_LIBRARY_PATH=str(qt / "lib"),
+               QT_PLUGIN_PATH=str(qt / "plugins"), QML_IMPORT_PATH=str(qt / "qml"),
+               QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software",
+               QML_DISABLE_DISK_CACHE="1", MALLOC_ARENA_MAX="2")
+    # 直接继承调用者的进程组，外层整组强停时不会留下独立运行的 worker。
+    if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise OSError
+    proc = None
+    try:
+        proc = subprocess.Popen([ROOT / "bin/isolate"], env=env, cwd=work, stdin=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, preexec_fn=limit_worker)
+        result = proc.wait(timeout=1140)
+        if result != 0:
+            return result
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        reap()
+    # 不覆盖旧文件，也不将外部进程生成的链接原样交付。
+    complete = work / "complete.mp4"
+    copy_file(work / "video.mp4", complete, MAX_OUTPUT)
+    os.link(complete, dst)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--speed", choices=("1.5",), required=True)
+    args = parser.parse_args()
+    src, dst = args.input, args.output
+    if (not src.is_absolute() or not dst.is_absolute() or src.suffix.lower() != ".yrp"
+            or dst.suffix.lower() != ".mp4" or os.path.lexists(dst)):
+        return 1
+    os.umask(0o077)
+
+    def stop(*_):
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        raise InterruptedError
+
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, stop)
+    with open(__file__, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with tempfile.TemporaryDirectory(dir=dst.parent, prefix=".render-") as tmp:
+            return convert(src, dst, Path(tmp))
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        sys.exit(1)
