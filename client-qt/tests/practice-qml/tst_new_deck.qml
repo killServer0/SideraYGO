@@ -33,8 +33,10 @@ Item {
             return picker
         }
         function initTestCase() {
-            verify(testDriver.practiceDataRoot() !== "", "需要本地引擎与卡库资源")
-            verify(client.loadData("file:///" + testDriver.practiceDataRoot().replace(/\\/g, "/")))
+            // 本地开发/完整回归有真实卡库时加载它；CI 等没有外部资源的机器上沿用 ui_test.cpp 自带的卡库夹具
+            // （applicationAvailable 已经加载），这样开盒、新建卡组和组卡编辑的界面流程仍会真实执行，而不是整组跳过。
+            if (testDriver.practiceDataRoot() !== "")
+                verify(client.loadData("file:///" + testDriver.practiceDataRoot().replace(/\\/g, "/")))
             client.enableHome()
             waitForRendering(ui.contentItem)
             tryVerify(() => client.deckEditor.data.main.length > 0, 8000)
