@@ -7,6 +7,7 @@ Item {
     App.Main { id: ui; width: 1440; height: 940; avatarLookupEnabled: false }
     SignalSpy { id: installs; target: ui; signalName: "installResources" }
     SignalSpy { id: switches; target: client; signalName: "catalogChanged" }
+    SignalSpy { id: links; target: testDriver; signalName: "externalLinkRequested" }
     QtObject {
         id: updater
         property string phase: ""
@@ -311,6 +312,82 @@ Item {
                 ui.clientUpdater = null
             }
         }
+        function test_inlineDownloadSources_data() {
+            return [{tag: "notes", notes: true, mirror: true},
+                    {tag: "small", notes: true, mirror: false},
+                    {tag: "short", notes: false, mirror: true}]
+        }
+        function test_inlineDownloadSources(data) {
+            client.enableHome()
+            const dialog = findChild(ui, "clientUpdateNotice")
+            const button = name => findChild(dialog.contentItem, name)
+            const list = button("updateNotesList")
+            const initial = updater.downloads, restarts = updater.restarts
+            const original = Qt.size(ui.width, ui.height)
+            links.clear()
+            ui.clientUpdater = updater
+            try {
+                ui.width = data.tag === "notes" ? 1440 : 1100
+                ui.height = data.tag === "notes" ? 940 : 760
+                updater.build = 29
+                updater.notes = data.notes ? "【对局】\n" + "• 多选选满后自动确认。\n".repeat(40).trim() : ""
+                updater.mirror = data.mirror ? "demo/SideraYGO" : ""
+                updater.phase = "available"
+                tryCompare(dialog, "opened", true)
+                compare(list.visible, data.notes)
+                if (data.notes) list.contentY = 100
+                const manual = button("manualClientUpdate"), later = button("deferClientUpdate")
+                const install = button("installClientUpdate"), github = button("githubInstaller")
+                const gitee = button("giteeInstaller")
+                verify(manual.visible && later.visible && install.visible)
+                verify(!github.visible && !gitee.visible)
+                verify(manual.x + manual.width < later.x && later.x + later.width < install.x)
+                const bounds = item => item.mapToItem(ui.contentItem, 0, 0, item.width, item.height)
+                const start = bounds(manual), popup = bounds(dialog.background)
+                verify(popup.x >= 0 && popup.y >= 0 && popup.x + popup.width <= ui.width
+                       && popup.y + popup.height <= ui.height)
+                captureCheck("available-" + data.tag)
+                mouseClick(manual)
+                tryCompare(github, "visible", true)
+                waitForRendering(ui.contentItem)
+                const back = button("backToUpdate")
+                verify(back.visible && !later.visible && !install.visible)
+                compare(gitee.visible, data.mirror)
+                compare(bounds(dialog.background), popup)
+                compare(bounds(back).x, start.x)
+                compare(bounds(back).y, start.y)
+                compare(list.contentY, data.notes ? 100 : 0)
+                verify(back.x + back.width < github.x && github.x + github.width <= github.parent.width)
+                captureCheck("sources-" + data.tag)
+                compare(links.count, 0)
+                if (data.mirror) {
+                    verify(back.x + back.width < gitee.x && gitee.x + gitee.width < github.x)
+                    mouseClick(gitee)
+                    compare(links.count, 1)
+                    compare(links.signalArguments[0][0].toString(), "https://gitee.com/demo/SideraYGO/releases/tag/build-29")
+                }
+                mouseClick(github)
+                compare(links.count, data.mirror ? 2 : 1)
+                compare(links.signalArguments[links.count - 1][0].toString(),
+                        "https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe")
+                mouseClick(back)
+                waitForRendering(ui.contentItem)
+                verify(install.visible && later.visible && !github.visible && !gitee.visible)
+                compare(bounds(dialog.background), popup)
+                compare(list.contentY, data.notes ? 100 : 0)
+                compare(updater.phase, "available")
+                mouseClick(later)
+                tryCompare(dialog, "visible", false)
+                compare(updater.downloads, initial)
+                compare(updater.restarts, restarts)
+            } finally {
+                updater.phase = updater.notes = updater.mirror = ""
+                updater.build = 3
+                ui.clientUpdater = null
+                ui.width = original.width
+                ui.height = original.height
+            }
+        }
         function test_manualFallbackDuringDownload() {
             client.enableHome()
             const dialog = findChild(ui, "clientUpdateNotice")
@@ -334,6 +411,8 @@ Item {
                 mouseClick(button("manualClientUpdate"))
                 compare(updater.phase, "pausing")
                 verify(!button("githubInstaller").visible)
+                verify(!button("pauseClientUpdate").visible && !button("installClientUpdate").visible)
+                captureCheck("pausing")
                 updater.phase = "paused"
                 tryCompare(button("githubInstaller"), "visible", true)
                 verify(!button("giteeInstaller").visible)
@@ -341,21 +420,47 @@ Item {
                 verify(button("giteeInstaller").visible)
                 compare(button("clientUpdatePercent").text, "62%")
                 verify(!button("clientUpdateSpeed").visible)
-                compare(button("installClientUpdate").text,"继续下载")
+                verify(!button("installClientUpdate").visible && !button("deferClientUpdate").visible)
                 if (captureDirectory) {
                     wait(200)
                     grabImage(ui.contentItem).save(captureDirectory+"/manual.png")
                 }
+                mouseClick(button("backToUpdate"))
+                compare(updater.phase, "paused")
+                compare(updater.downloads, initial + 1)
+                verify(!button("githubInstaller").visible && !button("giteeInstaller").visible)
+                verify(button("installClientUpdate").visible && button("deferClientUpdate").visible)
+                compare(button("installClientUpdate").text,"继续下载")
+                compare(button("clientUpdatePercent").text, "62%")
+                captureCheck("returned-paused")
                 mouseClick(button("installClientUpdate"))
                 compare(updater.phase, "installing")
                 compare(updater.downloads, initial+2)
+                mouseClick(button("pauseClientUpdate"))
+                compare(updater.phase, "pausing")
+                updater.phase = "paused"
+                verify(!button("githubInstaller").visible)
+                mouseClick(button("installClientUpdate"))
+                compare(updater.downloads, initial+3)
+                mouseClick(button("manualClientUpdate"))
+                compare(updater.phase, "pausing")
+                updater.phase = "failed"
+                verify(!button("githubInstaller").visible && button("installClientUpdate").visible)
+                compare(button("installClientUpdate").text, "重试")
+                mouseClick(button("installClientUpdate"))
+                compare(updater.phase, "installing")
+                compare(updater.downloads, initial+4)
                 updater.updateStep = 1
                 verify(!button("manualClientUpdate").visible)
                 updater.phase = "failed"
                 mouseClick(button("manualClientUpdate"))
                 verify(button("githubInstaller").visible)
+                verify(!button("installClientUpdate").visible && !button("deferClientUpdate").visible)
+                mouseClick(button("backToUpdate"))
+                compare(button("installClientUpdate").text, "重试")
                 mouseClick(button("deferClientUpdate"))
                 tryCompare(dialog, "visible", false)
+                compare(updater.downloads, initial+4)
             } finally {
                 updater.mirror = updater.phase = ""
                 updater.updateStep = updater.receivedBytes = updater.totalBytes = 0
