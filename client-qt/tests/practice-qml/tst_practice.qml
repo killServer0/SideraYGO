@@ -2510,6 +2510,65 @@ Item {
                 session.leave()
             }
         }
+        function test_zHandActivationYieldsCenter_data() {
+            return [{tag:"chain",code:12266229},{tag:"cost",code:88570003},
+                    {tag:"next",code:12266229,next:true},{tag:"opponent",code:12266229,opponent:true},
+                    {tag:"reply",code:12266229,opponent:true,next:true}]
+        }
+        function test_zHandActivationYieldsCenter(data) {
+            if(testDriver.practiceDataRoot())
+                verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const session=client.session,layer=item("duelAnimations"),oldMode=session.chainMode
+            const le=code=>[0,8,16,24].map(n=>("0"+((code>>>n)&255).toString(16)).slice(-2)).join("")
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                session.chainMode=3
+                send("040005"+le(8000)+le(8000)+"22000e0023000f00")
+                send("2800");send("290400")
+                send("5a0003"+le(data.code)+le(53129443)+le(14558127))
+                send("5a0102"+le(0).repeat(2))
+                tryVerify(()=>client.scene.ownHand.length===3 && client.scene.opponentHand.length===2 && !layer.presentationBusy)
+                const first=client.scene.ownHand[0].instance,p=data.opponent?"01":"00"
+                send("46"+le(data.code)+p+"020000"+p+"0200"+le(data.code*16)+"01")
+                tryVerify(()=>!!layer.handActivation)
+                const show=layer.handActivation
+                // 固定在联机放行下一条消息的进度，避免慢帧导致旧演出提前结束、漏测跳位。
+                findChild(show,"showCardTimeline").pause()
+                show.progress=180/show.duration
+                compare(show.card.code,data.code)
+                compare(show.opponentHand,!!data.opponent)
+                fuzzyCompare(show.y+show.height/2,layer.presentationCenter.y,1)
+                if(data.code===88570003) {
+                    // 王之仆人-黑魔术师选择要展示的魔法卡。
+                    send("0f0000010101"+le(53129443)+"00020100")
+                    tryVerify(()=>session.request.message===15)
+                } else if(data.next) {
+                    send("4701")
+                    const source=data.opponent?"00020200000202":"01020000010200"
+                    send("46"+le(14558127)+source+le(14558127*16)+"02")
+                    tryVerify(()=>layer.flights.some(f=>f.handActivation && f.card.code===14558127))
+                    compare(layer.handActivation.card.code,14558127)
+                    compare(layer.handActivation.opponentHand,!data.opponent)
+                } else {
+                    // 混沌之幻想魔术师发动后询问是否连锁。
+                    send("4701")
+                    send("10000101"+"00".repeat(10)+le(14558127)+"00020200"+le(0))
+                    tryVerify(()=>session.request.message===16 && item("chainQuestion").visible)
+                }
+                compare(client.scene.ownHand[0].instance,first)
+                compare(client.scene.opponentHand.length,2)
+                verify(!client.scene.opponentHand[1].known,"未公开的手牌仍然隐藏")
+                if(data.opponent)verify(show.raised,"对手公开的发动卡保留读牌时间")
+                else verify(!layer.flights.some(f=>f.handActivation && f.card.instance===first),"我方手牌发动大图应直接收起")
+            } finally {
+                session.leave()
+                session.chainMode=oldMode
+            }
+        }
         function test_zGraveChainTrace() {
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
