@@ -403,24 +403,40 @@ ApplicationWindow {
     AnimatedDialog {
         id: clientNotice
         objectName: "clientUpdateNotice"
-        readonly property bool pausing: window.clientPhase === "pausing"
-        readonly property bool paused: window.clientPhase === "paused"
-        readonly property bool busy: window.clientPhase === "installing" || window.clientPhase === "ready" || pausing
-        readonly property bool downloading: window.clientPhase === "installing" && !window.clientUpdater?.updateStep
+        readonly property string phase: window.clientPhase
+        readonly property bool pausing: phase === "pausing"
+        readonly property bool paused: phase === "paused"
+        readonly property bool busy: phase === "installing" || phase === "ready" || pausing
+        readonly property bool downloading: phase === "installing" && !window.clientUpdater?.updateStep
+        readonly property bool failed: phase === "failed"
         property bool manual: false
+        readonly property bool choosing: manual && !busy
         onVisibleChanged: if (!visible) manual = false
-        onDownloadingChanged: if (!downloading && !pausing && !paused) manual = false
-        readonly property bool failed: window.clientPhase === "failed"
-        visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed || paused)
+        // 只有暂停请求可以跨阶段保留手动选择，失败或重新检查时恢复常规操作。
+        onPhaseChanged: if (phase !== "pausing" && phase !== "paused") manual = false
+        visible: workspace.clientUpdateIdle && (phase === "available" || busy || failed || paused)
         modal: true
         focus: true
-        readonly property string notes: window.clientPhase === "available" ? (window.clientUpdater?.notes ?? "") : ""
+        readonly property string notes: phase === "available" ? (window.clientUpdater?.notes ?? "") : ""
         readonly property bool expanded: notes.length > 0
         confirmation: !expanded
         closePolicy: Popup.NoAutoClose
         title: pausing ? "正在暂停下载…" : paused ? "下载已暂停" : failed ? "更新未完成" : busy ? (window.clientUpdater?.fullInstaller ? "正在使用完整安装包更新" : "正在更新 Sidera YGO") : expanded
             ? "发现新版本  ·  Build " + window.clientUpdater.build : "发现新版本"
         width: expanded ? 548 : 442
+        component InstallerLink: IconAction {
+            required property url destination
+            symbol: "external"
+            caption: true
+            iconSize: 16
+            iconAfter: true
+            font.weight: Font.DemiBold
+            font.pixelSize: 16
+            idleInk: Theme.own
+            implicitHeight: 40
+            implicitWidth: 100
+            onClicked: Qt.openUrlExternally(destination)
+        }
         contentItem: ColumnLayout {
             spacing: 18
             ReleaseNotes {
@@ -428,80 +444,107 @@ ApplicationWindow {
                 visible: clientNotice.expanded
                 notes: clientNotice.notes
             }
-            Text {
-                Layout.fillWidth: true
-                horizontalAlignment: clientNotice.expanded ? Text.AlignLeft : Text.AlignHCenter
-                wrapMode: Text.Wrap
-                color: clientNotice.failed ? Theme.error : clientNotice.expanded ? Theme.muted : Theme.secondary
-                font.pixelSize: clientNotice.expanded ? 14 : 15
-                visible: !clientNotice.busy && !clientNotice.paused && !clientNotice.manual
-                text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
-                    : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
-                    : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
-            }
             ClientUpdateProgress {
                 visible: clientNotice.busy || clientNotice.paused
                 Layout.fillWidth: true
                 updater: window.clientUpdater
             }
-            RowLayout {
-                visible: clientNotice.manual && !clientNotice.busy
-                Layout.fillWidth: true
-                spacing: 6
-                Text {
-                    text: "退出游戏后，安装到原目录。"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    color: Theme.secondary
-                    font.pixelSize: 14
-                }
-                UiButton {
-                    objectName: "githubInstaller"
-                    text: "GitHub"
-                    outlined: true
-                    onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe")
-                }
-                UiButton {
-                    objectName: "giteeInstaller"
-                    visible: !!window.clientUpdater?.mirror
-                    text: "Gitee"
-                    outlined: true
-                    onClicked: Qt.openUrlExternally("https://gitee.com/" + window.clientUpdater.mirror + "/releases/tag/build-" + window.clientUpdater.build)
-                }
-            }
-            RowLayout {
+            ColumnLayout {
                 visible: !clientNotice.busy || clientNotice.downloading
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
                 spacing: 12
-                UiButton {
-                    objectName: "pauseClientUpdate"
-                    visible: clientNotice.downloading
-                    text: "暂停"
-                    onClicked: window.clientUpdater.pause()
+                Rectangle {
+                    visible: clientNotice.expanded
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: "#2d9cbadb"
                 }
-                UiButton {
-                    objectName: "manualClientUpdate"
-                    text: clientNotice.manual ? "收起" : "手动下载"
-                    outlined: !clientNotice.manual
-                    onClicked: {
-                        clientNotice.manual = !clientNotice.manual
-                        if (clientNotice.manual && clientNotice.downloading) window.clientUpdater.pause()
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 2
+                    visible: clientNotice.choosing || (!clientNotice.paused && !clientNotice.busy)
+                    color: clientNotice.failed && !clientNotice.choosing ? Theme.error : Theme.muted
+                    font.pixelSize: 14
+                    lineHeight: 1.12
+                    wrapMode: Text.Wrap
+                    text: clientNotice.choosing ? "下载完成后，请退出游戏并安装到原目录。"
+                        : clientNotice.failed ? "可以重试，或继续使用当前版本。"
+                        : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
+                        : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    IconAction {
+                        objectName: clientNotice.choosing ? "backToUpdate" : "manualClientUpdate"
+                        symbol: clientNotice.choosing ? "back" : "download"
+                        implicitHeight: 40
+                        compactCaption: true
+                        caption: true
+                        iconSize: 17
+                        font.pixelSize: 15
+                        idleInk: Theme.accent(Window.window)
+                        text: clientNotice.choosing ? "返回" : "手动下载"
+                        onClicked: {
+                            if (clientNotice.downloading) {
+                                window.clientUpdater.pause()
+                                clientNotice.manual = clientNotice.pausing || clientNotice.paused
+                            } else {
+                                clientNotice.manual = !clientNotice.manual
+                            }
+                        }
                     }
-                }
-                UiButton {
-                    visible: !clientNotice.busy
-                    objectName: "deferClientUpdate"
-                    text: "稍后再说"
-                    onClicked: window.clientUpdater.dismiss()
-                }
-                UiButton {
-                    objectName: "installClientUpdate"
-                    visible: !clientNotice.busy
-                    text: clientNotice.paused ? "继续下载" : clientNotice.failed ? "重试" : "立即更新"
-                    primary: true
-                    onClicked: {
-                        clientNotice.manual = false
-                        if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    Item { Layout.fillWidth: true }
+                    UiButton {
+                        objectName: "deferClientUpdate"
+                        visible: !clientNotice.busy && !clientNotice.choosing
+                        font.pixelSize: 15
+                        implicitHeight: 40
+                        text: "稍后再说"
+                        onClicked: window.clientUpdater.dismiss()
+                    }
+                    UiButton {
+                        objectName: "installClientUpdate"
+                        visible: !clientNotice.busy && !clientNotice.choosing
+                        implicitWidth: 122
+                        implicitHeight: 40
+                        primary: true
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        text: clientNotice.paused ? "继续下载" : clientNotice.failed ? "重试" : "立即更新"
+                        onClicked: if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    }
+                    IconAction {
+                        visible: clientNotice.downloading
+                        objectName: "pauseClientUpdate"
+                        symbol: "pause"
+                        caption: true
+                        iconSize: 14
+                        text: "暂停下载"
+                        font.pixelSize: 15
+                        implicitWidth: 122
+                        implicitHeight: 40
+                        onClicked: window.clientUpdater.pause()
+                    }
+                    InstallerLink {
+                        id: gitee
+                        visible: clientNotice.choosing && !!window.clientUpdater?.mirror
+                        objectName: "giteeInstaller"
+                        text: "Gitee"
+                        destination: visible ? "https://gitee.com/" + window.clientUpdater.mirror
+                            + "/releases/tag/build-" + window.clientUpdater.build : ""
+                    }
+                    Rectangle {
+                        visible: gitee.visible
+                        implicitHeight: 16
+                        implicitWidth: 1
+                        color: Theme.glassLine
+                    }
+                    InstallerLink {
+                        visible: clientNotice.choosing
+                        objectName: "githubInstaller"
+                        text: "GitHub"
+                        destination: "https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe"
                     }
                 }
             }

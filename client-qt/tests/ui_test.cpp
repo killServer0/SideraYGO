@@ -17,6 +17,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QDesktopServices>
 #include <QDir>
 #include <QTcpServer>
 #include <QQuickItem>
@@ -28,6 +29,7 @@ class UiSetup : public QObject {
     Q_PROPERTY(QStringList sentChats READ sentChats NOTIFY sentChatsChanged)
 signals:
     void sentChatsChanged();
+    void externalLinkRequested(const QUrl& url);
 public slots:
     void processVideoFrame() {sidera::video::processFrameEvents();}
     QUrl takeoverReplayFixture() {
@@ -371,6 +373,8 @@ public slots:
     void applicationAvailable() {
         new sidera::TabFocusFilter(qApp);
         QQuickStyle::setStyle("Basic");
+        // 在测试进程内核对实际发出的链接，避免打开浏览器或下载安装包。
+        QDesktopServices::setUrlHandler("https", this, "externalLinkRequested");
         // 两套 Qt Quick 用例共用可执行文件。按 -input 所在目录选择卡库，单文件复跑也使用同一份数据。
         const auto args=QCoreApplication::arguments();
         const int input=args.indexOf("-input");

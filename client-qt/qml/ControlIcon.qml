@@ -37,6 +37,10 @@ Canvas {
         } else if(kind==="back" || kind==="forward") {
             if(kind==="forward"){ctx.translate(24,0);ctx.scale(-1,1)}
             stroke(11,4,3,12,11,20);stroke(4,12,21,12)
+        } else if(kind==="download") {
+            stroke(12,3,12,15);stroke(7,10,12,15,17,10);stroke(3,15,3,20,21,20,21,15)
+        } else if(kind==="external") {
+            stroke(5,19,18,6);stroke(7,6,18,6,18,17)
         } else if(kind==="chevron") {
             stroke(5,9,12,16,19,9)
         } else if(kind==="smile") {
