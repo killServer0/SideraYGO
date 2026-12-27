@@ -82,7 +82,6 @@ AnimatedDialog {
     property Item invalidField: null
     property string validationError: ""
     // 本地记忆：打开对话框时从最近一次成功进入的房间回填服务器/端口/入房参数与最近昵称。
-    // 只有成功进房（服务器 0x12 确认）才写入历史，失败/取消不写入。
     property bool nicknameInitialized: false
     property bool historyFilled: false
     // 供测试与外部访问下拉弹层（Popup 不是可视子项，findChild 找不到）。
@@ -96,7 +95,6 @@ AnimatedDialog {
         if (!entry || !entry.address) return
         address.text = entry.address
         setJoinPort(String(entry.port))
-        // 入房参数属于「加入房间」草稿（索引 0），不改写本机/远程建房密码。
         password.drafts[0] = entry.password || ""
         if (password.modeIndex === 0) password.text = password.drafts[0]
         resetFeedback()
