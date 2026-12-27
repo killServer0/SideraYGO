@@ -37,6 +37,7 @@ ApplicationWindow {
         id: sky
         runningBuild: window.runningBuild
         clientUpdater: window.clientUpdater
+        canReviewClientUpdate: workspace.clientUpdateSafe && !replayLibrary.visible
         home: window.preparingPractice
         editing: deckEditorDialog.visible
         updateState:window.updateState
@@ -365,12 +366,14 @@ ApplicationWindow {
     width: window.width / scale
     height: window.height / scale
 
-    readonly property bool resourceHomeIdle: !intro.active && client.homeMode && !session.active && !homeTransition.moving
+    // 手动查看更新可以收起发起检查的窗口，不能关掉其他页面或绕过空闲检查。
+    readonly property bool homeReady: !intro.active && client.homeMode && !session.active && !homeTransition.moving
         && !client.engine.busy && !client.engine.hosting && !client.mycard.busy && !client.mycard.matching
         && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
-        && !replayLibrary.visible && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible
+        && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible
         && !homeCardSearch.visible && !seriesDialog.visible && !cardReference.visible && !folderDialog.visible
-        && !watchList.visible && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
+        && !watchList.visible && !exitDialog.visible && !mycardDialog.visible && !legacyDialog.visible
+    readonly property bool resourceHomeIdle: homeReady && !replayLibrary.visible && !sky.settingsOpen
     LegacyImportDialog {
         id: legacyDialog
         canSuggest: workspace.resourceHomeIdle && !window.clientPhase && !window.resourcePhase && !window.offerEngine
@@ -387,9 +390,10 @@ ApplicationWindow {
         if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "" : "failed"
     }
     // 资源安装可以在后台继续。仅在玩家没有未保存内容且资源切换结束后才允许重启。
-    readonly property bool clientUpdateIdle: resourceHomeIdle && !window.exitDeck.hasUnsavedDraft
+    readonly property bool clientUpdateSafe: homeReady && !window.exitDeck.hasUnsavedDraft
         && !window.session.unsavedReplayCount && !window.videoExport?.busy
         && window.updateState !== "installing" && window.resourcePhase !== "pending"
+    readonly property bool clientUpdateIdle: clientUpdateSafe && resourceHomeIdle
     readonly property bool applyClient: clientUpdateIdle && window.clientPhase === "ready"
     onApplyClientChanged: if (applyClient) Qt.callLater(function() {
         if (!workspace.applyClient) return
@@ -1738,6 +1742,7 @@ ApplicationWindow {
     ReplayLibrary {
         id: replayLibrary
         clientUpdater: window.clientUpdater
+        canReviewClientUpdate: workspace.clientUpdateSafe && !sky.settingsOpen
         exporter: window.videoExport
         onResourcesRequested:sky.configureResources()
         onClosed:if(window.session.replayMode)replayKeys.forceActiveFocus()

@@ -7,6 +7,7 @@ import "Theme.js" as Theme
 AnimatedDialog {
     id: library
     property var clientUpdater: null
+    required property bool canReviewClientUpdate
     objectName: "replayLibrary"
     width: Math.min(1280, parent.width - 40)
     height: Math.min(824, parent.height - 44)
@@ -264,6 +265,8 @@ AnimatedDialog {
                 ClientUpdateCheck {
                     objectName: "replayCheckUpdate"
                     updater: library.clientUpdater
+                    sourceActive: visible && library.opened && failure.opened && failure.activeFocus
+                    canReview: library.canReviewClientUpdate
                     showAutomatic: true
                     visible: !!updater?.enabled && !/卡库缺少卡片|不支持此录像格式|扩展头|解压|读取录像|数据截断|数据不完整/.test(failure.detail)
                     onReview: { failure.close(); library.close() }

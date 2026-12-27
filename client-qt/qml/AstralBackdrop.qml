@@ -17,6 +17,7 @@ Item {
         return (fix ? fix[1] + "  ·  " : "") + "Build " + runningBuild
     }
     property var clientUpdater: null
+    required property bool canReviewClientUpdate
     property int variant: 0
     property bool stars: true
     property string backgroundKey: ""
@@ -690,6 +691,8 @@ Item {
                         ClientUpdateCheck {
                             objectName: "settingsCheckUpdate"
                             updater: sky.clientUpdater
+                            sourceActive: visible && settings.opened && settings.activeFocus && !installedLog.visible
+                            canReview: sky.canReviewClientUpdate
                             onReview: settings.close()
                         }
                         UiButton {
