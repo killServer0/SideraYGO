@@ -873,12 +873,21 @@ Item {
             client.enableHome()
             const ladder=item("homeLadder"), editor=item("deckEditorDialog")
             const original=ladder.feed, list=item("ladderWatchList")
-            const players=Array.from({length:20},(_,i)=>({player:"对战玩家"+i,rank:i+1,score:1650-i,art:[89631139],
+            const players=Array.from({length:100},(_,i)=>({player:"对战玩家"+i,rank:i+1,score:1650-i,art:[89631139],
+                main:[89631139,89631139],extra:[23995346],side:[14558127],
                 filename:"白龙 - 玩家"+i,deck:"白龙",link:"https://deck.ourygo.top/?ygotype=deck&v=0&main=89631139*2&extra=23995346&side=14558127"}))
             const games=Array.from({length:6},(_,i)=>({id:"r"+i,priority:i,sides:[
                 {name:"北极星"+i,score:1650-i,rank:125+i,wr:i===0?0:67.4},{name:"银河"+i}
             ]}))
-            const fixture={players:players,games:games,rankStatus:"",roomStatus:"",setActive:()=>{},retry:()=>{},
+            players[1].player="银河旅人和他的星际旅伴"
+            players[1].deck="60魔女术耀圣混沌伟贤刻魔奥义光道FTK"
+            players[1].art=[46986414]
+            players[99].art=[]
+            players[99].main=[]
+            players[99].link=""
+            let requested=false, retries=0
+            const fixture={players:players,games:games,rankStatus:"",roomStatus:"",setActive:()=>{},retry:()=>++retries,
+                setRankingVisible:value=>requested=value,
                 refreshRooms:()=>{},setVisibleRooms:()=>{}}
             testDriver.useTemporaryReplayLibrary(true)
             try{
@@ -931,17 +940,82 @@ Item {
                 const ranking=item("rankingDialog")
                 const rankItem=name=>findChild(ranking.contentItem,name)
                 tryCompare(ranking,"opened",true)
-                verify(rankItem("rankingTrophy").visible && rankItem("rankEntry9").visible)
+                verify(requested)
+                const rows=rankItem("rankList"), filter=rankItem("rankSearch")
+                compare(rows.count,100)
+                verify(rankItem("rankEntry9").visible)
                 verify(rankItem("rankArt9").visible && rankItem("rankUnit9").visible)
                 compare(rankItem("rankArt9").record.code,89631139)
-                if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/rankings.png")
+                compare(rankItem("rankBannerArt").record.code,89631139)
+                const art=rankItem("rankArt9"), first=rankItem("rankArt0")
+                verify(first.highlighted)
+                mouseMove(art,art.width/2,art.height/2)
+                tryCompare(art,"highlighted",true)
+                compare(art.record.code,89631139)
+                verify(!rankItem("rankArt99"))
+                for(let size of [[2560,1370],[1100,760]]){
+                    ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+                    const row=rankItem("rankEntry1"), name=rankItem("rankPlayer1"), deck=rankItem("rankDeck1")
+                    verify(name.x+name.width<deck.x)
+                    for(const label of [name,deck]){
+                        verify(!label.truncated && label.contentHeight<=row.height)
+                        verify(label.x+label.width<row.width)
+                    }
+                    if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/rankings-"+size.join("x")+".png")
+                }
+                mouseClick(rankItem("rankEntry1"))
+                compare(ranking.selected.player,players[1].player)
+                compare(rankItem("rankBannerArt").record.code,46986414)
+                for(let i=0;i<3;i++)compare(rankItem("rankZoneCount"+i).text,i?"1":"2")
+                mouseClick(rankItem("rankCard-2-0"))
+                const reference=item("cardReferenceDialog")
+                tryCompare(reference,"opened",true)
+                compare(reference.targetCode,14558127)
+                reference.close();tryCompare(reference,"visible",false)
+                filter.text="不存在的玩家";compare(rows.count,0)
+                verify(!ranking.selected)
+                filter.text="光道ftk";compare(rows.count,1)
+                filter.text="银河旅人";compare(rows.count,1)
+                filter.text="#100";compare(rows.count,1)
+                compare(ranking.selected.rank,100)
+                verify(!rankItem("rankBannerArt").record)
+                verify(rankItem("rankUnavailable").visible && !rankItem("rankViewDeck").enabled)
                 mouseClick(rankItem("rankClose"));tryCompare(ranking,"visible",false)
+                verify(!requested)
+                ladder.feed=Object.assign({},fixture,{players:[],rankStatus:"加载失败，点击重试"})
                 mouseClick(item("homeRanking"));tryCompare(ranking,"opened",true)
-                mouseClick(rankItem("rankPage1"));compare(ladder.page,1)
+                compare(filter.text,"")
+                verify(!ranking.selected && rankItem("rankStatus").visible)
+                ladder.feed=Object.assign({},fixture,{players:[],rankStatus:""})
+                compare(rankItem("rankStatus").text,"暂无排行")
+                ladder.feed=Object.assign({},fixture,{players:[],rankStatus:"加载失败，点击重试"})
+                mouseClick(rankItem("rankStatus"));compare(retries,1)
+                ladder.feed=Object.assign({},fixture,{rankStatus:"更新失败，点击重试"})
+                compare(rows.count,100)
+                verify(rankItem("rankStatus").visible)
+                mouseClick(rankItem("rankStatus"));compare(retries,2)
+                ladder.feed=fixture
+                filter.text="白龙"
+                compare(rows.count,99)
+                waitForRendering(ui.contentItem)
+                rows.positionViewAtEnd()
+                tryVerify(()=>!!rankItem("rankEntry98"))
+                compare(rankItem("rankEntry98").entry.rank,100)
+                verify(!rankItem("rankArt98").record)
+                mouseClick(rankItem("rankEntry98"))
+                verify(!rankItem("rankBannerArt").record && !rankItem("rankViewDeck").enabled)
+                rows.positionViewAtIndex(9,ListView.Beginning)
+                waitForRendering(ui.contentItem)
+                rows.contentY-=19
+                waitForRendering(ui.contentItem)
+                const offset=rows.contentY
+                verify(offset>0)
+                mouseClick(rankItem("rankEntry9"))
+                compare(ranking.selected.rank,11)
                 const home=client.deckEditor
                 verify(home.remove(0,0))
                 const before=JSON.stringify(home.data), file=String(home.file)
-                mouseClick(rankItem("rankEntry0"));tryCompare(editor,"opened",true)
+                mouseClick(rankItem("rankViewDeck"));tryCompare(editor,"opened",true)
                 tryCompare(ranking,"visible",false)
                 verify(editor.unsavedRank);compare(editor.editor.data.main.length,2)
                 compare(editor.editor.data.extra.length,1);compare(editor.editor.data.side.length,1)
@@ -958,13 +1032,16 @@ Item {
                 verify(client.deckFiles().some(d=>d.name==="白龙 - 玩家10"))
                 mouseClick(item("returnToReplayLibrary"))
                 tryCompare(editor,"visible",false)
-                compare(ladder.page,1);compare(String(home.file),file);compare(JSON.stringify(home.data),before)
+                tryCompare(ranking,"opened",true)
+                compare(filter.text,"白龙");compare(ranking.selected.rank,11)
+                fuzzyCompare(rows.contentY,offset,1)
+                compare(String(home.file),file);compare(JSON.stringify(home.data),before)
                 verify(home.dirty);verify(home.undo())
             }finally{
                 ladder.closeRanking()
+                tryCompare(item("rankingDialog"),"visible",false)
                 list.feed=original
                 ladder.feed=original
-                ladder.page=0
                 testDriver.useTemporaryReplayLibrary(false)
                 ui.width=1440;ui.height=940
             }

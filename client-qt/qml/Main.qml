@@ -1889,8 +1889,11 @@ ApplicationWindow {
         replayTitle: window.rankEntry ? window.rankEntry.player+" · "+window.rankEntry.deck
             : replayLibrary.deckDocument ? replayLibrary.deckTitle : ""
         onClosed: {
-            if(window.rankDocument){window.rankDocument=null;window.rankEntry=null}
-            else if(replayLibrary.deckDocument)replayLibrary.open()
+            if (window.rankDocument) {
+                window.rankDocument = null
+                window.rankEntry = null
+                homeLadder.resumeRanking()
+            } else if (replayLibrary.deckDocument) replayLibrary.open()
         }
         parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110
