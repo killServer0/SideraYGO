@@ -92,7 +92,6 @@ Item {
     Component.onCompleted:prepare()
     property real maximumHeight: 240
     property real maximumWidth: 420
-    property bool fromLens: false
     property real beamLength: 60
     property real sourceX:width/2
     property var beamOccluder:null
@@ -135,18 +134,6 @@ Item {
         Behavior on color {ColorAnimation {duration:160}}
         Behavior on border.color {ColorAnimation {duration:160}}
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
-    }
-    Repeater {
-        model: projection.fromLens && projection.sectionCount ? 4 : 0
-        delegate: Image {
-            required property int index
-            source: "art/observatory/gleam.webp"
-            width: 26; height: width
-            x: (index % 2 ? parent.width : 0) - width / 2
-            y: (index > 1 ? parent.height : 0) - height / 2
-            mipmap: true
-            z: 1
-        }
     }
     Row {
         anchors.centerIn:parent; visible:projection.sectionCount===0
@@ -272,8 +259,7 @@ Item {
     // 光束上沿连接卡表下沿，下端落在盒身镜头。
     Canvas {
         id:beam
-        visible: !projection.fromLens
-        y:parent.height-projection.hoverLift;width:parent.width;height:Math.max(0,projection.beamLength+projection.hoverLift)
+        y:parent.height-projection.hoverLift;width:parent.width;height:projection.beamLength+projection.hoverLift
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
         Connections {
