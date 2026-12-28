@@ -3,6 +3,7 @@ param([string]$Fixture)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 if (-not $Fixture) {
+    & "$PSScriptRoot\client_release_policy_test.ps1"
     foreach ($suite in 'download_routes_test.ps1','installer_fallback_test.ps1') {
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File "$PSScriptRoot\$suite"
         if ($LASTEXITCODE) { throw "更新验证失败：$suite" }
