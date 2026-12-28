@@ -92,7 +92,6 @@ Item {
     Component.onCompleted:prepare()
     property real maximumHeight: 240
     property real maximumWidth: 420
-    property bool fromLens: false
     property real beamLength: 60
     property real sourceX:width/2
     property var beamOccluder:null
@@ -114,10 +113,7 @@ Item {
     }
     property real unit:unitForSize(maximumWidth,maximumHeight)
     width: unit*(10+9*gapRatio)+8
-    function heightForUnit(cardWidth) {
-        return sectionCount ? cardWidth*rows*254/177+3*Math.max(0,sectionCount-1)+8 : 48
-    }
-    height:heightForUnit(unit)
+    height:sectionCount?unit*rows*254/177+3*Math.max(0,sectionCount-1)+8:48
     Item {
     anchors.fill:parent
     objectName:"projectionFace"
@@ -138,18 +134,6 @@ Item {
         Behavior on color {ColorAnimation {duration:160}}
         Behavior on border.color {ColorAnimation {duration:160}}
         Rectangle {x:12;y:0;width:parent.width-24;height:1;color:Theme.own;opacity:0.55}
-    }
-    Repeater {
-        model: projection.fromLens && projection.sectionCount ? 4 : 0
-        delegate: Image {
-            required property int index
-            source: "art/observatory/gleam.webp"
-            width: 26; height: width
-            x: (index % 2 ? parent.width : 0) - width / 2
-            y: (index > 1 ? parent.height : 0) - height / 2
-            mipmap: true
-            z: 1
-        }
     }
     Row {
         anchors.centerIn:parent; visible:projection.sectionCount===0
@@ -213,8 +197,8 @@ Item {
                     Rectangle {
                         anchors.right:parent.left;anchors.rightMargin:4
                         anchors.verticalCenter:parent.verticalCenter
-                        width:projection.fromLens ? Math.min(83, projection.parent.width*0.078) : Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
-                        height:Math.min(25,section.height);radius:4;color:projection.fromLens ? "#99081428" : "#18263f"
+                        width:Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
+                        height:Math.min(25,section.height);radius:4;color:"#18263f"
                         Text {
                             objectName:(table.front?"projectedSection-":"loadingSection-")+section.index
                             anchors.fill:parent;anchors.margins:1
@@ -275,8 +259,7 @@ Item {
     // 光束上沿连接卡表下沿，下端落在盒身镜头。
     Canvas {
         id:beam
-        visible: !projection.fromLens
-        y:parent.height-projection.hoverLift;width:parent.width;height:Math.max(0,projection.beamLength+projection.hoverLift)
+        y:parent.height-projection.hoverLift;width:parent.width;height:projection.beamLength+projection.hoverLift
         onWidthChanged:requestPaint()
         onHeightChanged:requestPaint()
         Connections {
