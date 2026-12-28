@@ -5,7 +5,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
-#include <QSet>
 #include <algorithm>
 
 namespace sidera {
@@ -216,16 +215,30 @@ bool Ladder::setArenaRanking(const QJsonArray& list) {
     QHash<QString,QVariantMap> current;
     for(const auto& item:list) {
         const auto record=item.toObject();
-        const auto name=playerName(record["username"]);
+        const auto name=record["username"].toString();
         const auto fields=arenaRating(record,int(current.size())+1);
-        if(name.isEmpty() || fields.isEmpty() || current.contains(name))return false;
+        if(playerName(record["username"]).isEmpty() || fields.isEmpty() || current.contains(name))return false;
         current.insert(name,fields);
-        if(current.size()>=100)break;
+        if(current.size()>=rankingSize)break;
     }
     top100_=std::move(current);
+    indexRoomNames();
     if(rankingFailed_ && scores_.isEmpty())showArenaFallback();
     publish();
     return true;
+}
+
+void Ladder::indexRoomNames() {
+    // 榜单用原名，房间去掉首尾空格。两个原名对应同一个房间名时，空值表示无法确认是谁。
+    roomNames_.clear();
+    for(const auto* source:{&scores_,&top100_}) {
+        for(auto it=source->cbegin();it!=source->cend();++it) {
+            const auto key=it.key().trimmed();
+            auto name=roomNames_.find(key);
+            if(name==roomNames_.end())roomNames_.insert(key,it.key());
+            else if(name.value()!=it.key())name.value().clear();
+        }
+    }
 }
 
 void Ladder::setArenaRating(const QString& name,const QJsonObject& data) {
@@ -249,8 +262,9 @@ QStringList Ladder::missingRatings() const {
     for(const auto& id:ids) {
         const auto users=rooms_.value(id)["users"].toArray();
         for(const auto& user:users) {
-            const auto name=playerName(user.toObject()["username"]);
-            if(top100_.contains(name) || names.contains(name))continue;
+            const auto roomName=playerName(user.toObject()["username"]);
+            const auto name=roomNames_.value(roomName,roomName);
+            if(name.isEmpty() || top100_.contains(name) || names.contains(name))continue;
             const auto* cached=ratings_.object(name);
             if(!cached || cached->expires.hasExpired())names.append(name);
         }
@@ -327,23 +341,21 @@ bool Ladder::setRanking(const QJsonObject& snapshot) {
     }
     QVariantList rows;
     QHash<QString,QVariantMap> scores;
-    QSet<QString> seen;
     for(const auto& player:order) {
         const auto name=player.toString();
-        const auto roomName=playerName(player);
-        if(roomName.isEmpty() || seen.contains(roomName))return fail();
-        seen.insert(roomName);
+        if(playerName(player).isEmpty() || scores.contains(name))return fail();
+        auto& rating=scores[name];
         const auto entry=byName.value(name);
         const auto rank=entry["rank"].toInt();
         const auto score=entry["score"].toDouble(-1);
         if(rank<1 || rank>1000 || score<0 || score>100000)continue;
-        const QVariantMap rating{{"rank",rank},{"score",qRound(score)}};
-        scores.insert(roomName,rating);
+        rating={{"rank",rank},{"score",qRound(score)}};
         rows.append(rankingRow(name,rating,entry["deck"].toObject()));
     }
     // 首次加载可先看有效的玩家。刷新不拿缺行的快照替换已有榜单。
     if(rows.size()!=rankingSize && (rows.isEmpty() || !scores_.isEmpty()))return fail();
     scores_=std::move(scores);
+    indexRoomNames();
     players_=std::move(rows);
     rankingTimestamp_=updated;
     rankingFailed_=players_.size()!=rankingSize;
@@ -453,11 +465,12 @@ void Ladder::publish() {
         int priority=0;
         for(const auto& entry:it.value()["users"].toArray()) {
             const auto name=playerName(entry.toObject()["username"]);
-            auto side=top100_.isEmpty()?scores_.value(name):top100_.value(name);
+            const auto owner=roomNames_.value(name,name);
+            auto side=top100_.isEmpty()?scores_.value(owner):top100_.value(owner);
             if(!side.isEmpty())priority+=2000-side.value("rank").toInt();
             // 单人资料只能补全显示，不参与排序，避免观战入口在鼠标下跳动。
-            if(!top100_.contains(name)) {
-                const auto* cached=ratings_.object(name);
+            if(!owner.isEmpty() && !top100_.contains(owner)) {
+                const auto* cached=ratings_.object(owner);
                 if(cached && !cached->expires.hasExpired() && !cached->fields.isEmpty())side=cached->fields;
             }
             side.insert("name",name);

@@ -42,6 +42,7 @@ private:
     void refreshArena();
     void refreshRanking();
     void showArenaFallback();
+    void indexRoomNames();
     void connectRooms();
     void dropRooms(RoomStream* source);
     void publish();
@@ -62,6 +63,7 @@ private:
     QStringList visibleRooms_;
     QVariantList players_,games_;
     QHash<QString,QVariantMap> scores_,top100_;
+    QHash<QString,QString> roomNames_;
     QCache<QString,Rating> ratings_{128};
     QHash<QString,QNetworkReply*> pendingRatings_;
     QString rankStatus_=QStringLiteral("正在加载排行…");

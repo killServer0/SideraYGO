@@ -138,6 +138,45 @@ private slots:
         QCOMPARE(ladder.players().first(),full.at(1));
         QCOMPARE(ladder.players().at(1),full.at(0));
     }
+    void rankingDistinctNames() {
+        Ladder ladder;
+        auto data=rankingData();
+        auto records=data["players"].toArray();
+        auto order=data["ranking_order"].toArray();
+        // 第二名与第一名只有尾空格不同，官网按原名给两人各自的名次和牌表。
+        auto second=records.at(98).toObject();
+        second["player"]=QStringLiteral("Player1 ");
+        records[98]=second;
+        order[1]=second["player"];
+        data["players"]=records;
+        data["ranking_order"]=order;
+        QVERIFY(ladder.setRanking(data));
+        QCOMPARE(ladder.players().size(),100);
+        QCOMPARE(ladder.players().at(0).toMap()["player"].toString(),QStringLiteral("Player1"));
+        QCOMPARE(ladder.players().at(0).toMap()["art"].toList(),QVariantList{QVariant(84539520u)});
+        QCOMPARE(ladder.players().at(1).toMap()["player"].toString(),QStringLiteral("Player1 "));
+        QCOMPARE(ladder.players().at(1).toMap()["score"].toInt(),1698);
+        QCOMPARE(ladder.players().at(1).toMap()["art"].toList().first().toUInt(),17101624u);
+        const QJsonObject room{{"id","a"},{"arena","athletic"},{"options",QJsonObject{{"no_watch",false}}},
+            {"users",QJsonArray{QJsonObject{{"username","Player1 "},{"position",0}},
+                                 QJsonObject{{"username","Player3"},{"position",1}}}}};
+        ladder.setArenaRating("Player1",{{"arena_rank",10},{"pt",1800}});
+        QVERIFY(ladder.updateRooms({{"event","init"},{"data",QJsonArray{room}}}));
+        const auto side=[&](int i){return ladder.games().first().toMap()["sides"].toList().at(i).toMap();};
+        QVERIFY(!side(0).contains("score"));
+        QCOMPARE(side(1)["rank"].toInt(),3);
+        QCOMPARE(ladder.missingRatings(),QStringList{QStringLiteral("Player3")});
+        const QJsonArray arena{QJsonObject{{"username","Player1"},{"pt",1700}},
+                               QJsonObject{{"username","Player1 "},{"pt",1650}}};
+        QVERIFY(ladder.setArenaRanking(arena));
+        QVERIFY(!side(0).contains("rank"));
+        QVERIFY(!side(0).contains("score"));
+        QVERIFY(ladder.setRanking(rankingData()));
+        QVERIFY(!side(0).contains("rank"));
+        QVERIFY(ladder.setArenaRanking({arena.at(0)}));
+        QCOMPARE(side(0)["rank"].toInt(),1);
+        QCOMPARE(side(0)["score"].toInt(),1700);
+    }
     void rankingAndRoomChanges() {
         Ladder ladder;
         QVERIFY(ladder.setRanking(rankingData()));
