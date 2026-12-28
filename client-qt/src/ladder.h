@@ -26,10 +26,11 @@ public:
     bool matches(const QString& id,const QString& first,const QString& second) const;
     void allowNetwork() { allowed_=true; }
     Q_INVOKABLE void setActive(bool active);
+    Q_INVOKABLE void setRankingVisible(bool visible);
     Q_INVOKABLE void retry();
     Q_INVOKABLE void refreshRooms();
     Q_INVOKABLE void setVisibleRooms(const QStringList& ids);
-    bool setRanking(const QJsonObject& first,const QJsonObject& second);
+    bool setRanking(const QJsonObject& snapshot);
     bool setArenaRanking(const QJsonArray& list);
     void setArenaRating(const QString& name,const QJsonObject& data);
     QStringList missingRatings() const;
@@ -38,20 +39,24 @@ signals:
     void playersChanged();
     void gamesChanged();
 private:
-    void refresh();
+    void refreshArena();
+    void refreshRanking();
+    void showArenaFallback();
     void connectRooms();
     void dropRooms(RoomStream* source);
     void publish();
     void queueRatings();
     void fetchRating();
     struct Rating { QVariantMap fields; QDeadlineTimer expires; };
-    bool active_=false,allowed_=false,loading_=false,initialized_=false;
+    bool active_=false,allowed_=false,initialized_=false;
+    bool rankingVisible_=false,rankingLoading_=false,rankingFailed_=false;
+    double rankingTimestamp_=0;
     int retryDelay_=3000;
     RoomStream* stream_=nullptr;
     RoomStream* opening_=nullptr;
     QTimer roomRefresh_,openingTimeout_;
-    QTimer refreshTimer_,reconnect_,publishTimer_,watchdog_,ratingTimer_;
-    QElapsedTimer age_,roomAge_;
+    QTimer arenaTimer_,rankingTimer_,reconnect_,publishTimer_,watchdog_,ratingTimer_;
+    QElapsedTimer arenaAge_,rankingAge_,roomAge_;
     QNetworkAccessManager network_;
     QMap<QString,QJsonObject> rooms_;
     QStringList visibleRooms_;
