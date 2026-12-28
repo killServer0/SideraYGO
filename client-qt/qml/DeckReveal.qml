@@ -77,15 +77,23 @@ Item {
         closing.duration=duration
         closing.start()
     }
+    // 先按原位取完同批所有起点，再一次性收起对应实例，避免后面的牌被前一张挤到别的格子。
+    function takeBatch(ids) {
+        if(!active || !ids.size)return null
+        const shown=new Map()
+        for(let i=0;i<batch.cards.length;++i) {
+            const id=batch.cards[i].instance
+            if(!ids.has(id))continue
+            const tile=tiles.itemAt(i)
+            if(tile && tile.slot>=0)shown.set(id,{pose:tile.pose,card:tile.face})
+        }
+        if(!shown.size)return null
+        if(shown.size===instances.length)clear()
+        else instances=instances.filter(id=>!shown.has(id))
+        return shown
+    }
     function take(instance) {
-        if(!active || !instances.includes(instance))return null
-        const index=batch.cards.findIndex(c=>c.instance===instance)
-        const tile=tiles.itemAt(index)
-        if(!tile)return null
-        const start={pose:tile.pose,card:tile.face}
-        instances=instances.filter(id=>id!==instance)
-        if(!instances.length)clear()
-        return start
+        return active ? takeBatch(new Set([instance]))?.get(instance) : null
     }
     function smooth(t) {
         t=Math.max(0,Math.min(1,t))

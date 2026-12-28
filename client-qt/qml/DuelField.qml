@@ -686,7 +686,7 @@ Item {
                         readonly property var cards: modelData.location===16
                             ? field.graveDisplay(sourceCards,modelData.player) : sourceCards
                         function matches(zone) {return zone.player===modelData.player && zone.location===modelData.location}
-                        readonly property var departures:field.pileMoves.filter(f=>matches(f.sourceLocation))
+                        readonly property var departures:field.pileMoves.filter(f=>!f.fromReveal && matches(f.sourceLocation))
                         readonly property var arrivals:field.pileMoves.filter(f=>matches(f.destinationLocation))
                         // 一帧出发多张时只跟踪一次批次时间，不对每张的 departed 重算整叠。
                         readonly property var waiting:departures.filter(f=>f.moveClock ? f.moveClock.elapsed<f.delay : !f.departed)

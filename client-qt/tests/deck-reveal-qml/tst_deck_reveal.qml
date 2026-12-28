@@ -100,5 +100,89 @@ Item {
                 client.engine.stopPractice()
             }
         }
+        function test_revealedBatchToGrave_data() {
+            return [{tag:"distinct",repeat:false},{tag:"sameName",repeat:true}]
+        }
+        function test_revealedBatchToGrave(data) {
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            testDriver.enablePracticeAnimations()
+            const item=name=>findChild(ui.contentItem,name) || findChild(ui,name)
+            const session=client.session,layer=item("duelAnimations"),wave=item("deckReveal")
+            const hexByte=n=>("0"+(n&255).toString(16)).slice(-2)
+            const le=c=>[0,8,16,24].map(n=>hexByte(c>>>n)).join("")
+            const send=hex=>testDriver.sendFixtureMessage(hex)
+            const spell=58577036,count=40
+            const codes=[10000000,10000010,10000020,10000030,10000040,10000080,10000090,10002346,
+                10004783,10012614,10019086,10024317,10026986,10028593,1003028,10032958,
+                10035717,1003840,10040267,10045474,1005587,10060427,1006081,10065487,
+                10069180,10071151,10080320,10097168,10110717,10113611,10117149,10118318,
+                10125011,10131855,10132124,10136446,10140443,10158145,10163855,10178757]
+            if(data.repeat)codes.fill(codes[0])
+            const mill=(code,source,target)=>send("32"+le(code)+"0001"+hexByte(source)+"080010"+hexByte(target)+"0140000000")
+            let tiles=[],origins=[],updates=0,starts=[],deckCount,graveCount,afterMill
+            const changed=()=>++updates
+            const observe=e=>{
+                if(e.kind==="deckReveal")
+                    tiles=wave.instances.map((id,i)=>findChild(wave,"revealedCard-"+i).parent)
+                if(e.kind!=="move" || e.from.location!==1)return
+                // 第一条移动还在排队，按实例记录整组的真实展示位置。
+                if(!origins.length) {
+                    origins=wave.instances.map((id,i)=>({id,center:tiles[i].pose.center}))
+                    wave.instancesChanged.connect(changed)
+                }
+                if(e.moreMoves)return
+                starts=layer.pileMoves.map(f=>({id:f.instance,center:f.from.center,delay:f.delay,
+                    visible:f.visible && !!f.presentedCard,code:f.initialCard.code}))
+                deckCount=item("cardPile-0-1").count
+                graveCount=item("cardPile-0-16").count
+                afterMill=client.scene.ownGrave.length
+            }
+            testDriver.startSideLobby()
+            try {
+                tryCompare(session,"joined",true)
+                testDriver.sideTransition(true)
+                send("040005"+le(8000)+le(8000)+"3a000f0028000f00")
+                send("2800");send("290400")
+                send("5a0005"+le(spell)+le(89631139).repeat(4))
+                tryVerify(()=>client.scene.ownHand.length===5 && !layer.presentationBusy)
+                for(let i=0;i<8;++i)mill(codes[i],52-i,i)
+                send("32"+le(spell)+"000200000008020101000000")
+                send("46"+le(spell)+"00080201000802"+le(spell*16)+"01")
+                send("4701");send("4801")
+                const markers=item("chainMarkers")
+                tryVerify(()=>markers.links[0]?.resolving && !layer.presentationBusy && !layer.activeCount)
+                compare(client.scene.ownDeck.length,45)
+                compare(client.scene.ownGrave.length,8)
+                session.animationRequested.connect(observe)
+                // 名推理先公开卡组顶，再把这批牌送墓，最后魔法卡自身入墓。
+                send("1e00"+hexByte(count)+codes.map((c,i)=>le(c)+"0001"+hexByte(44-i)).join(""))
+                for(let i=0;i<count;++i)mill(codes[i],44-i,8+i)
+                send("4901");send("4a")
+                send("32"+le(spell)+"000802010010"+hexByte(48)+"0100000000")
+                tryVerify(()=>client.scene.ownGrave.length===49 && !layer.presentationBusy)
+                compare(origins.length,count)
+                compare(starts.length,count)
+                compare(starts.map(s=>s.id),origins.map(o=>o.id))
+                compare(starts.filter((s,i)=>Math.hypot(s.center.x-origins[i].center.x,
+                    s.center.y-origins[i].center.y)>0.5).length,0,"偏离原位的飞牌数")
+                compare(starts.map(s=>s.code),codes)
+                verify(starts.every(s=>s.visible))
+                verify(starts[count-1].delay>starts[0].delay)
+                compare(updates,1)
+                compare(deckCount,5)
+                compare(graveCount,8)
+                compare(afterMill,48)
+                compare(item("cardPile-0-1").count,5)
+                compare(item("cardPile-0-16").count,49)
+                compare(client.scene.ownGrave.slice(8,48).map(c=>c.instance),origins.map(o=>o.id))
+                compare(client.scene.ownGrave.slice(8).map(c=>c.code),codes.concat(spell))
+            } finally {
+                wave.instancesChanged.disconnect(changed)
+                session.animationRequested.disconnect(observe)
+                session.leave()
+            }
+        }
     }
 }

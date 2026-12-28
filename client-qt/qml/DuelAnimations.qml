@@ -321,7 +321,10 @@ Item {
         pendingMoves=[]
         moves.push(event)
         const clock=moveClockComponent.createObject(animationSurface)
-        for(const move of moves)playOne(move,batch,clock)
+        const shown=deckReveal?.active ? deckReveal.takeBatch(new Set(moves
+            .filter(move=>move.from?.location===1 && move.kind==="move")
+            .map(move=>move.fromCard?.instance))) : null
+        for(const move of moves)playOne(move,batch,clock,shown)
         publishMoves(batch,clock)
     }
     Component {
@@ -366,7 +369,7 @@ Item {
         if(!clock.piles.has(key))clock.piles.set(key,locate(zone,kind))
         return clock.piles.get(key)
     }
-    function playOne(event,batch,clock=null) {
+    function playOne(event,batch,clock=null,revealed=null) {
         // 事件时长已经缩放。循环次数按原时长计算，局部动画也跟随录像倍速。
         const rate = event.playbackRate || 1
         if(event.kind==="overlayClear") { clearOverlayHolds(event.instance); return }
@@ -433,7 +436,7 @@ Item {
         }
         // 只接管仍在展示的同一实例。加手、送墓等去向继续使用正式飞牌逻辑。
         const shown=event.from?.location===1 && ["move","disappear"].includes(event.kind)
-            ? deckReveal?.take(event.fromCard?.instance) : null
+            ? (revealed ? revealed.get(event.fromCard?.instance) : deckReveal?.take(event.fromCard?.instance)) : null
         if(shown)event=Object.assign({},event,{fromCard:shown.card})
         const start = shown?.pose || endpoint(event.from,undefined,clock), end = endpoint(event.to,event.kind,clock)
         const from = start ? Geometry.normalized(start) : null, to = end ? Geometry.normalized(end) : null
@@ -474,7 +477,7 @@ Item {
         const flight = cardComponent.createObject(animationSurface, {
             from: entryDraw ? entryPoint(event.from, from) : pilePoint(event.from,event.fromCard,from),
             to: entryDraw ? entryPoint(event.to, to) : pilePoint(event.to,event.card,to), instance: instance,
-            sourceLocation:event.from, destinationLocation:event.to, moveClock:clock,
+            sourceLocation:event.from, destinationLocation:event.to, moveClock:clock, fromReveal:!!shown,
             initialCard: displayCard(event.fromCard), destination: event.card,
             duration: event.duration || 167, delay: event.delay || 0, motion: event.kind,
             opponentSource: event.from.player===1 && event.from.location===2,
@@ -776,8 +779,9 @@ Item {
             property var destinationLocation
             property NumberAnimation moveClock: null
             property bool departed:false
-            // 同一批翻开的牌共用堆顶，轮到之前留在原堆，避免后续卡背盖住当前正面。
-            readonly property bool waitingInPile: !departed && [1,64].includes(sourceLocation?.location)
+            // 已经摊开的卡在各自原位等待起飞，不再回到牌堆。
+            property bool fromReveal: false
+            readonly property bool waitingInPile: !fromReveal && !departed && [1,64].includes(sourceLocation?.location)
             property int instance: 0
             // 批量堆墓时，排队的牌只参与计数与定位。在实际出发的同一帧创建卡面。
             readonly property bool queued: delay>0 && waitingInPile && motion==="move"
