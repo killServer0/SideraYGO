@@ -151,14 +151,15 @@ Item {
             function checkSource(){
                 verify(projection.fromLens)
                 const room=item("observatory")
-                const point=room.mapToItem(projection.parent,room.width*1541/1920,room.height*330/1080)
+                const point=room.mapToItem(projection.parent,room.width*1546/1920,room.height*328/1080)
                 const origin=projection.mapToItem(projection.parent,projection.sourceX,projection.height+projection.beamLength)
                 fuzzyCompare(origin.x,point.x,1)
                 fuzzyCompare(origin.y,point.y,1,"书房光束应跟随星象仪的出光点")
             }
             checkSource()
-            verify(projection.width > item("observatory").width*0.20 && projection.width <= item("observatory").width*0.275+1)
-            verify(projection.y+projection.height < item("observatoryCase").mapToItem(projection.parent,0,0).y)
+            const glass=item("observatory")
+            verify(projection.width > glass.width*0.26 && projection.width <= glass.width*0.32+1)
+            verify(projection.mapToItem(glass,projection.width,projection.height).y <= glass.height*0.60+1)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
             mouseClick(item("practiceRandomStart"))
             tryVerify(()=>client.session.practiceMode,15000)
@@ -893,6 +894,10 @@ Item {
                     verify(rank.mapToItem(ladder,rank.width,0).x<logo.mapToItem(ladder,0,0).x)
                     verify(logo.mapToItem(ladder,logo.width,0).x<item("homeEdit").mapToItem(ladder,0,0).x)
                     verify(panel.x+panel.width<projection.x-76)
+                    const rise=panel.mapToItem(ladder,panel.width,0).y-panel.y
+                    verify(rise>panel.height*0.02 && rise<panel.height*0.06,"观战板仅轻微内转")
+                    const room=item("observatory"),selector=item("observatoryCase")
+                    verify(selector.mapToItem(room,0,selector.height).y < room.height*0.69,"卡组牌不压住后排格线")
                     verify(actions.y>panel.y+panel.height)
                     verify(!ladder.rankingVisible)
                     verify(item("watchUnit2-0").visible)
@@ -1548,7 +1553,10 @@ Item {
             const fittedWidth=Math.min(projection.closedWidth,8+maxCardWidth*(10+9*0.08))
             fuzzyCompare(closed.width,fittedWidth,1,"合盖投影宽度")
             verify(closed.y>=item("homeHeader").y+item("homeHeader").height+10)
-            verify(closed.y+closed.height<item("observatoryCase").mapToItem(projection.parent,0,0).y)
+            const room=item("observatory")
+            const center=projection.mapToItem(room,closed.width/2,closed.height/2)
+            fuzzyCompare(center.y,room.height*0.37,1,"牌表在玻璃板内垂直居中")
+            verify(closed.height<=room.height*0.46+1 && center.x+closed.width/2<room.width*0.72)
             function checkMotion(opening){
                 motion.pause()
                 compare(motion.duration,320)
@@ -1845,7 +1853,7 @@ Item {
                 fuzzyCompare(hud.height,guest.height,0.01,"退出登录后恢复访客卡片高度")
                 verify(point.x>=0 && end.x<=stage.width)
                 verify(end.y<=stage.height+12 && point.y>stage.height*0.65)
-                fuzzyCompare(stage.height-end.y,room.height*0.168-12,1)
+                fuzzyCompare(stage.height-end.y,room.height*0.057-12,1)
                 compare(box.y,500)
                 const buttons=[random,custom,connect,match]
                 for(let i=0;i<buttons.length;++i) {

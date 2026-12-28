@@ -114,7 +114,10 @@ Item {
     }
     property real unit:unitForSize(maximumWidth,maximumHeight)
     width: unit*(10+9*gapRatio)+8
-    height:sectionCount?unit*rows*254/177+3*Math.max(0,sectionCount-1)+8:48
+    function heightForUnit(cardWidth) {
+        return sectionCount ? cardWidth*rows*254/177+3*Math.max(0,sectionCount-1)+8 : 48
+    }
+    height:heightForUnit(unit)
     Item {
     anchors.fill:parent
     objectName:"projectionFace"

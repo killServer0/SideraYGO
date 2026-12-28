@@ -13,7 +13,7 @@ Item {
     signal deckChosen(url file)
     readonly property real sx: width / 1920
     readonly property real sy: height / 1080
-    readonly property point lens: Qt.point(x + 1541 * sx, y + 330 * sy)
+    readonly property point lens: Qt.point(x + 1546 * sx, y + 328 * sy)
     readonly property bool lit: choose.hovered || sphere.hovered || choose.visualFocus || selecting
     visible: opacity > 0
     onCanChooseChanged: if (!canChoose) picker.close()
@@ -25,7 +25,7 @@ Item {
     }
     Image {
         source: "art/observatory/rays.webp"
-        x: 1090 * room.sx; y: 63 * room.sy
+        x: 1095 * room.sx; y: 61 * room.sy
         width: 565 * room.sx; height: 529 * room.sy
         opacity: room.illumination * (room.lit ? 1 : 0.8)
         Behavior on opacity { enabled: room.illumination === 1; NumberAnimation { duration: 110 } }
@@ -35,7 +35,7 @@ Item {
         id: sphere
         objectName: "observatorySphere"
         x: 1462 * room.sx; y: 205 * room.sy
-        width: 320 * room.sx; height: 420 * room.sy
+        width: 320 * room.sx; height: 410 * room.sy
         enabled: room.canChoose
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -48,7 +48,7 @@ Item {
     AbstractButton {
         id: choose
         objectName: "observatoryCase"
-        x: 1425 * room.sx; y: 625 * room.sy
+        x: 1430 * room.sx; y: 615 * room.sy
         width: 390 * room.sx; height: 124 * room.sy
         enabled: room.canChoose
         hoverEnabled: true
