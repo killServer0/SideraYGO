@@ -560,7 +560,6 @@ Item {
                             sky.glass = true
                         }
                     }
-                    SectionTitle { text: "卡背" }
                     CardBackPicker { id: backs; Layout.fillWidth: true; accent: settings.highlight }
                     Item { Layout.fillHeight: true }
                 }
