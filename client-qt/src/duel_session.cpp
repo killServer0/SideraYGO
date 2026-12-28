@@ -723,8 +723,11 @@ bool DuelSession::submitDeckData(const QVariantMap& data) {
     if(!joined_ || inDuel_ || observer() || ready_ || readyPending() || sideSubmitted_ || (gameNumber_>0 && !siding_))return false;
     DeckList next;
     if(!DeckList::fromData(data,next,error_)) {emit changed();return false;}
-    error_=next.validate(siding_?&matchDeck_:nullptr);
-    if(error_.isEmpty() && cardType) for(int z=0;z<3;++z)for(auto id:next.zones[z]) {
+    // 只采信当前房间 HostInfo 的 no_check_deck（后一个字节是 no_shuffle_deck）。
+    // 免检仍需有主卡组；换备和竞技匹配始终按原规则校验。
+    const bool skipRules=inLobby() && !arenaDuel_ && roomInfo_.size()==20 && roomInfo_.at(7)==1 && !next.zones[0].isEmpty();
+    error_=skipRules?QString():next.validate(siding_?&matchDeck_:nullptr);
+    if(!skipRules && error_.isEmpty() && cardType) for(int z=0;z<3;++z)for(auto id:next.zones[z]) {
         const auto type=cardType(id);const bool extra=type&(0x40|0x2000|0x800000|0x4000000);
         if((type&0x4000) || (type && z<2 && extra!=(z==1)))error_=QStringLiteral("卡片所属主卡组／额外区域不正确，或包含衍生物。");
     }

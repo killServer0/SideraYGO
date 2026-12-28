@@ -2318,10 +2318,52 @@ private slots:
         state.apply(start(0x10));
         QVERIFY(state.remainingMain(main).isEmpty());
     }
+    void roomReadyHonorsServerDeckCheckFlag() {
+        QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));
+        DuelSession s;s.cardType=[](quint32 id){return id==20?0x40u:1u;};
+        QTcpSocket* peer=nullptr;
+        auto enter=[&](int noCheck,int noShuffle,int seat=0) {
+            if(s.active())s.leave();
+            QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));
+            QTRY_VERIFY(server.hasPendingConnections());peer=server.nextPendingConnection();
+            QTRY_COMPARE(peer->bytesAvailable(),27+43+51);peer->readAll();
+            QByteArray host(20,0);host[7]=char(noCheck);host[8]=char(noShuffle);
+            peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,char(seat))));
+            QTRY_VERIFY(s.joined());QTRY_COMPARE(s.observer(),seat>=2);
+        };
+        DeckList large;large.zones[0].fill(10,61);large.zones[1].fill(20,16);large.zones[2].fill(11,16);
+        DeckList mixed;mixed.zones[0]={10,20};
+        enter(1,0);
+        DeckList invalid;QVERIFY(!s.submitDeckData(invalid.data()));
+        invalid.zones[0]={0};QVERIFY(!s.submitDeckData(invalid.data()));
+        invalid.zones[0].fill(10,91);QVERIFY(!s.submitDeckData(invalid.data()));
+        QVERIFY2(s.submitDeckData(large.data()),qPrintable(s.error()));QVERIFY(s.error().isEmpty());
+        s.setReady(true);QVERIFY(s.readyPending());
+        QByteArray bytes;wire::u32(bytes,77);wire::u32(bytes,16);
+        for(const auto& zone:large.zones)for(auto id:zone)wire::u32(bytes,id);
+        const auto expected=wire::packet(2,bytes)+wire::packet(0x22);
+        QTRY_COMPARE(peer->bytesAvailable(),expected.size());QCOMPARE(peer->readAll(),expected);
+        peer->write(wire::packet(2,QByteArray::fromHex("0200000000000000")));
+        QTRY_VERIFY(!s.readyPending());QVERIFY(!s.ready());QVERIFY(!s.error().isEmpty());
+        QVERIFY(s.submitDeckData(mixed.data()));QVERIFY(s.error().isEmpty());
+
+        enter(0,1); // 换房后只禁洗牌，仍须检查卡组。
+        QVERIFY(!s.submitDeckData(large.data()));QVERIFY(!s.submitDeckData(mixed.data()));
+        enter(0,0);QVERIFY(!s.submitDeckData(large.data()));QVERIFY(!s.submitDeckData(mixed.data()));
+        enter(2,0);QVERIFY(!s.submitDeckData(large.data()));
+        enter(1,0,2);QVERIFY(!s.submitDeckData(large.data()));
+        enter(1,0);s.markArenaDuel();QVERIFY(!s.submitDeckData(large.data()));
+    }
+    void matchSideDeckingKeepsConnectionAndValidatesEntireDeck_data() {
+        QTest::addColumn<bool>("noCheck");
+        QTest::newRow("standard")<<false;
+        QTest::newRow("unchecked")<<true;
+    }
     void matchSideDeckingKeepsConnectionAndValidatesEntireDeck() {
+        QFETCH(bool,noCheck);
         QTcpServer server;QVERIFY(server.listen(QHostAddress::LocalHost,0));ClientController client;auto& s=client.duelSession();
         QVERIFY(s.join("127.0.0.1",server.serverPort(),"tester",""));QTRY_VERIFY(server.hasPendingConnections());auto peer=server.nextPendingConnection();
-        QByteArray host(18,'\0');host[5]=1;wire::u16(host,240);
+        QByteArray host(18,'\0');host[5]=1;host[7]=noCheck;wire::u16(host,240);
         peer->write(wire::packet(0x12,host)+wire::packet(0x13,QByteArray(1,'\0')));QTRY_VERIFY(s.joined());
         DeckList deck;deck.zones[0]={10,11};deck.zones[1]={20};deck.zones[2]={12,21};
         QVERIFY(s.submitDeckData(deck.data()));QSignalSpy sent(&s,&DuelSession::packetSent),side(&s,&DuelSession::sideStarted);
