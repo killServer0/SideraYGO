@@ -210,8 +210,8 @@ Item {
                     Rectangle {
                         anchors.right:parent.left;anchors.rightMargin:4
                         anchors.verticalCenter:parent.verticalCenter
-                        width:Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
-                        height:Math.min(25,section.height);radius:4;color:"#18263f"
+                        width:projection.fromLens ? Math.min(83, projection.parent.width*0.078) : Math.min(72,Math.floor((projection.parent.width-projection.width)/2)-2)
+                        height:Math.min(25,section.height);radius:4;color:projection.fromLens ? "#99081428" : "#18263f"
                         Text {
                             objectName:(table.front?"projectedSection-":"loadingSection-")+section.index
                             anchors.fill:parent;anchors.margins:1

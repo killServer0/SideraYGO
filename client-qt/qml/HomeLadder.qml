@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "Theme.js" as Theme
+import "CardGeometry.js" as Geometry
 
 Item {
     id: root
@@ -236,7 +237,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         Caption {
             width: parent.width; height: 23
-            font.pixelSize: 16; font.weight: Font.DemiBold
+            font.pixelSize: 16; font.bold: true
             fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12
             text: side.modelData.name
         }
@@ -266,10 +267,17 @@ Item {
         id: watch
         objectName: "watchPanel"
         // 左页缎带和金属包角都不占用昵称区域。
-        x: root.inStudy ? (root.width + 24) * 0.049 - 12 : root.inset
-        y: root.inStudy ? (root.height + 24) * 0.147 - 12 : 84
-        width: root.inStudy ? (root.width + 24) * 0.205 : root.rail
-        height: root.inStudy ? (root.height + 24) * 0.47 : root.height - 204
+        x: root.inStudy ? (root.width + 24) * 0.09 - 12 : root.inset
+        y: root.inStudy ? (root.height + 24) * 0.19 - 12 : 84
+        width: root.inStudy ? (root.width + 24) * 0.157 : root.rail
+        height: root.inStudy ? (root.height + 24) * 0.416 : root.height - 204
+        transform: Matrix4x4 {
+            matrix: {
+                const w = watch.width, h = watch.height
+                return root.inStudy ? Geometry.matrix([Qt.point(0,0), Qt.point(w,h*0.12),
+                    Qt.point(w,h*0.87), Qt.point(0,h)], w,h) : Qt.matrix4x4()
+            }
+        }
         readonly property int count: 5
         readonly property real pitch: (height - 50) / count
         Rectangle {

@@ -175,6 +175,7 @@ private:
     struct BoxCacheEntry {
         qint64 modified, created, size;
         QString kind;
+        QString counts;
     };
     mutable QHash<QString,BoxCacheEntry> deckBoxes_;
     mutable QVariantList sortedDeckFiles_;

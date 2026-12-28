@@ -9,7 +9,7 @@ UiButton {
     padding: 0; leftPadding: 0; rightPadding: 0
     font.family: "Microsoft YaHei UI"
     font.pixelSize: Math.round(Math.min(19, Math.max(15, width * 0.065)))
-    font.weight: Font.DemiBold
+    font.bold: true
 
     // 上端固定在铜杆，按压或悬停只改变书签垂下的长度。
     transform: Scale {
