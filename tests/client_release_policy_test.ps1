@@ -42,7 +42,8 @@ int main(int argc, char** argv) {
     return app.exec();
 }
 '@ | Set-Content -LiteralPath "$root\probe.cpp"
-    cmake -S $root -B "$root\obj" -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH=$QtPath" "-DSRC=$repo/client-qt/src"
+    # 指定 PATH 让 CMake 归一化 Windows 反斜杠，避免把托管工作区的 \a 当作转义。
+    cmake -S $root -B "$root\obj" -G 'Visual Studio 17 2022' -A x64 "-DCMAKE_PREFIX_PATH:PATH=$QtPath" "-DSRC:PATH=$repo/client-qt/src"
     if ($LASTEXITCODE) { throw '更新测试配置失败' }
     cmake --build "$root\obj" --config Release --parallel 3
     if ($LASTEXITCODE) { throw '更新测试编译失败' }
