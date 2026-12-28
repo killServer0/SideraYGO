@@ -108,6 +108,12 @@ CI 在编译缓存中单独保存第三方库的 CMake 能力检查和类型大�
 
 #### 已发布版本
 
+- 2026-12-29 · v0.2.0 · Build 22（紧急更新）· [玩家更新日志](release-notes/22.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/b208223bfdcb780b74508587bff3cecb221e4885) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52325411631) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-22) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-22)
+- 仅修复组卡时鼠标移过卡组列表导致选项逐行消失的问题。对照 Build 21 的发布源码，仅卡组编辑器、对应测试和三份发行记录有变化。发行提交沿用上版首页，正式构建绑定提交后由 `295451be` 在主线恢复天文台首页。除两份 Build 22 日志外，恢复后的文件与 `1af0d5b1` 完全一致。
+- 紧急回归覆盖卡组列表打开、悬停与切换、按名称筛选和禁限表弹窗。另通过 59 项 Python 测试、独立启动、签名升级与来源证明。Gitee 直传超时，确认缺失后经香港中转、本机校验 Gitee TLS 补传同一附件，沿用原 RunId 续发。
+- 官网和客户端清单于 00:45（日本时间）切换。GitHub、Gitee 与官网匿名下载的 `SideraYGO-Setup-Build-22.exe` 均为 46,967,212 字节，SHA-256 为 `046f6876178928dc9d24a83e44989dc7a55909bfa7832d7b8ae764a2887cbb0d`。日本与香港两地均核对安装包分段响应、ETag、跨域访问及四个组件的 SHA-256。
+- 使用 Build 21 原助手确认后下载 17,565,920 字节升级。另用官网完整包解包模拟覆盖原目录，未执行 NSIS 注册表及快捷方式写入。两条路径均核对新旧版本各 1,402 个文件、回退指针、更新日志、启动器、引擎、首页和卡库，卡组、录像与设置样本摘要保持不变。
+
 - 2026-12-29 · v0.2.0 · Build 21 · [玩家更新日志](release-notes/21.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/9fb68894a0fc2b4f228a9087519d9becddcc268d) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52316680642) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-21) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-21)
 - 「名推理」等效果批量翻开再送墓时，卡片从各自原位飞出，避免反复重排和重复计算卡组张数。自定义免检房首次准备遵循服务器房规。组卡底栏按剩余宽度显示撤销，移除常驻拖动提示。
 - 从设置或录像播放失败提示检查到新版后直接打开更新窗口，确认才下载。手动下载原位切换 Gitee 和 GitHub，保留日志位置，暂停后可返回续传。修复部分 Windows 默认脚本策略下无法更新的问题，受影响的旧版可退出后用完整包覆盖原目录。
