@@ -1326,6 +1326,16 @@ Item {
             verify(findChild(list.popup.contentItem,"deckChoice-0").current)
             verify(!choice.current)
             if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-chooser.png")
+            const first=findChild(list.popup.contentItem,"deckChoice-0")
+            const filter=findChild(list.popup.contentItem,"editorDeckFilter")
+            mouseMove(filter,40,16)
+            for(const entry of [first,choice,first,choice]) {
+                mouseMove(entry,58,entry.height/2)
+                tryVerify(()=>entry.hovered && entry.highlighted)
+                mouseMove(entry,entry.width-48,entry.height/2)
+                verify(first.visible && choice.visible && entry.hovered)
+            }
+            if(captureDirectory)grabImage(ui.contentItem).save(captureDirectory+"/deck-hover.png")
             mouseClick(choice)
             tryCompare(client.deckEditor,"file",files[1].file)
             verify(!!client.deckEditor.fileTimes.modified)
