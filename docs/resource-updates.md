@@ -104,11 +104,17 @@ CI 在编译缓存中单独保存第三方库的 CMake 能力检查和类型大�
 
 #### 下次推送内容
 
-- 更新窗口左下角的「手动下载」可原位切换到可用的下载来源。切换时保留更新日志的阅读位置，下载中会先暂停，返回后可继续下载。
-- 从「设置 → 关于」或录像播放失败提示中手动检查更新，发现新版后直接打开更新窗口，点击「立即更新」才开始下载。
-- 组卡底部去掉拖动调整顺序的常驻提示，仍可拖动排序并在全部快捷键里查看。
+- 首页改为天文台书房，牌表投影、观战、排行弹窗和四个书签入口随之调整（`51727a4a`，Build 21 锁版后合入）。
 
 #### 已发布版本
+
+- 2026-12-29 · v0.2.0 · Build 21 · [玩家更新日志](release-notes/21.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/9fb68894a0fc2b4f228a9087519d9becddcc268d) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52316680642) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-21) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-21)
+- 「名推理」等效果批量翻开再送墓时，卡片从各自原位飞出，避免反复重排和重复计算卡组张数。自定义免检房首次准备遵循服务器房规。组卡底栏按剩余宽度显示撤销，移除常驻拖动提示。
+- 从设置或录像播放失败提示检查到新版后直接打开更新窗口，确认才下载。手动下载原位切换 Gitee 和 GitHub，保留日志位置，暂停后可返回续传。修复部分 Windows 默认脚本策略下无法更新的问题，受影响的旧版可退出后用完整包覆盖原目录。
+- [Build 20 候选](https://github.com/srds-labs/SideraYGO/actions/runs/52311201818) 在签名升级测试中因 CMake 解析 Windows 路径失败，未签名、未发行，保留原 Gitee 标签。修正测试路径后仅 Build 21 直接对照 Build 19。正式构建通过 10 组回归、59 项 Python 测试、独立启动、签名升级和来源证明。32 个差异路径，唯一静态标识例外为「手动下载」与「返回」共用的 `manualClientUpdate`，子模块及许可未变。
+- 本地 15,250 张卡的离屏练习界面组 211 项通过，无跳过。旧测试资源缺少卡片或脚本的三项用例已补测。快速单跑手动下载用例时，布局前点击可误中暂停，原断言在完整组及截图模式通过。另核对 40 张同名与异名卡送墓、免检房和组卡操作。
+- Gitee 直传中断，确认缺失后经香港中转、本机校验 Gitee TLS 补传原附件，同一 RunId 续发。官网和客户端清单于 12 月 29 日 00:03（日本时间）切换。三处匿名下载的 `SideraYGO-Setup-Build-21.exe` 均为 46,959,996 字节，SHA-256 为 `552aa1a1bd694f12ac532242d60dbe607d330487a06a58598b61f31034fc583a`。日本和香港两地均核对安装包分段响应、ETag、跨域访问及四个组件的 SHA-256。
+- 使用 Build 19 原助手确认后下载 17,566,425 字节升级。另用官网原包解包模拟覆盖原目录，未执行 NSIS 注册表及快捷方式写入。两条路径各核对新旧版 1,402 个文件、回退指针、日志、启动器、引擎、首页和卡库，卡组、录像和设置样本摘要不变。
 
 - 2026-12-27 · v0.2.0 · Build 19 · [玩家更新日志](release-notes/19.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/b990d4e91fd25080ff74b241b92f50c43afbc91f) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52101191083) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-19) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-19)
 - 旧录像自动尝试兼容脚本，联网启动补齐官方 30.8 同调脚本，资源更新保留最近的脚本差异。新保存的联机、完整观战、练习和接管录像尽量保留对局过程。脚本无法重建时，可凭完整记录回放、拖动、换视角和导出视频，限录制时可见的信息，不能接管。旧版客户端无法打开带过程记录的新 `.syrp` 文件。
