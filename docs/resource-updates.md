@@ -109,6 +109,12 @@ CI 在编译缓存中单独保存第三方库的 CMake 能力检查和类型大�
 
 #### 已发布版本
 
+- 2026-12-29 · v0.2.0 · Build 23 · [玩家更新日志](release-notes/23.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/e1539310ec811f011a3ec62902b519a0251ead94) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52412099017) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-23) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-23)
+- 改善卡背透视斜边，支持双方分别更换卡背和独立取景，卡垫两侧功能格改为雾蓝色。沿用 Build 22 首页，锁版后由 `b612b475` 原样恢复主线首页。新版首页与排行仍待发布。
+- 对照 Build 22 发行源码共 11 个差异路径，未移除文件、界面标识或测试，子模块和许可未变。正式构建通过 10 组回归、59 项 Python 测试、独立启动、签名升级和来源证明。另在本机验证 12 个定向用例、小窗和 4K 隐藏 Qt 画面及隔离配置跨进程重开。
+- GitHub、Gitee 和官网匿名下载的 `SideraYGO-Setup-Build-23.exe` 均为 46,963,345 字节，SHA-256 为 `a81f4b28aadafd1bb42efc01a00e20236769878a32f26bafa4d150102012cffb`。官网和客户端清单已验签，香港同步后核对两地分段下载、ETag、跨域响应和四个组件的完整 SHA-256。
+- Build 22 原助手读取更新日志与 Gitee 入口，确认后下载 17,567,896 字节升级。另用官网完整包解包模拟原目录覆盖，未执行 NSIS 注册表或快捷方式写入。两条路径均核对新旧版本各 1,402 个文件、回退指针、启动器、引擎、首页和 14,949 张卡库，卡组、录像及设置样本摘要不变。
+
 - 2026-12-29 · v0.2.0 · Build 22（紧急更新）· [玩家更新日志](release-notes/22.txt) · [发布源码](https://github.com/srds-labs/SideraYGO/tree/b208223bfdcb780b74508587bff3cecb221e4885) · [正式构建](https://github.com/srds-labs/SideraYGO/actions/runs/52325411631) · [GitHub 发行版](https://github.com/srds-labs/SideraYGO/releases/tag/build-22) · [Gitee 发行版](https://gitee.com/xyk_one/SideraYGO/releases/tag/build-22)
 - 仅修复组卡时鼠标移过卡组列表导致选项逐行消失的问题。对照 Build 21 的发布源码，仅卡组编辑器、对应测试和三份发行记录有变化。发行提交沿用上版首页，正式构建绑定提交后由 `295451be` 在主线恢复天文台首页。除两份 Build 22 日志外，恢复后的文件与 `1af0d5b1` 完全一致。
 - 紧急回归覆盖卡组列表打开、悬停与切换、按名称筛选和禁限表弹窗。另通过 59 项 Python 测试、独立启动、签名升级与来源证明。Gitee 直传超时，确认缺失后经香港中转、本机校验 Gitee TLS 补传同一附件，沿用原 RunId 续发。
