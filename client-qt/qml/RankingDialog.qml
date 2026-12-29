@@ -176,20 +176,24 @@ AnimatedDialog {
                     width: parent.width - 2 * x
                     height: parent.height - 2
                     color: row.paper
+                    clip: row.selected
                     transform: Matrix4x4 {
                         matrix: row.selected ? Qt.matrix4x4(1,-12/row.height,0,6, 0,1,0,0, 0,0,1,0, 0,0,0,1) : Qt.matrix4x4()
                     }
-                }
-                RankingArt {
-                    objectName: "rankArt" + row.index
-                    visible: row.inView && dialog.visible
-                    width: row.width * 0.40
-                    height: Math.min(row.height - 2, width * 0.41)
-                    x: row.width - width - 12
-                    anchors.verticalCenter: parent.verticalCenter
-                    paper: row.paper
-                    highlighted: row.selected || hit.containsMouse
-                    candidates: row.entry?.art || []
+                    // 银箔行按斜边裁图，内层抵消倾斜，人物保持原比例。
+                    RankingArt {
+                        objectName: "rankArt" + row.index
+                        visible: row.inView && dialog.visible
+                        width: row.width * 0.40
+                        height: parent.height
+                        x: row.width - width - parent.x
+                        transform: Matrix4x4 {
+                            matrix: row.selected ? Qt.matrix4x4(1,12/row.height,0,-6, 0,1,0,0, 0,0,1,0, 0,0,0,1) : Qt.matrix4x4()
+                        }
+                        paper: row.paper
+                        highlighted: row.selected || hit.containsMouse
+                        candidates: row.entry?.art || []
+                    }
                 }
                 Row {
                     x: labels.rankX
@@ -273,7 +277,6 @@ AnimatedDialog {
             active: dialog.visible && !!dialog.selected
             sourceComponent: RankingDeck {
                 entry: dialog.selected
-                digits: numberFace.name
                 onViewDeck: dialog.deckRequested(entry)
             }
         }

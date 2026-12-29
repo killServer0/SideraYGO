@@ -867,6 +867,83 @@ Item {
                 list.feed=original
             }
         }
+        function test_rankReadOnlyGrid(){
+            if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
+            verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
+            client.enableHome()
+            const ladder=item("homeLadder"), original=ladder.feed, ranking=item("rankingDialog")
+            const rankItem=name=>findChild(ranking.contentItem,name)
+            const reference=item("cardReferenceDialog"), home=client.deckEditor
+            const players=[40,60].map((count,i)=>({
+                player:"玩家"+i, rank:i+1, score:1690-i, deck:"白龙", art:[89631139],
+                main:Array(count-15).fill(89631139).concat(Array(10).fill(55144522),Array(5).fill(44095762)),
+                extra:Array.from({length:15},(_,n)=>[23995346,44508094,24696097][n%3]),
+                side:Array.from({length:15},(_,n)=>[14558127,55144522,44095762][n%3])
+            }))
+            const before=JSON.stringify(players)
+            verify(home.remove(0,0))
+            const draft=JSON.stringify(home.data)
+            try{
+                ladder.feed={players:players,games:[],rankStatus:"",roomStatus:"",setActive:()=>{},setRankingVisible:()=>{}}
+                mouseClick(item("homeRanking"));tryCompare(ranking,"opened",true)
+                const grid=rankItem("rankGrid")
+                verify(grid.readOnly && !grid.editor && !grid.dragLayer)
+                verify(!rankItem("editorZone-0") && !rankItem("editorCardMouse-0-0"))
+                for(let size of [[2560,1370],[1100,760]]){
+                    ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+                    for(let i=0;i<2;i++){
+                        const row=rankItem("rankEntry"+i), strip=rankItem("rankArt"+i)
+                        mouseMove(row,row.width/2,row.height/2)
+                        tryCompare(strip,"highlighted",true)
+                        verify(strip.mapToItem(row,strip.width,0).x>=row.width-0.5)
+                        mouseClick(row);waitForRendering(ui.contentItem)
+                        compare(ranking.selected.rank,i+1)
+                        verify(strip.parent.clip)
+                        fuzzyCompare(strip.parent.mapToItem(row,strip.parent.width,0).x,row.width,0.5)
+                        const count=players[i].main.length
+                        compare(rankItem("rankZoneCount0").text,String(count))
+                        for(let t=0;t<3;t++)
+                            compare(rankItem("rankZoneCount0-type-"+t).text,String([count-15,10,5][t]))
+                        const main=rankItem("rankZone-0")
+                        compare(main.rows,4);compare(main.columns,count/4)
+                        compare(main.step<grid.tileWidth,count===60)
+                        for(let zone of [1,2]){
+                            const cards=rankItem("rankZone-"+zone)
+                            compare(rankItem("rankZoneCount"+zone).text,"15")
+                            compare(cards.rows,1);compare(cards.columns,15)
+                            verify(cards.step<grid.tileWidth)
+                            const last=grid.cardAt(zone,14)
+                            compare(last.y,0);compare(last.x+last.width,cards.width)
+                            const type=rankItem("rankZoneCount0-type-2")
+                            verify(type.mapToItem(grid,0,type.height).y<cards.mapToItem(grid,0,0).y)
+                            for(let n of [7,14]){
+                                const hit=rankItem("rankCard-"+zone+"-"+n)
+                                const x=cards.step/2, y=hit.height/2
+                                mouseMove(hit,x,y);tryCompare(hit,"containsMouse",true)
+                                if(n===7)verify(grid.cardAt(zone,n).z>grid.cardAt(zone,n+1).z)
+                                mouseClick(hit,x,y)
+                                tryCompare(reference,"opened",true)
+                                compare(reference.targetCode,(zone===1?players[i].extra:players[i].side)[n])
+                                reference.close();tryCompare(reference,"visible",false)
+                            }
+                        }
+                    }
+                }
+                const target=rankItem("rankCard-0-0")
+                mouseClick(target,5,5,Qt.RightButton)
+                mouseClick(target,5,5,Qt.MiddleButton)
+                mouseDrag(target,5,5,0,grid.tileHeight+grid.rowGap)
+                verify(!reference.visible && ranking.opened)
+                compare(JSON.stringify(players),before)
+                compare(JSON.stringify(home.data),draft);verify(home.dirty)
+                compare(grid.cardAt(0,0).modelData.code,89631139)
+            }finally{
+                ladder.closeRanking();tryCompare(ranking,"visible",false)
+                ladder.feed=original
+                home.undo()
+                ui.width=1440;ui.height=940
+            }
+        }
         function test_rankDeckCopyAndWatchList(){
             if(!testDriver.practiceDataRoot()){skip("需要本地引擎资源");return}
             verify(client.loadData("file:///"+testDriver.practiceDataRoot().replace(/\\/g,"/")))
@@ -1017,6 +1094,7 @@ Item {
                 const home=client.deckEditor
                 verify(home.remove(0,0))
                 const before=JSON.stringify(home.data), file=String(home.file)
+                compare(rankItem("rankViewDeck").text,"编辑卡组")
                 mouseClick(rankItem("rankViewDeck"));tryCompare(editor,"opened",true)
                 tryCompare(ranking,"visible",false)
                 verify(editor.unsavedRank);compare(editor.editor.data.main.length,2)

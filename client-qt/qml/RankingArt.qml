@@ -26,7 +26,7 @@ Item {
         sourceSize: Qt.size(354, 508)
         mipmap: true
         // 文字从左侧压入，行图中心略偏右。窄长横幅只取插画的上半部，保留头肩。
-        width: strip.width / (strip.headline ? 0.70 : 0.595)
+        width: strip.headline ? strip.width / 0.70 : Math.max(strip.width / 0.595, strip.height / 0.41)
         height: width * 254 / 177
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: strip.headline ? 0 : strip.width * 0.102
@@ -51,8 +51,8 @@ Item {
             GradientStop { position: strip.headline ? 0.14 : 0.25; color: Qt.alpha(strip.paper, 0.92) }
             GradientStop { position: strip.headline ? 0.43 : 0.52; color: Qt.alpha(strip.paper, 0.12) }
             GradientStop { position: strip.headline ? 0.61 : 0.70; color: Qt.alpha(strip.paper, 0.02) }
-            GradientStop { position: 0.86; color: Qt.alpha(strip.paper, 0.41) }
-            GradientStop { position: 1; color: strip.paper }
+            GradientStop { position: 0.86; color: Qt.alpha(strip.paper, strip.headline ? 0.41 : 0) }
+            GradientStop { position: 1; color: Qt.alpha(strip.paper, strip.headline ? 1 : 0) }
         }
     }
 }
