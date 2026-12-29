@@ -25,6 +25,7 @@ Item {
         // 固定解码尺寸可复用纹理缓存；窗口缩放和飞行动画不重复解码原始大图。
         sourceSize: Qt.size(354,508)
         mipmap: true
+        antialiasing: face.concealed
         visible: status === Image.Ready
     }
     // 高清缓存仍需异步解码。只在等待时读当前卡的小图，切卡或盖牌不沿用旧正面。

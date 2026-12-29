@@ -102,19 +102,14 @@ Item {
             objectName: "deckHintItems"
             x: 13; height: parent.height
             spacing: guide.width < 750 ? 15 : 22
-            // 先留出复制、移除、换区和帮助入口，宽裕时再补充拖动与撤销。
+            // 先留出复制、移除、换区和帮助入口，宽裕时再补充撤销。
             readonly property real space: helpButton.x - x - copyHint.withIcon - removeHint.withIcon
                                           - moveHint.textWidth - 3 * spacing
             Gesture { id: copyHint; objectName: "deckCopyHint"; button: Qt.MiddleButton; label: "复制一张" }
             Gesture { id: removeHint; button: Qt.RightButton; label: "移除" }
             Gesture { id: moveHint; keyName: "Shift + 左键"; label: "移入或移出副卡组" }
             Gesture {
-                id: dragHint
-                visible: items.space >= textWidth + 9 * bar.typeSize
-                keyName: "拖动"; label: "调整顺序"
-            }
-            Gesture {
-                visible: guide.width >= 1000 && items.space >= dragHint.textWidth + items.spacing + textWidth + 12
+                visible: items.space >= textWidth + 12
                 keyName: "Ctrl + Z"; label: "撤销"
             }
         }

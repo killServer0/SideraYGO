@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 Set-Location $root
-$prior = $BuildNumber - 1
+# Build 20 未正式发行，仅 Build 21 对照已发布的 Build 19。
+$prior = if ($BuildNumber -eq 21) { 19 } else { $BuildNumber - 1 }
 $previous = "$root/build/prior-$prior"
 $target = "$root/build/candidate"
 $feed = 'sidera-win-x64.json'

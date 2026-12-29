@@ -37,6 +37,7 @@ ApplicationWindow {
         id: sky
         runningBuild: window.runningBuild
         clientUpdater: window.clientUpdater
+        canReviewClientUpdate: workspace.clientUpdateSafe && !replayLibrary.visible
         home: window.preparingPractice
         editing: deckEditorDialog.visible
         updateState:window.updateState
@@ -365,12 +366,14 @@ ApplicationWindow {
     width: window.width / scale
     height: window.height / scale
 
-    readonly property bool resourceHomeIdle: !intro.active && client.homeMode && !session.active && !homeTransition.moving
+    // 手动查看更新可以收起发起检查的窗口，不能关掉其他页面或绕过空闲检查。
+    readonly property bool homeReady: !intro.active && client.homeMode && !session.active && !homeTransition.moving
         && !client.engine.busy && !client.engine.hosting && !client.mycard.busy && !client.mycard.matching
-        && !deckEditorDialog.visible && !practiceDeckPicker.visible && !practiceOpening.visible
-        && !replayLibrary.visible && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible
+        && !deckEditorDialog.visible && !practiceDeckPicker.visible && !observatory.selecting && !practiceOpening.visible
+        && !replayLibrary.deckDocument && !replayDialog.visible && !connectionDialog.visible
         && !homeCardSearch.visible && !seriesDialog.visible && !cardReference.visible && !folderDialog.visible
-        && !watchList.visible && !exitDialog.visible && !mycardDialog.visible && !sky.settingsOpen && !legacyDialog.visible
+        && !homeLadder.rankingVisible && !watchList.visible && !exitDialog.visible && !mycardDialog.visible && !legacyDialog.visible
+    readonly property bool resourceHomeIdle: homeReady && !replayLibrary.visible && !sky.settingsOpen
     LegacyImportDialog {
         id: legacyDialog
         canSuggest: workspace.resourceHomeIdle && !window.clientPhase && !window.resourcePhase && !window.offerEngine
@@ -387,9 +390,10 @@ ApplicationWindow {
         if (canApplyResources) window.resourcePhase = client.applyResourceUpdate() ? "" : "failed"
     }
     // 资源安装可以在后台继续。仅在玩家没有未保存内容且资源切换结束后才允许重启。
-    readonly property bool clientUpdateIdle: resourceHomeIdle && !window.exitDeck.hasUnsavedDraft
+    readonly property bool clientUpdateSafe: homeReady && !window.exitDeck.hasUnsavedDraft
         && !window.session.unsavedReplayCount && !window.videoExport?.busy
         && window.updateState !== "installing" && window.resourcePhase !== "pending"
+    readonly property bool clientUpdateIdle: clientUpdateSafe && resourceHomeIdle
     readonly property bool applyClient: clientUpdateIdle && window.clientPhase === "ready"
     onApplyClientChanged: if (applyClient) Qt.callLater(function() {
         if (!workspace.applyClient) return
@@ -399,24 +403,40 @@ ApplicationWindow {
     AnimatedDialog {
         id: clientNotice
         objectName: "clientUpdateNotice"
-        readonly property bool pausing: window.clientPhase === "pausing"
-        readonly property bool paused: window.clientPhase === "paused"
-        readonly property bool busy: window.clientPhase === "installing" || window.clientPhase === "ready" || pausing
-        readonly property bool downloading: window.clientPhase === "installing" && !window.clientUpdater?.updateStep
+        readonly property string phase: window.clientPhase
+        readonly property bool pausing: phase === "pausing"
+        readonly property bool paused: phase === "paused"
+        readonly property bool busy: phase === "installing" || phase === "ready" || pausing
+        readonly property bool downloading: phase === "installing" && !window.clientUpdater?.updateStep
+        readonly property bool failed: phase === "failed"
         property bool manual: false
+        readonly property bool choosing: manual && !busy
         onVisibleChanged: if (!visible) manual = false
-        onDownloadingChanged: if (!downloading && !pausing && !paused) manual = false
-        readonly property bool failed: window.clientPhase === "failed"
-        visible: workspace.clientUpdateIdle && (window.clientPhase === "available" || busy || failed || paused)
+        // 只有暂停请求可以跨阶段保留手动选择，失败或重新检查时恢复常规操作。
+        onPhaseChanged: if (phase !== "pausing" && phase !== "paused") manual = false
+        visible: workspace.clientUpdateIdle && (phase === "available" || busy || failed || paused)
         modal: true
         focus: true
-        readonly property string notes: window.clientPhase === "available" ? (window.clientUpdater?.notes ?? "") : ""
+        readonly property string notes: phase === "available" ? (window.clientUpdater?.notes ?? "") : ""
         readonly property bool expanded: notes.length > 0
         confirmation: !expanded
         closePolicy: Popup.NoAutoClose
         title: pausing ? "正在暂停下载…" : paused ? "下载已暂停" : failed ? "更新未完成" : busy ? (window.clientUpdater?.fullInstaller ? "正在使用完整安装包更新" : "正在更新 Sidera YGO") : expanded
             ? "发现新版本  ·  Build " + window.clientUpdater.build : "发现新版本"
         width: expanded ? 548 : 442
+        component InstallerLink: IconAction {
+            required property url destination
+            symbol: "external"
+            caption: true
+            iconSize: 16
+            iconAfter: true
+            font.weight: Font.DemiBold
+            font.pixelSize: 16
+            idleInk: Theme.own
+            implicitHeight: 40
+            implicitWidth: 100
+            onClicked: Qt.openUrlExternally(destination)
+        }
         contentItem: ColumnLayout {
             spacing: 18
             ReleaseNotes {
@@ -424,80 +444,107 @@ ApplicationWindow {
                 visible: clientNotice.expanded
                 notes: clientNotice.notes
             }
-            Text {
-                Layout.fillWidth: true
-                horizontalAlignment: clientNotice.expanded ? Text.AlignLeft : Text.AlignHCenter
-                wrapMode: Text.Wrap
-                color: clientNotice.failed ? Theme.error : clientNotice.expanded ? Theme.muted : Theme.secondary
-                font.pixelSize: clientNotice.expanded ? 14 : 15
-                visible: !clientNotice.busy && !clientNotice.paused && !clientNotice.manual
-                text: clientNotice.failed ? "可以重试，或继续使用当前版本。"
-                    : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
-                    : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
-            }
             ClientUpdateProgress {
                 visible: clientNotice.busy || clientNotice.paused
                 Layout.fillWidth: true
                 updater: window.clientUpdater
             }
-            RowLayout {
-                visible: clientNotice.manual && !clientNotice.busy
-                Layout.fillWidth: true
-                spacing: 6
-                Text {
-                    text: "退出游戏后，安装到原目录。"
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    color: Theme.secondary
-                    font.pixelSize: 14
-                }
-                UiButton {
-                    objectName: "githubInstaller"
-                    text: "GitHub"
-                    outlined: true
-                    onClicked: Qt.openUrlExternally("https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe")
-                }
-                UiButton {
-                    objectName: "giteeInstaller"
-                    visible: !!window.clientUpdater?.mirror
-                    text: "Gitee"
-                    outlined: true
-                    onClicked: Qt.openUrlExternally("https://gitee.com/" + window.clientUpdater.mirror + "/releases/tag/build-" + window.clientUpdater.build)
-                }
-            }
-            RowLayout {
+            ColumnLayout {
                 visible: !clientNotice.busy || clientNotice.downloading
-                Layout.alignment: Qt.AlignHCenter
+                Layout.fillWidth: true
                 spacing: 12
-                UiButton {
-                    objectName: "pauseClientUpdate"
-                    visible: clientNotice.downloading
-                    text: "暂停"
-                    onClicked: window.clientUpdater.pause()
+                Rectangle {
+                    visible: clientNotice.expanded
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: "#2d9cbadb"
                 }
-                UiButton {
-                    objectName: "manualClientUpdate"
-                    text: clientNotice.manual ? "收起" : "手动下载"
-                    outlined: !clientNotice.manual
-                    onClicked: {
-                        clientNotice.manual = !clientNotice.manual
-                        if (clientNotice.manual && clientNotice.downloading) window.clientUpdater.pause()
+                Text {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 2
+                    visible: clientNotice.choosing || (!clientNotice.paused && !clientNotice.busy)
+                    color: clientNotice.failed && !clientNotice.choosing ? Theme.error : Theme.muted
+                    font.pixelSize: 14
+                    lineHeight: 1.12
+                    wrapMode: Text.Wrap
+                    text: clientNotice.choosing ? "下载完成后，请退出游戏并安装到原目录。"
+                        : clientNotice.failed ? "可以重试，或继续使用当前版本。"
+                        : clientNotice.expanded ? "更新完成后，游戏可能会自动重启。"
+                        : "更新到 Build " + (window.clientUpdater?.build ?? "") + " 后，游戏可能会自动重启。"
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    IconAction {
+                        objectName: clientNotice.choosing ? "backToUpdate" : "manualClientUpdate"
+                        symbol: clientNotice.choosing ? "back" : "download"
+                        implicitHeight: 40
+                        compactCaption: true
+                        caption: true
+                        iconSize: 17
+                        font.pixelSize: 15
+                        idleInk: Theme.accent(Window.window)
+                        text: clientNotice.choosing ? "返回" : "手动下载"
+                        onClicked: {
+                            if (clientNotice.downloading) {
+                                window.clientUpdater.pause()
+                                clientNotice.manual = clientNotice.pausing || clientNotice.paused
+                            } else {
+                                clientNotice.manual = !clientNotice.manual
+                            }
+                        }
                     }
-                }
-                UiButton {
-                    visible: !clientNotice.busy
-                    objectName: "deferClientUpdate"
-                    text: "稍后再说"
-                    onClicked: window.clientUpdater.dismiss()
-                }
-                UiButton {
-                    objectName: "installClientUpdate"
-                    visible: !clientNotice.busy
-                    text: clientNotice.paused ? "继续下载" : clientNotice.failed ? "重试" : "立即更新"
-                    primary: true
-                    onClicked: {
-                        clientNotice.manual = false
-                        if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    Item { Layout.fillWidth: true }
+                    UiButton {
+                        objectName: "deferClientUpdate"
+                        visible: !clientNotice.busy && !clientNotice.choosing
+                        font.pixelSize: 15
+                        implicitHeight: 40
+                        text: "稍后再说"
+                        onClicked: window.clientUpdater.dismiss()
+                    }
+                    UiButton {
+                        objectName: "installClientUpdate"
+                        visible: !clientNotice.busy && !clientNotice.choosing
+                        implicitWidth: 122
+                        implicitHeight: 40
+                        primary: true
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                        text: clientNotice.paused ? "继续下载" : clientNotice.failed ? "重试" : "立即更新"
+                        onClicked: if (workspace.clientUpdateIdle) window.clientUpdater.install()
+                    }
+                    IconAction {
+                        visible: clientNotice.downloading
+                        objectName: "pauseClientUpdate"
+                        symbol: "pause"
+                        caption: true
+                        iconSize: 14
+                        text: "暂停下载"
+                        font.pixelSize: 15
+                        implicitWidth: 122
+                        implicitHeight: 40
+                        onClicked: window.clientUpdater.pause()
+                    }
+                    InstallerLink {
+                        id: gitee
+                        visible: clientNotice.choosing && !!window.clientUpdater?.mirror
+                        objectName: "giteeInstaller"
+                        text: "Gitee"
+                        destination: visible ? "https://gitee.com/" + window.clientUpdater.mirror
+                            + "/releases/tag/build-" + window.clientUpdater.build : ""
+                    }
+                    Rectangle {
+                        visible: gitee.visible
+                        implicitHeight: 16
+                        implicitWidth: 1
+                        color: Theme.glassLine
+                    }
+                    InstallerLink {
+                        visible: clientNotice.choosing
+                        objectName: "githubInstaller"
+                        text: "GitHub"
+                        destination: "https://github.com/srds-labs/SideraYGO/releases/latest/download/SideraYGO-Setup.exe"
                     }
                 }
             }
@@ -664,7 +711,7 @@ ApplicationWindow {
                     readonly property real roomSpace: roomReserve * roomSlide
                     function homeScaleFor(w,h) {
                         const freeWidth=w-2*(homeLadder.railFor(w)+homeLadder.insetFor(w)+8)
-                        // 收起两栏时同步让出空间，保留进场发牌时原有的镜头起点。
+                        // 保留对称的进场起点，书房淡出时逐渐释放牌桌两侧的留白。
                         const full=scaleFor(w,h)
                         return full-Math.max(0,full-freeWidth/1000)*(homeTransition.moving ? homeTransition.header : 1)
                     }
@@ -688,8 +735,22 @@ ApplicationWindow {
                         height: session.watchAvailable ? 82 : 54
                         z: 100
                     }
+                    Observatory {
+                        id: observatory
+                        anchors.fill: parent; anchors.margins: -workspaceLayout.frameInset
+                        z: 3
+                        // 进房、对战与自定义背景沿用立体牌桌。
+                        readonly property bool active: window.preparingPractice && !window.inRoom
+                            && sky.stars && !sky.customBackground && !sky.previewingField
+                        opacity: active ? window.homeOpacity * (1 - duelStage.roomSlide) : 0
+                        box: practiceStorage
+                        canChoose: active && window.homeInput && window.deckAvailable && !homeTransition.moving
+                        onDeckChosen: file => deckEditorDialog.withSavedDraft(() => client.deckEditor.open(file))
+                        illumination: homeProjection.opacity * (homeProjection.sectionCount ? 1 : 0.35)
+                    }
                     HomeLadder {
                         id:homeLadder
+                        inStudy: observatory.active
                         anchors.fill:parent;z:7
                         opacity:window.homeOpacity
                         visible:window.preparingPractice && !window.inRoom && opacity>0
@@ -700,6 +761,7 @@ ApplicationWindow {
                             if(!homeLadder.canOpen || deckEditorDialog.visible)return
                             const draft=client.openRankDeck(entry.link)
                             if(!draft){homeLadder.warn("无法打开这份卡组");return}
+                            homeLadder.closeRanking()
                             window.rankEntry=entry
                             window.rankDocument=draft
                             deckEditorDialog.open()
@@ -717,6 +779,9 @@ ApplicationWindow {
                         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
                         anchors.margins: -12
                         sideInset: homeLadder.inset + 12
+                        rankOffset: fieldStatus.homeAccountWidth
+                        showRanking: !window.inRoom
+                        onRankingRequested: homeLadder.openRanking()
                         height: 76; z: 8
                         editEnabled: window.deckAvailable
                         replayEnabled: !window.session.active && !client.engine.busy && !client.mycard.busy
@@ -765,25 +830,33 @@ ApplicationWindow {
                             return projected*py/720*duelStage.layoutDepthScale(py)
                         }
                         readonly property real closedSourceY:tabletopRig.y+duelField.y+sourceDepth(480)*duelStage.sceneScale
-                        readonly property real closedBottom:closedSourceY-Math.max(18,26*duelStage.sceneScale)
+                        readonly property real boxBottom: closedSourceY-Math.max(18,26*duelStage.sceneScale)
                         // 固定合盖投影上沿，避免顶栏内容或登录状态改变卡片大小。
                         readonly property real headerBottom: 65
-                        readonly property real closedWidth:Math.min(470,duelStage.width*0.46)
+                        readonly property real closedWidth: observatory.active
+                            ? observatory.width * 0.274 : Math.min(470,duelStage.width*0.46)
                         readonly property real openWidth:Math.min(620,practiceDeckPicker.width*0.72)
                         readonly property bool besideAccount:(duelStage.width-duelStage.roomReserve-closedWidth)/2
                             >= fieldStatus.x+fieldStatus.homeAccountWidth+8
-                        readonly property real closedMaximum:Math.max(100,closedBottom-headerBottom-11
+                        readonly property real closedMaximum: observatory.active ? observatory.height * 0.384 : Math.max(100,boxBottom-headerBottom-11
                             -(besideAccount?0:duelStage.roomSlide*(fieldStatus.y+fieldStatus.height-headerBottom)))
                         property point lightSource:Qt.point(0,0)
-                        beamLength:Math.max(0,lightSource.y-y-height)
-                        sourceX:lightSource.x-x
+                        // 在牌表完全收起时交接光源，反向中断仍按原路径返回。
+                        fromLens: observatory.active && progress < 0.5
+                        readonly property point emitter: fromLens ? observatory.lens : lightSource
+                        beamLength: emitter.y - y - height
+                        sourceX: emitter.x - x
                         maximumHeight:blend(closedMaximum,practiceDeckPicker.projectionSpace)
                         maximumWidth:blend(closedWidth,openWidth)
                         // 先求两端尺寸再插值；逐帧对约束取最小值会换挡，导致顶部先上后下。
-                        unit:blend(unitForSize(closedWidth,closedMaximum),
+                        readonly property real closedUnit: unitForSize(closedWidth,closedMaximum)
+                        // 玻璃板的投影居中。用收起端点的高度定位，避免动画中的高度反过来改变起点。
+                        readonly property real closedBottom: observatory.active
+                            ? observatory.y + observatory.height * 0.387 + heightForUnit(closedUnit) / 2 : boxBottom
+                        unit:blend(closedUnit,
                                    unitForSize(openWidth,practiceDeckPicker.projectionSpace))
                         anchors.horizontalCenter:parent.horizontalCenter
-                        anchors.horizontalCenterOffset:-duelStage.roomSpace/2
+                        anchors.horizontalCenterOffset: observatory.active ? 58 * observatory.sx * (1-progress) : -duelStage.roomSpace/2
                         anchors.alignWhenCentered:false
                         y:blend(closedBottom,practiceDeckPicker.projectionBottom)-height
                         visible:window.preparingPractice && opacity>0
@@ -793,10 +866,10 @@ ApplicationWindow {
                         readonly property real plateOpacity: deckEditorDialog.fromProjection
                             ? Math.max(0, 1-deckEditorDialog.reveal/0.45) : editorOpacity
                         Behavior on editorOpacity {NumberAnimation {duration:180}}
-                        animatePreview:practiceDeckPicker.opened
+                        animatePreview: practiceDeckPicker.opened || (observatory.active && !intro.active && !deckEditorDialog.visible)
                         readonly property real reveal:practiceDeckPicker.projectionAmount*previewAmount
                         opacity:plateOpacity * (homeTransition.moving ? 1-homeTransition.pack : reveal)
-                        // 投影从盒背的实际出光点展开，光束与卡表始终相连。
+                        // 书房投影收向星象仪，选组和房间内收向盒背。
                         transform: Scale {
                             origin.x: homeProjection.sourceX
                             origin.y: homeProjection.height + homeProjection.beamLength
@@ -833,6 +906,16 @@ ApplicationWindow {
                         opacity: duelStage.roomSlide
                         transform: Translate { x: 38 * (1 - duelStage.roomSlide) }
                     }
+                    Image {
+                        source: "art/observatory/rail.webp"
+                        visible: practiceActions.visible && !observatory.active
+                        opacity: practiceActions.opacity
+                        z: 5
+                        width: practiceActions.width * 1588 / 1540; height: 20
+                        anchors.horizontalCenter: practiceActions.horizontalCenter
+                        y: practiceActions.y - 9 + 14 * (1 - window.homeOpacity)
+                        mipmap: true
+                    }
                     RowLayout {
                         id: practiceActions
                         objectName: "practicePreparation"
@@ -840,16 +923,31 @@ ApplicationWindow {
                         opacity: window.homeOpacity
                         enabled: window.homeInput
                         z: 6
-                        transform: Translate { y: 14 * (1 - window.homeOpacity) }
-                        anchors.bottom: parent.bottom; anchors.bottomMargin: 14
-                        x: homeLadder.inset + homeLadder.rail + 18
-                        width: parent.width - 2 * x
+                        transform: [
+                            Translate { y: 14 * (1 - window.homeOpacity) },
+                            Matrix4x4 {
+                                matrix: {
+                                    const w = practiceActions.width, h = practiceActions.height
+                                    const inset = w * 0.054
+                                    return observatory.active ? Geometry.matrix([Qt.point(inset,0), Qt.point(w-inset,0),
+                                        Qt.point(w,h), Qt.point(0,h)], w, h) : Qt.matrix4x4()
+                                }
+                            }
+                        ]
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: observatory.active ? observatory.height * 0.085 - workspaceLayout.frameInset : -4
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.alignWhenCentered: false
+                        width: observatory.active ? observatory.width * 0.777 : Math.min((parent.width + 24) * 1540 / 1920, 1190)
+                        height: observatory.active ? observatory.height * 0.112 : 75
+                        // 书签整排贴合卡垫，命中区域与可见的梯形一起变换。
+                        transformOrigin: Item.Center
                         spacing: 0
                         uniformCellSizes: true
-                        HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
-                        HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";Layout.fillWidth:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
-                        HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";Layout.fillWidth:true;available:!client.mycard.busy;onClicked:connectionDialog.open()}
-                        HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";Layout.fillWidth:true;available:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
+                        HomeActionButton {objectName:"practiceRandomStart";text:"随机起手练习";Layout.fillWidth:true;Layout.fillHeight:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:client.restartPractice()}
+                        HomeActionButton {objectName:"practiceCustomStart";symbol:1;text:"自定义起手练习";Layout.fillWidth:true;Layout.fillHeight:true;available:!client.engine.busy && !client.mycard.busy && client.deckEditor.data.main.length>=5;onClicked:practiceOpening.open()}
+                        HomeActionButton {objectName:"homeConnect";symbol:2;text:"自定义联机";Layout.fillWidth:true;Layout.fillHeight:true;available:!client.mycard.busy;onClicked:connectionDialog.open()}
+                        HomeActionButton {objectName:"homeMatch";symbol:3;text:"MyCard竞技匹配";Layout.fillWidth:true;Layout.fillHeight:true;available:!client.mycard.busy;onClicked:mycardDialog.openMatch()}
                     }
                     DuelStatusPanel {
                         id: fieldStatus; objectName: "fieldStatusPanel"
@@ -889,6 +987,8 @@ ApplicationWindow {
                     Item { id: practiceHands; anchors.fill: tabletopRig; z: 2 }
                     Item {
                         id:tabletopRig;objectName:"tabletopCameraRig"
+                        opacity: 1 - observatory.opacity
+                        enabled: !observatory.active || practiceDeckPicker.visible
                         // 卡垫左右各留 7，纵向从 10 到 710。名牌贴合透视后的左边缘，文字保持水平。
                         function seatEdge(upper) {
                             return Math.max(22, width/2 - 493*duelField.fitScale*duelField.depthScale(upper ? 10 : 710))
@@ -1509,6 +1609,7 @@ ApplicationWindow {
         }
         Item {
             id:pileCounterLayer;objectName:"pileCounterLayer";clip:duelStage.clip
+            opacity: tabletopRig.opacity
             z:duelAnimations.collecting ? 20 : -2
             readonly property point stageOrigin:{
                 // 计数层和牌桌共用 workspace 的缩放。直接用各级布局的位移计算裁切原点，
@@ -1738,6 +1839,7 @@ ApplicationWindow {
     ReplayLibrary {
         id: replayLibrary
         clientUpdater: window.clientUpdater
+        canReviewClientUpdate: workspace.clientUpdateSafe && !sky.settingsOpen
         exporter: window.videoExport
         onResourcesRequested:sky.configureResources()
         onClosed:if(window.session.replayMode)replayKeys.forceActiveFocus()
@@ -1787,8 +1889,11 @@ ApplicationWindow {
         replayTitle: window.rankEntry ? window.rankEntry.player+" · "+window.rankEntry.deck
             : replayLibrary.deckDocument ? replayLibrary.deckTitle : ""
         onClosed: {
-            if(window.rankDocument){window.rankDocument=null;window.rankEntry=null}
-            else if(replayLibrary.deckDocument)replayLibrary.open()
+            if (window.rankDocument) {
+                window.rankDocument = null
+                window.rankEntry = null
+                homeLadder.resumeRanking()
+            } else if (replayLibrary.deckDocument) replayLibrary.open()
         }
         parent: editor.siding ? duelStage : editorLayer
         z: editor.siding ? 30 : 110

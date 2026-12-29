@@ -17,6 +17,7 @@
 #include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QDesktopServices>
 #include <QDir>
 #include <QTcpServer>
 #include <QQuickItem>
@@ -28,6 +29,7 @@ class UiSetup : public QObject {
     Q_PROPERTY(QStringList sentChats READ sentChats NOTIFY sentChatsChanged)
 signals:
     void sentChatsChanged();
+    void externalLinkRequested(const QUrl& url);
 public slots:
     void processVideoFrame() {sidera::video::processFrameEvents();}
     QUrl takeoverReplayFixture() {
@@ -49,6 +51,7 @@ public slots:
         if(!file.open(QIODevice::WriteOnly) || file.write(bytes)!=bytes.size())return {};
         return QUrl::fromLocalFile(file.fileName());
     }
+    QUrl fixtureDataRoot() const {return QUrl::fromLocalFile(directory_.path());}
     QString practiceDataRoot() const {return qEnvironmentVariable("YGO_ENGINE_TEST_DATA");}
     QString enginePath() {return controller_.duelSession().engineProgram();}
     QString stageEngineUpdate() {
@@ -378,6 +381,8 @@ public slots:
     void applicationAvailable() {
         new sidera::TabFocusFilter(qApp);
         QQuickStyle::setStyle("Basic");
+        // 在测试进程内核对实际发出的链接，避免打开浏览器或下载安装包。
+        QDesktopServices::setUrlHandler("https", this, "externalLinkRequested");
         // 可选：跨进程界面验证（模拟真实重启）把 QSettings 落到指定的持久目录，使用独立 ini 身份，不碰玩家真实配置。
         const auto proofProfile = qEnvironmentVariable("SIDERA_TEST_PROFILE_DIR");
         if (!proofProfile.isEmpty()) {

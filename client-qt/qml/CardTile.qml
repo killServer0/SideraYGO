@@ -164,6 +164,7 @@ AbstractButton {
         backPath: tile.backPath
         Image {
             objectName: "setCardBack"
+            antialiasing: true
             anchors.fill: surface.image
             opacity: tile.backOpacity
             source: opacity > 0 ? Theme.backSource(tile.backPath, true) : ""
