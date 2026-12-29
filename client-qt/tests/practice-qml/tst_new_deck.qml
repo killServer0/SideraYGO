@@ -22,14 +22,15 @@ Item {
             wait(220)
             grabImage(ui.contentItem).save(captureDirectory + "/" + name + ".png")
         }
-        function openBox() {
-            const box = item("practiceChangeDeck")
-            tryVerify(() => box.visible && box.enabled, 8000)
-            wait(500)
-            mouseClick(box)
-            const picker = item("practiceDeckPicker")
+        // 默认天文台书房：点底座在当前卡组旁展开列表，与正式首页同一入口。
+        function openStudy() {
+            const room = item("observatory"), selector = item("observatoryCase")
+            tryVerify(() => room.visible && room.opacity > 0.99 && selector.visible && selector.enabled, 12000)
+            wait(120)
+            mouseClick(selector)
+            const picker = item("observatoryDeckPicker")
             tryCompare(picker, "opened", true)
-            wait(500)
+            tryVerify(() => picker.opacity > 0.99, 2000)
             return picker
         }
         function initTestCase() {
@@ -49,6 +50,7 @@ Item {
             editor.visible = false
             editor.releaseGrid()
             item("practiceDeckPicker").close()
+            item("observatoryDeckPicker").close()
             client.deckEditor.clear()
             waitForRendering(ui.contentItem)
             wait(100)
@@ -81,13 +83,41 @@ Item {
             editor.visible = false
             editor.releaseGrid()
             item("practiceDeckPicker").close()
+            item("observatoryDeckPicker").close()
             waitForRendering(ui.contentItem)
             wait(100)
             client.deckEditor.clear()
             testDriver.useTemporaryDeckLibrary(false)
         }
 
-        // 不修改当前卡组时：点按钮立即关盒并进入组卡编辑器，新卡组是空的、未保存的，不覆盖原卡组文件。
+        // 默认天文台书房：展开当前卡组列表后点「新建卡组」，立即收起列表并进入空白组卡器，不覆盖当前卡组。
+        function test_studyNewDeckStartsBlankWithoutTouchingCurrent() {
+            const editor = item("deckEditorDialog"), ed = client.deckEditor
+            const originalFile = String(ed.file), originalTitle = ed.title, originalData = JSON.stringify(ed.data)
+            const before = client.deckFiles().map(d => d.name).sort()
+            verify(ed.data.main.length > 0 && originalFile.length > 0, "应有当前卡组")
+            const picker = openStudy()
+            const button = item("studyNewDeck")
+            tryVerify(() => button.visible && button.enabled, 3000)
+            if (captureDirectory) { wait(120); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-study-picker.png") }
+            mouseClick(button)
+            tryCompare(picker, "visible", false)
+            tryCompare(editor, "opened", true)
+            tryVerify(() => editor.enabled && !editor.fromProjection, 4000)
+            compare(editor.editor, ed)
+            compare(ed.title, "未命名卡组")
+            compare(ed.data, {main: [], extra: [], side: []})
+            compare(String(ed.file), "")
+            verify(ed.dirty && ed.hasUnsavedDraft, "新卡组是未保存的草稿，关闭退出前会提醒保存")
+            verify(!ed.canUndo, "新卡组从空白开始，不应撤销回上一个卡组的内容")
+            // 只新建内存草稿：磁盘上的当前卡组和列表都没变，重新打开仍是原内容。
+            compare(client.deckFiles().map(d => d.name).sort(), before)
+            verify(client.deckEditor.open(originalFile))
+            compare(ed.title, originalTitle)
+            compare(JSON.stringify(ed.data), originalData)
+        }
+
+        // 旧立体牌桌（自定义背景、关闭背景时）的回退入口仍保留同一新建能力：不修改当前卡组时立即关盒并进入空白组卡器。
         function test_newDeckStartsBlankWithoutTouchingCurrent() {
             const picker = item("practiceDeckPicker"), editor = item("deckEditorDialog"), ed = client.deckEditor
             const button = item("deckBoxNewDeck")
@@ -138,12 +168,11 @@ Item {
 
         // 新建后仍可正常组卡：通过右侧检索结果点击加卡、出现保存入口、另存为新名字入库，原卡组不受影响且重启列表里能选到新卡组。
         function test_newDeckCanBeEditedSavedAndReopened() {
-            const picker = item("practiceDeckPicker"), editor = item("deckEditorDialog"), ed = client.deckEditor
+            const picker = item("observatoryDeckPicker"), editor = item("deckEditorDialog"), ed = client.deckEditor
             const originalFile = String(ed.file), originalTitle = ed.title, originalData = JSON.stringify(ed.data)
             const before = client.deckFiles().map(d => d.name).sort()
-            const button = item("deckBoxNewDeck")
-            picker.open()
-            tryCompare(picker, "opened", true)
+            const button = item("studyNewDeck")
+            openStudy()
             tryVerify(() => button.visible && button.enabled)
             mouseClick(button)
             tryCompare(picker, "visible", false)
@@ -183,27 +212,28 @@ Item {
             verify(client.deckEditor.open(originalFile))
             compare(ed.title, originalTitle)
             compare(JSON.stringify(ed.data), originalData)
-            // 关编辑器回到首页开盒：新卡组以卡盒形式出现在列表里，可被选中。
+            // 关编辑器回到书房首页：新卡组出现在星象仪底座的切换列表里，可被选中。
             editor.visible = false
             waitForRendering(ui.contentItem)
-            tryVerify(() => picker.targetOpen === false && !picker.visible, 3000)
+            tryVerify(() => !picker.opened && !picker.visible, 3000)
             wait(300)
-            const picker2 = openBox()
-            const names = picker2.files.map(d => d.name)
+            const study = openStudy()
+            const names = study.files.map(d => d.name)
             verify(names.includes("测试新建卡组"), JSON.stringify(names))
             compare(names.length, after.length)
-            if (captureDirectory) { wait(200); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-picker-with-new-case.png") }
-            // 点新出现的卡盒：它成为首页当前卡组（原有选择卡盒的行为不变）。
+            if (captureDirectory) { wait(200); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-study-picker-with-new-deck.png") }
+            // 点新出现的列表项：它成为首页当前卡组（原有选择卡组的行为不变）。
             const index = names.indexOf("测试新建卡组")
-            const grid = findChild(picker2.contentItem, "practiceDeckGrid")
-            tryVerify(() => grid.itemAtIndex(index) !== null, 3000)
-            const newCase = grid.itemAtIndex(index)
-            mouseClick(newCase)
-            tryCompare(picker2, "visible", false)
+            const list = item("studyDeckList")
+            tryCompare(list, "count", after.length)
+            list.positionViewAtIndex(index, ListView.Center)
+            tryVerify(() => list.itemAtIndex(index) !== null, 3000)
+            mouseClick(list.itemAtIndex(index))
+            tryCompare(study, "visible", false)
             tryVerify(() => ed.title === "测试新建卡组" && ed.data.main.length === 1)
         }
 
-        // 按钮跟随窗口缩放：小窗、常见窗与 2K 画面都完整可见、可点，不挡卡盒也不与关闭按钮相撞。
+        // 列表底部的「新建卡组」跟随弹层缩放：小窗、常见窗与 2K 画面都完整可见、可点，不遮挡卡组行也不挤出弹层。
         function test_newDeckButtonFitsWindow_data() {
             return [
                 { tag: "min-1100x760", w: 1100, h: 760 },
@@ -217,32 +247,85 @@ Item {
             ui.width = data.w
             ui.height = data.h
             waitForRendering(ui.contentItem)
-            const picker = openBox()
-            const button = item("deckBoxNewDeck"), closeItem = item("deckBoxPickerClose")
+            const picker = openStudy()
+            const button = item("studyNewDeck"), list = item("studyDeckList"), search = item("studyDeckSearch")
             tryVerify(() => button.visible && button.enabled, 3000)
+            compare(button.text, "新建卡组")
             compare(button.opacity, 1)
             const b = button.mapToItem(ui.contentItem, 0, 0, button.width, button.height)
-            const x = closeItem.mapToItem(ui.contentItem, 0, 0, closeItem.width, closeItem.height)
+            const bg = picker.background.mapToItem(ui.contentItem, 0, 0, picker.background.width, picker.background.height)
+            const l = list.mapToItem(ui.contentItem, 0, 0, list.width, list.height)
+            const s = search.mapToItem(ui.contentItem, 0, 0, search.width, search.height)
             verify(b.left >= 0 && b.top >= 0 && b.right <= ui.width && b.bottom <= ui.height, "按钮越出窗口 " + JSON.stringify(b))
-            verify(b.left >= 18 && ui.width - b.right >= 18, "左右留白 " + JSON.stringify(b))
-            verify(ui.height - b.bottom >= 12, "底部留白 " + JSON.stringify(b))
-            verify(b.right < x.left - 20, "与关闭按钮保持距离")
-            fuzzyCompare(b.bottom - 18 * ui.uiScale, x.bottom - 18 * ui.uiScale, 1.5, "与关闭按钮同底线")
-            // 与第一排卡盒不重叠（卡盒处于打开后的分格内）。
-            const firstCase = findChild(picker.contentItem, "practiceDeckChoice-0")
-            verify(firstCase !== null)
-            const c = firstCase.mapToItem(ui.contentItem, 0, 0, firstCase.width, firstCase.height)
-            const overlap = !(b.right <= c.x || c.right <= b.x || b.bottom <= c.y || c.bottom <= b.y)
-            verify(!overlap, "按钮遮挡卡盒 " + JSON.stringify({ button: b, deckCase: c }))
-            // 按钮在关闭按钮左侧、卡盒之外，且自身文字未截断（宽度足够文本与图标）。
-            verify(button.width >= button.implicitWidth - 0.5, "按钮不应被压缩：宽 " + button.width + "，内容需要 " + button.implicitWidth + "（缩放 " + ui.uiScale + "）")
-            if (captureDirectory && data.tag !== "1440x940") { wait(120); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-picker-" + data.tag + ".png") }
+            verify(b.left >= bg.left + 12 && b.right <= bg.right - 12 && b.top >= bg.top && b.bottom <= bg.bottom - 12,
+                   "按钮应在弹层内并留出内边距 " + JSON.stringify({ button: b, popup: bg }))
+            const gap = b.top - l.bottom
+            verify(gap >= 5.5 * ui.uiScale && gap <= 6.5 * ui.uiScale, "按钮紧跟列表下方且不覆盖列表 " + JSON.stringify({ button: b, list: l, scale: ui.uiScale }))
+            verify(l.top > s.bottom && l.height > 120, "搜索与卡组列表保留可用高度 " + JSON.stringify({ list: l, search: s }))
+            // 卡组行为弹性行高，底部操作占位后仍至少完整显示三行，不把列表压没。
+            const row = list.itemAtIndex(0)
+            verify(row !== null && row.visible && row.height >= 40, "卡组行应完整可见")
+            // 浮字与图标都在按钮内，中文不截断。
+            const label = findChild(button, "studyNewDeckLabel"), icon = findChild(button, "studyNewDeckIcon")
+            verify(label !== null && icon !== null && label.visible && icon.visible)
+            compare(label.text, "新建卡组")
+            verify(label.x + label.implicitWidth <= button.width - 12, "新建卡组文字不应被压缩或裁切")
+            fuzzyCompare(button.width, list.width, 0.6)
+            if (captureDirectory && data.tag !== "1440x940") { wait(120); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-study-picker-" + data.tag + ".png") }
+            if (captureDirectory && data.tag === "1440x940") { wait(120); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-study-picker-1440.png") }
             picker.close()
             tryCompare(picker, "visible", false)
-            wait(200)
+            wait(120)
         }
 
-        // 当前卡组有未保存修改时，新建先询问：取消保留草稿并仍在开盒选择态；确认后丢弃草稿进入空白新卡组。
+        // 天文台书房有未保存草稿时，从列表点新建先收列表再询问：取消保留草稿且不进入编辑器，重新打开列表仍可继续；确认后才进入空白新卡组。
+        function test_studyDirtyDraftAsksBeforeDiscard() {
+            const editor = item("deckEditorDialog"), ed = client.deckEditor
+            const discard = item("discardDeckChanges")
+            verify(ed.data.main.length > 0 && !ed.dirty)
+            verify(ed.add(89631139, 0), "先产生一处未保存修改")
+            verify(ed.dirty)
+            const drafted = JSON.stringify(ed.data), draftFile = String(ed.file), draftTitle = ed.title
+            const first = openStudy()
+            mouseClick(item("studyNewDeck"))
+            // 与切换卡组一致：列表先收起，再在首页上询问，确认前不进入编辑器。
+            tryCompare(first, "visible", false)
+            tryCompare(discard, "opened", true)
+            verify(!editor.visible || editor.fromProjection === false && !editor.opened, "确认前不进入编辑器")
+            verify(discard.visible && discard.confirmation)
+            if (captureDirectory) { wait(200); grabImage(ui.contentItem).save(captureDirectory + "/newdeck-study-discard-confirm.png") }
+            const actions = form(discard, "discardDeckActions")
+            verify(actions !== null)
+            const cancel = actions.children.find(c => c.text === "返回编辑")
+            verify(cancel !== null)
+            mouseClick(cancel)
+            tryCompare(discard, "visible", false)
+            // 取消：草稿完整保留，编辑器没打开；首页可再次展开列表继续操作。
+            compare(JSON.stringify(ed.data), drafted)
+            compare(String(ed.file), draftFile)
+            compare(ed.title, draftTitle)
+            verify(ed.dirty)
+            verify(!editor.opened)
+            const second = openStudy()
+            verify(second.opened)
+            // 再点新建并确认「放弃并继续」：进入空白编辑器，原卡组文件仍在。
+            mouseClick(item("studyNewDeck"))
+            tryCompare(discard, "opened", true)
+            const confirm = actions.children.find(c => c.text === "放弃并继续")
+            verify(confirm !== null)
+            mouseClick(confirm)
+            tryCompare(discard, "visible", false)
+            tryCompare(second, "visible", false)
+            tryCompare(editor, "opened", true)
+            tryVerify(() => editor.enabled && !editor.fromProjection, 4000)
+            compare(ed.title, "未命名卡组")
+            compare(ed.data, {main: [], extra: [], side: []})
+            compare(String(ed.file), "")
+            verify(ed.dirty)
+            verify(client.deckFiles().some(d => d.name === draftTitle))
+        }
+
+        // 旧立体牌桌的回退开盒同样在未保存时先询问：取消保留草稿并仍在开盒选择态；确认后丢弃草稿进入空白新卡组。
         function test_dirtyDraftAsksBeforeDiscard() {
             const picker = item("practiceDeckPicker"), editor = item("deckEditorDialog"), ed = client.deckEditor
             const discard = item("discardDeckChanges")

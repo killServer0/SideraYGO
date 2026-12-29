@@ -746,6 +746,10 @@ ApplicationWindow {
                         box: practiceStorage
                         canChoose: active && window.homeInput && window.deckAvailable && !homeTransition.moving
                         onDeckChosen: file => deckEditorDialog.withSavedDraft(() => client.deckEditor.open(file))
+                        onNewDeckRequested: deckEditorDialog.withSavedDraft(() => {
+                            deckEditorDialog.editor.clear()
+                            deckEditorDialog.open()
+                        })
                         illumination: homeProjection.opacity * (homeProjection.sectionCount ? 1 : 0.35)
                     }
                     HomeLadder {
