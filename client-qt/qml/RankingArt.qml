@@ -7,6 +7,7 @@ Item {
     required property color paper
     property bool headline: false
     property bool highlighted: false
+    property real slope: 0
     readonly property var record: {
         if (!visible || !client.cardCount) return null
         let first = null
@@ -21,6 +22,11 @@ Item {
     CardImage {
         id: image
         record: strip.record
+        // 只抵消插画本身的倾斜。渐变仍然贴着银箔行两端。
+        transform: Matrix4x4 {
+            matrix: Qt.matrix4x4(1,strip.slope,0,strip.slope * (image.y - strip.height / 2),
+                                 0,1,0,0, 0,0,1,0, 0,0,0,1)
+        }
         thumbnail: true
         asynchronous: true
         sourceSize: Qt.size(354, 508)
@@ -51,8 +57,8 @@ Item {
             GradientStop { position: strip.headline ? 0.14 : 0.25; color: Qt.alpha(strip.paper, 0.92) }
             GradientStop { position: strip.headline ? 0.43 : 0.52; color: Qt.alpha(strip.paper, 0.12) }
             GradientStop { position: strip.headline ? 0.61 : 0.70; color: Qt.alpha(strip.paper, 0.02) }
-            GradientStop { position: 0.86; color: Qt.alpha(strip.paper, strip.headline ? 0.41 : 0) }
-            GradientStop { position: 1; color: Qt.alpha(strip.paper, strip.headline ? 1 : 0) }
+            GradientStop { position: 0.86; color: Qt.alpha(strip.paper, 0.41) }
+            GradientStop { position: 1; color: strip.paper }
         }
     }
 }

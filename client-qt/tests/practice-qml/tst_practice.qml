@@ -886,11 +886,15 @@ Item {
             try{
                 ladder.feed={players:players,games:[],rankStatus:"",roomStatus:"",setActive:()=>{},setRankingVisible:()=>{}}
                 mouseClick(item("homeRanking"));tryCompare(ranking,"opened",true)
+                compare(rankItem("rankTitle").text,"MyCard 天梯排行")
                 const grid=rankItem("rankGrid")
                 verify(grid.readOnly && !grid.editor && !grid.dragLayer)
                 verify(!rankItem("editorZone-0") && !rankItem("editorCardMouse-0-0"))
                 for(let size of [[2560,1370],[1100,760]]){
                     ui.width=size[0];ui.height=size[1];waitForRendering(ui.contentItem)
+                    const button=rankItem("rankViewDeck"), banner=rankItem("rankBanner")
+                    compare(button.height,40)
+                    fuzzyCompare(button.y+button.height/2,banner.y+banner.height/2,0.5)
                     for(let i=0;i<2;i++){
                         const row=rankItem("rankEntry"+i), strip=rankItem("rankArt"+i)
                         mouseMove(row,row.width/2,row.height/2)
@@ -899,7 +903,16 @@ Item {
                         mouseClick(row);waitForRendering(ui.contentItem)
                         compare(ranking.selected.rank,i+1)
                         verify(strip.parent.clip)
-                        fuzzyCompare(strip.parent.mapToItem(row,strip.parent.width,0).x,row.width,0.5)
+                        for(let y of [0,strip.height/2,strip.height]){
+                            const edge=strip.mapToItem(row,strip.width,y).x
+                            fuzzyCompare(edge,row.width-12*y/strip.height,0.5)
+                        }
+                        const picture=strip.children[0]
+                        fuzzyCompare(picture.mapToItem(row,0,0).x,picture.mapToItem(row,0,picture.height).x,0.5)
+                        const stops=strip.children[1].gradient.stops
+                        compare(stops[stops.length-1].position,1)
+                        verify(Qt.colorEqual(stops[stops.length-1].color,row.paper))
+                        verify(stops[stops.length-2].color.a<0.6)
                         const count=players[i].main.length
                         compare(rankItem("rankZoneCount0").text,String(count))
                         for(let t=0;t<3;t++)

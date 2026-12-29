@@ -10,24 +10,37 @@ Item {
     readonly property real titleHeight: Math.max(56, height * 0.1)
     readonly property bool available: !!entry?.main?.length
 
-    Rectangle {
+    Item {
         id: banner
-        width: openDeck.x - 12
+        objectName: "rankBanner"
+        width: openDeck.x - 5
         height: panel.titleHeight
-        color: "#142a43"
-        RankingArt {
-            objectName: "rankBannerArt"
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * 0.49
+        readonly property color paper: "#1a3550"
+        readonly property real slope: 0.22
+        Rectangle {
+            x: 8
+            width: parent.width - 9
             height: parent.height
-            paper: banner.color
-            headline: true
-            candidates: panel.entry?.art || []
+            clip: true
+            color: banner.paper
+            transform: Matrix4x4 { matrix: Qt.matrix4x4(1,-banner.slope,0,7, 0,1,0,0, 0,0,1,0, 0,0,0,1) }
+            Rectangle { width: 5; height: parent.height; color: "#baddf4" }
+            Rectangle { x: 7; width: 1; height: parent.height; color: "#70bce9" }
+            RankingArt {
+                objectName: "rankBannerArt"
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * 0.49
+                height: parent.height
+                paper: banner.paper
+                headline: true
+                candidates: panel.entry?.art || []
+                slope: banner.slope
+            }
         }
         Text {
             id: player
-            x: 12
+            x: 29
             width: Math.min(implicitWidth, banner.width * 0.39)
             height: banner.height
             text: panel.entry?.player || ""
@@ -55,7 +68,7 @@ Item {
             minimumPixelSize: 13
             elide: Text.ElideRight
             style: Text.Outline
-            styleColor: banner.color
+            styleColor: banner.paper
         }
         HoverHandler { id: overTitle }
         ToolTip.visible: overTitle.hovered

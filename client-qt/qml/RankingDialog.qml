@@ -77,18 +77,12 @@ AnimatedDialog {
             onClicked: dialog.close()
         }
         Caption {
-            id: title
+            objectName: "rankTitle"
             x: back.x + back.width + 13
             anchors.verticalCenter: back.verticalCenter
             text: "MyCard 天梯排行"
             font.pixelSize: dialog.narrow ? 22 : 25
             font.bold: true
-        }
-        Caption {
-            x: title.x + title.width + 12
-            anchors.baseline: title.baseline
-            text: "· 前 100 名"
-            color: Theme.secondary
         }
         SearchInput {
             id: search
@@ -171,6 +165,8 @@ AnimatedDialog {
                 width: labels.width
                 height: Math.max(list.height / 11, player.implicitHeight + 8, deck.implicitHeight + 8)
                 Rectangle {
+                    id: sheet
+                    readonly property real slope: row.selected ? 12 / height : 0
                     x: row.selected ? 6 : 0
                     y: 1
                     width: parent.width - 2 * x
@@ -178,18 +174,16 @@ AnimatedDialog {
                     color: row.paper
                     clip: row.selected
                     transform: Matrix4x4 {
-                        matrix: row.selected ? Qt.matrix4x4(1,-12/row.height,0,6, 0,1,0,0, 0,0,1,0, 0,0,0,1) : Qt.matrix4x4()
+                        matrix: Qt.matrix4x4(1,-sheet.slope,0,sheet.x, 0,1,0,0, 0,0,1,0, 0,0,0,1)
                     }
-                    // 银箔行按斜边裁图，内层抵消倾斜，人物保持原比例。
+                    // 渐变和行底共用右边界，普通行和银箔斜口都在最后一个像素收完。
                     RankingArt {
                         objectName: "rankArt" + row.index
                         visible: row.inView && dialog.visible
                         width: row.width * 0.40
                         height: parent.height
-                        x: row.width - width - parent.x
-                        transform: Matrix4x4 {
-                            matrix: row.selected ? Qt.matrix4x4(1,12/row.height,0,-6, 0,1,0,0, 0,0,1,0, 0,0,0,1) : Qt.matrix4x4()
-                        }
+                        anchors.right: parent.right
+                        slope: sheet.slope
                         paper: row.paper
                         highlighted: row.selected || hit.containsMouse
                         candidates: row.entry?.art || []
