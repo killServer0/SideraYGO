@@ -35,7 +35,7 @@ Item {
         id: sphere
         objectName: "observatorySphere"
         x: 1462 * room.sx; y: 205 * room.sy
-        width: 320 * room.sx; height: 410 * room.sy
+        width: 320 * room.sx; height: 420 * room.sy
         enabled: room.canChoose
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
@@ -48,7 +48,7 @@ Item {
     AbstractButton {
         id: choose
         objectName: "observatoryCase"
-        x: 1430 * room.sx; y: 615 * room.sy
+        x: 1430 * room.sx; y: 625 * room.sy
         width: 390 * room.sx; height: 124 * room.sy
         enabled: room.canChoose
         hoverEnabled: true

@@ -834,11 +834,11 @@ ApplicationWindow {
                         // 固定合盖投影上沿，避免顶栏内容或登录状态改变卡片大小。
                         readonly property real headerBottom: 65
                         readonly property real closedWidth: observatory.active
-                            ? observatory.width * 0.32 : Math.min(470,duelStage.width*0.46)
+                            ? observatory.width * 0.274 : Math.min(470,duelStage.width*0.46)
                         readonly property real openWidth:Math.min(620,practiceDeckPicker.width*0.72)
                         readonly property bool besideAccount:(duelStage.width-duelStage.roomReserve-closedWidth)/2
                             >= fieldStatus.x+fieldStatus.homeAccountWidth+8
-                        readonly property real closedMaximum: observatory.active ? observatory.height * 0.46 : Math.max(100,boxBottom-headerBottom-11
+                        readonly property real closedMaximum: observatory.active ? observatory.height * 0.384 : Math.max(100,boxBottom-headerBottom-11
                             -(besideAccount?0:duelStage.roomSlide*(fieldStatus.y+fieldStatus.height-headerBottom)))
                         property point lightSource:Qt.point(0,0)
                         // 在牌表完全收起时交接光源，反向中断仍按原路径返回。
@@ -852,7 +852,7 @@ ApplicationWindow {
                         readonly property real closedUnit: unitForSize(closedWidth,closedMaximum)
                         // 玻璃板的投影居中。用收起端点的高度定位，避免动画中的高度反过来改变起点。
                         readonly property real closedBottom: observatory.active
-                            ? observatory.y + observatory.height * 0.37 + heightForUnit(closedUnit) / 2 : boxBottom
+                            ? observatory.y + observatory.height * 0.387 + heightForUnit(closedUnit) / 2 : boxBottom
                         unit:blend(closedUnit,
                                    unitForSize(openWidth,practiceDeckPicker.projectionSpace))
                         anchors.horizontalCenter:parent.horizontalCenter
@@ -928,17 +928,17 @@ ApplicationWindow {
                             Matrix4x4 {
                                 matrix: {
                                     const w = practiceActions.width, h = practiceActions.height
-                                    const inset = w * 0.03
+                                    const inset = w * 0.054
                                     return observatory.active ? Geometry.matrix([Qt.point(inset,0), Qt.point(w-inset,0),
                                         Qt.point(w,h), Qt.point(0,h)], w, h) : Qt.matrix4x4()
                                 }
                             }
                         ]
                         anchors.bottom: parent.bottom
-                        anchors.bottomMargin: observatory.active ? observatory.height * 0.057 - workspaceLayout.frameInset : -4
+                        anchors.bottomMargin: observatory.active ? observatory.height * 0.085 - workspaceLayout.frameInset : -4
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.alignWhenCentered: false
-                        width: observatory.active ? observatory.width * 0.836 : Math.min((parent.width + 24) * 1540 / 1920, 1190)
+                        width: observatory.active ? observatory.width * 0.777 : Math.min((parent.width + 24) * 1540 / 1920, 1190)
                         height: observatory.active ? observatory.height * 0.112 : 75
                         // 书签整排贴合卡垫，命中区域与可见的梯形一起变换。
                         transformOrigin: Item.Center

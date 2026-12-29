@@ -130,15 +130,15 @@ Item {
         id: watch
         objectName: "watchPanel"
         // 左页缎带和金属包角都不占用昵称区域。
-        x: root.inStudy ? (root.width + 24) * 0.06 - 12 : root.inset
-        y: root.inStudy ? (root.height + 24) * 0.186 - 12 : 84
-        width: root.inStudy ? (root.width + 24) * 0.187 : root.rail
-        height: root.inStudy ? (root.height + 24) * 0.39 : root.height - 204
+        x: root.inStudy ? (root.width + 24) * 0.079 - 12 : root.inset
+        y: root.inStudy ? (root.height + 24) * 0.182 - 12 : 84
+        width: root.inStudy ? (root.width + 24) * 0.18 : root.rail
+        height: root.inStudy ? (root.height + 24) * 0.437 : root.height - 204
         transform: Matrix4x4 {
             matrix: {
                 const w = watch.width, h = watch.height
-                return root.inStudy ? Geometry.matrix([Qt.point(0,0), Qt.point(w,h*0.04),
-                    Qt.point(w,h*0.97), Qt.point(0,h)], w,h) : Qt.matrix4x4()
+                return root.inStudy ? Geometry.matrix([Qt.point(0,0), Qt.point(w,h*0.05),
+                    Qt.point(w,h*0.96), Qt.point(0,h)], w,h) : Qt.matrix4x4()
             }
         }
         readonly property int count: 5

@@ -158,8 +158,8 @@ Item {
             }
             checkSource()
             const glass=item("observatory")
-            verify(projection.width > glass.width*0.26 && projection.width <= glass.width*0.32+1)
-            verify(projection.mapToItem(glass,projection.width,projection.height).y <= glass.height*0.60+1)
+            verify(projection.width > glass.width*0.26 && projection.width <= glass.width*0.274+1)
+            verify(projection.mapToItem(glass,projection.width,projection.height).y <= glass.height*0.58+1)
             if(captureDirectory)console.log("首页投影",projection.width*ui.uiScale,projection.height*ui.uiScale,"单卡宽",projection.unit*ui.uiScale)
             mouseClick(item("practiceRandomStart"))
             tryVerify(()=>client.session.practiceMode,15000)
@@ -906,7 +906,9 @@ Item {
                     const rise=panel.mapToItem(ladder,panel.width,0).y-panel.y
                     verify(rise>panel.height*0.02 && rise<panel.height*0.06,"观战板仅轻微内转")
                     const room=item("observatory"),selector=item("observatoryCase")
-                    verify(selector.mapToItem(room,0,selector.height).y < room.height*0.69,"卡组牌不压住后排格线")
+                    const foot=selector.mapToItem(room,0,selector.height)
+                    // 右后两排格线在书房底图中的最右端为 (1400, 755)。
+                    verify(foot.x>1400*room.sx && foot.y<755*room.sy,"卡组牌不压住后排格线")
                     verify(actions.y>panel.y+panel.height)
                     verify(!ladder.rankingVisible)
                     verify(item("watchUnit2-0").visible)
@@ -1632,8 +1634,8 @@ Item {
             verify(closed.y>=item("homeHeader").y+item("homeHeader").height+10)
             const room=item("observatory")
             const center=projection.mapToItem(room,closed.width/2,closed.height/2)
-            fuzzyCompare(center.y,room.height*0.37,1,"牌表在玻璃板内垂直居中")
-            verify(closed.height<=room.height*0.46+1 && center.x+closed.width/2<room.width*0.72)
+            fuzzyCompare(center.y,room.height*0.387,1,"牌表在玻璃板内垂直居中")
+            verify(closed.height<=room.height*0.384+1 && center.x+closed.width/2<room.width*0.70)
             function checkMotion(opening){
                 motion.pause()
                 compare(motion.duration,320)
@@ -1930,7 +1932,7 @@ Item {
                 fuzzyCompare(hud.height,guest.height,0.01,"退出登录后恢复访客卡片高度")
                 verify(point.x>=0 && end.x<=stage.width)
                 verify(end.y<=stage.height+12 && point.y>stage.height*0.65)
-                fuzzyCompare(stage.height-end.y,room.height*0.057-12,1)
+                fuzzyCompare(stage.height-end.y,room.height*0.085-12,1)
                 compare(box.y,500)
                 const buttons=[random,custom,connect,match]
                 for(let i=0;i<buttons.length;++i) {
