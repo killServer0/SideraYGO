@@ -35,6 +35,25 @@ class ReleaseSourceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "showKnownArt"):
             check.check_package(names.replace("showKnownArt", "").encode("utf-16-le"))
 
+    def test_only_build_21_skips_unreleased_20(self):
+        exe = " ".join(check.REQUIRED).encode("utf-16-le")
+        old = archive({"client-qt/main.qml": b"unchanged"})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            for build, expected in ((20, 19), (21, 19), (22, 21)):
+                for previous in (18, 19, 20, 21):
+                    with self.subTest(build=build, previous=previous):
+                        (path / "inputs.json").write_text(json.dumps({
+                            "sourceCommit": "f" * 40, "build": previous, "sourceSha256": check.digest(old)}))
+                        (path / f"source-{previous}.zip").write_bytes(old)
+                        with patch.object(check, "git", side_effect=[old, b"", b"f" * 40, old, b""]):
+                            if previous != expected:
+                                with self.assertRaisesRegex(ValueError, "preceding"):
+                                    check.prepare(path, build, exe)
+                                continue
+                            _, inputs = check.prepare(path, build, exe)
+                        self.assertEqual(inputs["previousSourceSha256"], check.digest(old))
+
     def test_preflight(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)

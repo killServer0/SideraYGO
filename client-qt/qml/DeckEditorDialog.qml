@@ -169,8 +169,6 @@ FocusScope {
         function onChanged() {if(dialog.visible && dialog.session.inDuel)dialog.close()}
     }
     component Choice: ComboBox {
-        popup.closePolicy: Window.window?.windowDisplay?.dismissOnPress === false ? Popup.CloseOnEscape
-            : Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         id: choice
         Layout.fillWidth: true
         Layout.minimumWidth: 0
@@ -416,6 +414,10 @@ FocusScope {
                 objectName: "editorBanlist"
                 id: editorList
                 readonly property int rowHeight: 42
+                // 只在使用默认弹层的禁限表上配置。若在 Choice 提前访问 popup，
+                // 隐藏的默认列表会随悬停高亮取走自定义卡组列表中的同一行。
+                popup.closePolicy: Window.window?.windowDisplay?.dismissOnPress === false ? Popup.CloseOnEscape
+                    : Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                 popup.height: Math.min(count, 9) * rowHeight
                 popup.contentItem: GlassInput.ChoiceList { owner: editorList }
                 popup.background: AstralGlass { floating: true; tintOpacity: 1 }

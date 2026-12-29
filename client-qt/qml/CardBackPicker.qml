@@ -13,12 +13,34 @@ ColumnLayout {
     readonly property string stardust: Qt.resolvedUrl("art/stardust.png").toString()
     readonly property string opponentStardust: Qt.resolvedUrl("art/stardust-violet.png").toString()
     function stardustFor(index) { return index >= 2 ? opponentStardust : stardust }
-    // 兼容旧配置的四个键，主动选择后统一写入。
+    // 沿用我方主、额外和对方主、额外四个设置。只在确认选择时合并对应的两个位置。
     property var choices: defaults
-    readonly property string selected: choices.every(value => value === choices[0]) ? choices[0] : ""
-    function choose(key) { choices = [key, key, key, key] }
-    function editLocal(path) { crop.edit(path, selected) }
-    onVisibleChanged: if (!visible && crop.visible) crop.reject()
+    readonly property string selected: selectedFor(-1)
+    property int editingSide: -1
+    function selectedFor(side) {
+        const pair = side < 0 ? choices : choices.slice(side * 2, side * 2 + 2)
+        return pair.every(value => value === pair[0]) ? pair[0] : ""
+    }
+    function choose(key, side = -1) {
+        choices = choices.map((old, index) => side < 0 || (index >> 1) === side ? key : old)
+    }
+    function editLocal(path, side = -1) {
+        editingSide = side
+        crop.edit(path, selectedFor(side))
+    }
+    function selectLocal(side) {
+        const current = selectedFor(side)
+        if (current.startsWith("file:") && previews.itemAt(side === 1 ? 2 : 0)?.ready)
+            editLocal(current, side)
+        else {
+            editingSide = side
+            file.open()
+        }
+    }
+    onVisibleChanged: if (!visible) {
+        if (crop.visible) crop.reject()
+        both.checked = false
+    }
     function pathFor(key, index = 0) {
         if (key === "stardust") return stardustFor(index)
         if (key === "classic") return client.assets.cover || ""
@@ -46,78 +68,119 @@ ColumnLayout {
             asynchronous: true; sourceSize: Qt.size(354,508)
         }
     }
-    Label {
-        visible: !!text; color: picker.selected ? Theme.error : Theme.secondary; font.pixelSize: 12
-        text: !picker.selected ? "沿用分区设置" : previews.itemAt(0)?.failed ? "图片不可用，已使用星尘磨砂" : ""
+    RowLayout {
+        Layout.fillWidth: true; spacing: 12
+        Label { text: "卡背"; font.pixelSize: 17; font.weight: Font.DemiBold; color: Theme.text }
+        Rectangle { height: 1; Layout.fillWidth: true; color: "#284C789F" }
+        AbstractButton {
+            id: both
+            objectName: "backTogether"
+            text: "双方一起换"
+            checkable: true; hoverEnabled: true
+            implicitWidth: 96; implicitHeight: 30
+            contentItem: Label {
+                text: both.text; font.pixelSize: 14
+                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                color: both.checked || both.hovered ? picker.accent : Theme.secondary
+            }
+            background: Rectangle { color: both.checked ? Qt.alpha(picker.accent, 0.12) : "transparent"; radius: 6 }
+        }
     }
     RowLayout {
-        Layout.fillWidth: true; spacing: 10
+        Layout.fillWidth: true; spacing: 16
         Repeater {
-            model: ["stardust", "classic", "local"]
-            delegate: AbstractButton {
-                id: option
-                required property string modelData
-                readonly property bool local: modelData === "local"
-                readonly property bool selected: local ? picker.selected.startsWith("file:") : picker.selected === modelData
-                objectName: "backChoice-" + modelData
-                text: picker.labelFor(modelData)
-                checked: selected
-                Accessible.checkable: true
-                enabled: modelData !== "classic" || !!client.assets.cover
-                opacity: enabled ? 1 : 0.45
-                Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 102
-                hoverEnabled: true
-                onClicked: {
-                    if (!local) picker.choose(modelData)
-                    else if (selected && previews.itemAt(0)?.ready) picker.editLocal(picker.selected)
-                    else file.open()
+            model: 2
+            delegate: RowLayout {
+                id: band
+                required property int index
+                readonly property int side: both.checked ? -1 : index
+                readonly property int position: index * 2
+                readonly property string choice: picker.selectedFor(side)
+                readonly property string suffix: index ? "-opponent" : ""
+                visible: !both.checked || index === 0
+                Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 7
+                Label {
+                    visible: !both.checked; Layout.preferredWidth: 43
+                    horizontalAlignment: Text.AlignHCenter
+                    text: band.index ? "对方" : "我方"
+                    color: band.index ? "#d3c1ff" : "#96e7fa"; font.pixelSize: 14
                 }
-                background: Rectangle {
-                    radius: 9
-                    color: option.hovered || option.visualFocus ? Theme.buttonHover
-                         : option.selected ? Qt.alpha(picker.accent, 0.08) : "#085ca6d4"
-                    border.color: option.selected ? Qt.alpha(picker.accent, 0.29) : "transparent"
-                    ControlIcon {
-                        anchors.right: parent.right; anchors.rightMargin: 13; anchors.verticalCenter: parent.verticalCenter
-                        width: 18; height: width; kind: "confirm"; ink: picker.accent; visible: option.selected
+                Repeater {
+                    model: ["stardust", "classic", "local"]
+                    delegate: AbstractButton {
+                        id: option
+                        required property string modelData
+                        readonly property bool local: modelData === "local"
+                        objectName: "backChoice-" + modelData + band.suffix
+                        checked: local ? band.choice.startsWith("file:") : band.choice === modelData
+                        text: picker.labelFor(modelData)
+                        Accessible.name: (both.checked ? "双方" : band.index ? "对方" : "我方") + text
+                        Accessible.checkable: true
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; implicitHeight: 102
+                        enabled: modelData !== "classic" || !!client.assets.cover
+                        opacity: enabled ? 1 : 0.45
+                        hoverEnabled: true
+                        onClicked: local ? picker.selectLocal(band.side) : picker.choose(modelData, band.side)
+                        background: Rectangle {
+                            radius: 8
+                            color: option.hovered || option.visualFocus ? Theme.buttonHover
+                                 : option.checked ? Qt.alpha(picker.accent, 0.08) : "#085ca6d4"
+                            border.color: option.checked ? Qt.alpha(picker.accent, 0.29) : "transparent"
+                        }
+                        contentItem: Item {
+                            Item {
+                                id: art
+                                width: both.checked ? 52 : 39; height: both.checked ? 74 : 56
+                                x: both.checked ? 15 : (parent.width - width) / 2
+                                y: both.checked ? 14 : 9
+                                readonly property bool pair: option.modelData === "stardust" && both.checked
+                                Image {
+                                    anchors.right: parent.right; visible: art.pair
+                                    width: art.width * 0.78; height: art.height * 0.78
+                                    source: visible ? picker.opponentStardust : ""; mipmap: true
+                                }
+                                Image {
+                                    objectName: "backPreview-" + option.modelData + band.suffix
+                                    anchors.bottom: parent.bottom
+                                    width: art.pair ? art.width * 0.78 : art.width
+                                    height: art.pair ? art.height * 0.78 : art.height
+                                    source: option.local ? (option.checked ? Theme.backSource(picker.sourceFor(band.position)) : "")
+                                                         : picker.pathFor(option.modelData, band.position)
+                                    sourceSize: Qt.size(354, 508); asynchronous: option.local; mipmap: true
+                                }
+                                ControlIcon {
+                                    anchors.centerIn: parent; width: 25; height: width; kind: "import"; ink: Theme.secondary
+                                    visible: option.local && !option.checked
+                                }
+                            }
+                            Label {
+                                text: option.text; color: option.checked ? picker.accent : Theme.text
+                                font.pixelSize: both.checked ? 15 : 13
+                                x: both.checked ? 82 : (parent.width - width) / 2
+                                y: both.checked ? (parent.height - height) / 2 : 73
+                            }
+                            ControlIcon {
+                                visible: option.checked; kind: "confirm"; ink: picker.accent
+                                width: both.checked ? 17 : 12; height: width
+                                x: parent.width - width - (both.checked ? 13 : 3)
+                                y: both.checked ? (parent.height - height) / 2 : 4
+                            }
+                        }
                     }
-                }
-                contentItem: Row {
-                    leftPadding: 16; spacing: 14
-                    Item {
-                        width: 56; height: 80; anchors.verticalCenter: parent.verticalCenter
-                        Image {
-                            anchors.right: parent.right
-                            visible: option.modelData === "stardust"
-                            width: 43; height: 62
-                            source: visible ? picker.opponentStardust : ""
-                            sourceSize: Qt.size(168,240); mipmap: true
-                        }
-                        Image {
-                            id: art
-                            objectName: "backPreview-" + option.modelData
-                            anchors.left: parent.left; anchors.bottom: parent.bottom
-                            width: option.modelData === "stardust" ? 43 : parent.width
-                            height: option.modelData === "stardust" ? 62 : parent.height
-                            source: option.local ? (option.selected ? Theme.backSource(picker.sourceFor(0)) : "") : picker.pathFor(option.modelData)
-                            sourceSize: option.local ? Qt.size(354,508) : Qt.size(168,240)
-                            asynchronous: option.local; mipmap: true
-                        }
-                        ControlIcon {
-                            anchors.centerIn: parent; width: 28; height: width; kind: "import"; ink: Theme.secondary
-                            visible: option.local && !option.selected
-                        }
-                    }
-                    Label { anchors.verticalCenter: parent.verticalCenter; text: option.text; font.pixelSize: 15; color: option.selected ? picker.accent : Theme.text }
                 }
             }
         }
+    }
+    Label {
+        visible: !!text; color: Theme.error; font.pixelSize: 12
+        text: previews.count === 4 && [0, 1, 2, 3].some(i => previews.itemAt(i)?.failed)
+              ? "图片不可用，已使用星尘磨砂" : ""
     }
     FileDialog {
         id: file
         title: "选择卡背图片"
         nameFilters: ["图片 (*.png *.jpg *.jpeg)"]
-        onAccepted: picker.editLocal(selectedFile.toString())
+        onAccepted: picker.editLocal(selectedFile.toString(), picker.editingSide)
     }
     ImageCropDialog {
         id: crop
@@ -126,6 +189,6 @@ ColumnLayout {
         aspectRatio: 354 / 508
         sourcePrefix: "image://cardtone/back-edit/"
         onChangeFile: file.open()
-        onAccepted: picker.choose(resultPath())
+        onAccepted: picker.choose(resultPath(), picker.editingSide)
     }
 }

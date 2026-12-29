@@ -1,0 +1,2 @@
+# 「手动下载」与「返回」复用同一按钮，按状态切换 manualClientUpdate 和 backToUpdate。静态扫描不再识别该标识，原入口仍在。
+qml:manualClientUpdate

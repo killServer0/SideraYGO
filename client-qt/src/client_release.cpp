@@ -71,9 +71,14 @@ void ClientRelease::checkAfterEngineFailure() {
     checkNow();
 }
 
+static QStringList updateHelperArguments(const QString& directory) {
+    // 仅为助手进程允许本地脚本，兼容 Windows 默认的 Restricted 策略。
+    return {"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
+            "-ExecutionPolicy", "RemoteSigned", "-File", QDir::toNativeSeparators(directory + "/update-runtime.ps1")};
+}
+
 void ClientRelease::run(bool checkOnly) {
-    QStringList args{"-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                     "-File", QDir::toNativeSeparators(helper_.workingDirectory() + "/update-runtime.ps1")};
+    auto args = updateHelperArguments(helper_.workingDirectory());
     if (checkOnly) args << "-CheckOnly";
     else {
         args << "-ExpectedBuild" << QString::number(build_);
@@ -195,9 +200,10 @@ bool ClientRelease::launchUpdated() const {
         QProcess installer;
         installer.setProgram(helper_.program());
         installer.setWorkingDirectory(helper_.workingDirectory());
-        installer.setArguments({"-NoLogo","-NoProfile","-NonInteractive","-WindowStyle","Hidden",
-            "-File",QDir::toNativeSeparators(helper_.workingDirectory()+"/update-runtime.ps1"),
-            "-ExpectedBuild",QString::number(build_),"-WaitForClient",QString::number(QCoreApplication::applicationPid())});
+        auto args = updateHelperArguments(helper_.workingDirectory());
+        args << "-ExpectedBuild" << QString::number(build_)
+             << "-WaitForClient" << QString::number(QCoreApplication::applicationPid());
+        installer.setArguments(args);
 #ifdef Q_OS_WIN
         installer.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){args->flags|=CREATE_NO_WINDOW;});
 #endif

@@ -50,6 +50,43 @@ Item {
             compare(pixel(0.2), left)
             compare(pixel(0.8), right)
         }
+        function test_independentSides() {
+            backs.choices = ["classic", "stardust", "classic", "classic"]
+            mouseClick(findChild(backs, "backChoice-stardust-opponent"))
+            compare(backs.choices, ["classic", "stardust", "stardust", "stardust"])
+            backs.editLocal(local, 1)
+            const dialog = findChild(backs, "backCropDialog")
+            const apply = findChild(dialog.contentItem, "backCropApply")
+            tryCompare(apply, "enabled", true)
+            mouseClick(apply)
+            tryCompare(dialog, "visible", false)
+            const saved = backs.choices[2]
+            verify(saved.startsWith(local))
+            tryVerify(() => backs.sourceFor(3) === saved)
+            backs.editLocal(local, 0)
+            tryCompare(apply, "enabled", true)
+            const area = findChild(dialog.contentItem, "backCropArea")
+            mouseWheel(area, area.width / 2, area.height / 2, 0, 360)
+            mouseClick(apply)
+            tryCompare(dialog, "visible", false)
+            const own = backs.choices[0]
+            verify(own.startsWith(local) && own !== saved)
+            compare(backs.choices, [own, own, saved, saved])
+            ui.appearance.closeSettings()
+            tryCompare(findChild(ui, "appearanceDialog"), "visible", false)
+            init()
+            compare(backs.choices, [own, own, saved, saved])
+            mouseClick(findChild(backs, "backChoice-local-opponent"))
+            tryCompare(dialog, "opened", true)
+            compare(dialog.zoom, 1)
+            mouseClick(findChild(dialog.contentItem, "backCropCancel"))
+            tryCompare(dialog, "visible", false)
+            compare(backs.choices, [own, own, saved, saved])
+            backs.choose("invalid", 1)
+            tryCompare(findChild(backs, "backSlot-2"), "failed", true)
+            compare(backs.sourceFor(2), backs.opponentStardust)
+            tryVerify(() => backs.sourceFor(0) === own)
+        }
         function test_existingLocalBack() {
             backs.choose(local)
             tryVerify(() => backs.sourceFor(0) === local)
